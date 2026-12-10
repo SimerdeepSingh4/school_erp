@@ -29,7 +29,7 @@ The numbers give a suggested sequence. The dependency line identifies what actua
 
 **Depends on** — 1.
 
-**Build** — Select the sign-in and recovery method. Implement login, logout, session expiry, role grants and an admin-only route. Apply record-level checks as each domain arrives.
+**Build** — Authentication and account recovery are handled by **Neon Auth** on Lakebase Postgres. Integrate Neon Auth with the Express API, then implement login, logout, session expiry, role grants and an admin-only route. Apply record-level checks as each domain arrives.
 
 **Done when** — An admin opens settings. A teacher receives an API denial for the same operation. A signed-out or expired session cannot reopen private data.
 

@@ -109,16 +109,17 @@ School staff can evaluate the first release with a test class, two guardians and
 | Web | React with Vite. Write components in JavaScript JSX and application logic in JavaScript. |
 | UI | Tailwind CSS and shadcn/ui configured for JavaScript components. |
 | API | Node.js with Express, written in JavaScript. The web and Android clients use the same API. Validate incoming data on the server. |
-| Database | PostgreSQL on Neon. Prisma is the proposed ORM. Confirm the driver and connection configuration against the chosen hosting runtime during setup. |
-| Files | Proposed private S3-compatible object storage for documents and media. Store ownership, permissions and file references in PostgreSQL. |
+| Database | PostgreSQL on Neon. Versioned SQL migrations (`Backend/migrations/`) with `node-postgres` (`pg`) are wired for the Express API. |
+| Authentication | Handled by Neon Auth on Neon Lakebase Postgres, paired with server-side role grants and record-level access checks in the Express API. |
+| Files | Private Neon Object Storage (`uploads` bucket, S3-compatible). Store ownership, permissions and file references in PostgreSQL. |
 | Android | Capacitor wrapping the mobile-friendly React interface. Share screens where tasks match and request device permissions only for the features in use. |
 
-Use JavaScript for handwritten application code and tests throughout the project. SQL migrations and the Prisma schema use their own formats. The saved Neon setup instructions are for a later implementation step. Database credentials belong on the server.
+Use JavaScript for handwritten application code and tests throughout the project. SQL migrations use their own format. Database credentials belong on the server.
 
 ## Dependencies and decisions still open
 
-- **School model.** Decide whether this is a single-school deployment, a multi-branch school or a product shared by independent schools before finalising the database schema and access model.
+- **School model (decided).** Single-school deployment per instance, with configurable school name and profile details stored in `schools` so the same codebase can be deployed for different schools.
 - **School policies.** Confirm attendance frequency, promotion rules, grading scales, fee instalments, payroll rules and who can approve corrections with the intended school.
-- **Hosting and authentication.** Select the API host, sign-in methods and account recovery flow before connecting real users.
-- **External services.** Select providers for WhatsApp, SMS, payments, live classes and media storage. Live transport tracking also needs a confirmed GPS source.
+- **Hosting and authentication.** Authentication is handled by Neon Auth; confirm the API host before production release.
+- **External services.** Select providers for WhatsApp, SMS, payments and live classes. Live transport tracking also needs a confirmed GPS source.
 - **Production readiness.** Agree on backup and recovery targets, record retention and expected peak usage. Test restore procedures and permissions before entering live student or financial data.

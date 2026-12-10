@@ -1,0 +1,92 @@
+# School ERP
+
+Full-stack School ERP built with a React + Vite frontend (`Frontend/`), an Express API (`Backend/`), Neon Lakebase Postgres, and Neon Object Storage.
+
+## Requirements
+
+- **Node.js**: `>= 22.17.1` (`>= 22.20.0` required only if running `neon skills` directly)
+- **npm**: `>= 11.1.0` (workspaces enabled with a single root `package-lock.json`)
+- **Neon project**: Provisioned and linked via `neon.ts` and `.neon`
+
+## Workspace structure
+
+- `Backend/` — Node.js + Express API, `pg` pool/transactions, SQL migrations (`Backend/migrations/`), Neon Object Storage integration (`files-sdk/neon`), and integration tests (`Backend/test/`).
+- `Frontend/` — React 19 + Vite + Tailwind CSS + shadcn/ui JavaScript client styled with tokens from `Design.md`.
+- `neon.ts` — Neon infrastructure-as-code configuration (Lakebase Postgres + private `uploads` Object Storage bucket).
+
+## Setup
+
+1. Install dependencies from the repository root:
+
+   ```bash
+   npm install
+   ```
+
+   For clean CI/reproducible installs:
+
+   ```bash
+   npm ci
+   ```
+
+2. Configure environment variables:
+   - `Backend/.env` holds local server settings such as `PORT=3000`.
+   - Root `.env.local` is populated by Neon (`neon deploy` / `neon env pull`) with `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3`, `AWS_REGION`, `NEON_BRANCH`, and `NEON_BRANCH_ID`.
+   - See `Backend/.env.example` for the full list of expected variable names. Never commit `.env` or `.env.local`.
+
+3. Apply database migrations (uses `DATABASE_URL_UNPOOLED` via `Backend/src/db/migrate.js`):
+
+   ```bash
+   npm run migrate
+   ```
+
+## Running the app
+
+- Start both the API and frontend dev servers together:
+
+  ```bash
+  npm run dev
+  ```
+
+- Start the API server (`Backend/server.js`):
+
+  ```bash
+  npm start
+  ```
+
+- Start the API in watch mode:
+
+  ```bash
+  npm run dev:backend
+  ```
+
+- Start the frontend dev server:
+
+  ```bash
+  npm run dev:frontend
+  ```
+
+- Health and readiness endpoints:
+  - `GET /health` — HTTP liveness (`200 { "status": "ok" }`)
+  - `GET /ready` — Probes Neon Lakebase Postgres (`SELECT 1`) and Neon Object Storage (`uploads` bucket); returns `200` when both succeed or `503` when unavailable.
+
+## Verification
+
+Run the standard root checks:
+
+```bash
+npm run lint
+npm test
+npm run build
+```
+
+- `npm run lint` — Runs ESLint across `Frontend/`.
+- `npm test` — Runs `Backend/test/neon.integration.test.js` (`node --test`), applying migrations and verifying `/health`, `/ready`, Postgres writes/reads, and Neon Object Storage upload/presigned URL/download/delete end-to-end.
+- `npm run build` — Builds the production Vite bundle in `Frontend/dist/`.
+
+## Reference docs
+
+- [PRD.md](PRD.md) — Product scope and technology decisions
+- [Phases.md](Phases.md) — Phased implementation plan
+- [Architect.md](Architect.md) — Application architecture and module boundaries
+- [Design.md](Design.md) — UI visual tokens and interaction rules
+- [Rules.md](Rules.md) — Engineering and verification standards
