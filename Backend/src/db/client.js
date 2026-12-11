@@ -1,9 +1,30 @@
 import { Pool } from "pg";
 import config from "../config/config.js";
 
+/**
+ * Promote `sslmode=require` (without `uselibpqcompat`) to `sslmode=verify-full`
+ * so pg v8.23+ keeps strict verification without emitting deprecation warnings.
+ * @param {string} connectionString
+ */
+export function normalizePostgresUrl(connectionString) {
+  try {
+    const url = new URL(connectionString);
+    if (
+      url.searchParams.get("sslmode") === "require" &&
+      !url.searchParams.has("uselibpqcompat")
+    ) {
+      url.searchParams.set("sslmode", "verify-full");
+      return url.toString();
+    }
+  } catch {
+    // Fall back to the raw connection string if it isn't a standard URL.
+  }
+  return connectionString;
+}
+
 // Long-running Express API: reuse a node-postgres pool against Neon's pooled endpoint.
 const pool = new Pool({
-  connectionString: config.DATABASE_URL,
+  connectionString: normalizePostgresUrl(config.DATABASE_URL),
   max: 10,
   idleTimeoutMillis: 30_000,
   connectionTimeoutMillis: 10_000,

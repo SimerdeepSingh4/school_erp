@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Client } from "pg";
 import config from "../config/config.js";
+import { normalizePostgresUrl } from "./client.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -13,7 +14,7 @@ const migrationsDir = path.resolve(__dirname, "../../migrations");
  */
 export async function runMigrations() {
   const client = new Client({
-    connectionString: config.DATABASE_URL_UNPOOLED,
+    connectionString: normalizePostgresUrl(config.DATABASE_URL_UNPOOLED),
     connectionTimeoutMillis: 15_000,
   });
 
