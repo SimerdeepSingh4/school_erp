@@ -26,6 +26,8 @@ for (const envPath of envCandidates) {
 const requiredEnvVars = [
   "PORT",
   "DATABASE_URL",
+  "NEON_AUTH_BASE_URL",
+  "NEON_AUTH_JWKS_URL",
   "AWS_ACCESS_KEY_ID",
   "AWS_SECRET_ACCESS_KEY",
   "AWS_ENDPOINT_URL_S3",
@@ -54,6 +56,8 @@ const config = {
     process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL,
   NEON_BRANCH: process.env.NEON_BRANCH || null,
   NEON_BRANCH_ID: process.env.NEON_BRANCH_ID || null,
+  NEON_AUTH_BASE_URL: process.env.NEON_AUTH_BASE_URL,
+  NEON_AUTH_JWKS_URL: process.env.NEON_AUTH_JWKS_URL,
   AWS_ACCESS_KEY_ID: process.env.AWS_ACCESS_KEY_ID,
   AWS_SECRET_ACCESS_KEY: process.env.AWS_SECRET_ACCESS_KEY,
   AWS_ENDPOINT_URL_S3: process.env.AWS_ENDPOINT_URL_S3,
