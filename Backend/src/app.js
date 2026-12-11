@@ -15,6 +15,9 @@ import {
   notFoundHandler,
   requestContext,
 } from "./middleware/requestContext.js";
+import { createRequireAuth } from "./middleware/auth.js";
+import { createAdminRouter } from "./modules/admin/admin.routes.js";
+import { createAuthRouter } from "./modules/auth/auth.routes.js";
 
 /**
  * Register fixture endpoints strictly for isolated integration tests before login ships.
@@ -227,10 +230,11 @@ function registerTestRoutes(app) {
 
 /**
  * Assemble the Express application without binding a network port on import.
- * @param {{ enableTestRoutes?: boolean }} [options]
+ * @param {{ enableTestRoutes?: boolean, verifyToken?: (token: string) => Promise<Record<string, unknown>> }} [options]
  */
-export function createApp({ enableTestRoutes = false } = {}) {
+export function createApp({ enableTestRoutes = false, verifyToken } = {}) {
   const app = express();
+  const requireAuth = createRequireAuth({ verifyToken });
 
   app.disable("x-powered-by");
   app.use(requestContext);
@@ -276,6 +280,9 @@ export function createApp({ enableTestRoutes = false } = {}) {
       services,
     });
   });
+
+  app.use("/api/v1/auth", createAuthRouter({ requireAuth }));
+  app.use("/api/v1/admin", createAdminRouter({ requireAuth }));
 
   if (enableTestRoutes) {
     registerTestRoutes(app);
