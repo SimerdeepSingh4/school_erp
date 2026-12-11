@@ -79,9 +79,11 @@ npm test
 npm run build
 ```
 
-- `npm run lint` — Runs ESLint across `Frontend/`.
+- `npm run lint` — Runs ESLint across both `Backend/` and `Frontend/`.
 - `npm test` — Runs `Backend/test/neon.integration.test.js` (`node --test`), applying migrations and verifying `/health`, `/ready`, Postgres writes/reads, and Neon Object Storage upload/presigned URL/download/delete end-to-end.
 - `npm run build` — Builds the production Vite bundle in `Frontend/dist/`.
+
+CI is configured in `.github/workflows/ci.yml` (runs `npm ci`, `npm run lint`, `npm run build`, and `npm test` when Neon repository secrets are configured).
 
 ## Reference docs
 
