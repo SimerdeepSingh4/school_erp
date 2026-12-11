@@ -8,7 +8,7 @@ import "./login.css";
  */
 export function LoginPage({ onAuthenticated }) {
   return (
-    <main className="login-page grid min-h-svh content-center bg-background text-foreground md:grid-cols-2 md:content-stretch">
+    <main className="login-page login-layout isolate grid min-h-svh content-center bg-background text-foreground">
       <LoginForm onAuthenticated={onAuthenticated} />
       <LoginShowcase />
     </main>

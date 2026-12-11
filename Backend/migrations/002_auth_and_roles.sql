@@ -14,7 +14,7 @@ CREATE TABLE IF NOT EXISTS role_grants (
   id BIGSERIAL PRIMARY KEY,
   school_id BIGINT NOT NULL REFERENCES schools(id) ON DELETE CASCADE,
   app_user_id BIGINT NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
-  role TEXT NOT NULL CHECK (role IN ('admin', 'admissions', 'teacher', 'accounts', 'parent')),
+  role TEXT NOT NULL CHECK (role IN ('admin', 'admissions', 'teacher', 'accounts')),
   granted_by BIGINT REFERENCES app_users(id) ON DELETE SET NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   UNIQUE (school_id, app_user_id, role)

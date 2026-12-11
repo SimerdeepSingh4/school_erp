@@ -2,7 +2,7 @@
 
 **Planning specification · 5 December 2026 · Web and Capacitor Android**
 
-Design the first release around three people. At morning registration, a teacher needs to know whose attendance is still unmarked. At the fee counter, a cashier needs to distinguish two students with the same name before accepting money. At home, a parent with two children needs to know whose homework they are reading. These tasks set the hierarchy, density and language for the rest of the ERP.
+Design the first release around teachers and office staff. At morning registration, a teacher needs to know whose attendance is still unmarked. At the fee counter, a cashier needs to distinguish two students with the same name before accepting money. These tasks set the hierarchy, density and language for the rest of the ERP.
 
 This guide proposes a visual direction for the from-scratch build. Use the companion documents for product scope, delivery order, system boundaries and data access. [PRD.md](PRD.md) · [Phases.md](Phases.md) · [Architect.md](Architect.md) · [Rules.md](Rules.md)
 
@@ -87,9 +87,9 @@ Desktop shell: a roughly 224px sidebar carries school identity and permitted des
 | Teaching and exams | Daily Homework, Assignments, Time Table, Lesson Planner, Study Center, Study Videos, Online Classes, Examination, Online Exam and Exam Schedule. Attendance is a direct teacher task. |
 | Finance | Fees, Manage Expenses and payment reconciliation from Payment Gateway Integration. Gateway setup sits in restricted settings. |
 | Campus | Transportation, Library, Hostel Management, Visitor Pass, Stock Section, Documents and Certificate Wizard. |
-| Communications | Notices, WhatsApp Sender, SMS Sender, Parents Suggestions and Website CMS. Distinguish public notices from school-only notices at publication. |
+| Communications | Notices, WhatsApp Sender, SMS Sender and Website CMS. Distinguish public notices from school-only notices at publication. |
 | Setup | Masters, Session Management and Admin Section. Role permissions determine the visible destinations. |
-| Across the platform | Parents Panel and Teacher Panel are role-specific workspaces. Android Applications use the same records. Centralized System describes shared data and needs no navigation item. |
+| Across the platform | Teacher Panel is a role-specific workspace. Android Applications use the same records. Centralized System describes shared data and needs no navigation item. |
 
 Expand the active group. Frequent destinations can sit above the grouped list. If module search is implemented, index only destinations the current user can access. Hide future modules from production navigation until their workflows exist.
 
@@ -111,14 +111,13 @@ Display class, section, date and, if the school adopts period attendance, the pe
 
 Use three steps in one workspace: find student, select invoice, record collection. Show name, admission number, class and invoice reference above the amount field. Align invoiced, previously paid, collecting now and remaining due in one numeric column. For a ₹5,000 unpaid invoice, entering ₹2,000 should preview ₹3,000 remaining. Label the action “Record ₹2,000 payment”. Display the receipt number only after confirmation. Show a pending gateway payment with its reference and current state. Keep receipts printable with school identity, date, student, allocation, amount, mode and receipt number. Remove application navigation from print.
 
-### Parent and teacher Android
+### Teacher Android
 
 | Surface | First screen | Interaction detail |
 |---|---|---|
-| Parent | Selected child's name and class, today's attendance, next homework deadline and fee amount due when applicable. | Offer Home, Homework, Fees and Notices as labelled destinations. Attendance history opens from the attendance row. When switching children, clear the previous child's data immediately and load the new scope. First release supports viewing dues and receipts. |
 | Teacher | Today's assigned classes in time order with each register's state. | Offer Classes, Homework and Notices. Open a roster or homework composer from a class to prefill its audience. Return to the original class after saving. |
 
-Keep controls reachable above the Android system inset. Give common tap targets at least 44 × 44 CSS pixels. A narrow roster can put controls beneath each student's name. Use stacked invoice line items on phones, preserving both labels and amounts. Keep system Back predictable and preserve drafts when the keyboard opens. The first mobile release covers parents and teachers. Administration stays on the web.
+Keep controls reachable above the Android system inset. Give common tap targets at least 44 × 44 CSS pixels. A narrow roster can put controls beneath each student's name. Keep system Back predictable and preserve drafts when the keyboard opens. The first mobile release covers teachers. Administration stays on the web.
 
 ## Patterns for later modules
 
@@ -172,7 +171,7 @@ Reviewed in December 2026. Arbor's guide is dated 2026. The other entries are pr
 | [Arbor customer product guide, page 3](https://8475353.fs1.hubspotusercontent-na1.net/hubfs/8475353/1.%20Sales%20Enablement%20Hub/Brochures/Arbor%20Customer%20Product%20Guide%20for%20Schools.pdf#page=3) | The MIS dashboard distinguishes tasks, alerts and school notices. Attendance indicators carry school or time context. | Give outstanding work the largest area. Every count names its scope and opens the records behind it. |
 | [Our School Software fee screen](https://www.ourschoolsoftware.com/assets/shots/admin-fee-payment.jpg) | Student lookup, identity and balance appear together before the payment action. The screenshot also contains several competing navigation and action regions. | Preserve the lookup sequence. After selection, keep one student identity block and one financial summary visible throughout entry. |
 | [Our School Software attendance screen](https://www.ourschoolsoftware.com/assets/shots/admin-attendance.jpg) | Class, section and date sit above the roster. Named attendance options repeat per row and the action to save is visible. | Put context at the top and progress beside the save action. On phones give the roster the full width. |
-| [PreSkool dashboard template](https://preskool.dreamstechnologies.com/) | The template offers separate administrator, teacher and parent dashboard layouts and role-specific detail pages. | Reuse one component system while giving each role a different first task and navigation order. |
+| [PreSkool dashboard template](https://preskool.dreamstechnologies.com/) | The template offers separate administrator and teacher dashboard layouts and role-specific detail pages. | Reuse one component system while giving each role a different first task and navigation order. |
 | [Edusync premium Figma template](https://elements.envato.com/school-management-admin-dashboard-6GXMW5K) | The listing describes a single 1440-pixel dashboard artboard with blue and yellow accents. | Use a broad desktop canvas to establish alignment. Design the smaller, empty, crowded and failed states independently. A single artboard cannot answer those questions. |
 
 Use these references for workflow and composition. Create original layouts, icons from a consistently licensed set, and school-approved branding.

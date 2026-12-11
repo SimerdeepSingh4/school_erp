@@ -6,13 +6,18 @@ import {
   Eye,
   EyeOff,
   LoaderCircle,
+  LockKeyhole,
+  Mail,
 } from "lucide-react";
 import { SchoolBrandMark } from "@/components/common/SchoolBrandMark.jsx";
 import { Button } from "@/components/ui/button.jsx";
 import { useLoginForm } from "../hooks/useLoginForm.js";
 
+const bookEmblem = `${import.meta.env.BASE_URL}Antique%20gold%20open-book%20emblem.webp`;
 const inputClassName =
-  "login-control block w-full border border-input bg-card py-2.5 pl-[clamp(1rem,1.35vw,1.5rem)] text-foreground placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+  "login-control block w-full border border-input bg-card py-2 pl-[clamp(2.75rem,4.1vw,4.5rem)] text-card-foreground placeholder:text-(--login-field-ink) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+const inputIconClassName =
+  "pointer-events-none absolute top-1/2 left-[clamp(0.875rem,1.2vw,1.375rem)] size-[clamp(1.125rem,1.5vw,1.75rem)] -translate-y-1/2 text-card-foreground";
 
 /**
  * Sign-in form panel for School ERP users.
@@ -32,47 +37,64 @@ export function LoginForm({ onAuthenticated }) {
   return (
     <section
       aria-labelledby="sign-in-title"
-      className="grid min-w-0 content-center px-6 py-7 sm:px-10 md:px-8 md:py-12 lg:pr-8 lg:pl-16"
+      className="login-form-panel relative z-10 grid min-w-0 content-center"
     >
-      <div className="mx-auto w-full max-w-[clamp(24rem,28.65vw,31.5rem)]">
+      <div className="login-form-content mx-auto w-full">
         <SchoolBrandMark
-          className="login-brand mb-8 md:hidden"
+          className="login-brand mb-6 md:hidden"
           markClassName="login-brand-mark"
         />
 
-        <h1 id="sign-in-title" className="login-sign-in-title">
-          Sign in
-        </h1>
-        <p className="login-form-description mt-2">
-          Use the email registered with your school.
-        </p>
+        <div className="flex items-start gap-3">
+          <div className="min-w-0 flex-1">
+            <h1 id="sign-in-title" className="login-sign-in-title">
+              Sign in
+            </h1>
+            <p className="login-form-description mt-2 text-pretty">
+              Use the email registered with your school.
+            </p>
+          </div>
+          <img
+            className="pointer-events-none hidden h-auto w-1/4 max-w-36 shrink-0 select-none lg:block"
+            src={bookEmblem}
+            alt=""
+            width={1602}
+            height={982}
+            loading="lazy"
+            draggable={false}
+          />
+        </div>
 
         <form
-          className="mt-7 grid gap-[clamp(1rem,1.2vw,1.5rem)]"
+          className="login-form-fields grid"
           onSubmit={handleSubmit}
         >
           <div className="grid gap-2">
-            <label htmlFor="username" className="login-field-label leading-tight font-semibold">
+            <label htmlFor="username" className="login-field-label leading-tight font-bold">
               Email address
             </label>
-            <input
-              id="username"
-              name="username"
-              type="email"
-              autoComplete="username"
-              autoCapitalize="none"
-              spellCheck={false}
-              placeholder="you@school.edu"
-              required
-              className={`${inputClassName} pr-3`}
-            />
+            <div className="relative">
+              <Mail className={inputIconClassName} aria-hidden="true" />
+              <input
+                id="username"
+                name="username"
+                type="email"
+                autoComplete="username"
+                autoCapitalize="none"
+                spellCheck={false}
+                placeholder="you@school.edu"
+                required
+                className={`${inputClassName} pr-3`}
+              />
+            </div>
           </div>
 
           <div className="grid gap-2">
-            <label htmlFor="password" className="login-field-label leading-tight font-semibold">
+            <label htmlFor="password" className="login-field-label leading-tight font-bold">
               Password
             </label>
             <div className="relative">
+              <LockKeyhole className={inputIconClassName} aria-hidden="true" />
               <input
                 id="password"
                 name="password"
@@ -80,17 +102,17 @@ export function LoginForm({ onAuthenticated }) {
                 autoComplete="current-password"
                 placeholder="Enter your password"
                 required
-                className={`${inputClassName} pr-13`}
+                className={`${inputClassName} pr-15`}
               />
               <button
                 type="button"
                 aria-label={passwordAction}
                 aria-controls="password"
                 onClick={togglePasswordVisibility}
-                className="absolute inset-y-0 right-1 my-auto grid size-11 cursor-pointer place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-primary focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-ring"
+                className="absolute inset-y-0 right-1 my-auto grid size-11 cursor-pointer place-items-center rounded-md text-card-foreground hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-card-foreground lg:right-3"
               >
                 <PasswordIcon
-                  className="size-[clamp(1.25rem,1.65vw,1.625rem)]"
+                  className="size-[clamp(1.125rem,1.5vw,1.75rem)]"
                   aria-hidden="true"
                 />
               </button>
@@ -100,7 +122,7 @@ export function LoginForm({ onAuthenticated }) {
           <Button
             type="submit"
             disabled={isSubmitting}
-            className="login-control mt-2 w-full gap-3 font-bold hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            className="login-submit mt-1.5 w-full gap-[clamp(0.75rem,1.1vw,1.25rem)] font-bold hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
           >
             {isSubmitting && (
               <LoaderCircle
@@ -111,7 +133,7 @@ export function LoginForm({ onAuthenticated }) {
             {isSubmitting ? "Signing in…" : "Sign in"}
             {!isSubmitting && (
               <ArrowRight
-                className="size-[clamp(1.25rem,1.65vw,1.625rem)]"
+                className="size-[clamp(1.25rem,1.7vw,1.875rem)]"
                 aria-hidden="true"
               />
             )}
@@ -134,19 +156,19 @@ export function LoginForm({ onAuthenticated }) {
           </div>
         </form>
 
-        <details className="group mt-[clamp(1.5rem,2vw,2.125rem)] border-t border-border pt-2 text-sm">
-          <summary className="login-help-summary flex min-h-(--login-control-height) cursor-pointer list-none items-center gap-3 rounded-md font-bold text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+        <details className="login-form-help group">
+          <summary className="login-help-summary flex min-h-[clamp(2.75rem,2.85vw,3.125rem)] cursor-pointer list-none items-center gap-[clamp(0.75rem,1vw,1.125rem)] rounded-md font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
             <CircleHelp
-              className="size-[clamp(1.25rem,1.65vw,1.625rem)] shrink-0"
+              className="size-[clamp(1.25rem,1.6vw,1.75rem)] shrink-0"
               aria-hidden="true"
             />
             Need help signing in?
             <ChevronDown
-              className="ml-auto size-[clamp(1rem,1.4vw,1.5rem)] shrink-0 group-open:rotate-180"
+              className="ml-auto size-[clamp(1.125rem,1.5vw,1.75rem)] shrink-0 group-open:rotate-180"
               aria-hidden="true"
             />
           </summary>
-          <p className="pb-2 pl-[clamp(2rem,2.35vw,2.375rem)] text-base text-muted-foreground">
+          <p className="pb-2 pl-[clamp(2rem,2.6vw,2.875rem)] text-base text-muted-foreground">
             Contact your school administrator for a password reset or help accessing your account.
           </p>
         </details>

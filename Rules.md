@@ -6,7 +6,7 @@ Use the product requirements for scope, the architecture for file ownership, the
 
 Before editing code, identify the actor, the school record they can access and the observable outcome. Read the existing implementation and its callers. Make the smallest complete change that supports the workflow. Preserve existing data and keep unrelated refactors, dependency upgrades and formatting changes out of the patch.
 
-All 34 modules belong to the product scope. The first Android release serves parents and teachers. Parents can view a linked child's attendance, homework, dues, receipts and notices. Teachers can mark attendance, assign homework and read notices for their classes. Keep administrative workflows on the web.
+All remaining modules belong to the product scope. The first Android release serves teachers. Teachers can mark attendance, assign homework and read notices for their classes. Keep administrative workflows on the web.
 
 ## 2. Library and stack decisions
 
@@ -71,7 +71,7 @@ Keep actions specific to the task, expose unsaved edits and make errors readable
 1. Run the relevant lint and test commands and the project build for implementation changes. Use the commands that actually exist in the repository.
 2. Exercise the changed workflow through its normal entry point. For Neon setup, start the app and verify a database write and read through the running API.
 3. Check the failure that would matter to a school. For example, deny access to an unrelated child, retry an admission or payment, interrupt an attendance save, or look up last year's marks after promotion.
-4. For mobile changes, verify the affected parent or teacher workflow on Android and check that the web view reads the same saved record.
+4. For mobile changes, verify the affected teacher workflow on Android and check that the web view reads the same saved record.
 5. Report what changed, which checks ran, their observed outcome and anything still unverified. Distinguish a successful build from a verified school workflow.
 
 ## 7. Development and review workflow

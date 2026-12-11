@@ -2,19 +2,18 @@ import config from "../config/config.js";
 import { closePool, withTransaction } from "./client.js";
 
 const ROLE_ACCOUNTS = [
-  { role: "admin", email: "admin@school.test", fullName: "Demo Admin" },
+  { role: "admin", email: "admin@school.com", fullName: "Demo Admin" },
   {
     role: "admissions",
-    email: "admissions@school.test",
+    email: "admissions@school.com",
     fullName: "Demo Admissions",
   },
-  { role: "teacher", email: "teacher@school.test", fullName: "Demo Teacher" },
+  { role: "teacher", email: "teacher@school.com", fullName: "Demo Teacher" },
   {
     role: "accounts",
-    email: "accounts@school.test",
+    email: "accounts@school.com",
     fullName: "Demo Accounts",
   },
-  { role: "parent", email: "parent@school.test", fullName: "Demo Parent" },
 ];
 
 async function ensureNeonAuthUser({ email, password, fullName }) {

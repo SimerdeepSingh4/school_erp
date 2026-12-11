@@ -252,8 +252,8 @@ export function createApp({ enableTestRoutes = false, verifyToken } = {}) {
 
   app.get("/ready", async (req, res) => {
     const [dbCheck, storageCheck] = await Promise.allSettled([
-      checkDatabaseReady(3000),
-      checkStorageReady(3000),
+      checkDatabaseReady(5000),
+      checkStorageReady(5000),
     ]);
 
     const services = {

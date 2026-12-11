@@ -6,7 +6,6 @@ export const VALID_ROLES = [
   "admissions",
   "teacher",
   "accounts",
-  "parent",
 ];
 
 /**

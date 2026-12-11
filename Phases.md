@@ -2,9 +2,9 @@
 
 **Status** · The React and Express scaffolds are in place. Phase 1 verification and later phases are pending.
 
-**First web milestone · Phases 1–7.** An administrator sets up a class, admissions enrols a child, the teacher marks attendance and publishes homework, accounts records a partial fee payment, and a linked guardian sees the correct records.
+**First web milestone · Phases 1–7.** An administrator sets up a class, admissions enrols a child, the teacher marks attendance and publishes homework, and accounts records a partial fee payment.
 
-**First Android milestone · Phase 8.** Reuse those verified web workflows through Capacitor for parents and teachers. Admin work stays on the web.
+**First Android milestone · Phase 8.** Reuse verified teacher web workflows through Capacitor for teachers. Admin work stays on the web.
 
 ## How to use this plan
 
@@ -57,19 +57,19 @@ The numbers give a suggested sequence. The dependency line identifies what actua
 
 **Done when** — A teacher marks one child present and leaves another unmarked. Reload preserves both states. A correction records the author and previous mark.
 
-### Phase 6 · Homework, notices and parent access
+### Phase 6 · Homework and notices
 
 **Depends on** — 5.
 
-**Build** — Publish homework and school notices to a defined audience. Provide a child switcher, attendance history and homework review in the parent web panel.
+**Build** — Publish homework and school notices to a defined audience. Provide attendance history and homework review per class and student.
 
-**Done when** — A parent switches between two linked children and sees each child's own attendance and homework. A direct request for an unrelated child is denied.
+**Done when** — A teacher publishes homework to an assigned section and school notices reach their intended audience. A request for an unassigned class is denied.
 
 ### Phase 7 · Invoices and manual collections
 
 **Depends on** — 4, 6.
 
-**Build** — Define charges, issue invoices, allocate a manual payment, print a receipt and show dues to the linked parent.
+**Build** — Define charges, issue invoices, allocate a manual payment and print a receipt.
 
 **Done when** — A ₹2,000 collection against ₹5,000 leaves ₹3,000 due. Retrying the same collection creates one receipt. Complete the first school-day walkthrough.
 
@@ -77,9 +77,9 @@ The numbers give a suggested sequence. The dependency line identifies what actua
 
 **Depends on** — 5–7.
 
-**Build** — Package the mobile web views with Capacitor. Parents view attendance, homework, dues, receipts and notices. Teachers mark attendance, assign homework and read notices.
+**Build** — Package the mobile web views with Capacitor. Teachers mark attendance, assign homework and read notices.
 
-**Done when** — On Android, a teacher publishes homework and a parent sees it after refresh. Check the same record on web, child switching, keyboard behaviour and Android Back.
+**Done when** — On Android, a teacher marks attendance or publishes homework and the web view shows the same record after refresh. Check keyboard behaviour and Android Back.
 
 ### Phase 9 · Timetable and lessons
 
@@ -111,7 +111,7 @@ The numbers give a suggested sequence. The dependency line identifies what actua
 
 **Build** — Publish the timetable for papers, enter and review marks, release results and notify affected users of schedule changes in the app.
 
-**Done when** — A parent sees a result only after publication. An absent student is distinguishable from a zero score. Previous-session results remain available after promotion.
+**Done when** — An authorised viewer sees a result only after publication. An absent student is distinguishable from a zero score. Previous-session results remain available after promotion.
 
 ### Phase 13 · Online exam attempts
 
@@ -161,13 +161,13 @@ The numbers give a suggested sequence. The dependency line identifies what actua
 
 **Done when** — Find a student's assigned stop, reject a room allocation over capacity, reconcile one hostel expense and close a visitor pass at checkout.
 
-### Phase 19 · Certificates, publishing and feedback
+### Phase 19 · Certificates and publishing
 
 **Depends on** — 4, 6, 10.
 
-**Build** — Generate student and staff certificates from authorised records. Publish school website content and manage private parent suggestions.
+**Build** — Generate student and staff certificates from authorised records and publish school website content.
 
-**Done when** — Print a certificate with the correct identity. Publish an achievement while keeping its draft revision private. A guardian can see the response to their suggestion.
+**Done when** — Print a certificate with the correct identity. Publish an achievement while keeping its draft revision private.
 
 ### Phase 20 · Pilot and release
 
@@ -197,7 +197,6 @@ The numbers give a suggested sequence. The dependency line identifies what actua
 | Examination | 12 |
 | Admission Management | 4 |
 | Online Classes | 11 |
-| Parents Panel | 6 |
 | Teacher Panel | 5 |
 | WhatsApp Sender | 15 |
 | SMS Sender | 15 |
@@ -220,7 +219,6 @@ The numbers give a suggested sequence. The dependency line identifies what actua
 | Website CMS | 19 |
 | Stock Section | 17 |
 | Manage Expenses | 16 |
-| Parents Suggestions | 19 |
 | Centralized System | 1 |
 | Admin Section | 2 |
 

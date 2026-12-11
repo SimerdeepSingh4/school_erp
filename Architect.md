@@ -9,7 +9,7 @@ Build one Express API with domain modules and one PostgreSQL database on Neon. T
 | Component | Responsibility |
 |---|---|
 | React + Vite web client | Role-based navigation, forms and reports. Use Tailwind CSS and shadcn/ui configured for JavaScript. |
-| Capacitor Android client | Package the mobile React views. Parents view attendance, homework, dues, receipts and notices. Teachers mark attendance, assign homework and read notices. |
+| Capacitor Android client | Package the mobile React views. Teachers mark attendance, assign homework and read notices. |
 | Node.js + Express API | Authenticate requests, validate input, enforce school and record access, execute domain rules and return responses. Keep database and provider credentials here or in the worker environment. |
 | Neon PostgreSQL | Store school records, permissions, financial transactions, audit events and delivery jobs. Prisma is the proposed ORM. Select its connection driver after confirming the hosting runtime. |
 | Private object storage | Hold documents, certificates, videos and submissions. Keep owner, audience, object key and publication status in PostgreSQL. The API authorises private downloads. |
@@ -77,11 +77,10 @@ school-erp/
 |---|---|---|
 | Administrator | Sign in, select the academic session, create a section and assign its teacher. | Admissions and teacher views use the same section and assignment. |
 | Admissions clerk | Review an application, approve it, select the class and link the guardian. | One enrolment appears on the class roster. A retried approval resolves to that enrolment. |
-| Teacher | Open an assigned class, mark attendance or publish homework. | The API checks the assignment. The linked parent can see the saved mark or published work after refresh. |
-| Accounts clerk | Find the student, select an invoice, record a collection and open its receipt. | A ₹2,000 collection on a ₹5,000 invoice leaves ₹3,000 due in both accounts and parent views. |
-| Parent | Sign in, select a linked child, then open attendance, homework, dues, receipts or notices. | Every child-specific query checks the guardian relationship. Changing children clears the previous child's data while the next view loads. |
+| Teacher | Open an assigned class, mark attendance or publish homework. | The API checks the assignment. The saved mark or published work is visible on web and Android after refresh. |
+| Accounts clerk | Find the student, select an invoice, record a collection and open its receipt. | A ₹2,000 collection on a ₹5,000 invoice leaves ₹3,000 due. |
 
-The first Android release exposes the parent and teacher workflows through the same React views and API. Teachers mark attendance, assign homework and read notices. Administrative work stays on the web.
+The first Android release exposes the teacher workflows through the same React views and API. Teachers mark attendance, assign homework and read notices. Administrative work stays on the web.
 
 ## Application boundaries
 
@@ -107,9 +106,9 @@ A typical read starts when React requests a record. Express resolves the signed-
 | Teaching and assessment | Attendance, timetable periods, lesson plans, homework, assessed submissions, study materials, live classes, exam schedules, attempts and published results. |
 | Finance | Charges, invoices, collections, allocations, receipts, donations, expenses and gateway reconciliation. |
 | Employees and campus | HR records, payroll, performance, transport allocations, library copies and loans, hostel rooms, visitors and stock movements. |
-| Content and communications | Document metadata, certificates, public CMS content, internal notices, parent suggestions, delivery jobs and provider status. |
+| Content and communications | Document metadata, certificates, public CMS content, internal notices, delivery jobs and provider status. |
 
-Parent and teacher panels are views over these domains. For example, the parent balance comes from the same invoice allocations the accounts clerk sees. Public CMS publication requires an explicit public audience.
+Teacher panel is a view over these domains. Public CMS publication requires an explicit public audience.
 
 ## Core records and consistency
 
@@ -130,9 +129,9 @@ Verify migrations on an empty test database and, for an upgrade, on a database w
 
 ## Example request paths
 
-**Attendance.** A teacher selects a roster and date. The API checks the teacher's assignment, enrolment and session before recording the mark and audit entry. A parent requests the child's attendance through a separate guardian-authorised read. Refreshing on Android or web retrieves the same stored entry.
+**Attendance.** A teacher selects a roster and date. The API checks the teacher's assignment, enrolment and session before recording the mark and audit entry. Refreshing on Android or web retrieves the same stored entry.
 
-**Online payment.** The API creates a payment request for an invoice or donation. The gateway reports the outcome to a server endpoint. Verify the provider signature, amount, currency and reference, then record the confirmed payment once. The parent sees the receipt after the transaction commits. Duplicate callbacks return the recorded outcome.
+**Online payment.** The API creates a payment request for an invoice or donation. The gateway reports the outcome to a server endpoint. Verify the provider signature, amount, currency and reference, then record the confirmed payment once. Duplicate callbacks return the recorded outcome.
 
 **Notices and reminders.** Save publication and pending delivery jobs together. A worker resolves intended recipients, rechecks the outstanding balance for fee reminders, and records attempts and delivery outcomes. Deduplicate jobs by event, recipient and channel. Select retry limits and provider-specific handling when the provider is chosen.
 

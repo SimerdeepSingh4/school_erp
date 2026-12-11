@@ -5,9 +5,9 @@
 
 ## Product goal
 
-Give school staff one place to manage student, academic, financial and campus records. An admission clerk should enter a student's details once. Teachers should then see that student on the correct class roster, accounts staff should be able to issue an invoice, and a linked parent should see the child's attendance and fee balance.
+Give school staff one place to manage student, academic, financial and campus records. An admission clerk should enter a student's details once. Teachers should then see that student on the correct class roster, and accounts staff should be able to issue an invoice and record payments.
 
-All 34 modules below belong to the agreed product scope. The first Android release has a narrower scope than the web platform. Suggested milestones and acceptance criteria describe intended behaviour and do not imply that features have shipped.
+All remaining modules below belong to the agreed product scope. The first Android release has a narrower scope than the web platform. Suggested milestones and acceptance criteria describe intended behaviour and do not imply that features have shipped.
 
 ## Target users and access
 
@@ -18,17 +18,15 @@ All 34 modules below belong to the agreed product scope. The first Android relea
 | Teacher | Work with assigned classes, record attendance, publish homework, assess work and enter marks. |
 | Accounts and HR staff | Manage fees, payments, expenses, payroll and staff records according to assigned permissions. |
 | Campus staff | Use the transport, library, hostel, visitor or stock functions assigned to them. |
-| Parent or guardian | View information for linked children, receive school notices and submit suggestions. |
 | Student | Access published learning materials, assignments, classes and exams through the web as enabled by the school. |
 
 ### First Android release
 
 | Role | Included actions |
 |---|---|
-| Parent | Select a linked child and view attendance, daily homework, fee dues, receipts and notices. |
 | Teacher | Select an assigned class, mark attendance, assign daily homework and read notices. |
 
-Administration stays on the web. Student Android access and live GPS tracking are deferred. Fee payment through the gateway remains in the overall product scope. The first parent app covers viewing dues and receipts.
+Administration stays on the web. Student Android access and live GPS tracking are deferred. Fee payment through the gateway remains in the overall product scope.
 
 ## Functional scope
 
@@ -42,14 +40,13 @@ Administration stays on the web. Student Android access and live GPS tracking ar
 | 6 | Examination | Define exams and subjects, enter marks, review results and publish them to authorised users. |
 | 7 | Admission Management | Accept online applications, track progress, automate agreed status transitions and convert an approved application into an enrolment. |
 | 8 | Online Classes | Schedule live virtual classrooms and allow assigned students and teachers to join and interact. |
-| 9 | Parents Panel | Show each linked child's progress, attendance and published school announcements. |
 | 10 | Teacher Panel | Give teachers class administration, grading and performance views scoped to their assignments. |
 | 11 | WhatsApp Sender | Deliver school updates to selected recipients and record provider delivery status where available. |
-| 12 | SMS Sender | Send SMS notices to selected parents, students and staff and track delivery outcomes. |
+| 12 | SMS Sender | Send SMS notices to selected students and staff and track delivery outcomes. |
 | 13 | Payment Gateway Integration | Accept tuition, donations and other payments online. Reconcile confirmed payments to the appropriate account and receipt. |
-| 14 | Android Applications | Deliver the parent and teacher workflows defined above through Capacitor. |
+| 14 | Android Applications | Deliver the teacher workflows defined above through Capacitor. |
 | 15 | Assignments | Create assessed work, distribute it to a class, collect submissions and return evaluations. |
-| 16 | Daily Homework | Publish dated class or subject homework, track review and make it visible to parents. |
+| 16 | Daily Homework | Publish dated class or subject homework and track review. |
 | 17 | Study Videos | Upload, organise and publish instructional videos for eligible students. |
 | 18 | Online Exam | Set up questions and exam windows, control student attempts, capture submissions and grade answers. |
 | 19 | Exam Schedule | Publish papers, dates and times and alert affected users when the schedule changes. |
@@ -65,7 +62,6 @@ Administration stays on the web. Student Android access and live GPS tracking ar
 | 29 | Website CMS | Let authorised staff publish school news, notices and achievements to the public website. |
 | 30 | Stock Section | Record receipts, issues and available quantities for uniforms, supplies and other inventory. |
 | 31 | Manage Expenses | Record expenses by category and compare spending with budgets. |
-| 32 | Parents Suggestions | Let parents submit feedback and authorised staff review and respond. |
 | 33 | Centralized System | Share student, employee, session and class identifiers across modules so updates reach the correct downstream records. |
 | 34 | Admin Section | Manage accounts, roles, permissions and school settings. Record changes to sensitive records and access grants. |
 
@@ -77,7 +73,6 @@ Deliver one complete workflow on the web before adapting the same screens for An
 2. Admissions staff approve an application, enrol the student in that section and link a guardian.
 3. The teacher opens the class roster, marks attendance for a date and assigns homework.
 4. Accounts staff issue a fee invoice, record a collection and generate a receipt.
-5. The parent signs in and sees the correct child's attendance, homework, dues and receipt. A published school notice appears for its intended audience.
 
 ### Acceptance checks
 
@@ -85,21 +80,19 @@ Deliver one complete workflow on the web before adapting the same screens for An
 |---|---|
 | Enrolment retry | Processing the same approved application twice creates one student and one enrolment for that session. |
 | Attendance correction | Correcting an entry updates the student's attendance for that date and class and records who changed it. |
-| Parent with two children | Switching children shows the selected child's attendance, homework and fees. A request for an unrelated student's record is denied by the API. |
 | Assigned teacher | A teacher can update their assigned class. The API rejects a write for an unassigned class even if the request includes a valid student ID. |
 | Partial collection | A ₹2,000 collection against a ₹5,000 invoice produces a ₹2,000 receipt and leaves ₹3,000 outstanding. |
 | Session rollover | Moving a student into next year's class preserves the previous year's attendance and results under the original enrolment. |
-| Android parity | A teacher's attendance or homework update appears for the linked parent after refresh, whether it was entered on web or Android. |
+| Android parity | A teacher's attendance or homework update appears on the web view after refresh, whether it was entered on web or Android. |
 
 ## Pilot evaluation
 
-School staff can evaluate the first release with a test class, two guardians and one accounts user. Record whether staff can complete the admission-to-receipt workflow, how many times they re-enter the same student details, and whether the parent sees the correct child after switching accounts or children. A duplicate enrolment, duplicate receipt or disclosure of another child's records fails the pilot check.
+School staff can evaluate the first release with a test class, an admissions clerk, a teacher and one accounts user. Record whether staff can complete the admission-to-receipt workflow and how many times they re-enter the same student details. A duplicate enrolment or duplicate receipt fails the pilot check.
 
 | School task | Evidence to review |
 |---|---|
 | Morning registration | Compare the teacher's submitted count with the class roster. An untouched entry stays unmarked. |
 | Fee counter | Match invoice amount, collection, receipt and remaining balance. Retrying a confirmed transaction produces one receipt. |
-| Parent update | Publish homework to one section. A linked guardian sees the item for the intended child after refresh. |
 | Year-end review | Retrieve last year's attendance and published marks after promoting a student. Each record retains its original class and session. |
 
 ## Technology decisions

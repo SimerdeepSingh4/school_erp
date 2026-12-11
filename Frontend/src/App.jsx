@@ -1,5 +1,6 @@
 import { useAuthSession } from "@/features/auth/hooks/useAuthSession.js";
 import { LoginPage } from "@/features/auth/pages/LoginPage.jsx";
+import { SessionLoadingPage } from "@/features/auth/pages/SessionLoadingPage.jsx";
 import { WorkspacePage } from "@/features/workspace/pages/WorkspacePage.jsx";
 
 const App = () => {
@@ -12,11 +13,7 @@ const App = () => {
   } = useAuthSession();
 
   if (isCheckingSession) {
-    return (
-      <main className="grid h-screen place-items-center bg-[#f7fbfa] text-sm text-[#5b6b69]">
-        Checking session...
-      </main>
-    );
+    return <SessionLoadingPage />;
   }
 
   if (user && token) {
