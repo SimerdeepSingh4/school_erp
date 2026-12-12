@@ -187,6 +187,8 @@ export function ClassesAndSections({
   defaultSectionCapacity,
   onSelectClass,
   onAddClasses,
+  openClassSetup,
+  onClassSetupDismissed,
   onAddSections,
   onDeleteClass,
   onDeleteSection,
@@ -194,7 +196,7 @@ export function ClassesAndSections({
   busy,
   closed,
 }) {
-  const [editor, setEditor] = useState(null);
+  const [editor, setEditor] = useState(openClassSetup && !closed ? "classes" : null);
   const [sectionToEdit, setSectionToEdit] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [writeError, setWriteError] = useState("");
@@ -217,6 +219,7 @@ export function ClassesAndSections({
 
   const closeEditor = () => {
     if (busy) return;
+    if (editor === "classes" && openClassSetup) onClassSetupDismissed();
     setWriteError("");
     setEditor(null);
     setSectionToEdit(null);

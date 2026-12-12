@@ -1,8 +1,10 @@
+import { lazy, Suspense } from "react";
 import { useAuthSession } from "@/features/auth/hooks/useAuthSession.js";
 import { LoginPage } from "@/features/auth/pages/LoginPage.jsx";
 import { SessionLoadingPage } from "@/features/auth/pages/SessionLoadingPage.jsx";
-import { WorkspacePage } from "@/features/workspace/pages/WorkspacePage.jsx";
 import { PasswordRecoveryPage } from "@/features/auth/pages/PasswordRecoveryPage.jsx";
+
+const WorkspacePage = lazy(async () => ({ default: (await import("@/features/workspace/pages/WorkspacePage.jsx")).WorkspacePage }));
 
 const App = () => {
   const {
@@ -29,7 +31,9 @@ const App = () => {
 
   if (user && token) {
     return (
-      <WorkspacePage user={user} token={token} initialSchool={school} onSignOut={handleSignOut} />
+      <Suspense fallback={<SessionLoadingPage message="Opening workspace…" />}>
+        <WorkspacePage key={user.id} user={user} token={token} initialSchool={school} onSignOut={handleSignOut} />
+      </Suspense>
     );
   }
 

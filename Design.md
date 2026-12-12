@@ -1,179 +1,128 @@
-# School ERP design guide
+# School ERP design system
 
-**Planning specification · 5 December 2026 · Web and Capacitor Android**
+This guide defines the approved forest-green workspace for the React web app and the responsive views shared with the future Capacitor client. It accompanies [the product requirements](PRD.md), [architecture](Architect.md), [phase plan](Phases.md), and [contributor rules](Rules.md).
 
-Design the first release around teachers and office staff. At morning registration, a teacher needs to know whose attendance is still unmarked. At the fee counter, a cashier needs to distinguish two students with the same name before accepting money. These tasks set the hierarchy, density and language for the rest of the ERP.
+## Visual direction
 
-This guide proposes a visual direction for the from-scratch build. Use the companion documents for product scope, delivery order, system boundaries and data access. [PRD.md](PRD.md) · [Phases.md](Phases.md) · [Architect.md](Architect.md) · [Rules.md](Rules.md)
+The administrator works from a compact, paper-white surface. Forest green anchors navigation and a few primary surfaces. Lime marks a selected destination, an active period, or a small progress highlight. Warm neutral surfaces distinguish queues and contextual detail. The heading, the relevant record, and its next action establish the hierarchy. Use consistent edges and typography to make dense work easy to scan.
 
-## Visual system
+The approved references were supplied as two inline images. Standalone image files were unavailable in the project workspace.
 
-Use a light, paper-like canvas, dark ink, ruled registers and one deep blue action colour. A school crest, if supplied, belongs in the shell and official documents. Leave space around names, amounts and deadlines. Those are the elements users compare most often.
+| Reference | Composition |
+| --- | --- |
+| Operational cockpit, first image | Forest rail, white command bar, a flexible main area and a warm right panel. Headline totals lead into a time-ordered schedule and a compact ledger. The right panel keeps filters, actionable records, and upcoming dates within reach. |
+| Executive overview, second image | The same rail and command bar. A wide top row holds two summary panels and a warm queue summary. The full-width timeline separates the top row from a split ledger and event list. |
 
-| Semantic token | Proposed value | Usage |
-|---|---|---|
-| Canvas / surface | #F5F6F8 / #FFFFFF | Page backdrop and working surfaces. Use a single surface for a whole register. |
-| Primary / secondary text | #182333 / #4D5C6C | Names, totals and headings / supporting labels and metadata. |
-| Divider / control outline | #DCE1E7 / #758291 | Quiet row separators / visible boundaries around editable controls. |
-| Action / selected background | #234878 / #EAF0F8 | Primary button with white text, active link, selected navigation. Pair selection with weight or a marker. |
-| Success | #226247 on #EAF4ED | Confirmed payment, published work or completed submission. Include a text label. |
-| Attention | #80520D on #FFF3DA | Outstanding action, incomplete register or approaching deadline. |
-| Error | #A22C34 on #FBECEF | Failed save, invalid field or overdue exception. Place the explanation beside the affected item. |
+The dark frame around the supplied references was their presentation canvas. The ERP uses a light sage backdrop and fills the browser. The spacing, width relationships, and surface colours in the references take priority over the sample data. Only authorised, live records appear as facts.
 
-**Type.** Use locally served Source Sans 3 with system sans-serif fallback. Use body text at 16px, table text and form labels at 14–16px, metadata at 13px, section headings at 20px and page titles at 28–32px. Use 400, 600 and 700 weights. Use tabular numerals in fee ledgers, roll numbers and marks. Right-align quantities and money. Keep names left-aligned. Format rupees with Indian digit grouping and dates unambiguously, such as 4 Dec 2026.
+## Tokens
 
-**Spacing and shape.** Use a 4px spacing unit. Start with 24–32px desktop page padding, 16px phone padding, 16–24px between sections and 8px between related controls. Use 6px radii on controls and 10px on panels. Reserve shadows for content floating above the page, such as a menu or dialog. Use a single outline icon family at 18–20px. Pair unfamiliar actions with words.
+Set colour roles in [Frontend/src/index.css](Frontend/src/index.css) and consume them through its Tailwind theme. Web and Android-friendly views use the same tokens.
 
-### Typography scale
+| CSS variable | Value | Role |
+| --- | --- | --- |
+| --background | #F3F4EF | Application backdrop |
+| --card, --popover, --secondary | #FFFFFF | Main surface, overlay and secondary controls |
+| --rail | #173D35 | Navigation and the prominent summary panel |
+| --rail-foreground | #E5EFE8 | Text and icons on green |
+| --rail-active | #35584C | Selected and hovered rail item |
+| --primary, --ring | #246B5B | Primary action and focus |
+| --primary-hover | #1B5347 | Pressed or hovered primary action |
+| --primary-foreground | #FFFFFF | Primary button text |
+| --lime | #DCE7AF | Emblem, progress highlight and selected rail text |
+| --warm | #F1EFE6 | Contextual area and queue summary |
+| --foreground, --card-foreground | #192722 | Main text |
+| --muted-foreground | #58645D | Supporting text on light surfaces |
+| --muted | #F6F7F3 | Table heads, search surface and grouped rows |
+| --border | #E0E4DE | Panels and row dividers |
+| --input | #748078 | Input outline |
+| --accent / --accent-foreground | #EAF1DE / #193E32 | Selected and current records on light surfaces |
+| --success / --success-surface | #226247 / #EAF4ED | Saved, paid and completed |
+| --warning / --warning-surface | #74500B / #F6F0DB | Attention and pending |
+| --destructive / --error-surface | #A22C34 / #FBECEF | Invalid, failed and destructive |
+| --info / --info-surface | #285F75 / #EAF4F6 | Informational messages |
+| --disabled / --disabled-surface | #656F68 / #E9ECE7 | Unavailable controls |
+| --radius | 0.5rem | Default control radius |
+| --shadow-overlay | 0 10px 30px #19272224 | Floating dialogs and menus |
 
-| Style | Size / line height | Weight | Example |
-|---|---|---|---|
-| Page title | 32 / 40px desktop, 28 / 36px phone | 600 | Attendance register |
-| Section title | 20 / 28px | 600 | Outstanding invoices |
-| Body and editable value | 16 / 24px | 400 | Student name or amount entered |
-| Register row | 14 / 20px desktop, 16 / 24px phone | 400 | Class 8B, admission number and student name |
-| Field label and button | 14 / 20px | 600 | Amount received, Issue receipt |
-| Supporting detail | 13 / 18px | 400 | Last updated, receipt reference |
-| Financial total | 24 / 32px | 600 | ₹1,24,500 outstanding |
+Pair semantic colours with a label or an icon. Use the stronger input outline on editable controls. Keep a visible 2 px focus indicator and test normal text at 4.5:1 or greater.
 
-Implement sizes in rem so text respects the user's settings. Allow long names to wrap on detail pages. Keep an amount and its currency symbol on one line. Use sentence case for headings, buttons and statuses. A report's date range belongs beside its title.
+### Typography and measurements
 
-### Theme tokens for the React client
+- Use Source Sans 3 with system sans-serif fallback. It provides compact, readable numerals and labels with the existing locally bundled weights of 400, 600, and 700.
+- Main figures use 32/36 px, weight 700, and tabular numerals. Page headings use 26–28/32 px at 700. Panel headings use 16/22 px at 600 or 700.
+- Default workspace text is 14/20 px. Tables, navigation and secondary labels use 13/18 or 12/16 px. The rail label uses 11/14 px. Form inputs use 16 px on mobile to keep them readable during entry.
+- Use a 4 px spacing unit. Typical gaps are 8 px within controls, 12 px between related panels, and 16–24 px between regions. Workspace margins are 16 px on small screens and 24 px on desktop.
+- Controls have 8 px radius, panels have 10 px, and the shell has 14 px. Panels use a border and surface. Reserve elevation for overlays.
+- Use 16 px Lucide icons in controls, 18 px in the desktop rail and 20 px for compact mobile navigation. Workspace controls are 32–36 px high on desktop. Allow at least 44 px for common mobile actions. Table rows use a minimum target of 42 px and grow for wrapped content.
 
-Define the palette once in the shared stylesheet. Use semantic tokens in Tailwind utilities and shadcn/ui components so the web and Capacitor views render the same states.
+## Shell and navigation
 
-```css
-:root {
-  color-scheme: light;
-  --background: #f5f6f8;
-  --card: #ffffff;
-  --foreground: #182333;
-  --muted-foreground: #4d5c6c;
-  --border: #dce1e7;
-  --input: #758291;
-  --primary: #234878;
-  --primary-foreground: #ffffff;
-  --primary-hover: #19385f;
-  --accent: #eaf0f8;
-  --accent-foreground: #234878;
-  --ring: #234878;
-  --success: #226247;
-  --success-surface: #eaf4ed;
-  --warning: #80520d;
-  --warning-surface: #fff3da;
-  --destructive: #a22c34;
-  --error-surface: #fbecef;
-  --font-ui: "Source Sans 3", system-ui, sans-serif;
-}
-```
+[AppShell](Frontend/src/components/layout/AppShell.jsx) wraps authenticated web views and reserves a 68 px rail at desktop and tablet widths. Main content uses the available width. The light frame has 12 px outer padding and 10 px between rail and work surface from 768 px upward. A narrow screen uses a fixed bottom strip, a wrapped command bar and safe-area padding. Each label remains visible. The desktop rail and command bar stay reachable during scrolling. A skip link moves focus to the main content.
 
-### Component states
+The rail shows a school emblem followed by available destinations in task order. Use a single clear selected colour and an accessible current marker. A role may see Overview, People, Academics, Finance, Campus, or Admin where a destination exists. Add Communications when a live communications workflow is available. A route must appear in the user's authorised navigation registry before it can be selected or searched. Server routes continue to enforce role and record scope.
 
-| Component | Default and interaction | School-specific example |
-|---|---|---|
-| Primary button | Deep blue fill, white label, darker hover. Keep the button width stable while saving. | “Save attendance” becomes “Saving…” while the request is in flight. Confirm only when the API acknowledges the write. |
-| Secondary button | White surface, visible outline and dark label. Give keyboard focus a 2px ring with a 2px offset. | “Preview receipt” sits beside the primary collection action. |
-| Input | Persistent label, visible control outline and a distinct focus ring. An invalid field gets an error outline and an associated inline message. | “Enter an amount greater than ₹0.” Keep the cashier's entered value visible. |
-| Register row | White surface and a thin bottom rule. Use a light blue wash for selection and expose the selected state to assistive technology. | When two students share a name, show both admission numbers before selection. |
-| Status label | Plain text for routine states. Add a tinted surface when a state needs attention, and keep the label meaningful without colour. | “Unmarked”, “Payment pending” and “Save failed” each describe a different next action. |
+The command bar presents breadcrumbs, global search, the academic session selector, Quick Create, and the account menu. Use slash separators and one current breadcrumb. The overview uses the school name and Overview, while nested views add their module and page labels. Keep the descriptive page heading in the content area. Search matches permitted destinations and relevant records from the existing workspace snapshot. The keyboard shortcut is Ctrl+K or Command+K. Selecting a result opens its context. The account menu shows the person's identity, role and sign-out action. Quick Create lists actions supported by the current accounts and setup data. A selection in the global session selector applies to the current overview or operational view. The academic session stays identifiable in forms and historical records.
 
-## Navigation across 34 modules
+Use [ModuleNavigation](Frontend/src/components/layout/ModuleNavigation.jsx) for secondary section links. At narrow widths allow the row to scroll visibly. Preserve active session, search terms, selected records, and applicable filters during ordinary navigation. Close transient menus and dialogs with Escape, and return focus to the invoking control.
 
-Desktop shell: a roughly 224px sidebar carries school identity and permitted destinations. The header carries the academic session and signed-in identity. On wide screens, place the page title, current scope and primary action above the working surface. Preserve the selected session and relevant filters when a user opens a record and returns. Scope the session picker only to records that depend on an academic year.
+## Layout patterns
 
-| Navigation group | Destinations and placement |
-|---|---|
-| People | Students, Admission Management and Employees. Staff profiles link to authorised HR and payroll views. |
-| Teaching and exams | Daily Homework, Assignments, Time Table, Lesson Planner, Study Center, Study Videos, Online Classes, Examination, Online Exam and Exam Schedule. Attendance is a direct teacher task. |
-| Finance | Fees, Manage Expenses and payment reconciliation from Payment Gateway Integration. Gateway setup sits in restricted settings. |
-| Campus | Transportation, Library, Hostel Management, Visitor Pass, Stock Section, Documents and Certificate Wizard. |
-| Communications | Notices, WhatsApp Sender, SMS Sender and Website CMS. Distinguish public notices from school-only notices at publication. |
-| Setup | Masters, Session Management and Admin Section. Role permissions determine the visible destinations. |
-| Across the platform | Teacher Panel is a role-specific workspace. Android Applications use the same records. Centralized System describes shared data and needs no navigation item. |
+### Executive overview
 
-Expand the active group. Frequent destinations can sit above the grouped list. If module search is implemented, index only destinations the current user can access. Hide future modules from production navigation until their workflows exist.
+Use a 1.25:1:0.75 desktop summary grid with a dark primary card, light summary, and warm queue. Place the school-day timeline across the full row. Follow it with a 1.4:1 split between the ledger and notices or events. The work surface is white. At tablet widths let the queue occupy a full row when necessary. At phone widths stack the panels in reading order.
 
-## Core screens
+The administrator overview includes monthly fee collections, attendance, pending actions, a school-day timeline, recent fee collections, and school notices and events. The current setup phase supplies the session, class, linked staff and assignment data. Pending actions reflect setup gaps. The ledger, attendance and timetable show a clear availability state until their phase APIs provide records. Use the dated items available from academic sessions to identify upcoming boundaries. Fee or attendance progress graphics require a real numerator and denominator.
 
-### Administrator home
+### Operational cockpit
 
-Lead with the work queue. At desktop width give approximately two thirds of the content area to pending work and one third to today's school schedule or notices. A queue row has a specific task, class or owner, relevant time and a direct action. Example fixture: “Class 8B · Attendance unsubmitted · Open register.” Place a short summary above it only when the data is available. “4 of 18 registers pending” opens those four registers. An empty queue can simply say “All registers submitted for today.” School-wide trends belong in a report with a period, denominator and access to the underlying data.
+Use [WorkspaceColumns](Frontend/src/components/layout/WorkspaceColumns.jsx) for a roughly 2:1 work area and a warm contextual panel. The right side can remain sticky below the command bar on wide screens. Place it after the work area on narrow screens. The operations overview uses it for a filterable action queue and upcoming events. The staff directory uses it for the selected staff record. Reuse the same header, table, button and feedback styles across both compositions.
 
-### Admissions and student directory
+### Phase-specific workspaces
 
-Use a searchable table with name, admission number, class/section and enrolment status. Provide filters for session, class and application state as applicable. Preserve filters and scroll position when returning from a profile. Show identifying details before an enrolment confirmation. After success, offer “Open student profile”. The profile header carries identity and current enrolment. Attendance, academics, fees and documents sit in permission-filtered sections. When viewing a previous year, repeat its label near the history. Two children with the same name must remain distinguishable without opening both profiles.
+- **Students and employees.** Start with a searchable table. Keep filters and allowed bulk actions above it. Open related records or a structured detail view next to the table. The current People area lists staff identities from school setup. The students workspace will use admission number, class, status and authorised guardian details when Phase 4 ships.
+- **Admissions.** Use a status queue, selected applicant details and associated documents. Keep the next authorised step within the current record view.
+- **Fee collection and accounting.** Place student lookup and an outstanding invoice ledger in the work area. The right panel holds applied amounts, method, exact remaining balance and confirmation. Receipt number marks a completed payment. Show currency using the school's locale and exact stored amounts.
+- **Attendance.** Start with class, section, and date controls. Use a compact roster, a labelled progress indicator and a persistent save action. Preserve untouched, unsaved, marked, and failed states.
+- **Timetable.** Use the wide layout for the period grid and class or teacher filters. Use a warning marker with text to identify conflicts. Keep each period, teacher, class, and room attributable.
+- **Exams.** Keep session, exam and subject visible in editable marks registers. Expose draft, review and publication states as clear actions with appropriate version context.
+- **Payroll, library, transport, hostel, inventory, expenses, communications and website CMS.** Use a list, filtered queue or schedule for the primary view. Use details for the next operation, status changes and audit context. Show availability, assignment, date and ownership only where they affect the workflow. Differentiate private drafts, queued work, and published material.
 
-### Teacher attendance
+## Shared components
 
-Display class, section, date and, if the school adopts period attendance, the period. Use a roster ordered by roll number. Each row shows roll, name and clearly labelled options. Start untouched records as “Unmarked”. A deliberate “Mark remaining present” action shows the number affected and preserves existing marks. Keep progress near the save button, such as “31 of 34 marked”. Distinguish unsaved edits, saving, saved and failed. Retain edits on failure, allow retry and warn before switching class with unsaved work. A correction to a submitted register exposes the changed entry and its audit details to authorised staff.
+| Component or styling | Location and use |
+| --- | --- |
+| AppShell and its navigation | [Frontend/src/components/layout](Frontend/src/components/layout). Pass the allowed navigation items and the selected session. Use WorkspaceColumns for a persistent contextual area. |
+| PageHeader | [Frontend/src/components/layout/PageHeader.jsx](Frontend/src/components/layout/PageHeader.jsx). One title, optional record or date context, and a compact action group. |
+| Panel, Table and DataState | [Frontend/src/components/ui/workspace.jsx](Frontend/src/components/ui/workspace.jsx). Use for a bordered surface, a semantic table with scoped headers, and a compact loading, empty or error state. |
+| Button | [Frontend/src/components/ui/button.jsx](Frontend/src/components/ui/button.jsx). Use default for the main action, outline for secondary actions, ghost for inline tools, and destructive for irreversible changes. Use a visible label for unfamiliar actions. |
+| ModalDialog | [Frontend/src/components/ui/ModalDialog.jsx](Frontend/src/components/ui/ModalDialog.jsx). Use for keyboard-accessible search, short confirmation or focused forms. Give it a name, a description when necessary and an explicit initial focus target. |
+| Admin overview | [Frontend/src/features/workspace/pages/AdminOverview.jsx](Frontend/src/features/workspace/pages/AdminOverview.jsx). Its two compositions share summaries and the queue. |
+| Staff directory | [Frontend/src/features/workspace/pages/StaffDirectory.jsx](Frontend/src/features/workspace/pages/StaffDirectory.jsx). Reuse its filtered table and persistent record preview for future directories. |
 
-### Fees and receipts
+Typical table contents are a caption for assistive technology, stable column headings, text cells for records, and tabular right-aligned numbers for counts and money. Put row actions beside the affected record. Let tables with many columns scroll within their panel. Add pagination when a server supports bounded pages. Keep real filter state when displaying details, retrying, or coming back from a record.
 
-Use three steps in one workspace: find student, select invoice, record collection. Show name, admission number, class and invoice reference above the amount field. Align invoiced, previously paid, collecting now and remaining due in one numeric column. For a ₹5,000 unpaid invoice, entering ₹2,000 should preview ₹3,000 remaining. Label the action “Record ₹2,000 payment”. Display the receipt number only after confirmation. Show a pending gateway payment with its reference and current state. Keep receipts printable with school identity, date, student, allocation, amount, mode and receipt number. Remove application navigation from print.
+Group form fields by task. Keep labels visible and associate hints and invalid messages with controls. Preserve form values on failure. Use a clear verb on submit. Disable only dependent actions during saving and announce the saved result after the server confirms. Confirm destructive operations in a named dialog, describe the affected record and consequence, and place initial focus on Cancel.
 
-### Teacher Android
+Loading states use a stable region and a live status message. An empty state describes missing records and gives the next available action. An error state preserves valid context and offers retry when possible. An unavailable feature shows the missing capability in text. Disabled controls use their native disabled state and preserve the control's label. Status indicators combine text with colour.
 
-| Surface | First screen | Interaction detail |
-|---|---|---|
-| Teacher | Today's assigned classes in time order with each register's state. | Offer Classes, Homework and Notices. Open a roster or homework composer from a class to prefill its audience. Return to the original class after saving. |
+## Role and Android patterns
 
-Keep controls reachable above the Android system inset. Give common tap targets at least 44 × 44 CSS pixels. A narrow roster can put controls beneath each student's name. Keep system Back predictable and preserve drafts when the keyboard opens. The first mobile release covers teachers. Administration stays on the web.
+| Role | Entry and priorities |
+| --- | --- |
+| Administrator | Executive overview, actionable setup queue, class and session configuration, staff and school settings. |
+| Teacher | Assigned classes for the selected session. Show today's timetable, attendance, homework, assignments, marks and notices as their phase APIs arrive. Use the server's assignment scope. |
+| Parent | Use an authorised child selector, then attendance, homework, dues and receipts, progress and notices. Guardian-account access depends on the student and guardian phase. |
+| Accounts | Start with finance. Add fee collection, pending dues, invoices, receipts, expenses and reconciliation as the finance APIs ship. |
+| Admissions and office | Lead with applications and authorised student records. Use the same People area and record-preview pattern. |
 
-## Patterns for later modules
+The first Android phase reuses assigned teacher views. Use bottom navigation, stacked panels, device safe areas, comfortable touch targets, and a predictable back action that preserves pending edits. Parent Android uses the same conventions when guardian access is available. Administration stays on the web. Capacitor packaging follows the applicable phase in [Phases.md](Phases.md).
 
-| Screen family | Design contract |
-|---|---|
-| Timetables, exam schedules and live classes | Week grid on desktop, day agenda on phones. Show class, teacher, room and time as text. On conflict, identify the two bookings and point to the editable field. |
-| Exams, marks and results | Separate draft, reviewed and published states. A marks grid supports keyboard entry, identifies missing marks and distinguishes an absent student from a score of zero. Preview the student-facing result before publication. |
-| Homework, assignments, videos and study materials | Group by class and subject. Show due date for work and publication date for material. Make the difference between saving a draft and publishing to a class explicit. |
-| Library, stock, hostel and transport | Start at the item, copy, room, route or allocation record. Show availability, current holder or occupant, and recent movement. Confirm a successful issue or allocation after the server accepts it. |
-| Payroll, expenses and HR | Use a period selector, approval state and aligned financial totals. Keep sensitive details out of dashboard previews and public exports. |
-| Messaging, feedback and website CMS | Place audience and channel beside the final action. Separate queued, sent, delivered and failed states as supported by the provider. Clearly label school-only and public publication. |
-| Documents, certificates and visitor passes | Provide an accurate print or file preview, issue details and a legible reference. Give each download or print button a specific label. |
+## Review checklist
 
-## Components, behaviour and accessibility
-
-- Build shared JSX components with React, Tailwind semantic tokens and shadcn/ui primitives. Start with a page header, scope selector, register table, labelled status, field error, amount summary and save bar. Add a component once a workflow needs it.
-- Use a drawer for quick inspection, a full page for multi-step financial or academic work and a dialog for a short decision. A destructive dialog names the record and consequence. Restore keyboard focus to the trigger when the dialog closes.
-- Provide persistent labels, visible keyboard focus and an accessible name for icon buttons. Label table headers and form groups semantically. Verify normal text contrast of at least 4.5:1 and visible controls and focus indicators against their surroundings. Use text alongside colour.
-- Design loading, first-use empty, zero search results, permission denied, validation failure, service failure and successful completion as separate states. Show “No students match Class 8B” with “Clear filters” for an empty search. Show “Couldn’t load the register” with “Retry” for a network failure. Announce save results to assistive technology without moving focus.
-- At 1280px, keep register filters, identity and primary action visible. At tablet widths collapse the sidebar to a labelled menu. At 360px, stack inputs and allow local horizontal scrolling only for genuinely two-dimensional data such as a marks grid. At 200% zoom, primary actions and error messages remain reachable.
-- Keep motion brief and functional. Honour reduced-motion preferences. Use inline progress for long uploads. Avoid masking a slow request with a decorative animation.
-
-## No AI slop — mandatory visual review
-
-Do not use any type of AI slop in the product UI. Reject a component when its only purpose is to make the page look busy, futuristic or “premium.” Apply the same standard to manually designed, template-derived and generated screens.
-
-| Reject in review | Expected treatment |
-|---|---|
-| Gradient mesh hero, glass panels, glowing borders, sparkles, ambient blobs or giant welcome banner | Start with the user's school task, current class, session or queue. |
-| A grid of interchangeable pastel KPI cards, each with a random icon or invented percentage | Use a compact register, agenda or exception list. Include a metric when its source, period and purpose are clear. |
-| Fake live indicators, invented activity, seeded charts on real accounts or decorative “AI-powered” labels | Show the recorded state and timestamp. Identify synthetic data in demos. |
-| Stock student photography, generated faces, emoji mascots or ornamental illustrations in operational screens | Use school-approved identity assets where needed and text initials when a profile photo is absent. |
-| Browser mockups inside dashboards, decorative numbering, repeated card headings or excessive pill badges | Use the screen space for names, amounts, deadlines and relevant actions. |
-| “Unlock insights”, “Seamless experience”, vague “Manage” buttons and motivational filler | Use task language such as “Review 3 applications”, “Issue receipt” or “Publish homework”. |
-| Hover-only actions, flashy page transitions or badges used as the sole explanation of state | Keep controls discoverable by mouse, keyboard and touch. Explain the state beside the affected record. |
-
-## Design acceptance before handoff
-
-1. Show the desktop work queue, the student directory, a partly marked register, a partial payment and both Android role homes using realistic synthetic records.
-2. Walk through two students with the same name and one guardian with two children. Confirm identity and scope stay visible through selection, loading and save.
-3. Test the attendance register with a long roster, an interrupted save and a correction. No row may silently turn present or appear saved before confirmation.
-4. Review the fee receipt at phone width and print size. Match the printed amount and remaining balance to the ledger.
-5. Inspect a 360px phone, a tablet and a 1280px desktop. Check keyboard-only navigation, zoom, readable status labels and focus after errors and dialogs.
-6. Remove every chart, badge, sentence or illustration that cannot be tied to navigation, a decision, an action or a school record. A finished screen may be quiet.
-## Research behind the design
-
-Reviewed in December 2026. Arbor's guide is dated 2026. The other entries are product or template references available during the review. Template publication dates vary.
-
-| Reference | Evidence reviewed | Decision for this ERP |
-|---|---|---|
-| [Arbor customer product guide, page 3](https://8475353.fs1.hubspotusercontent-na1.net/hubfs/8475353/1.%20Sales%20Enablement%20Hub/Brochures/Arbor%20Customer%20Product%20Guide%20for%20Schools.pdf#page=3) | The MIS dashboard distinguishes tasks, alerts and school notices. Attendance indicators carry school or time context. | Give outstanding work the largest area. Every count names its scope and opens the records behind it. |
-| [Our School Software fee screen](https://www.ourschoolsoftware.com/assets/shots/admin-fee-payment.jpg) | Student lookup, identity and balance appear together before the payment action. The screenshot also contains several competing navigation and action regions. | Preserve the lookup sequence. After selection, keep one student identity block and one financial summary visible throughout entry. |
-| [Our School Software attendance screen](https://www.ourschoolsoftware.com/assets/shots/admin-attendance.jpg) | Class, section and date sit above the roster. Named attendance options repeat per row and the action to save is visible. | Put context at the top and progress beside the save action. On phones give the roster the full width. |
-| [PreSkool dashboard template](https://preskool.dreamstechnologies.com/) | The template offers separate administrator and teacher dashboard layouts and role-specific detail pages. | Reuse one component system while giving each role a different first task and navigation order. |
-| [Edusync premium Figma template](https://elements.envato.com/school-management-admin-dashboard-6GXMW5K) | The listing describes a single 1440-pixel dashboard artboard with blue and yellow accents. | Use a broad desktop canvas to establish alignment. Design the smaller, empty, crowded and failed states independently. A single artboard cannot answer those questions. |
-
-Use these references for workflow and composition. Create original layouts, icons from a consistently licensed set, and school-approved branding.
-
-
+- Compare the overview against the executive reference and a contextual workspace against the operational reference.
+- Check 1280 px and 1440 px desktop widths, a typical 1024 px laptop or tablet and a 360 px phone. Verify zoom, keyboard navigation, focus return, local table scrolling and touch targets.
+- Test a working action, a failed request, a retry, and an empty school. Verify restricted roles can only reach the records and controls their API permissions allow.
+- Check counts, dates, financial values and queue sizes against source records. Avoid invented numbers and charts built from placeholders.
+- Keep the frame quiet and the content relevant. Avoid glass, gradients, glows, decorative backgrounds, filler badges, overlarge welcome copy, inconsistent cards, and decorative motion.
+- Use the shared tokens and components before extending them. Update this guide alongside any approved change to the visual system.

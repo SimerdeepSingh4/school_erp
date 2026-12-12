@@ -4,8 +4,8 @@ import { apiRequest } from "./client.js";
  * Fetch the active school's settings (admin-only).
  * @param {string} token
  */
-export function fetchSchoolSettings(token) {
-  return apiRequest("/api/v1/admin/settings", { token });
+export function fetchSchoolSettings(token, signal) {
+  return apiRequest("/api/v1/admin/settings", { token, signal });
 }
 
 /**

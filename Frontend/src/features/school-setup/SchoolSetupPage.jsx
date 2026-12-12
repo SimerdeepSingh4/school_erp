@@ -10,6 +10,8 @@ import {
   Users,
 } from "lucide-react";
 import { Button } from "@/components/ui/button.jsx";
+import { ModuleNavigation } from "@/components/layout/ModuleNavigation.jsx";
+import { PageHeader } from "@/components/layout/PageHeader.jsx";
 import { ClassesAndSections } from "./ClassesAndSections.jsx";
 import { RoomsSetup } from "./RoomsSetup.jsx";
 import { compareSchoolClasses } from "./schoolGradePresets.js";
@@ -21,7 +23,6 @@ import {
   setupCode,
   writeSchoolSetup,
 } from "@/api/setup.api.js";
-import { TeacherClassesPage } from "./TeacherClassesPage.jsx";
 
 const StaffRolesSelect = lazy(() => import("./StaffRolesSelect.jsx"));
 
@@ -42,7 +43,7 @@ const tabs = [
 ];
 
 const inputStyle =
-  "h-11 w-full rounded-md border border-input bg-white px-3 text-base text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+  "h-11 w-full rounded-lg border border-input bg-card px-3 text-base text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 const labelStyle = "grid gap-1.5 text-sm font-semibold";
 const cardStyle = "rounded-xl border border-border bg-card p-5 sm:p-6";
 
@@ -85,70 +86,24 @@ function Empty({ children }) {
   return <p className="py-5 text-sm text-muted-foreground">{children}</p>;
 }
 
-export function SchoolSetupPage({ token, schoolName, teacherView = false }) {
-  const [attempt, setAttempt] = useState(0);
-  const [result, setResult] = useState(null);
-  useEffect(() => {
-    const controller = new AbortController();
-    loadSchoolSetup(token, teacherView, controller.signal)
-      .then((data) => {
-        if (!controller.signal.aborted) setResult({ data });
-      })
-      .catch((error) => {
-        if (!controller.signal.aborted) setResult({ error: error.message });
-      });
-    return () => controller.abort();
-  }, [token, teacherView, attempt]);
-
-  if (!result)
-    return (
-      <p role="status">
-        Loading {teacherView ? "your classes" : "school setup"}…
-      </p>
-    );
-  if (result.error)
-    return (
-      <div className={cardStyle}>
-        <p role="alert" className="mb-3 text-destructive">
-          {result.error}
-        </p>
-        <Button
-          type="button"
-          onClick={() => {
-            setResult(null);
-            setAttempt(attempt + 1);
-          }}
-        >
-          Retry
-        </Button>
-      </div>
-    );
-  return teacherView ? (
-    <TeacherClassesPage {...result.data} />
-  ) : (
-    <SchoolSetupEditor token={token} schoolName={schoolName} initialData={result.data} />
-  );
-}
-
-function SchoolSetupEditor({ token, schoolName, initialData }) {
-  const [data, setData] = useState(initialData);
+export function SchoolSetupPage({
+  token, schoolName, data, setData, sessionId, setSessionId, busy, setBusy,
+  initialTab = "classes", initialClassId, create = false, campus = false,
+}) {
   const defaultSectionCapacity = data.defaultSectionCapacity ?? 60;
   const browserDate = useLocalDate();
   const today = data.today ?? browserDate;
   const lastBrowserDate = useRef(browserDate);
   const currentSession = data.sessions.find((session) => session.isCurrent);
-  const [busy, setBusy] = useState(false);
   const [refreshError, setRefreshError] = useState("");
   const writing = useRef(false);
   const [staffAccountId, setStaffAccountId] = useState("");
-  const [tab, setTab] = useState("classes");
+  const [tab, setTab] = useState(initialTab);
+  const [classCreationRequested, setClassCreationRequested] = useState(create && initialTab === "classes");
   const [schedulingSession, setSchedulingSession] = useState(false);
   const sessionNameRef = useRef(null);
-  // Keep the session being edited stable when the calendar day changes.
-  const [sessionId, setSessionId] = useState(
-    () => currentSession?.id ?? initialData.sessions[0]?.id ?? "",
-  );
-  const [classId, setClassId] = useState(initialData.classes[0]?.id ?? "");
+  const staffAccountRef = useRef(null);
+  const [classId, setClassId] = useState(initialClassId ?? data.classes[0]?.id ?? "");
   const [subjectDrafts, setSubjectDrafts] = useState({});
   const [assignmentSection, setAssignmentSection] = useState("");
   const [selectedStaffRoles, setSelectedStaffRoles] = useState([]);
@@ -156,6 +111,11 @@ function SchoolSetupEditor({ token, schoolName, initialData }) {
   const [notice, setNotice] = useState("");
   const [confirmClearSetup, setConfirmClearSetup] = useState(false);
   const [clearSetupError, setClearSetupError] = useState("");
+  const [previousSessionId, setPreviousSessionId] = useState(sessionId);
+  if (previousSessionId !== sessionId) {
+    setPreviousSessionId(sessionId);
+    setAssignmentSection("");
+  }
   const viewedSession = data.sessions.find(
     (session) => session.id === sessionId,
   );
@@ -193,10 +153,16 @@ function SchoolSetupEditor({ token, schoolName, initialData }) {
   const changeTab = (nextTab) => {
     if (tab === "staff" && nextTab !== tab) setSelectedStaffRoles([]);
     if (tab === "sessions" && nextTab !== tab) setSchedulingSession(false);
+    if (tab === "classes" && nextTab !== tab) setClassCreationRequested(false);
     setTab(nextTab);
     setError("");
     setNotice("");
   };
+
+  useEffect(() => {
+    if (create && initialTab === "sessions") sessionNameRef.current?.focus();
+    if (create && initialTab === "staff") staffAccountRef.current?.focus();
+  }, [create, initialTab]);
 
   useEffect(() => {
     if (lastBrowserDate.current === browserDate || busy) return;
@@ -211,7 +177,7 @@ function SchoolSetupEditor({ token, schoolName, initialData }) {
           setRefreshError("Could not refresh the school calendar.");
       });
     return () => controller.abort();
-  }, [browserDate, busy, token]);
+  }, [browserDate, busy, setData, token]);
 
   const reload = async () => {
     setBusy(true);
@@ -418,40 +384,11 @@ function SchoolSetupEditor({ token, schoolName, initialData }) {
     else setConfirmClearSetup(false);
   };
 
-  const sessionSelect = (
-    <Field label="Academic session">
-      <select
-        className={inputStyle}
-        value={sessionId}
-        disabled={busy || !data.sessions.length}
-        onChange={(event) => {
-          setSessionId(event.target.value);
-          setAssignmentSection("");
-          setError("");
-          setNotice("");
-        }}
-      >
-        {!data.sessions.length && <option value="">No sessions</option>}
-        {data.sessions.map((session) => (
-          <option key={session.id} value={session.id}>
-            {session.name}
-            {session.id === currentSession?.id ? " · Current" : ""}
-          </option>
-        ))}
-      </select>
-    </Field>
-  );
-
   return (
-    <div className="space-y-5">
-      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-5">
-        <div>
-          <h1 className="text-3xl font-bold">School setup</h1>
-        </div>
-        <div className="flex w-full flex-wrap items-end gap-3 sm:w-auto">
-          {["classes", "subjects", "assignments"].includes(tab) && (
-            <div className="w-full sm:w-56">{sessionSelect}</div>
-          )}
+    <div className="space-y-4">
+      <PageHeader title={campus ? "Rooms" : "School setup"}
+        context={!campus && ["classes", "subjects", "assignments"].includes(tab) ? viewedSession?.name : undefined}
+        actions={!campus && <>
           {data.clearSetupEnabled && (
             <Button
               type="button"
@@ -471,8 +408,8 @@ function SchoolSetupEditor({ token, schoolName, initialData }) {
               Start the API with <code>npm run dev:backend</code> to clear setup data.
             </p>
           )}
-        </div>
-      </header>
+        </>}
+      />
       {confirmClearSetup && (
         <SetupDialog
           title="Clear setup data?"
@@ -497,25 +434,8 @@ function SchoolSetupEditor({ token, schoolName, initialData }) {
           </div>
         </SetupDialog>
       )}
-      <div className="flex flex-col gap-5 lg:flex-row">
-        <nav
-          aria-label="School setup"
-          className="flex w-full gap-1 overflow-x-auto rounded-xl border border-border bg-card p-2 lg:w-48 lg:shrink-0 lg:flex-col lg:self-start"
-        >
-          {tabs.map(({ id, label, icon: Icon }) => (
-            <button
-              key={id}
-              type="button"
-              aria-current={tab === id ? "page" : undefined}
-              disabled={busy}
-              onClick={() => changeTab(id)}
-              className={`flex shrink-0 items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-semibold focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring ${tab === id ? "bg-accent text-primary" : "text-muted-foreground hover:bg-muted"}`}
-            >
-              <Icon size={17} aria-hidden="true" />
-              {label}
-            </button>
-          ))}
-        </nav>
+      <div className="space-y-4">
+        {!campus && <ModuleNavigation label="School setup sections" items={tabs} current={tab} onSelect={changeTab} disabled={busy} />}
         <div className="min-w-0 flex-1 space-y-5">
           {refreshError && (
             <div
@@ -723,6 +643,8 @@ function SchoolSetupEditor({ token, schoolName, initialData }) {
               defaultSectionCapacity={defaultSectionCapacity}
               onSelectClass={setClassId}
               onAddClasses={addClasses}
+              openClassSetup={classCreationRequested}
+              onClassSetupDismissed={() => setClassCreationRequested(false)}
               onAddSections={addSections}
               onDeleteClass={deleteClass}
               onDeleteSection={deleteSection}
@@ -817,6 +739,7 @@ function SchoolSetupEditor({ token, schoolName, initialData }) {
                   <Field label="School account">
                     <select
                       name="appUserId"
+                      ref={staffAccountRef}
                       className={inputStyle}
                       value={staffAccountId}
                       onChange={(event) => {

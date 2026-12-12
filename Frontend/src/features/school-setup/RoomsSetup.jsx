@@ -265,7 +265,7 @@ export function RoomsSetup({ rooms, onSave, inputStyle, busy }) {
       )}
 
       <section className={panelStyle}>
-        <h2 className="text-lg font-bold">Rooms</h2>
+        <h2 className="text-lg font-bold">Room directory</h2>
         {rooms.length ? (
           <ul className="mt-3 divide-y divide-border">
             {rooms.map((room) => (

@@ -1,7 +1,12 @@
+import { GraduationCap } from "lucide-react";
 import { cn } from "@/lib/utils.js";
 
+export function SchoolEmblem({ className }) {
+  return <span className={cn("grid size-10 shrink-0 place-items-center rounded-xl bg-lime text-rail", className)} aria-hidden="true"><GraduationCap size={21} /></span>;
+}
+
 /**
- * Shared School ERP monogram and brand title.
+ * Shared School ERP emblem and brand title.
  * @param {{ className?: string, markClassName?: string }} props
  */
 export function SchoolBrandMark({ className, markClassName }) {
@@ -12,17 +17,8 @@ export function SchoolBrandMark({ className, markClassName }) {
         className
       )}
     >
-      <span
-        className={cn(
-          "grid h-[42px] w-[42px] place-items-center rounded-xl border border-[#142524]/12 bg-[#f3b96f] text-[#123e3b] shadow-[0_8px_22px_rgba(0,0,0,0.16)]",
-          markClassName
-        )}
-        aria-hidden="true"
-      >
-        <span className="text-xl font-bold">S</span>
-      </span>
+      <SchoolEmblem className={markClassName} />
       <span>School ERP</span>
     </div>
   );
 }
-  
