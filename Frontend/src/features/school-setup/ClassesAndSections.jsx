@@ -7,7 +7,7 @@ const ClassSetup = lazy(() => import("./ClassSetup.jsx"));
 
 const fieldStyle =
   "w-full rounded-lg border border-input bg-card px-3 py-2 text-base focus-visible:outline-2 focus-visible:outline-ring aria-invalid:border-destructive";
-const panelStyle = "min-w-0 rounded-xl border border-border bg-card";
+const panelStyle = "min-w-0 overflow-hidden rounded-xl border border-border bg-card shadow-[0_1px_2px_rgba(25,39,34,0.05)]";
 
 function FormActions({ onClose, busy, children }) {
   return (
@@ -235,8 +235,8 @@ export function ClassesAndSections({
   return (
     <div className="grid items-start gap-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
       <section className={panelStyle}>
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
-          <h2 className="text-lg font-bold">Classes</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/55 px-4 py-3">
+          <h2 className="text-base font-bold">Classes</h2>
           <Button
             type="button"
             variant="outline"
@@ -259,7 +259,7 @@ export function ClassesAndSections({
                   type="button"
                   aria-pressed={selected}
                   onClick={() => onSelectClass(schoolClass.id)}
-                  className={`flex w-full items-center justify-between gap-2 rounded-lg border px-3 py-2.5 text-left focus-visible:outline-2 focus-visible:outline-ring ${selected ? "border-primary/25 bg-accent text-accent-foreground" : "border-transparent hover:bg-muted"}`}
+                  className={`flex w-full items-center justify-between gap-2 rounded-lg border px-3 py-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-ring ${selected ? "border-primary/30 bg-accent text-accent-foreground shadow-xs" : "border-transparent hover:bg-muted"}`}
                 >
                   <span className="min-w-0">
                     <span className="block font-semibold wrap-break-word">
@@ -299,9 +299,9 @@ export function ClassesAndSections({
       >
         {selectedClass ? (
           <>
-            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border px-4 py-3">
+            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border bg-muted/55 px-4 py-3">
               <div className="min-w-0">
-                <h2 className="text-lg font-bold wrap-break-word">
+                <h2 className="text-base font-bold wrap-break-word">
                   {selectedClass.name} sections
                 </h2>
                 <p className="text-sm text-muted-foreground">{sessionName}</p>

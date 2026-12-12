@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button.jsx";
+import { SelectField } from "@/components/ui/SelectField.jsx";
 import { SetupDialog } from "./SetupDialog.jsx";
 import { cleanName, nameKey } from "./schoolSetupNames.js";
 
@@ -66,7 +67,6 @@ export function SubjectSourceDialog({
   initialSourceId,
   subjects,
   selectedIds,
-  inputStyle,
   onApply,
   onEdit,
   onAddCommonPreset,
@@ -94,18 +94,17 @@ export function SubjectSourceDialog({
         <>
           <label className="grid gap-1.5 text-sm font-semibold">
             {copy ? "Source session" : "Preset"}
-            <select
+            <SelectField
               data-initial-focus
               value={source.id}
               onChange={(event) => setSourceId(event.target.value)}
-              className={inputStyle}
             >
               {sources.map(({ id, name }) => (
                 <option key={id} value={id}>
                   {name}
                 </option>
               ))}
-            </select>
+            </SelectField>
           </label>
           <ul className="mt-4 max-h-56 divide-y divide-border overflow-y-auto rounded-lg border border-border">
             {sourceSubjects.map(({ id, name }) => (

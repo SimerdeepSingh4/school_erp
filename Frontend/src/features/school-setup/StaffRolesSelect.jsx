@@ -18,7 +18,7 @@ export default function StaffRolesSelect({
       >
         <Select.Label>Roles</Select.Label>
         <Select.Trigger
-          className={`${inputStyle} flex items-center justify-between gap-2 text-left font-normal`}
+          className={`${inputStyle} flex cursor-pointer items-center justify-between gap-2 text-left font-normal shadow-xs transition-colors hover:border-primary/55`}
         >
           <Select.Value className="truncate" placeholder="Select roles" />
           <Select.Icon className="shrink-0 text-muted-foreground">
@@ -32,7 +32,7 @@ export default function StaffRolesSelect({
             sideOffset={4}
             className="z-50 w-[var(--anchor-width)] max-w-[var(--available-width)]"
           >
-            <Select.Popup className="max-h-[var(--available-height)] overflow-y-auto rounded-lg border border-border bg-card p-1 text-card-foreground shadow-md">
+            <Select.Popup className="max-h-[var(--available-height)] overflow-y-auto rounded-lg border border-border bg-card p-1 text-card-foreground shadow-(--shadow-overlay)">
               <Select.List>
                 {roles.map(({ value, label }) => (
                   <Select.Item

@@ -1,12 +1,15 @@
 import { cn } from "@/lib/utils.js";
 import { Button } from "./button.jsx";
 
-export function Panel({ title, action, children, className }) {
+export function Panel({ title, description, action, children, className }) {
   return (
-    <section className={cn("min-w-0 overflow-hidden rounded-xl border border-border bg-card", className)}>
+    <section className={cn("min-w-0 overflow-hidden rounded-xl border border-border bg-card shadow-[0_1px_2px_rgba(25,39,34,0.05)]", className)}>
       {title && (
-        <header className="flex min-h-11 flex-wrap items-center justify-between gap-2 border-b border-border bg-muted px-4 py-2">
-          <h2 className="text-base font-semibold">{title}</h2>
+        <header className="flex min-h-12 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border bg-muted/65 px-5 py-3">
+          <div className="min-w-0">
+            <h2 className="text-base font-bold text-foreground">{title}</h2>
+            {description && <p className="mt-0.5 text-sm text-muted-foreground">{description}</p>}
+          </div>
           {action}
         </header>
       )}

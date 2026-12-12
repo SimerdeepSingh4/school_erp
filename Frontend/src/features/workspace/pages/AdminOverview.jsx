@@ -11,7 +11,7 @@ const feeColumns = [{ label: "Receipt" }, { label: "Student" }, { label: "Method
 
 function SummaryPanel({ title, value, status, footer, prominent }) {
   return (
-    <section className={cn("flex min-h-32 min-w-0 flex-col rounded-xl border p-4", prominent ? "border-rail bg-rail text-rail-foreground" : "border-border bg-muted")}>
+    <section className={cn("flex min-h-32 min-w-0 flex-col rounded-xl border p-5 shadow-[0_1px_2px_rgba(25,39,34,0.05)]", prominent ? "border-rail bg-rail text-rail-foreground" : "border-border bg-card")}>
       <div className="flex items-start justify-between gap-2">
         <h2 className={cn("text-xs font-semibold tracking-wide uppercase", prominent ? "text-lime" : "text-muted-foreground")}>{title}</h2>
         <span className={cn("text-xs whitespace-nowrap", prominent ? "text-lime" : "text-primary")}>{status}</span>
@@ -24,7 +24,7 @@ function SummaryPanel({ title, value, status, footer, prominent }) {
 
 function QueueSummary({ actions, onNavigate }) {
   return (
-    <section className="min-h-32 rounded-xl border border-border bg-warm p-4 sm:col-span-2 xl:col-span-1">
+    <section className="min-h-32 rounded-xl border border-border bg-warm p-5 shadow-[0_1px_2px_rgba(25,39,34,0.05)] sm:col-span-2 xl:col-span-1">
       <div className="mb-1 flex items-center justify-between gap-2">
         <h2 className="text-xs font-semibold tracking-wide uppercase">Pending actions</h2>
         <Button variant="ghost" size="xs" onClick={() => onNavigate({ page: "operations" })}>Open queue <ArrowRight aria-hidden="true" /></Button>
@@ -58,7 +58,7 @@ function ActionQueue({ actions, onNavigate }) {
       </div>
       {filtered.length ? <ul className="space-y-2">
         {filtered.map((item) => (
-          <li key={item.id} className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card p-3">
+          <li key={item.id} className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card p-3.5 shadow-[0_1px_2px_rgba(25,39,34,0.04)] transition-colors hover:border-primary/30">
             <div className="min-w-0"><p className="font-semibold">{item.title}</p><p className="text-sm text-muted-foreground">{item.detail}</p></div>
             <Button size="sm" variant="outline" onClick={() => onNavigate(item.destination)}>{item.action}</Button>
           </li>

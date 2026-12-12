@@ -6,7 +6,7 @@ import { cleanName, nameKey, splitNames } from "./schoolSetupNames.js";
 
 const roomSuggestions = ["Science Lab", "Computer Lab", "Library"];
 const labelStyle = "grid gap-1.5 text-sm font-semibold";
-const panelStyle = "min-w-0 rounded-xl border border-border bg-card p-5 sm:p-6";
+const panelStyle = "min-w-0 rounded-xl border border-border bg-card p-5 shadow-[0_1px_2px_rgba(25,39,34,0.05)] sm:p-6";
 
 export function RoomsSetup({ rooms, onSave, inputStyle, busy }) {
   const [mode, setMode] = useState("numbered");

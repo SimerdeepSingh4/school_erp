@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button.jsx";
+import { SelectField } from "@/components/ui/SelectField.jsx";
 import { CountStepper } from "./CountStepper.jsx";
 import { SetupDialog } from "./SetupDialog.jsx";
 import { gradesForPreset, schoolGradePresetGroups } from "./schoolGradePresets.js";
@@ -50,14 +51,14 @@ export default function ClassSetup({ classes, sections, sessionName, defaultSect
       }}>
         <label className="grid gap-1.5 text-sm font-semibold">
           School preset
-          <select value={presetId} onChange={(event) => setPresetId(event.target.value)} className={fieldStyle} data-initial-focus required>
+          <SelectField value={presetId} onChange={(event) => setPresetId(event.target.value)} data-initial-focus required>
             <option value="" disabled>Choose a grade range</option>
             {schoolGradePresetGroups.map((group) => (
               <optgroup key={group.label} label={group.label}>
                 {group.presets.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
               </optgroup>
             ))}
-          </select>
+          </SelectField>
         </label>
         {preset?.first === "lkg" && (
           <label className="mt-3 flex items-center gap-2 text-sm font-medium">
@@ -70,10 +71,10 @@ export default function ClassSetup({ classes, sections, sessionName, defaultSect
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
               <label className="grid content-start gap-1.5 text-sm font-semibold">
                 Section planning
-                <select value={mode} onChange={(event) => setMode(event.target.value)} className={fieldStyle}>
+                <SelectField value={mode} onChange={(event) => setMode(event.target.value)}>
                   <option value="students">By student count</option>
                   <option value="manual">Set section count manually</option>
-                </select>
+                </SelectField>
               </label>
               <label className="grid content-start gap-1.5 text-sm font-semibold">
                 Maximum students per section
@@ -91,11 +92,11 @@ export default function ClassSetup({ classes, sections, sessionName, defaultSect
               </label>
               <label className="grid content-start gap-1.5 text-sm font-semibold">
                 Section naming
-                <select value={format} onChange={(event) => setFormat(event.target.value)} className={fieldStyle}>
+                <SelectField value={format} onChange={(event) => setFormat(event.target.value)}>
                   {Object.entries(sectionFormats).map(([value, { label }]) => (
                     <option key={value} value={value}>{label}</option>
                   ))}
-                </select>
+                </SelectField>
               </label>
               {mode === "manual" && (
                 <div className="space-y-2">
