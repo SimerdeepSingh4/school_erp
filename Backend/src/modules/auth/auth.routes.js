@@ -16,6 +16,7 @@ export function createAuthRouter({ requireAuth }) {
         fullName: req.actor.fullName,
         roles: req.actor.roles,
       },
+      ...(req.actor.school ? { school: req.actor.school } : {}),
     });
   });
 

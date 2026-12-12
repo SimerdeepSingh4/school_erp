@@ -1,88 +1,24 @@
-import { useRef, useState } from "react";
-import { ChevronRight, LayoutGrid, Pencil, Plus, X } from "lucide-react";
+import { lazy, Suspense, useRef, useState } from "react";
+import { ChevronRight, LayoutGrid, Pencil, Plus, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button.jsx";
-import { QuickClassSetup } from "./QuickClassSetup.jsx";
 import { SetupDialog } from "./SetupDialog.jsx";
-import { nameKey, splitNames } from "./schoolSetupNames.js";
+
+const ClassSetup = lazy(() => import("./ClassSetup.jsx"));
 
 const fieldStyle =
   "w-full rounded-lg border border-input bg-card px-3 py-2 text-base focus-visible:outline-2 focus-visible:outline-ring aria-invalid:border-destructive";
 const panelStyle = "min-w-0 rounded-xl border border-border bg-card";
 
-function FormActions({ onClose, children }) {
+function FormActions({ onClose, busy, children }) {
   return (
     <div className="mt-5 flex flex-wrap justify-end gap-2 border-t border-border pt-4">
       <Button type="button" variant="outline" size="lg" onClick={onClose}>
         Cancel
       </Button>
-      <Button type="submit" size="lg">
+      <Button type="submit" size="lg" disabled={busy}>
         {children}
       </Button>
     </div>
-  );
-}
-
-function AddClassesDialog({ classes, onSave, onClose }) {
-  const [error, setError] = useState("");
-  const namesRef = useRef(null);
-
-  function handleSubmit(event) {
-    event.preventDefault();
-    const names = splitNames(namesRef.current.value);
-    const taken = new Set(classes.map(({ name }) => nameKey(name)));
-    let validationError = names.length ? "" : "Enter at least one class name.";
-    for (const name of names) {
-      const key = nameKey(name);
-      if (taken.has(key)) {
-        validationError = `“${name}” already exists or appears more than once.`;
-        break;
-      }
-      taken.add(key);
-    }
-    if (validationError) {
-      setError(validationError);
-      namesRef.current.focus();
-      return;
-    }
-    onSave(names);
-  }
-
-  return (
-    <SetupDialog
-      title="Add classes"
-      description="Enter one class name per line, or separate names with commas."
-      onClose={onClose}
-    >
-      <form onSubmit={handleSubmit}>
-        <label
-          htmlFor="new-classes"
-          className="mb-1.5 block text-sm font-semibold"
-        >
-          Class names
-        </label>
-        <textarea
-          id="new-classes"
-          ref={namesRef}
-          rows={5}
-          data-initial-focus
-          className={fieldStyle}
-          placeholder={"Class 10\nClass 11\nClass 12"}
-          aria-invalid={Boolean(error)}
-          aria-describedby={error ? "class-names-error" : undefined}
-          onChange={() => setError("")}
-        />
-        {error && (
-          <p
-            id="class-names-error"
-            role="alert"
-            className="mt-2 text-sm text-destructive"
-          >
-            {error}
-          </p>
-        )}
-        <FormActions onClose={onClose}>Add classes</FormActions>
-      </form>
-    </SetupDialog>
   );
 }
 
@@ -98,8 +34,11 @@ function AddSectionsDialog({
   schoolClass,
   sections,
   sessionName,
+  defaultSectionCapacity,
   onSave,
   onClose,
+  busy,
+  writeError,
 }) {
   const [rows, setRows] = useState(() => [
     { id: 0, name: nextSectionName(sections.map(({ name }) => name)) },
@@ -152,6 +91,7 @@ function AddSectionsDialog({
       title={`Add sections to ${schoolClass.name}`}
       description={`Academic session ${sessionName}. Set a student capacity for each section.`}
       onClose={onClose}
+      error={writeError}
     >
       <form onSubmit={handleSubmit}>
         <div className="space-y-3">
@@ -187,9 +127,10 @@ function AddSectionsDialog({
                     name={`capacity-${id}`}
                     type="number"
                     min="1"
-                    max={Number.MAX_SAFE_INTEGER}
+                    max={2147483647}
                     step="1"
                     required
+                    defaultValue={defaultSectionCapacity}
                     className={fieldStyle}
                   />
                 </label>
@@ -230,7 +171,9 @@ function AddSectionsDialog({
         >
           <Plus aria-hidden="true" /> Add another section
         </Button>
-        <FormActions onClose={onClose}>Save sections</FormActions>
+        <FormActions onClose={onClose} busy={busy}>
+          Save sections
+        </FormActions>
       </form>
     </SetupDialog>
   );
@@ -241,30 +184,53 @@ export function ClassesAndSections({
   sections,
   classId,
   sessionName,
+  defaultSectionCapacity,
   onSelectClass,
   onAddClasses,
   onAddSections,
-  onQuickSetup,
+  onDeleteClass,
+  onDeleteSection,
   onEditCapacity,
+  busy,
+  closed,
 }) {
   const [editor, setEditor] = useState(null);
   const [sectionToEdit, setSectionToEdit] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [writeError, setWriteError] = useState("");
   const selectedClass = classes.find(({ id }) => id === classId);
   const classSections = sections.filter(
     (section) => section.classId === classId,
   );
+
+  const openClassDelete = () => setDeleteTarget({
+    type: "class",
+    id: selectedClass.id,
+    name: selectedClass.name,
+  });
+
+  const openSectionDelete = (section) => setDeleteTarget({
+    type: "section",
+    id: section.id,
+    name: `${selectedClass.name}, section ${section.name} (${sessionName})`,
+  });
+
   const closeEditor = () => {
+    if (busy) return;
+    setWriteError("");
     setEditor(null);
     setSectionToEdit(null);
+    setDeleteTarget(null);
+  };
+
+  const saveAndClose = async (request) => {
+    const error = await request();
+    if (error) setWriteError(error);
+    else closeEditor();
   };
 
   return (
     <div className="grid items-start gap-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-      <div className="flex justify-end sm:col-span-2">
-        <Button type="button" size="lg" onClick={() => setEditor("quick")}>
-          <Plus aria-hidden="true" /> Quick setup
-        </Button>
-      </div>
       <section className={panelStyle}>
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
           <h2 className="text-lg font-bold">Classes</h2>
@@ -272,6 +238,7 @@ export function ClassesAndSections({
             type="button"
             variant="outline"
             size="lg"
+            disabled={busy || closed}
             onClick={() => setEditor("classes")}
           >
             <Plus aria-hidden="true" /> Add classes
@@ -305,6 +272,18 @@ export function ClassesAndSections({
                     className="shrink-0"
                   />
                 </button>
+                {selected && (
+                  <div className="flex flex-wrap gap-2 px-3 py-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={busy}
+                      onClick={openClassDelete}
+                    >
+                      <Trash2 aria-hidden="true" /> Delete class
+                    </Button>
+                  </div>
+                )}
               </li>
             );
           })}
@@ -327,6 +306,7 @@ export function ClassesAndSections({
               <Button
                 type="button"
                 size="lg"
+                disabled={busy || closed}
                 onClick={() => setEditor("sections")}
               >
                 <Plus aria-hidden="true" /> Add sections
@@ -341,9 +321,12 @@ export function ClassesAndSections({
                     </th>
                     <th
                       scope="col"
-                      className="px-4 py-2.5 text-right font-semibold"
+                      className="w-20 px-2 py-2.5 text-right font-semibold"
                     >
-                      Student capacity
+                      Capacity
+                    </th>
+                    <th scope="col" className="w-32 px-2 py-2.5 text-right font-semibold sm:w-36">
+                      Actions
                     </th>
                   </tr>
                 </thead>
@@ -353,18 +336,39 @@ export function ClassesAndSections({
                       <td className="px-4 py-3 font-semibold wrap-break-word">
                         {section.name}
                       </td>
-                      <td className="px-4 py-2 text-right tabular-nums">
-                        <div className="flex items-center justify-end gap-2">
-                          {section.capacity.toLocaleString()}
+                      <td className="break-all px-2 py-2 text-right tabular-nums">
+                        {section.capacity?.toLocaleString() ?? "?"}
+                        {section.plannedStudentCount != null && (
+                          <span className="block break-words text-xs text-muted-foreground">
+                            {section.plannedStudentCount.toLocaleString()} planned
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-2 py-2">
+                        <div className="flex flex-wrap items-center justify-end gap-1">
                           <Button
                             type="button"
                             variant="ghost"
                             size="icon"
                             aria-label={`Edit capacity for section ${section.name}`}
+                            disabled={busy || closed}
                             onClick={() => setSectionToEdit(section)}
                           >
                             <Pencil aria-hidden="true" />
                           </Button>
+                          {!closed && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              aria-label={`Delete section ${section.name}`}
+                              title={`Delete section ${section.name}`}
+                              disabled={busy}
+                              onClick={() => openSectionDelete(section)}
+                            >
+                              <Trash2 aria-hidden="true" /> Delete
+                            </Button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -385,38 +389,37 @@ export function ClassesAndSections({
         )}
       </section>
 
-      {editor === "quick" && (
-        <SetupDialog
-          title="Quick class setup"
-          description={`Add numbered classes and sections for ${sessionName}.`}
-          onClose={closeEditor}
-        >
-          <QuickClassSetup
+      {editor === "classes" && (
+        <Suspense fallback={<p role="status">Loading class setup…</p>}>
+          <ClassSetup
             classes={classes}
             sections={sections}
+            sessionName={sessionName}
+            defaultSectionCapacity={defaultSectionCapacity}
             fieldStyle={fieldStyle}
             onClose={closeEditor}
-            onSave={(additions, capacity, format) => {
-              onQuickSetup(additions, capacity, format);
-              closeEditor();
-            }}
+            busy={busy}
+            writeError={writeError}
+            onSave={(additions, capacity, format) =>
+              saveAndClose(() => onAddClasses(additions, capacity, format))
+            }
           />
-        </SetupDialog>
+        </Suspense>
       )}
       {sectionToEdit && (
         <SetupDialog
           title="Edit student capacity"
           description={`${selectedClass.name} · Section ${sectionToEdit.name} · ${sessionName}`}
           onClose={closeEditor}
+          error={writeError}
         >
           <form
             onSubmit={(event) => {
               event.preventDefault();
-              const capacity = Number(
-                new FormData(event.currentTarget).get("capacity"),
-              );
-              onEditCapacity(sectionToEdit.id, capacity);
-              closeEditor();
+              const fields = new FormData(event.currentTarget);
+              const capacity = Number(fields.get("capacity"));
+              const plannedStudentCount = fields.has("plannedStudentCount") ? Number(fields.get("plannedStudentCount")) : undefined;
+              saveAndClose(() => onEditCapacity(sectionToEdit.id, { capacity, plannedStudentCount }));
             }}
           >
             <label className="grid gap-1.5 text-sm font-semibold">
@@ -425,7 +428,7 @@ export function ClassesAndSections({
                 name="capacity"
                 type="number"
                 min={1}
-                max={Number.MAX_SAFE_INTEGER}
+                max={2147483647}
                 step={1}
                 defaultValue={sectionToEdit.capacity}
                 className={fieldStyle}
@@ -433,30 +436,58 @@ export function ClassesAndSections({
                 required
               />
             </label>
-            <FormActions onClose={closeEditor}>Save capacity</FormActions>
+            {sectionToEdit.plannedStudentCount != null && (
+              <label className="mt-3 grid gap-1.5 text-sm font-semibold">
+                Planned students
+                <input
+                  name="plannedStudentCount" type="number" min={0} max={2147483647} step={1}
+                  defaultValue={sectionToEdit.plannedStudentCount} className={fieldStyle} required
+                />
+              </label>
+            )}
+            <FormActions onClose={closeEditor} busy={busy}>
+              Save capacity
+            </FormActions>
           </form>
         </SetupDialog>
       )}
-      {editor === "classes" && (
-        <AddClassesDialog
-          classes={classes}
+      {deleteTarget && (
+        <SetupDialog
+          title={`Delete ${deleteTarget.type}?`}
+          description={`Permanently delete ${deleteTarget.name}?`}
           onClose={closeEditor}
-          onSave={(names) => {
-            onAddClasses(names);
-            closeEditor();
-          }}
-        />
+          error={writeError}
+        >
+          <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-4">
+            <Button type="button" variant="outline" size="lg" data-initial-focus disabled={busy} onClick={closeEditor}>
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              size="lg"
+              disabled={busy}
+              onClick={() => saveAndClose(() =>
+                deleteTarget.type === "class"
+                  ? onDeleteClass(deleteTarget.id)
+                  : onDeleteSection(deleteTarget.id),
+              )}
+            >
+              {busy ? "Deleting…" : `Delete ${deleteTarget.type}`}
+            </Button>
+          </div>
+        </SetupDialog>
       )}
       {editor === "sections" && selectedClass && (
         <AddSectionsDialog
           schoolClass={selectedClass}
           sections={classSections}
           sessionName={sessionName}
+          defaultSectionCapacity={defaultSectionCapacity}
           onClose={closeEditor}
-          onSave={(batch) => {
-            onAddSections(classId, batch);
-            closeEditor();
-          }}
+          writeError={writeError}
+          busy={busy}
+          onSave={(batch) => saveAndClose(() => onAddSections(classId, batch))}
         />
       )}
     </div>

@@ -4,14 +4,20 @@ import { AppError } from "../../middleware/requestContext.js";
 import {
   createAcademicSession,
   createClass,
+  createClassSetup,
+  createCommonPreset,
   createRoom,
+  createRoomsBulk,
   createSection,
   createStaffIdentity,
   createSubject,
   createTeacherAssignment,
   createTeacherAssignmentsBulk,
+  deleteClass,
+  deleteSection,
   activateAcademicSession,
   closeAcademicSession,
+  clearSchoolSetup,
   getAcademicSession,
   getAcademicSessionHistory,
   getAuditEvent,
@@ -21,6 +27,7 @@ import {
   getClass,
   getCurrentAcademicSession,
   getRoom,
+  getSchoolSetup,
   getSection,
   getStaffIdentity,
   getSubject,
@@ -45,6 +52,7 @@ import {
   updateSubject,
   updateTeacherAssignment,
   setClassSubjects,
+  saveSubjectPreset,
 } from "./setup.service.js";
 
 function parsePositiveId(raw, field) {
@@ -88,11 +96,36 @@ function routeId(req, field) {
 
 /**
  * Assemble school setup routes under /api/v1/setup.
- * @param {{ requireAuth: import("express").RequestHandler }} deps
+ * @param {{ requireAuth: import("express").RequestHandler, clearSetupEnabled?: boolean }} deps
  */
-export function createSetupRouter({ requireAuth }) {
+export function createSetupRouter({ requireAuth, clearSetupEnabled = false }) {
   const router = Router();
   router.use(requireAuth, requireRole("admin"));
+
+  router.get("/workspace", async (req, res) => {
+    res.json({ ...await getSchoolSetup(req.actor.schoolId), clearSetupEnabled });
+  });
+  if (clearSetupEnabled) {
+    router.delete("/development/workspace", async (req, res) => {
+      await clearSchoolSetup(req.actor.schoolId, req.actor.appUserId);
+      res.status(204).end();
+    });
+  }
+  router.post("/class-setup", async (req, res) => {
+    res.status(201).json(await createClassSetup(req.actor.schoolId, req.body));
+  });
+  router.post("/rooms/bulk", async (req, res) => {
+    res.status(201).json({ rooms: await createRoomsBulk(req.actor.schoolId, req.body) });
+  });
+  router.post("/subject-presets/starter", async (req, res) => {
+    res.status(201).json({ preset: await createCommonPreset(req.actor.schoolId) });
+  });
+  router.post("/subject-presets", async (req, res) => {
+    res.status(201).json({ preset: await saveSubjectPreset(req.actor.schoolId, req.body) });
+  });
+  router.patch("/subject-presets/:presetId", async (req, res) => {
+    res.json({ preset: await saveSubjectPreset(req.actor.schoolId, req.body, routeId(req, "presetId")) });
+  });
 
   router.get("/sessions", async (req, res, next) => {
     try {
@@ -247,6 +280,11 @@ export function createSetupRouter({ requireAuth }) {
     }
   });
 
+  router.delete("/classes/:classId", async (req, res) => {
+    await deleteClass(req.actor.schoolId, req.actor.appUserId, routeId(req, "classId"));
+    res.status(204).end();
+  });
+
   router.get("/classes/:classId/sections", async (req, res, next) => {
     try {
       const classId = routeId(req, "classId");
@@ -362,6 +400,11 @@ export function createSetupRouter({ requireAuth }) {
     } catch (error) {
       return next(error);
     }
+  });
+
+  router.delete("/sections/:sectionId", async (req, res) => {
+    await deleteSection(req.actor.schoolId, req.actor.appUserId, routeId(req, "sectionId"));
+    res.status(204).end();
   });
 
   router.patch("/sections/:sectionId", async (req, res, next) => {
@@ -503,7 +546,8 @@ export function createSetupRouter({ requireAuth }) {
     try {
       const staffIdentity = await createStaffIdentity(
         req.actor.schoolId,
-        req.body
+        req.body,
+        req.actor.appUserId
       );
       return res.status(201).json({ staffIdentity });
     } catch (error) {

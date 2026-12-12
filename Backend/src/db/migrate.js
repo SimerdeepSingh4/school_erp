@@ -20,6 +20,8 @@ export async function runMigrations() {
 
   await client.connect();
   try {
+    // Use the direct connection to coordinate migration runners for this database.
+    await client.query("SELECT pg_advisory_lock(726410171)");
     await client.query(`
       CREATE TABLE IF NOT EXISTS schema_migrations (
         version TEXT PRIMARY KEY,

@@ -1,96 +1,29 @@
-import { lazy, Suspense, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import {
   BookOpen,
   CalendarDays,
   DoorOpen,
   GraduationCap,
-  Info,
   LayoutGrid,
   Plus,
+  Trash2,
   Users,
 } from "lucide-react";
 import { Button } from "@/components/ui/button.jsx";
 import { ClassesAndSections } from "./ClassesAndSections.jsx";
 import { RoomsSetup } from "./RoomsSetup.jsx";
+import { compareSchoolClasses } from "./schoolGradePresets.js";
+import { SetupDialog } from "./SetupDialog.jsx";
 import { SubjectsSetup } from "./SubjectsSetup.jsx";
+import { nextLocalDate, useLocalDate } from "./useLocalDate.js";
 import {
-  findCurrentSession,
-  nextLocalDate,
-  useLocalDate,
-} from "./useLocalDate.js";
+  loadSchoolSetup,
+  setupCode,
+  writeSchoolSetup,
+} from "@/api/setup.api.js";
+import { TeacherClassesPage } from "./TeacherClassesPage.jsx";
 
 const StaffRolesSelect = lazy(() => import("./StaffRolesSelect.jsx"));
-
-const initialData = {
-  sessions: [
-    {
-      id: "s1",
-      name: "2026–2027",
-      startDate: "2026-04-01",
-      endDate: "2027-03-31",
-    },
-    {
-      id: "s0",
-      name: "2025–2026",
-      startDate: "2025-04-01",
-      endDate: "2026-03-31",
-    },
-  ],
-  classes: [
-    { id: "c8", name: "Class 8" },
-    { id: "c9", name: "Class 9" },
-  ],
-  sections: [
-    { id: "8a", sessionId: "s1", classId: "c8", name: "A", capacity: 35 },
-    { id: "8b", sessionId: "s1", classId: "c8", name: "B", capacity: 40 },
-    { id: "9a", sessionId: "s1", classId: "c9", name: "A", capacity: 35 },
-    { id: "old8a", sessionId: "s0", classId: "c8", name: "A", capacity: 30 },
-  ],
-  subjects: [
-    { id: "math", name: "Mathematics" },
-    { id: "english", name: "English" },
-    { id: "science", name: "Science" },
-    { id: "social-science", name: "Social Science" },
-  ],
-  subjectPresets: [
-    {
-      id: "common",
-      name: "Common subjects",
-      subjectIds: ["english", "math", "science", "social-science"],
-    },
-  ],
-  classSubjects: [
-    {
-      sessionId: "s1",
-      classId: "c8",
-      subjectIds: ["math", "english", "science"],
-    },
-    { sessionId: "s1", classId: "c9", subjectIds: ["math", "english"] },
-    { sessionId: "s0", classId: "c8", subjectIds: ["math", "english"] },
-  ],
-  rooms: [
-    { id: "r1", name: "Room 101" },
-    { id: "r2", name: "Science lab" },
-  ],
-  staff: [
-    {
-      id: "t1",
-      name: "Aisha Sharma",
-      email: "aisha@example.test",
-      roles: ["teacher"],
-    },
-    {
-      id: "t2",
-      name: "Arjun Mehta",
-      email: "arjun@example.test",
-      roles: ["teacher"],
-    },
-  ],
-  assignments: [
-    { id: "a1", sectionId: "8a", staffId: "t1", subjectId: "" },
-    { id: "a2", sectionId: "8b", staffId: "t2", subjectId: "math" },
-  ],
-};
 
 const staffRoles = [
   { value: "admin", label: "Administrator" },
@@ -139,9 +72,9 @@ function Panel({ title, description, action, children }) {
   );
 }
 
-function AddButton({ children }) {
+function AddButton({ children, disabled }) {
   return (
-    <Button type="submit" className="h-11 gap-2">
+    <Button type="submit" disabled={disabled} className="h-11 gap-2">
       <Plus size={16} aria-hidden="true" />
       {children}
     </Button>
@@ -152,32 +85,84 @@ function Empty({ children }) {
   return <p className="py-5 text-sm text-muted-foreground">{children}</p>;
 }
 
-export function SchoolSetupPage({ teacherView = false }) {
+export function SchoolSetupPage({ token, schoolName, teacherView = false }) {
+  const [attempt, setAttempt] = useState(0);
+  const [result, setResult] = useState(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    loadSchoolSetup(token, teacherView, controller.signal)
+      .then((data) => {
+        if (!controller.signal.aborted) setResult({ data });
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted) setResult({ error: error.message });
+      });
+    return () => controller.abort();
+  }, [token, teacherView, attempt]);
+
+  if (!result)
+    return (
+      <p role="status">
+        Loading {teacherView ? "your classes" : "school setup"}…
+      </p>
+    );
+  if (result.error)
+    return (
+      <div className={cardStyle}>
+        <p role="alert" className="mb-3 text-destructive">
+          {result.error}
+        </p>
+        <Button
+          type="button"
+          onClick={() => {
+            setResult(null);
+            setAttempt(attempt + 1);
+          }}
+        >
+          Retry
+        </Button>
+      </div>
+    );
+  return teacherView ? (
+    <TeacherClassesPage {...result.data} />
+  ) : (
+    <SchoolSetupEditor token={token} schoolName={schoolName} initialData={result.data} />
+  );
+}
+
+function SchoolSetupEditor({ token, schoolName, initialData }) {
   const [data, setData] = useState(initialData);
-  const today = useLocalDate();
-  const currentSession = findCurrentSession(data.sessions, today);
+  const defaultSectionCapacity = data.defaultSectionCapacity ?? 60;
+  const browserDate = useLocalDate();
+  const today = data.today ?? browserDate;
+  const lastBrowserDate = useRef(browserDate);
+  const currentSession = data.sessions.find((session) => session.isCurrent);
+  const [busy, setBusy] = useState(false);
+  const [refreshError, setRefreshError] = useState("");
+  const writing = useRef(false);
+  const [staffAccountId, setStaffAccountId] = useState("");
   const [tab, setTab] = useState("classes");
   const [schedulingSession, setSchedulingSession] = useState(false);
   const sessionNameRef = useRef(null);
   // Keep the session being edited stable when the calendar day changes.
   const [sessionId, setSessionId] = useState(
-    () => currentSession?.id ?? initialData.sessions[0].id,
+    () => currentSession?.id ?? initialData.sessions[0]?.id ?? "",
   );
-  const [classId, setClassId] = useState("c8");
+  const [classId, setClassId] = useState(initialData.classes[0]?.id ?? "");
   const [subjectDrafts, setSubjectDrafts] = useState({});
   const [assignmentSection, setAssignmentSection] = useState("");
   const [selectedStaffRoles, setSelectedStaffRoles] = useState([]);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [confirmClearSetup, setConfirmClearSetup] = useState(false);
+  const [clearSetupError, setClearSetupError] = useState("");
   const viewedSession = data.sessions.find(
     (session) => session.id === sessionId,
   );
   const sections = data.sections.filter(
     (section) => section.sessionId === sessionId,
   );
-  const orderedClasses = [...data.classes].sort((left, right) =>
-    left.name.localeCompare(right.name, undefined, { numeric: true }),
-  );
+  const orderedClasses = [...data.classes].sort(compareSchoolClasses);
   const subjectScope = `${sessionId}:${classId}`;
   const savedSubjects =
     data.classSubjects.find(
@@ -189,8 +174,11 @@ export function SchoolSetupPage({ teacherView = false }) {
   const subjectName = (id) =>
     data.subjects.find((subject) => subject.id === id)?.name;
   const staffName = (id) => data.staff.find((person) => person.id === id)?.name;
-  const teachers = data.staff.filter((person) =>
-    person.roles.includes("teacher"),
+  const teachers = data.staff.filter(
+    (person) =>
+      person.isActive &&
+      person.isAccountActive &&
+      person.roles.includes("teacher"),
   );
   const sectionForAssignment = sections.find(
     (section) => section.id === assignmentSection,
@@ -210,168 +198,224 @@ export function SchoolSetupPage({ teacherView = false }) {
     setNotice("");
   };
 
-  const submit = (
-    event,
-    update,
-    successMessage = "Updated in this preview.",
-  ) => {
-    event.preventDefault();
+  useEffect(() => {
+    if (lastBrowserDate.current === browserDate || busy) return;
+    lastBrowserDate.current = browserDate;
+    const controller = new AbortController();
+    loadSchoolSetup(token, false, controller.signal)
+      .then((data) => {
+        if (!controller.signal.aborted) setData(data);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted)
+          setRefreshError("Could not refresh the school calendar.");
+      });
+    return () => controller.abort();
+  }, [browserDate, busy, token]);
+
+  const reload = async () => {
+    setBusy(true);
+    try {
+      setData(await loadSchoolSetup(token, false));
+      setRefreshError("");
+    } catch {
+      setRefreshError("Could not reload school setup.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const write = async (path, body, message, { method, onSuccess, refresh = true } = {}) => {
+    if (writing.current || refreshError)
+      return "Wait for school setup to finish refreshing before saving.";
+    writing.current = true;
+    setBusy(true);
     setError("");
     setNotice("");
+    try {
+      const result = await writeSchoolSetup(token, path, body, method);
+      onSuccess?.(result);
+      setNotice(typeof message === "function" ? message(result) : message);
+      if (!refresh) return;
+      try {
+        setData(await loadSchoolSetup(token, false));
+      } catch {
+        setRefreshError(
+          "Your change was saved. Reload school setup to see it.",
+        );
+      }
+    } catch (error) {
+      return error.fields?.[0]?.message || error.message;
+    } finally {
+      writing.current = false;
+      setBusy(false);
+    }
+  };
+
+  const submit = async (event, update) => {
+    event.preventDefault();
+    setError("");
     const form = event.currentTarget;
     const formData = new FormData(form);
-    const values = Object.fromEntries(formData);
-    const result = update(values, formData);
+    const result = await update(Object.fromEntries(formData), formData);
     if (result) {
       setError(result);
       return;
     }
     form.reset();
     setAssignmentSection("");
-    setNotice(successMessage);
   };
 
-  const addRooms = (names) => {
-    const newRooms = names.map((name) => ({ id: crypto.randomUUID(), name }));
-    setData((previous) => ({
-      ...previous,
-      rooms: [...previous.rooms, ...newRooms],
-    }));
-    setNotice(
-      `${newRooms.length} ${newRooms.length === 1 ? "room" : "rooms"} added.`,
+  const addRooms = (names) =>
+    write(
+      "/rooms/bulk",
+      {
+        rooms: names.map((name) => ({ name, code: setupCode(name) })),
+      },
+      names.length === 1 ? "Room added." : names.length + " rooms added.",
     );
-  };
 
   const updateSubjectDraft = (ids) => {
     setSubjectDrafts((previous) => ({ ...previous, [subjectScope]: ids }));
     setNotice("");
   };
 
-  const addSubject = (name) => {
-    const subject = { id: crypto.randomUUID(), name };
-    setData((previous) => ({
-      ...previous,
-      subjects: [...previous.subjects, subject],
-    }));
-    updateSubjectDraft([...selectedSubjects, subject.id]);
-    setNotice(
-      `${name} added to the selection. Save subjects to apply it to this class.`,
+  const addSubject = (name) =>
+    write(
+      "/subjects",
+      { name, code: setupCode(name) },
+      name +
+        " added to the selection. Save subjects to apply it to this class.",
+      {
+        onSuccess: ({ subject }) =>
+          updateSubjectDraft([...selectedSubjects, subject.id]),
+      },
     );
-  };
 
-  const saveSubjectPreset = ({ id, name, subjectIds }) => {
-    const preset = {
-      id: id ?? crypto.randomUUID(),
-      name,
-      subjectIds: [...subjectIds],
-    };
-    setData((previous) => ({
-      ...previous,
-      subjectPresets: id
-        ? previous.subjectPresets.map((item) =>
-            item.id === id ? preset : item,
-          )
-        : [...previous.subjectPresets, preset],
-    }));
-    setNotice(`Preset “${name}” saved.`);
-  };
-
-  const saveClassSubjects = () => {
-    setNotice("");
-    const classSectionIds = new Set(
-      sections
-        .filter((section) => section.classId === classId)
-        .map(({ id }) => id),
+  const saveSubjectPreset = ({ id, name, subjectIds }) =>
+    write(
+      id ? "/subject-presets/" + id : "/subject-presets",
+      { name, subjectIds },
+      "Preset saved.",
+      { method: id ? "PATCH" : "POST" },
     );
-    const affected = data.assignments.find(
-      ({ sectionId, subjectId }) =>
-        classSectionIds.has(sectionId) &&
-        savedSubjects.includes(subjectId) &&
-        !selectedSubjects.includes(subjectId),
+
+  const addCommonPreset = () =>
+    write("/subject-presets/starter", {}, "Common subjects preset saved.");
+
+  const saveClassSubjects = () =>
+    write(
+      "/classes/" + classId + "/subjects",
+      { academicSessionId: sessionId, subjectIds: selectedSubjects },
+      "Class subjects saved.",
+      {
+        method: "PUT",
+        onSuccess: () =>
+          setSubjectDrafts((previous) => {
+            const next = { ...previous };
+            delete next[subjectScope];
+            return next;
+          }),
+      },
     );
-    if (affected)
-      return `Remove the teacher assignment for ${subjectName(affected.subjectId)} before removing the subject.`;
 
-    setData((previous) => ({
-      ...previous,
-      classSubjects: [
-        ...previous.classSubjects.filter(
-          (entry) => entry.sessionId !== sessionId || entry.classId !== classId,
-        ),
-        { sessionId, classId, subjectIds: selectedSubjects },
-      ],
-    }));
-    setNotice("Class subjects saved in this preview.");
-  };
-
-  const addClasses = (names) => {
-    const newClasses = names.map((name) => ({ id: crypto.randomUUID(), name }));
-    setData((previous) => ({
-      ...previous,
-      classes: [...previous.classes, ...newClasses],
-    }));
-    setClassId(newClasses[0].id);
-    setNotice(
-      names.length === 1
-        ? `${names[0]} added.`
-        : `${names.length} classes added.`,
+  const addSections = (targetClassId, batch) =>
+    write(
+      "/class-setup",
+      {
+        academicSessionId: sessionId,
+        classes: [
+          {
+            classId: targetClassId,
+            sections: batch.map((section) => ({
+              ...section,
+              code: section.name.toUpperCase(),
+            })),
+          },
+        ],
+      },
+      batch.length === 1 ? "Section added." : batch.length + " sections added.",
     );
-  };
 
-  const addSections = (targetClassId, batch) => {
-    const newSections = batch.map((section) => ({
-      ...section,
-      id: crypto.randomUUID(),
-      classId: targetClassId,
-      sessionId,
-    }));
-    setData((previous) => ({
-      ...previous,
-      sections: [...previous.sections, ...newSections],
-    }));
-    setNotice(
-      batch.length === 1
-        ? `Section ${batch[0].name} added.`
-        : `${batch.length} sections added.`,
+  const addClasses = (additions, capacity, namingFormat) =>
+    write(
+      "/class-setup",
+      {
+        academicSessionId: sessionId,
+        ...(capacity !== defaultSectionCapacity ? { defaultSectionCapacity: capacity } : {}),
+        classes: additions.map((row) => ({
+          ...(row.classId
+            ? { classId: row.classId }
+            : { name: row.name, code: setupCode(row.name) }),
+          ...(row.sections.length ? { sections: row.sections.map((section) => ({
+            ...section, code: section.name, capacity, namingFormat,
+          })) } : {}),
+        })),
+      },
+      ({ createdClasses, sectionCount }) => {
+        const added = [];
+        if (createdClasses.length) {
+          added.push(`${createdClasses.length} ${createdClasses.length === 1 ? "class" : "classes"}`);
+        }
+        if (sectionCount) added.push(`${sectionCount} ${sectionCount === 1 ? "section" : "sections"}`);
+        return `Added ${added.join(" and ")}.`;
+      },
+      {
+        onSuccess: ({ createdClasses }) =>
+          setClassId(createdClasses[0]?.id ?? additions[0].classId),
+      },
     );
-  };
 
-  const applyQuickSetup = (additions, capacity, namingFormat) => {
-    const newClasses = [];
-    const newSections = [];
-    for (const row of additions) {
-      const targetClassId = row.classId ?? crypto.randomUUID();
-      if (!row.classId) newClasses.push({ id: targetClassId, name: row.name });
-      for (const name of row.sectionNames) {
-        newSections.push({
-          id: crypto.randomUUID(),
-          sessionId,
-          classId: targetClassId,
-          name,
-          capacity,
-          namingFormat,
-        });
-      }
-    }
-    setData((previous) => ({
-      ...previous,
-      classes: [...previous.classes, ...newClasses],
-      sections: [...previous.sections, ...newSections],
-    }));
-    setClassId(newClasses[0]?.id ?? newSections[0].classId);
-    setNotice(
-      `Added ${newClasses.length} ${newClasses.length === 1 ? "class" : "classes"} and ${newSections.length} ${newSections.length === 1 ? "section" : "sections"}.`,
+  const editSectionCapacity = (sectionId, plan) =>
+    write(
+      "/sections/" + sectionId,
+      plan,
+      "Section capacity updated.",
+      { method: "PATCH" },
     );
-  };
 
-  const editSectionCapacity = (sectionId, capacity) => {
-    setData((previous) => ({
-      ...previous,
-      sections: previous.sections.map((section) =>
-        section.id === sectionId ? { ...section, capacity } : section,
-      ),
-    }));
-    setNotice("Section capacity updated.");
+  const deleteClass = (targetId) =>
+    write(`/classes/${targetId}`, undefined, "Class deleted.", {
+      method: "DELETE",
+      refresh: false,
+      onSuccess: () => {
+        setData((current) => ({ ...current, classes: current.classes.filter(({ id }) => id !== targetId) }));
+        setClassId((selectedId) =>
+          selectedId === targetId
+            ? orderedClasses.find(({ id }) => id !== targetId)?.id ?? ""
+            : selectedId,
+        );
+        if (sectionForAssignment?.classId === targetId) setAssignmentSection("");
+      },
+    });
+
+  const deleteSection = (targetId) =>
+    write(`/sections/${targetId}`, undefined, "Section deleted.", {
+      method: "DELETE",
+      refresh: false,
+      onSuccess: () => {
+        setData((current) => ({ ...current, sections: current.sections.filter(({ id }) => id !== targetId) }));
+        setAssignmentSection((selectedId) => selectedId === targetId ? "" : selectedId);
+      },
+    });
+
+  const clearSetup = async () => {
+    setClearSetupError("");
+    const failure = await write("/development/workspace", undefined, "School setup cleared.", {
+      method: "DELETE",
+      onSuccess: () => {
+        setSessionId("");
+        setClassId("");
+        setAssignmentSection("");
+        setSubjectDrafts({});
+        setStaffAccountId("");
+        setSelectedStaffRoles([]);
+        setSchedulingSession(false);
+        setTab("classes");
+      },
+    });
+    if (failure) setClearSetupError(failure);
+    else setConfirmClearSetup(false);
   };
 
   const sessionSelect = (
@@ -379,6 +423,7 @@ export function SchoolSetupPage({ teacherView = false }) {
       <select
         className={inputStyle}
         value={sessionId}
+        disabled={busy || !data.sessions.length}
         onChange={(event) => {
           setSessionId(event.target.value);
           setAssignmentSection("");
@@ -386,6 +431,7 @@ export function SchoolSetupPage({ teacherView = false }) {
           setNotice("");
         }}
       >
+        {!data.sessions.length && <option value="">No sessions</option>}
         {data.sessions.map((session) => (
           <option key={session.id} value={session.id}>
             {session.name}
@@ -396,73 +442,61 @@ export function SchoolSetupPage({ teacherView = false }) {
     </Field>
   );
 
-  if (teacherView) {
-    const teacherAssignments = data.assignments.filter(
-      (assignment) => assignment.staffId === "t1",
-    );
-    const mySections = sections.filter((section) =>
-      teacherAssignments.some(
-        (assignment) => assignment.sectionId === section.id,
-      ),
-    );
-    return (
-      <div className="space-y-6">
-        <div className="rounded-lg border border-[#e5d4a7] bg-[#fffaed] px-4 py-3 text-sm text-[#755619]">
-          Preview with sample data. Changes reset when you leave this screen or
-          refresh.
-        </div>
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <p className="text-sm font-semibold text-primary">TEACHING</p>
-            <h1 className="mt-1 text-3xl font-bold">My classes</h1>
-            <p className="mt-1 text-muted-foreground">
-              Previewing assignments for sample teacher Aisha Sharma.
-            </p>
-          </div>
-          <div className="w-full sm:w-56">{sessionSelect}</div>
-        </div>
-        <Panel title="Assigned sections" description={viewedSession?.name}>
-          {mySections.length ? (
-            <ul className="mt-4 divide-y divide-border">
-              {mySections.map((section) => (
-                <li
-                  key={section.id}
-                  className="flex items-center justify-between gap-3 py-4"
-                >
-                  <div>
-                    <p className="font-semibold">{sectionName(section)}</p>
-                    <p className="text-sm text-muted-foreground">
-                      Section {section.name} · Capacity {section.capacity}
-                    </p>
-                  </div>
-                  <span className="rounded-full bg-accent px-3 py-1 text-xs font-semibold text-primary">
-                    Assigned
-                  </span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <Empty>No sample classes assigned for this session.</Empty>
-          )}
-        </Panel>
-      </div>
-    );
-  }
-
   return (
     <div className="space-y-5">
       <header className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-5">
         <div>
           <h1 className="text-3xl font-bold">School setup</h1>
-          <p className="mt-1 flex items-start gap-2 text-sm text-muted-foreground">
-            <Info size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
-            Sample data. Changes reset when you leave or refresh.
-          </p>
         </div>
-        {["classes", "subjects", "assignments"].includes(tab) && (
-          <div className="w-full sm:w-56">{sessionSelect}</div>
-        )}
+        <div className="flex w-full flex-wrap items-end gap-3 sm:w-auto">
+          {["classes", "subjects", "assignments"].includes(tab) && (
+            <div className="w-full sm:w-56">{sessionSelect}</div>
+          )}
+          {data.clearSetupEnabled && (
+            <Button
+              type="button"
+              variant="destructive"
+              size="lg"
+              disabled={busy || Boolean(refreshError)}
+              onClick={() => {
+                setClearSetupError("");
+                setConfirmClearSetup(true);
+              }}
+            >
+              <Trash2 aria-hidden="true" /> Clear setup data
+            </Button>
+          )}
+          {import.meta.env.DEV && data.clearSetupEnabled !== true && (
+            <p className="text-sm text-muted-foreground">
+              Start the API with <code>npm run dev:backend</code> to clear setup data.
+            </p>
+          )}
+        </div>
       </header>
+      {confirmClearSetup && (
+        <SetupDialog
+          title="Clear setup data?"
+          description={`Permanently delete all academic sessions, classes, sections, subjects, presets, rooms, staff records, and teacher assignments for ${schoolName || "this school"}. Sign-in accounts, roles, and school settings are kept.`}
+          onClose={() => { if (!busy) setConfirmClearSetup(false); }}
+          error={clearSetupError}
+        >
+          <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-4">
+            <Button
+              type="button"
+              variant="outline"
+              size="lg"
+              data-initial-focus
+              disabled={busy}
+              onClick={() => setConfirmClearSetup(false)}
+            >
+              Cancel
+            </Button>
+            <Button type="button" variant="destructive" size="lg" disabled={busy} onClick={clearSetup}>
+              {busy ? "Clearing…" : "Clear setup data"}
+            </Button>
+          </div>
+        </SetupDialog>
+      )}
       <div className="flex flex-col gap-5 lg:flex-row">
         <nav
           aria-label="School setup"
@@ -473,6 +507,7 @@ export function SchoolSetupPage({ teacherView = false }) {
               key={id}
               type="button"
               aria-current={tab === id ? "page" : undefined}
+              disabled={busy}
               onClick={() => changeTab(id)}
               className={`flex shrink-0 items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-semibold focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring ${tab === id ? "bg-accent text-primary" : "text-muted-foreground hover:bg-muted"}`}
             >
@@ -482,6 +517,34 @@ export function SchoolSetupPage({ teacherView = false }) {
           ))}
         </nav>
         <div className="min-w-0 flex-1 space-y-5">
+          {refreshError && (
+            <div
+              role="alert"
+              className="rounded-lg bg-warning-surface px-4 py-3 text-sm"
+            >
+              <p>{refreshError}</p>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={busy}
+                onClick={reload}
+              >
+                Reload records
+              </Button>
+            </div>
+          )}
+          {!viewedSession &&
+            ["classes", "subjects", "assignments"].includes(tab) && (
+              <Panel title="Add an academic session first">
+                <Button
+                  type="button"
+                  className="mt-3"
+                  onClick={() => changeTab("sessions")}
+                >
+                  Open sessions
+                </Button>
+              </Panel>
+            )}
           {error && (
             <p
               role="alert"
@@ -567,39 +630,38 @@ export function SchoolSetupPage({ teacherView = false }) {
                 <form
                   className="mt-4 grid gap-4 sm:grid-cols-2"
                   onSubmit={(event) =>
-                    submit(
-                      event,
-                      (values) => {
-                        if (!values.name.trim()) return "Enter a session name.";
-                        if (schedulingSession && values.startDate <= today)
-                          return "Choose a future start date to schedule the session.";
-                        if (values.startDate > values.endDate)
-                          return "End date must be on or after the start date.";
-                        if (
-                          data.sessions.some(
-                            (item) =>
-                              item.name.toLowerCase() ===
-                              values.name.trim().toLowerCase(),
-                          )
+                    submit(event, (values) => {
+                      if (!values.name.trim()) return "Enter a session name.";
+                      if (schedulingSession && values.startDate <= today)
+                        return "Choose a future start date to schedule the session.";
+                      if (values.startDate > values.endDate)
+                        return "End date must be on or after the start date.";
+                      if (
+                        data.sessions.some(
+                          (item) =>
+                            item.name.toLowerCase() ===
+                            values.name.trim().toLowerCase(),
                         )
-                          return "This session already exists.";
-                        setData((previous) => ({
-                          ...previous,
-                          sessions: [
-                            ...previous.sessions,
-                            {
-                              id: crypto.randomUUID(),
-                              name: values.name.trim(),
-                              startDate: values.startDate,
-                              endDate: values.endDate,
-                            },
-                          ],
-                        }));
-                      },
-                      schedulingSession
-                        ? "Upcoming session scheduled."
-                        : "Session added.",
-                    )
+                      )
+                        return "This session already exists.";
+                      return write(
+                        "/sessions",
+                        {
+                          name: values.name.trim(),
+                          startDate: values.startDate,
+                          endDate: values.endDate,
+                          activateOnStart: true,
+                        },
+                        values.startDate > today
+                          ? "Upcoming session scheduled."
+                          : "Session added.",
+                        {
+                          onSuccess: ({ session }) => {
+                            if (!sessionId) setSessionId(session.id);
+                          },
+                        },
+                      );
+                    })
                   }
                 >
                   <div className="sm:col-span-2">
@@ -631,7 +693,7 @@ export function SchoolSetupPage({ teacherView = false }) {
                     />
                   </Field>
                   <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
-                    <AddButton>
+                    <AddButton disabled={busy}>
                       {schedulingSession ? "Schedule session" : "Add session"}
                     </AddButton>
                     {schedulingSession && (
@@ -652,21 +714,25 @@ export function SchoolSetupPage({ teacherView = false }) {
             </>
           )}
 
-          {tab === "classes" && (
+          {tab === "classes" && viewedSession && (
             <ClassesAndSections
               classes={orderedClasses}
               sections={sections}
               classId={classId}
               sessionName={viewedSession.name}
+              defaultSectionCapacity={defaultSectionCapacity}
               onSelectClass={setClassId}
               onAddClasses={addClasses}
               onAddSections={addSections}
-              onQuickSetup={applyQuickSetup}
+              onDeleteClass={deleteClass}
+              onDeleteSection={deleteSection}
               onEditCapacity={editSectionCapacity}
+              busy={busy}
+              closed={viewedSession.status === "closed"}
             />
           )}
 
-          {tab === "subjects" && (
+          {tab === "subjects" && viewedSession && (
             <SubjectsSetup
               classes={orderedClasses}
               classId={classId}
@@ -685,6 +751,9 @@ export function SchoolSetupPage({ teacherView = false }) {
               onChange={updateSubjectDraft}
               onSave={saveClassSubjects}
               onSavePreset={saveSubjectPreset}
+              onAddCommonPreset={addCommonPreset}
+              busy={busy}
+              closed={viewedSession.status === "closed"}
               onAddSubject={addSubject}
               inputStyle={inputStyle}
             />
@@ -695,96 +764,130 @@ export function SchoolSetupPage({ teacherView = false }) {
               rooms={data.rooms}
               inputStyle={inputStyle}
               onSave={addRooms}
+              busy={busy}
             />
           )}
 
           {tab === "staff" && (
             <Panel
               title="Staff identities"
-              description="Create sample staff records and assign school roles."
+              description="Link an existing school account and grant additional roles."
             >
-              <ul className="mt-4 divide-y divide-border">
-                {data.staff.map((person) => (
-                  <li key={person.id} className="py-3">
-                    <p className="font-semibold">{person.name}</p>
-                    <p className="text-sm text-muted-foreground">
-                      {person.email}
-                    </p>
-                    <p className="mt-1 text-sm font-medium">
-                      {staffRoles
-                        .filter(({ value }) => person.roles.includes(value))
-                        .map(({ label }) => label)
-                        .join(", ") || "No roles assigned"}
-                    </p>
-                  </li>
-                ))}
-              </ul>
-              <form
-                className="mt-5 grid gap-4 sm:grid-cols-2"
-                onReset={() => setSelectedStaffRoles([])}
-                onSubmit={(event) =>
-                  submit(event, (values, formData) => {
-                    if (!values.name.trim()) return "Enter a staff name.";
-                    if (
-                      data.staff.some(
-                        (item) =>
-                          item.email.toLowerCase() ===
-                          values.email.trim().toLowerCase(),
-                      )
-                    )
-                      return "This email is already listed.";
-                    setData((previous) => ({
-                      ...previous,
-                      staff: [
-                        ...previous.staff,
+              {data.staff.length ? (
+                <ul className="mt-4 divide-y divide-border">
+                  {data.staff.map((person) => (
+                    <li key={person.id} className="py-3">
+                      <p className="font-semibold">{person.name}</p>
+                      <p className="text-sm text-muted-foreground">
+                        {person.email} · {person.employeeCode}
+                      </p>
+                      <p className="mt-1 text-sm font-medium">
+                        {staffRoles
+                          .filter(({ value }) => person.roles.includes(value))
+                          .map(({ label }) => label)
+                          .join(", ") || "No roles assigned"}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <Empty>No staff records yet.</Empty>
+              )}
+              {data.accounts.length ? (
+                <form
+                  className="mt-5 grid gap-4 sm:grid-cols-2"
+                  onReset={() => {
+                    setSelectedStaffRoles([]);
+                    setStaffAccountId("");
+                  }}
+                  onSubmit={(event) =>
+                    submit(event, (values, formData) =>
+                      write(
+                        "/staff-identities",
                         {
-                          id: crypto.randomUUID(),
-                          name: values.name.trim(),
-                          email: values.email.trim(),
+                          appUserId: values.appUserId,
+                          employeeCode: values.employeeCode,
                           roles: formData.getAll("roles"),
                         },
-                      ],
-                    }));
-                  })
-                }
-              >
-                <Field label="Full name">
-                  <input name="name" className={inputStyle} required />
-                </Field>
-                <Field label="School email">
-                  <input
-                    name="email"
-                    type="email"
-                    className={inputStyle}
-                    required
-                  />
-                </Field>
-                <Suspense
-                  fallback={
-                    <Field label="Roles">
-                      <input
-                        className={inputStyle}
-                        value="Loading roles?"
-                        disabled
-                      />
-                    </Field>
+                        "Staff member added.",
+                      ),
+                    )
                   }
                 >
-                  <StaffRolesSelect
-                    roles={staffRoles}
-                    value={selectedStaffRoles}
-                    onValueChange={setSelectedStaffRoles}
-                    inputStyle={inputStyle}
-                  />
-                </Suspense>
-                <div>
-                  <AddButton>Add staff member</AddButton>
-                </div>
-              </form>
+                  <Field label="School account">
+                    <select
+                      name="appUserId"
+                      className={inputStyle}
+                      value={staffAccountId}
+                      onChange={(event) => {
+                        setStaffAccountId(event.target.value);
+                        setSelectedStaffRoles([]);
+                      }}
+                      required
+                    >
+                      <option value="">Select a school account</option>
+                      {data.accounts.map((account) => (
+                        <option key={account.id} value={account.id}>
+                          {account.fullName} · {account.email}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                  <Field label="Employee code">
+                    <input
+                      name="employeeCode"
+                      className={inputStyle}
+                      maxLength={40}
+                      required
+                    />
+                  </Field>
+                  {staffAccountId && (
+                    <p className="text-sm text-muted-foreground sm:col-span-2">
+                      Existing roles ·{" "}
+                      {staffRoles
+                        .filter(({ value }) =>
+                          data.accounts
+                            .find(({ id }) => id === staffAccountId)
+                            ?.roles.includes(value),
+                        )
+                        .map(({ label }) => label)
+                        .join(", ") || "None"}
+                    </p>
+                  )}
+                  <Suspense
+                    fallback={
+                      <Field label="Roles">
+                        <input
+                          className={inputStyle}
+                          value="Loading roles…"
+                          disabled
+                        />
+                      </Field>
+                    }
+                  >
+                    <StaffRolesSelect
+                      roles={staffRoles.filter(
+                        ({ value }) =>
+                          !data.accounts
+                            .find(({ id }) => id === staffAccountId)
+                            ?.roles.includes(value),
+                      )}
+                      value={selectedStaffRoles}
+                      onValueChange={setSelectedStaffRoles}
+                      inputStyle={inputStyle}
+                    />
+                  </Suspense>
+                  <div>
+                    <AddButton disabled={busy}>Add staff member</AddButton>
+                  </div>
+                </form>
+              ) : (
+                <Empty>No unlinked school accounts are available.</Empty>
+              )}
             </Panel>
           )}
 
-          {tab === "assignments" && (
+          {tab === "assignments" && viewedSession && (
             <>
               <Panel
                 title="Teacher assignments"
@@ -824,14 +927,15 @@ export function SchoolSetupPage({ teacherView = false }) {
                           </div>
                           <button
                             type="button"
-                            onClick={() => {
-                              setData((previous) => ({
-                                ...previous,
-                                assignments: previous.assignments.filter(
-                                  (item) => item.id !== assignment.id,
-                                ),
-                              }));
-                              setNotice("Assignment removed in this preview.");
+                            disabled={busy || viewedSession.status === "closed"}
+                            onClick={async () => {
+                              const error = await write(
+                                "/teacher-assignments/" + assignment.id,
+                                { isActive: false },
+                                "Assignment deactivated.",
+                                { method: "PATCH" },
+                              );
+                              if (error) setError(error);
                             }}
                             className="text-sm font-semibold text-primary underline underline-offset-4"
                           >
@@ -863,18 +967,17 @@ export function SchoolSetupPage({ teacherView = false }) {
                         )
                       )
                         return "This teacher assignment already exists.";
-                      setData((previous) => ({
-                        ...previous,
-                        assignments: [
-                          ...previous.assignments,
-                          {
-                            id: crypto.randomUUID(),
-                            sectionId: values.sectionId,
-                            staffId: values.staffId,
-                            subjectId: values.subjectId,
-                          },
-                        ],
-                      }));
+                      return write(
+                        "/teacher-assignments",
+                        {
+                          academicSessionId: sessionId,
+                          sectionId: values.sectionId,
+                          classId: sectionForAssignment.classId,
+                          staffIdentityId: values.staffId,
+                          subjectId: values.subjectId || null,
+                        },
+                        "Teacher assigned.",
+                      );
                     })
                   }
                 >
@@ -921,7 +1024,16 @@ export function SchoolSetupPage({ teacherView = false }) {
                     </select>
                   </Field>
                   <div className="flex items-end">
-                    <AddButton>Assign teacher</AddButton>
+                    <AddButton
+                      disabled={
+                        busy ||
+                        viewedSession.status === "closed" ||
+                        !sections.length ||
+                        !teachers.length
+                      }
+                    >
+                      Assign teacher
+                    </AddButton>
                   </div>
                 </form>
               </Panel>

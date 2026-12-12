@@ -44,7 +44,10 @@ Full-stack School ERP built with a React + Vite frontend (`Frontend/`), an Expre
    Migration files run in filename order. `004_teacher.sql` owns staff identities
    and teacher assignments. `005_school.sql` adds session-aware sections,
    section capacity and per-session class subject lists. `006_academic_lifecycle.sql`
-   adds session lifecycle status/history.
+   adds session lifecycle status/history. `007_setup_workflows.sql` adds
+   scheduled activation, section naming formats, and reusable subject presets.
+   `008_setup_delete_operations.sql` installs the audited deletion functions.
+   `009_section_planning.sql` adds the school section capacity default and per-section planning counts.
 
 ## Running the app
 
@@ -88,12 +91,44 @@ The Phase 3 setup routes are mounted at `/api/v1/setup` and require an authentic
 - Staff identities (`/staff-identities`)
 - Teacher assignments (`/teacher-assignments`)
 
-Setup records are always scoped to the signed-in user's school. Historical sessions
-and assignments are not deleted; assignments are deactivated through
-`PATCH /teacher-assignments/:assignmentId`.
+The signed-in **School setup** screen reads these records from `GET /workspace`.
+
+- `POST /sessions` accepts `activateOnStart: true` for date-managed sessions.
+  The API resolves the current session from the school calendar in
+  `Asia/Kolkata`, including both boundary dates. If scheduled sessions overlap,
+  the latest start date takes precedence.
+- `POST /class-setup` takes a `classes` array. Provide a class `name` and `code`
+  for a new class or `classId` for an existing one. An optional `sections`
+  array needs the top-level `academicSessionId`. Every section takes `name`,
+  `code` and optional `capacity`, `namingFormat`, and `plannedStudentCount`.
+  Planned students must fit within the section capacity. An optional
+  `defaultSectionCapacity` sets the school default, which starts at 60.
+  The batch commits together.
+- `DELETE /classes/:classId` and `DELETE /sections/:sectionId` return `204`
+  for an unused record. Linked records and sections in closed sessions are
+  protected and return `409`.
+- When the backend runs through `npm run dev` or `npm run dev:backend` in
+  development mode, **Clear setup data** uses `DELETE /development/workspace`.
+  It clears academic sessions, classes, sections, subjects, presets, rooms,
+  staff records, and teacher assignments for the signed-in admin's school in
+  one transaction, then returns `204`. It preserves the school, its accounts,
+  roles, and audit trail.
+- `POST /rooms/bulk` saves a `rooms` array in one operation. Each room has a
+  `name`, `code`, and optional `capacity` and `location`.
+- `POST /subject-presets` and `PATCH /subject-presets/:presetId` take a `name`
+  and `subjectIds`. `POST /subject-presets/starter` creates the Common subjects
+  preset and any missing catalog entries. The class subject endpoint saves a
+  class's list independently for its academic session.
+- Staff creation links an existing school account by `appUserId`, requires an
+  `employeeCode`, and can grant additional `roles` in the same transaction.
+
+Setup records are always scoped to the signed-in user's school. In standard
+operation, use `PATCH /teacher-assignments/:assignmentId` to deactivate an
+assignment and retain its history.
 
 The teacher routes at `/api/v1/teacher` require the `teacher` role:
 
+- `GET /workspace` provides the sessions and assignments shown in **My classes**.
 - `GET /assignments` lists assignments for the current or requested session.
 - `GET /assignments/check` checks class, section and optional subject access.
 - `GET /classes/:classId/sections/:sectionId/access` checks assignment access.

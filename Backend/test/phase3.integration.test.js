@@ -41,16 +41,24 @@ describe("Phase 3 academic setup and teacher assignment access", () => {
       .sign(privateKey);
   }
 
-  async function api(path, { token, method = "GET", body } = {}) {
+  async function verifyTestToken(token) {
+    const { payload } = await jwtVerify(token, publicKey, {
+      algorithms: ["EdDSA"],
+      issuer: config.NEON_AUTH_BASE_URL,
+    });
+    return payload;
+  }
+
+  async function api(path, { token, method = "GET", body, origin = baseUrl } = {}) {
     const headers = {};
     if (token) headers.authorization = `Bearer ${token}`;
     if (body !== undefined) headers["content-type"] = "application/json";
-    const response = await fetch(`${baseUrl}${path}`, {
+    const response = await fetch(`${origin}${path}`, {
       method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
     });
-    const responseBody = await response.json();
+    const responseBody = response.status === 204 ? null : await response.json();
     return { response, body: responseBody };
   }
 
@@ -107,15 +115,7 @@ describe("Phase 3 academic setup and teacher assignment access", () => {
       [schoolId, adminUserId, teacherUserId]
     );
 
-    const app = createApp({
-      verifyToken: async (token) => {
-        const { payload } = await jwtVerify(token, publicKey, {
-          algorithms: ["EdDSA"],
-          issuer: config.NEON_AUTH_BASE_URL,
-        });
-        return payload;
-      },
-    });
+    const app = createApp({ verifyToken: verifyTestToken });
 
     await new Promise((resolve) => {
       server = app.listen(0, "127.0.0.1", () => {
@@ -582,5 +582,195 @@ describe("Phase 3 academic setup and teacher assignment access", () => {
     assert.equal(previous.response.status, 200);
     assert.equal(previous.body.session.status, "closed");
     assert.equal(previous.body.session.isCurrent, false);
+  });
+
+  test("runs the persisted setup workflow with automatic dates, presets, batches, and staff roles", async () => {
+    const setup = "/api/v1/setup";
+    const request = (path, body, method = "POST") =>
+      api(setup + path, { token: adminToken, method, body });
+    const read = (path) => api(setup + path, { token: adminToken });
+    const snapshot = await read("/workspace");
+    assert.equal(snapshot.response.status, 200);
+    assert.equal(snapshot.body.defaultSectionCapacity, 60);
+    const today = snapshot.body.today;
+    const scheduled = await request("/sessions", {
+      name: "Date-managed setup test", startDate: today, endDate: today, activateOnStart: true,
+    });
+    assert.equal(scheduled.response.status, 201);
+    const academicSessionId = scheduled.body.session.id;
+    assert.equal((await read("/sessions/current")).body.session.id, academicSessionId);
+
+    const batch = await request("/class-setup", {
+      academicSessionId,
+      defaultSectionCapacity: 25,
+      classes: [{
+        name: "Class 10", code: "C10",
+        sections: [{ name: "A", code: "A", capacity: 25, plannedStudentCount: 20, namingFormat: "letters" }],
+      }],
+    });
+    assert.equal(batch.response.status, 201);
+    const classId = batch.body.createdClasses[0].id;
+    const [section] = (await read(`/sections?academicSessionId=${academicSessionId}`)).body.sections;
+    assert.equal(section.namingFormat, "letters");
+    assert.equal(section.capacity, 25);
+    assert.equal(section.plannedStudentCount, 20);
+    const invalidPlan = await request("/class-setup", {
+      academicSessionId,
+      defaultSectionCapacity: 30,
+      classes: [{
+        name: "Invalid plan", code: "INVALID-PLAN",
+        sections: [{ name: "A", code: "A", capacity: 30, plannedStudentCount: 31 }],
+      }],
+    });
+    assert.equal(invalidPlan.response.status, 400);
+    const { body: savedPlan } = await read("/workspace");
+    assert.equal(savedPlan.defaultSectionCapacity, 25);
+    assert.ok(!savedPlan.classes.some(({ code }) => code === "INVALID-PLAN"));
+    assert.equal((await request(`/sections/${section.id}/capacity`, { capacity: 19 }, "PATCH")).response.status, 400);
+    const duplicate = await request("/class-setup", {
+      academicSessionId,
+      classes: [
+        { name: "Rollback Class", code: "ROLLBACK" },
+        { classId, sections: [{ name: "A", code: "A", capacity: 30 }] },
+      ],
+    });
+    assert.equal(duplicate.response.status, 409);
+    assert.ok(!(await read("/classes")).body.classes.some((item) => item.code === "ROLLBACK"));
+    const rooms = await request("/rooms/bulk", {
+      rooms: [{ name: "Batch room", code: "BR" }, { name: "Batch lab", code: "BL" }],
+    });
+    assert.equal(rooms.response.status, 201);
+    assert.equal(rooms.body.rooms.length, 2);
+
+    const common = await request("/subject-presets/starter");
+    assert.equal(common.response.status, 201);
+    assert.equal(common.body.preset.subjectIds.length, 4);
+    const custom = await request("/subject-presets", { name: "Class 10 list", subjectIds: [subjectId] });
+    assert.equal(custom.response.status, 201);
+    const savedPreset = await request(`/subject-presets/${custom.body.preset.id}`, {
+      name: "Upper school", subjectIds: [subjectId, otherSubjectId],
+    }, "PATCH");
+    assert.equal(savedPreset.response.status, 200);
+    assert.deepEqual(savedPreset.body.preset.subjectIds, [subjectId, otherSubjectId]);
+
+    const authSub = `setup_grant_${crypto.randomUUID()}`;
+    const account = await query(
+      "INSERT INTO app_users (school_id, neon_auth_user_id, full_name, email) VALUES ($1, $2, $3, $4) RETURNING id",
+      [schoolId, authSub, "Setup New Teacher", `${authSub}@school.test`]
+    );
+    const staff = await request("/staff-identities", {
+      appUserId: account.rows[0].id, employeeCode: "NEW-T", roles: ["teacher", "admissions"],
+    });
+    assert.equal(staff.response.status, 201);
+    assert.deepEqual(staff.body.staffIdentity.roles, ["admissions", "teacher"]);
+    const setSubjects = (subjectIds) => request(`/classes/${classId}/subjects`, { academicSessionId, subjectIds }, "PUT");
+    assert.equal((await setSubjects([subjectId])).response.status, 200);
+    const assigned = await request("/teacher-assignments", {
+      academicSessionId, classId, sectionId: section.id, staffIdentityId: staff.body.staffIdentity.id, subjectId,
+    });
+    assert.equal(assigned.response.status, 201);
+    assert.equal((await setSubjects([subjectId, otherSubjectId])).response.status, 200);
+    assert.equal((await setSubjects([otherSubjectId])).body.error.code, "CLASS_SUBJECT_IN_USE");
+
+    const newlyGrantedTeacher = await signTestJwt(authSub);
+    const ownWorkspace = await api("/api/v1/teacher/workspace", { token: newlyGrantedTeacher });
+    assert.equal(ownWorkspace.response.status, 200);
+    assert.deepEqual(ownWorkspace.body.assignments.map((entry) => entry.sectionId), [section.id]);
+    assert.equal((await api(setup + "/workspace", { token: newlyGrantedTeacher })).response.status, 403);
+    assert.equal((await request(`/teacher-assignments/${assigned.body.assignment.id}`, { isActive: false }, "PATCH")).response.status, 200);
+    assert.equal((await setSubjects([otherSubjectId])).response.status, 200);
+    assert.equal((await read(`/teacher-assignments/${assigned.body.assignment.id}`)).body.assignment.isActive, false);
+
+    const remove = (path) => request(path, undefined, "DELETE");
+    const forbidden = await api(setup + `/sections/${section.id}`, {
+      token: newlyGrantedTeacher, method: "DELETE",
+    });
+    assert.equal(forbidden.response.status, 403);
+    assert.equal((await remove(`/classes/${otherClassId}`)).response.status, 404);
+    const assignedSection = await remove(`/sections/${section.id}`);
+    assert.equal(assignedSection.response.status, 409);
+    assert.equal(assignedSection.body.error.code, "SECTION_IN_USE");
+    const closedSection = await remove(`/sections/${sectionOnePreviousId}`);
+    assert.equal(closedSection.response.status, 409);
+    assert.equal(closedSection.body.error.code, "ACADEMIC_SESSION_CLOSED");
+
+    const unused = await request("/class-setup", {
+      academicSessionId,
+      classes: [{
+        name: "Temporary class", code: "TEMP",
+        sections: [{ name: "A", code: "A", capacity: 20 }],
+      }],
+    });
+    assert.equal(unused.response.status, 201);
+    const unusedClass = unused.body.createdClasses[0];
+    const unusedClassPath = `/classes/${unusedClass.id}`;
+    const unusedSections = await read(`${unusedClassPath}/sections?academicSessionId=${academicSessionId}`);
+    assert.equal(unusedSections.response.status, 200);
+    const unusedSection = unusedSections.body.sections[0];
+    const linkedClass = await remove(unusedClassPath);
+    assert.equal(linkedClass.response.status, 409);
+    assert.equal(linkedClass.body.error.code, "CLASS_IN_USE");
+    assert.equal((await remove(`/sections/${unusedSection.id}`)).response.status, 204);
+    assert.equal((await remove(unusedClassPath)).response.status, 204);
+    const afterDeletion = await read("/workspace");
+    assert.ok(!afterDeletion.body.classes.some(({ id }) => id === unusedClass.id));
+    assert.ok(!afterDeletion.body.sections.some(({ id }) => id === unusedSection.id));
+    const classHistory = await read(`/audit-events/records/class/${unusedClass.id}`);
+    assert.equal(classHistory.body.events[0].action, "class.deleted");
+    const sectionHistory = await read(`/audit-events/records/section/${unusedSection.id}`);
+    assert.equal(sectionHistory.body.events[0].action, "section.deleted");
+  });
+
+  test("clears all setup data for the signed-in school only in development", async () => {
+    const setup = "/api/v1/setup";
+    const clearPath = `${setup}/development/workspace`;
+    const disabled = await api(clearPath, { token: adminToken, method: "DELETE" });
+    assert.equal(disabled.response.status, 404);
+    assert.equal((await api(`${setup}/workspace`, { token: adminToken })).body.clearSetupEnabled, false);
+
+    let devApp;
+    const priorEnvironment = config.NODE_ENV;
+    try {
+      config.NODE_ENV = "development";
+      devApp = createApp({ enableDevSetupDelete: true, verifyToken: verifyTestToken });
+    } finally {
+      config.NODE_ENV = priorEnvironment;
+    }
+    const devServer = await new Promise((resolve) => {
+      const listener = devApp.listen(0, "127.0.0.1", () => resolve(listener));
+    });
+    const origin = `http://127.0.0.1:${devServer.address().port}`;
+    const request = (path, method = "GET", token = adminToken) => api(path, { origin, method, token });
+    try {
+      const datasets = [
+        "sessions", "classes", "sections", "subjects", "subjectPresets",
+        "classSubjects", "rooms", "staff", "assignments",
+      ];
+      const { body: beforeClear } = await request(`${setup}/workspace`);
+      assert.equal(beforeClear.clearSetupEnabled, true);
+      for (const dataset of datasets) assert.ok(beforeClear[dataset].length > 0, dataset);
+      assert.equal((await request(clearPath, "DELETE", teacherToken)).response.status, 403);
+
+      assert.equal((await request(clearPath, "DELETE")).response.status, 204);
+      const { body: workspace } = await request(`${setup}/workspace`);
+      for (const dataset of datasets) assert.deepEqual(workspace[dataset], [], dataset);
+      const { rows: [remaining] } = await query(
+        `SELECT EXISTS(SELECT 1 FROM classes WHERE school_id = $2 AND id = $3) AS other_class,
+                EXISTS(SELECT 1 FROM subject_preset_items WHERE school_id = $1) AS preset_items,
+                EXISTS(SELECT 1 FROM academic_session_history WHERE school_id = $1) AS session_history`,
+        [schoolId, otherSchoolId, otherClassId],
+      );
+      assert.deepEqual(remaining, { other_class: true, preset_items: false, session_history: false });
+      const teacher = await request("/api/v1/auth/me", "GET", teacherToken);
+      assert.equal(teacher.response.status, 200);
+      assert.deepEqual(teacher.body.user.roles, ["teacher"]);
+      assert.equal((await request(clearPath, "DELETE")).response.status, 204);
+      const audit = await request(`${setup}/audit-events/records/school/${schoolId}`);
+      const resets = audit.body.events.filter(({ action }) => action === "school_setup.cleared");
+      assert.equal(resets.length, 1);
+      assert.equal(resets[0].metadata.deleted.academic_sessions, beforeClear.sessions.length);
+    } finally {
+      await new Promise((resolve) => devServer.close(resolve));
+    }
   });
 });

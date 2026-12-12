@@ -2,7 +2,7 @@ import { useId, useLayoutEffect, useRef } from "react";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button.jsx";
 
-export function SetupDialog({ title, description, onClose, children }) {
+export function SetupDialog({ title, description, onClose, error, children }) {
   const dialogRef = useRef(null);
   const titleId = useId();
   const descriptionId = useId();
@@ -44,6 +44,14 @@ export function SetupDialog({ title, description, onClose, children }) {
           <X aria-hidden="true" />
         </Button>
       </header>
+      {error && (
+        <p
+          role="alert"
+          className="mb-3 rounded-md bg-error-surface px-3 py-2 text-sm text-destructive"
+        >
+          {error}
+        </p>
+      )}
       {children}
     </dialog>
   );

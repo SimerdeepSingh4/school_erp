@@ -3,6 +3,7 @@ import { requireRole } from "../../middleware/auth.js";
 import { AppError } from "../../middleware/requestContext.js";
 import {
   checkTeacherAssignment,
+  getTeacherWorkspace,
   listAssignmentsForTeacher,
 } from "../setup/setup.service.js";
 
@@ -39,6 +40,10 @@ function requireAssignment(assignment) {
 export function createTeacherRouter({ requireAuth }) {
   const router = Router();
   router.use(requireAuth, requireRole("teacher"));
+
+  router.get("/workspace", async (req, res) => {
+    res.json(await getTeacherWorkspace(req.actor.schoolId, req.actor.appUserId));
+  });
 
   router.get("/assignments", async (req, res, next) => {
     try {

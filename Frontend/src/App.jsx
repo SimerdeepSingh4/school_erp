@@ -8,6 +8,7 @@ const App = () => {
   const {
     user,
     token,
+    school,
     isCheckingSession,
     sessionMessage,
     handleAuthenticated,
@@ -28,7 +29,7 @@ const App = () => {
 
   if (user && token) {
     return (
-      <WorkspacePage user={user} token={token} onSignOut={handleSignOut} />
+      <WorkspacePage user={user} token={token} initialSchool={school} onSignOut={handleSignOut} />
     );
   }
 

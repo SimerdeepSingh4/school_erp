@@ -232,9 +232,9 @@ function registerTestRoutes(app) {
 
 /**
  * Assemble the Express application without binding a network port on import.
- * @param {{ enableTestRoutes?: boolean, verifyToken?: (token: string) => Promise<Record<string, unknown>> }} [options]
+ * @param {{ enableTestRoutes?: boolean, enableDevSetupDelete?: boolean, verifyToken?: (token: string) => Promise<Record<string, unknown>> }} [options]
  */
-export function createApp({ enableTestRoutes = false, verifyToken } = {}) {
+export function createApp({ enableTestRoutes = false, enableDevSetupDelete = false, verifyToken } = {}) {
   const app = express();
   const requireAuth = createRequireAuth({ verifyToken });
 
@@ -283,9 +283,14 @@ export function createApp({ enableTestRoutes = false, verifyToken } = {}) {
     });
   });
 
-  app.use("/api/v1/auth", createAuthRouter({ requireAuth }));
+  app.use("/api/v1/auth", createAuthRouter({
+    requireAuth: createRequireAuth({ verifyToken, includeSchool: true }),
+  }));
   app.use("/api/v1/admin", createAdminRouter({ requireAuth }));
-  app.use("/api/v1/setup", createSetupRouter({ requireAuth }));
+  app.use("/api/v1/setup", createSetupRouter({
+    requireAuth,
+    clearSetupEnabled: enableDevSetupDelete && config.NODE_ENV === "development",
+  }));
   app.use("/api/v1/teacher", createTeacherRouter({ requireAuth }));
 
   if (enableTestRoutes) {
@@ -298,5 +303,5 @@ export function createApp({ enableTestRoutes = false, verifyToken } = {}) {
   return app;
 }
 
-const app = createApp();
+const app = createApp({ enableDevSetupDelete: process.argv.includes("--dev-setup-delete") });
 export default app;

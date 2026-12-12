@@ -135,6 +135,7 @@ describe("Phase 2 authentication, roles, and admin settings", () => {
     const meBody = await meRes.json();
     assert.equal(meBody.user.id, teacherUserId);
     assert.deepEqual(meBody.user.roles, ["teacher"]);
+    assert.equal(meBody.school, undefined);
 
     const settingsRes = await fetch(`${baseUrl}/api/v1/admin/settings`, {
       headers: { authorization: `Bearer ${teacherToken}` },
@@ -153,6 +154,14 @@ describe("Phase 2 authentication, roles, and admin settings", () => {
     assert.equal(getRes.status, 200);
     const getBody = await getRes.json();
     assert.equal(getBody.school.id, schoolId);
+    const meRes = await fetch(`${baseUrl}/api/v1/auth/me`, {
+      headers: { authorization: `Bearer ${adminToken}` },
+    });
+    assert.equal(meRes.status, 200);
+    const { school } = await meRes.json();
+    assert.equal(school.id, getBody.school.id);
+    assert.equal(school.name, getBody.school.name);
+    assert.equal(school.code, getBody.school.code);
 
     const patchRes = await fetch(`${baseUrl}/api/v1/admin/settings`, {
       method: "PATCH",

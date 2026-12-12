@@ -1,23 +1,26 @@
+import { randomUUID } from "node:crypto";
 import { query, withTransaction } from "../../db/client.js";
 import { AppError } from "../../middleware/requestContext.js";
+import { VALID_ROLES } from "../admin/admin.service.js";
 
 const SESSION_SELECT = `
-  id,
-  school_id AS "schoolId",
+  id::text AS id,
+  school_id::text AS "schoolId",
   name,
   start_date::text AS "startDate",
   end_date::text AS "endDate",
   is_current AS "isCurrent",
+  activate_on_start AS "activateOnStart",
   status,
   closed_at AS "closedAt",
-  closed_by AS "closedBy",
+  closed_by::text AS "closedBy",
   created_at AS "createdAt",
   updated_at AS "updatedAt"
 `;
 
 const CLASS_SELECT = `
-  id,
-  school_id AS "schoolId",
+  id::text AS id,
+  school_id::text AS "schoolId",
   name,
   code,
   sort_order AS "sortOrder",
@@ -26,22 +29,24 @@ const CLASS_SELECT = `
 `;
 
 const SECTION_SELECT = `
-  s.id,
-  s.school_id AS "schoolId",
-  s.class_id AS "classId",
+  s.id::text AS id,
+  s.school_id::text AS "schoolId",
+  s.class_id::text AS "classId",
   c.name AS "className",
-  s.academic_session_id AS "academicSessionId",
+  s.academic_session_id::text AS "academicSessionId",
   s.name,
   s.code,
   s.sort_order AS "sortOrder",
   s.capacity,
+  s.planned_student_count AS "plannedStudentCount",
+  s.naming_format AS "namingFormat",
   s.created_at AS "createdAt",
   s.updated_at AS "updatedAt"
 `;
 
 const SUBJECT_SELECT = `
-  id,
-  school_id AS "schoolId",
+  id::text AS id,
+  school_id::text AS "schoolId",
   name,
   code,
   created_at AS "createdAt",
@@ -49,8 +54,8 @@ const SUBJECT_SELECT = `
 `;
 
 const ROOM_SELECT = `
-  id,
-  school_id AS "schoolId",
+  id::text AS id,
+  school_id::text AS "schoolId",
   name,
   code,
   capacity,
@@ -60,11 +65,13 @@ const ROOM_SELECT = `
 `;
 
 const STAFF_SELECT = `
-  si.id,
-  si.school_id AS "schoolId",
-  si.app_user_id AS "appUserId",
+  si.id::text AS id,
+  si.school_id::text AS "schoolId",
+  si.app_user_id::text AS "appUserId",
   u.full_name AS "fullName",
   u.email,
+  u.is_active AS "isAccountActive",
+  ARRAY(SELECT role FROM role_grants WHERE school_id = si.school_id AND app_user_id = si.app_user_id ORDER BY role) AS roles,
   si.employee_code AS "employeeCode",
   si.job_title AS "jobTitle",
   si.department,
@@ -74,23 +81,54 @@ const STAFF_SELECT = `
 `;
 
 const ASSIGNMENT_SELECT = `
-  ta.id,
-  ta.school_id AS "schoolId",
-  ta.staff_identity_id AS "staffIdentityId",
+  ta.id::text AS id,
+  ta.school_id::text AS "schoolId",
+  ta.staff_identity_id::text AS "staffIdentityId",
   si.employee_code AS "employeeCode",
   u.full_name AS "staffName",
-  ta.academic_session_id AS "academicSessionId",
+  ta.academic_session_id::text AS "academicSessionId",
   sess.name AS "sessionName",
-  ta.class_id AS "classId",
+  ta.class_id::text AS "classId",
   c.name AS "className",
-  ta.section_id AS "sectionId",
+  ta.section_id::text AS "sectionId",
   s.name AS "sectionName",
-  ta.subject_id AS "subjectId",
+  s.capacity AS "sectionCapacity",
+  ta.subject_id::text AS "subjectId",
   sub.name AS "subjectName",
   ta.is_active AS "isActive",
   ta.created_at AS "createdAt",
   ta.updated_at AS "updatedAt"
 `;
+
+const SESSIONS_BY_SCHOOL = `SELECT ${SESSION_SELECT} FROM academic_sessions
+  WHERE school_id = $1 ORDER BY start_date DESC, academic_sessions.id DESC`;
+const CLASSES_BY_SCHOOL = `SELECT ${CLASS_SELECT} FROM classes
+  WHERE school_id = $1 ORDER BY sort_order, name`;
+const SUBJECTS_BY_SCHOOL = `SELECT ${SUBJECT_SELECT} FROM subjects
+  WHERE school_id = $1 ORDER BY name`;
+const ROOMS_BY_SCHOOL = `SELECT ${ROOM_SELECT} FROM rooms
+  WHERE school_id = $1 ORDER BY name`;
+const STAFF_BY_SCHOOL = `SELECT ${STAFF_SELECT} FROM staff_identities si
+  JOIN app_users u ON u.school_id = si.school_id AND u.id = si.app_user_id
+  WHERE si.school_id = $1 ORDER BY si.employee_code`;
+const SECTION_ROWS = `SELECT ${SECTION_SELECT} FROM sections s
+  JOIN classes c ON c.school_id = s.school_id AND c.id = s.class_id`;
+const SECTION_ORDER = "ORDER BY s.sort_order, s.name";
+const ASSIGNMENT_ROWS = `SELECT ${ASSIGNMENT_SELECT} FROM teacher_assignments ta
+  JOIN staff_identities si ON si.school_id = ta.school_id AND si.id = ta.staff_identity_id
+  JOIN app_users u ON u.school_id = si.school_id AND u.id = si.app_user_id
+  JOIN academic_sessions sess ON sess.school_id = ta.school_id AND sess.id = ta.academic_session_id
+  JOIN classes c ON c.school_id = ta.school_id AND c.id = ta.class_id
+  JOIN sections s ON s.school_id = ta.school_id AND s.class_id = ta.class_id AND s.id = ta.section_id
+  LEFT JOIN subjects sub ON sub.school_id = ta.school_id AND sub.id = ta.subject_id`;
+const ASSIGNMENT_ORDER = "ORDER BY sess.start_date DESC, c.sort_order, s.sort_order, si.employee_code";
+const PRESET_ROWS = `SELECT p.id::text AS id, p.name, ARRAY_AGG(i.subject_id::text ORDER BY i.subject_id) AS "subjectIds"
+  FROM subject_presets p
+  JOIN subject_preset_items i ON i.school_id = p.school_id AND i.preset_id = p.id`;
+
+function aggregateRows(sql) {
+  return `ARRAY(SELECT row_to_json(entry) FROM (${sql}) entry)`;
+}
 
 function validationError(fields, message = "Invalid request payload.") {
   return new AppError(400, "VALIDATION_ERROR", message, fields);
@@ -166,10 +204,26 @@ function parseSortOrder(value) {
 function parseCapacity(value) {
   if (value === undefined || value === null) return { value: null };
   const parsed = Number(value);
-  if (!Number.isInteger(parsed) || parsed <= 0) {
-    return { error: "capacity must be a positive integer." };
+  if (!Number.isInteger(parsed) || parsed <= 0 || parsed > 2147483647) {
+    return { error: "capacity must be an integer from 1 to 2147483647." };
   }
   return { value: parsed };
+}
+
+function parsePlannedStudentCount(value) {
+  if (value == null) return { value: null };
+  if (!Number.isInteger(value) || value < 0 || value > 2147483647) {
+    return { error: "Enter a non-negative whole number of planned students." };
+  }
+  return { value };
+}
+
+function validateSectionPlan(capacity, plannedStudentCount) {
+  if (plannedStudentCount !== null && (capacity === null || plannedStudentCount > capacity)) {
+    throw validationError([
+      { field: "plannedStudentCount", message: "Planned students must fit within the section capacity." },
+    ]);
+  }
 }
 
 function collect(fields, field, result) {
@@ -185,6 +239,13 @@ function throwIfFields(fields, message) {
 
 function mapConflict(error, code, message) {
   if (error && typeof error === "object" && error.code === "23505") {
+    throw new AppError(409, code, message);
+  }
+  throw error;
+}
+
+function mapDeleteConflict(error, code, message) {
+  if (error.code === "23001" || error.code === "23503") {
     throw new AppError(409, code, message);
   }
   throw error;
@@ -244,6 +305,9 @@ function sessionData(body) {
       ? { value: false }
       : parseBoolean(body.isCurrent, "isCurrent")
   );
+  const activateOnStart = collect(fields, "activateOnStart",
+    body?.activateOnStart === undefined ? { value: false } : parseBoolean(body.activateOnStart, "activateOnStart")
+  );
   throwIfFields(fields, "Invalid academic session payload.");
   if (endDate < startDate) {
     throw validationError(
@@ -251,7 +315,7 @@ function sessionData(body) {
       "Invalid academic session dates."
     );
   }
-  return { name, startDate, endDate, isCurrent };
+  return { name, startDate, endDate, isCurrent, activateOnStart };
 }
 
 function classData(body) {
@@ -279,8 +343,10 @@ function sectionData(body) {
   const code = collect(fields, "code", requiredText(body?.code, "code", 40));
   const sortOrder = collect(fields, "sortOrder", parseSortOrder(body?.sortOrder));
   const capacity = collect(fields, "capacity", parseCapacity(body?.capacity));
+  const plannedStudentCount = collect(fields, "plannedStudentCount", parsePlannedStudentCount(body?.plannedStudentCount));
   throwIfFields(fields, "Invalid section payload.");
-  return { academicSessionId, classId, name, code, sortOrder, capacity };
+  validateSectionPlan(capacity, plannedStudentCount);
+  return { academicSessionId, classId, name, code, sortOrder, capacity, plannedStudentCount };
 }
 
 function subjectData(body) {
@@ -474,12 +540,12 @@ async function findClass(client, schoolId, classId) {
   return result.rows[0] || null;
 }
 
-async function findSection(client, schoolId, sectionId) {
+async function findSection(client, schoolId, sectionId, lock = false) {
   const result = await client.query(
     `SELECT ${SECTION_SELECT}
      FROM sections s
      JOIN classes c ON c.school_id = s.school_id AND c.id = s.class_id
-     WHERE s.school_id = $1 AND s.id = $2`,
+     WHERE s.school_id = $1 AND s.id = $2 ${lock ? "FOR NO KEY UPDATE OF s" : ""}`,
     [schoolId, sectionId]
   );
   return result.rows[0] || null;
@@ -574,8 +640,8 @@ export async function createAcademicSession(schoolId, actorUserId, body) {
       }
       const result = await client.query(
         `INSERT INTO academic_sessions
-           (school_id, name, start_date, end_date, is_current, status)
-         VALUES ($1, $2, $3, $4, $5, $6)
+           (school_id, name, start_date, end_date, is_current, status, activate_on_start)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
          RETURNING ${SESSION_SELECT}`,
         [
           schoolId,
@@ -584,6 +650,7 @@ export async function createAcademicSession(schoolId, actorUserId, body) {
           data.endDate,
           data.isCurrent,
           data.isCurrent ? "active" : "upcoming",
+          data.activateOnStart,
         ]
       );
       if (data.isCurrent) {
@@ -617,40 +684,46 @@ export async function createAcademicSession(schoolId, actorUserId, body) {
   }
 }
 
+const schoolDateFormatter = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit",
+});
+
+function schoolToday() {
+  return schoolDateFormatter.format(new Date());
+}
+
+function resolveAcademicSessions(sessions, today) {
+  const current = sessions.find((session) =>
+    session.activateOnStart && session.status !== "closed" && session.startDate <= today && today <= session.endDate
+  ) ?? (!sessions.some((session) => session.activateOnStart && session.startDate <= today)
+    ? sessions.find((session) => !session.activateOnStart && session.isCurrent)
+    : undefined);
+  return sessions.map((session) => {
+    const isCurrent = session.id === current?.id;
+    const ended = session.activateOnStart && session.endDate < today;
+    const status = isCurrent ? "active" : session.status === "closed" || ended ? "closed" : "upcoming";
+    return { ...session, isCurrent, status };
+  });
+}
+
 export async function listAcademicSessions(schoolId) {
-  const result = await query(
-    `SELECT ${SESSION_SELECT}
-     FROM academic_sessions
-     WHERE school_id = $1
-     ORDER BY start_date DESC, id DESC`,
-    [schoolId]
-  );
-  return result.rows;
+  const { rows } = await query(SESSIONS_BY_SCHOOL, [schoolId]);
+  return resolveAcademicSessions(rows, schoolToday());
 }
 
 export async function getAcademicSession(schoolId, sessionId) {
-  const result = await query(
-    `SELECT ${SESSION_SELECT}
-     FROM academic_sessions
-     WHERE school_id = $1 AND id = $2`,
-    [schoolId, sessionId]
-  );
+  const sessions = await listAcademicSessions(schoolId);
   return requireFound(
-    result.rows[0],
+    sessions.find((session) => session.id === String(sessionId)),
     "ACADEMIC_SESSION_NOT_FOUND",
     "Academic session not found."
   );
 }
 
 export async function getCurrentAcademicSession(schoolId) {
-  const result = await query(
-    `SELECT ${SESSION_SELECT}
-     FROM academic_sessions
-     WHERE school_id = $1 AND is_current = TRUE`,
-    [schoolId]
-  );
+  const sessions = await listAcademicSessions(schoolId);
   return requireFound(
-    result.rows[0],
+    sessions.find((session) => session.isCurrent),
     "CURRENT_SESSION_NOT_FOUND",
     "No current academic session is configured."
   );
@@ -929,10 +1002,10 @@ export async function getAcademicSessionHistory(schoolId, sessionId) {
   return result.rows;
 }
 
-export async function createClass(schoolId, body) {
+export async function createClass(schoolId, body, client = { query }) {
   const data = classData(body);
   try {
-    const result = await query(
+    const result = await client.query(
       `INSERT INTO classes (school_id, name, code, sort_order)
        VALUES ($1, $2, $3, $4)
        RETURNING ${CLASS_SELECT}`,
@@ -945,13 +1018,7 @@ export async function createClass(schoolId, body) {
 }
 
 export async function listClasses(schoolId) {
-  const result = await query(
-    `SELECT ${CLASS_SELECT}
-     FROM classes
-     WHERE school_id = $1
-     ORDER BY sort_order ASC, name ASC`,
-    [schoolId]
-  );
+  const result = await query(CLASSES_BY_SCHOOL, [schoolId]);
   return result.rows;
 }
 
@@ -963,6 +1030,27 @@ export async function getClass(schoolId, classId) {
     [schoolId, classId]
   );
   return requireFound(result.rows[0], "CLASS_NOT_FOUND", "Class not found.");
+}
+
+export async function deleteClass(schoolId, actorUserId, classId) {
+  try {
+    const result = await query(
+      `WITH deleted AS (
+         DELETE FROM classes WHERE school_id = $1 AND id = $2 RETURNING school_id, id, name
+       )
+       INSERT INTO audit_events (school_id, actor_user_id, action, target_type, target_id, metadata)
+       SELECT school_id, $3, 'class.deleted', 'class', id::text, jsonb_build_object('name', name)
+       FROM deleted RETURNING target_id`,
+      [schoolId, classId, actorUserId],
+    );
+    requireFound(result.rows[0], "CLASS_NOT_FOUND", "Class not found.");
+  } catch (error) {
+    mapDeleteConflict(
+      error,
+      "CLASS_IN_USE",
+      "This class is linked to sections, subjects, or other school records and cannot be deleted.",
+    );
+  }
 }
 
 export async function updateClass(schoolId, classId, body) {
@@ -996,24 +1084,28 @@ export async function updateClass(schoolId, classId, body) {
   }
 }
 
-export async function createSection(schoolId, body) {
+async function requireWritableSession(client, schoolId, sessionId) {
+  const session = await requireReference(
+    client,
+    `SELECT status, activate_on_start AS "activateOnStart", end_date::text AS "endDate"
+     FROM academic_sessions WHERE school_id = $1 AND id = $2 FOR SHARE`,
+    [schoolId, sessionId],
+    "ACADEMIC_SESSION_NOT_FOUND",
+    "Academic session not found."
+  );
+  if (session.status === "closed" || (session.activateOnStart && session.endDate < schoolToday())) {
+    throw new AppError(409, "ACADEMIC_SESSION_CLOSED", "This academic session is closed.");
+  }
+}
+
+export async function createSection(schoolId, body, transaction) {
   const data = sectionData(body);
-  try {
-    return await withTransaction(async (client) => {
-      const session = await requireReference(
-        client,
-        "SELECT id, status FROM academic_sessions WHERE school_id = $1 AND id = $2",
-        [schoolId, data.academicSessionId],
-        "ACADEMIC_SESSION_NOT_FOUND",
-        "Academic session not found."
-      );
-      if (session.status === "closed") {
-        throw new AppError(
-          409,
-          "ACADEMIC_SESSION_CLOSED",
-          "New sections cannot be created for a closed academic session."
-        );
-      }
+  const namingFormat = body?.namingFormat ?? null;
+  if (namingFormat !== null && !["letters", "roman", "numbers"].includes(namingFormat)) {
+    throw validationError([{ field: "namingFormat", message: "Invalid section naming format." }]);
+  }
+  const insert = async (client) => {
+      await requireWritableSession(client, schoolId, data.academicSessionId);
       await requireReference(
         client,
         "SELECT id FROM classes WHERE school_id = $1 AND id = $2",
@@ -1023,8 +1115,8 @@ export async function createSection(schoolId, body) {
       );
       const result = await client.query(
         `INSERT INTO sections
-           (school_id, academic_session_id, class_id, name, code, sort_order, capacity)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)
+           (school_id, academic_session_id, class_id, name, code, sort_order, capacity, naming_format, planned_student_count)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
          RETURNING id`,
         [
           schoolId,
@@ -1034,10 +1126,14 @@ export async function createSection(schoolId, body) {
           data.code,
           data.sortOrder,
           data.capacity,
+          namingFormat,
+          data.plannedStudentCount,
         ]
       );
       return findSection(client, schoolId, result.rows[0].id);
-    });
+  };
+  try {
+    return await (transaction ? insert(transaction) : withTransaction(insert));
   } catch (error) {
     return mapConflict(
       error,
@@ -1063,11 +1159,7 @@ export async function listSections(
     clauses.push(`s.academic_session_id = $${values.length}`);
   }
   const result = await query(
-    `SELECT ${SECTION_SELECT}
-     FROM sections s
-     JOIN classes c ON c.school_id = s.school_id AND c.id = s.class_id
-     WHERE ${clauses.join(" AND ")}
-     ORDER BY s.sort_order ASC, s.name ASC`,
+    `${SECTION_ROWS} WHERE ${clauses.join(" AND ")} ${SECTION_ORDER}`,
     values
   );
   return result.rows;
@@ -1150,6 +1242,24 @@ export async function getSection(schoolId, sectionId) {
   return requireFound(result.rows[0], "SECTION_NOT_FOUND", "Section not found.");
 }
 
+export async function deleteSection(schoolId, actorUserId, sectionId) {
+  try {
+    const { rows: [{ error }] } = await query(
+      `SELECT delete_school_setup_section($1, $2, $3, $4) AS error`,
+      [schoolId, sectionId, actorUserId, schoolToday()],
+    );
+    if (error === "SECTION_NOT_FOUND") throw new AppError(404, error, "Section not found.");
+    if (error === "ACADEMIC_SESSION_NOT_FOUND") throw new AppError(404, error, "Academic session not found.");
+    if (error === "ACADEMIC_SESSION_CLOSED") throw new AppError(409, error, "This academic session is closed.");
+  } catch (error) {
+    mapDeleteConflict(
+      error,
+      "SECTION_IN_USE",
+      "This section is linked to teacher assignments or other school records and cannot be deleted.",
+    );
+  }
+}
+
 export async function updateSection(schoolId, sectionId, body) {
   const fields = [];
   const values = {};
@@ -1168,13 +1278,22 @@ export async function updateSection(schoolId, sectionId, body) {
     if (parsed.error) fields.push({ field: "capacity", message: parsed.error });
     else values.capacity = parsed.value;
   }
+  if (body?.plannedStudentCount !== undefined) {
+    values.plannedStudentCount = collect(fields, "plannedStudentCount", parsePlannedStudentCount(body.plannedStudentCount));
+  }
   throwIfFields(fields, "Invalid section update.");
   ensureChanges(values, "Invalid section update.");
   try {
     return await withTransaction(async (client) => {
-      const current = await findSection(client, schoolId, sectionId);
+      const current = await findSection(client, schoolId, sectionId, true);
       requireFound(current, "SECTION_NOT_FOUND", "Section not found.");
-      if (values.academicSessionId !== undefined) {
+      const capacity = values.capacity === undefined ? current.capacity : values.capacity;
+      const plannedStudentCount = values.plannedStudentCount === undefined
+        ? current.plannedStudentCount : values.plannedStudentCount;
+      validateSectionPlan(capacity, plannedStudentCount);
+      if (values.plannedStudentCount !== undefined) {
+        await requireWritableSession(client, schoolId, values.academicSessionId ?? current.academicSessionId);
+      } else if (values.academicSessionId !== undefined) {
         await requireReference(
           client,
           "SELECT id FROM academic_sessions WHERE school_id = $1 AND id = $2",
@@ -1190,14 +1309,16 @@ export async function updateSection(schoolId, sectionId, body) {
              code = $3,
              sort_order = $4,
              capacity = $5,
+             planned_student_count = $6,
              updated_at = NOW()
-         WHERE school_id = $6 AND id = $7`,
+         WHERE school_id = $7 AND id = $8`,
         [
           values.academicSessionId ?? current.academicSessionId,
           values.name ?? current.name,
           values.code ?? current.code,
           values.sortOrder ?? current.sortOrder,
-          values.capacity !== undefined ? values.capacity : current.capacity,
+          capacity,
+          plannedStudentCount,
           schoolId,
           sectionId,
         ]
@@ -1277,6 +1398,7 @@ async function findClassSubjects(
      WHERE cs.school_id = $1
        AND cs.class_id = $2
        AND cs.academic_session_id = $3
+       AND cs.is_active
      ORDER BY sub.name ASC`,
     [schoolId, classId, academicSessionId]
   );
@@ -1313,25 +1435,12 @@ export async function setClassSubjects(schoolId, classId, body) {
     return await withTransaction(async (client) => {
       await requireReference(
         client,
-        "SELECT id FROM classes WHERE school_id = $1 AND id = $2",
+        "SELECT id FROM classes WHERE school_id = $1 AND id = $2 FOR UPDATE",
         [schoolId, classId],
         "CLASS_NOT_FOUND",
         "Class not found."
       );
-      const session = await requireReference(
-        client,
-        "SELECT id, status FROM academic_sessions WHERE school_id = $1 AND id = $2",
-        [schoolId, data.academicSessionId],
-        "ACADEMIC_SESSION_NOT_FOUND",
-        "Academic session not found."
-      );
-      if (session.status === "closed") {
-        throw new AppError(
-          409,
-          "ACADEMIC_SESSION_CLOSED",
-          "New class subjects cannot be configured for a closed academic session."
-        );
-      }
+      await requireWritableSession(client, schoolId, data.academicSessionId);
       for (const subjectId of data.subjectIds) {
         await requireReference(
           client,
@@ -1342,21 +1451,32 @@ export async function setClassSubjects(schoolId, classId, body) {
         );
       }
 
+      const assignments = await client.query(
+        `SELECT 1 FROM teacher_assignments
+         WHERE school_id = $1 AND class_id = $2 AND academic_session_id = $3
+           AND is_active AND NOT (subject_id = ANY($4::bigint[]))
+         LIMIT 1`,
+        [schoolId, classId, data.academicSessionId, data.subjectIds]
+      );
+      if (assignments.rowCount) {
+        throw new AppError(409, "CLASS_SUBJECT_IN_USE", "Deactivate its teacher assignments before removing a subject.");
+      }
       await client.query(
-        `DELETE FROM class_subjects
+        `UPDATE class_subjects SET is_active = FALSE, updated_at = NOW()
          WHERE school_id = $1
            AND class_id = $2
-           AND academic_session_id = $3`,
-        [schoolId, classId, data.academicSessionId]
+           AND academic_session_id = $3
+           AND is_active AND NOT (subject_id = ANY($4::bigint[]))`,
+        [schoolId, classId, data.academicSessionId, data.subjectIds]
       );
-      for (const subjectId of data.subjectIds) {
-        await client.query(
-          `INSERT INTO class_subjects
-             (school_id, academic_session_id, class_id, subject_id)
-           VALUES ($1, $2, $3, $4)`,
-          [schoolId, data.academicSessionId, classId, subjectId]
-        );
-      }
+      await client.query(
+        `INSERT INTO class_subjects (school_id, academic_session_id, class_id, subject_id)
+         SELECT $1, $2, $3, id FROM unnest($4::bigint[]) AS requested(id)
+         ON CONFLICT (school_id, academic_session_id, class_id, subject_id)
+         DO UPDATE SET is_active = TRUE, updated_at = NOW()
+         WHERE NOT class_subjects.is_active`,
+        [schoolId, data.academicSessionId, classId, data.subjectIds]
+      );
       return findClassSubjects(
         client,
         schoolId,
@@ -1400,13 +1520,7 @@ export async function createSubject(schoolId, body) {
 }
 
 export async function listSubjects(schoolId) {
-  const result = await query(
-    `SELECT ${SUBJECT_SELECT}
-     FROM subjects
-     WHERE school_id = $1
-     ORDER BY name ASC`,
-    [schoolId]
-  );
+  const result = await query(SUBJECTS_BY_SCHOOL, [schoolId]);
   return result.rows;
 }
 
@@ -1453,10 +1567,10 @@ export async function updateSubject(schoolId, subjectId, body) {
   }
 }
 
-export async function createRoom(schoolId, body) {
+export async function createRoom(schoolId, body, client = { query }) {
   const data = roomData(body);
   try {
-    const result = await query(
+    const result = await client.query(
       `INSERT INTO rooms (school_id, name, code, capacity, location)
        VALUES ($1, $2, $3, $4, $5)
        RETURNING ${ROOM_SELECT}`,
@@ -1469,13 +1583,7 @@ export async function createRoom(schoolId, body) {
 }
 
 export async function listRooms(schoolId) {
-  const result = await query(
-    `SELECT ${ROOM_SELECT}
-     FROM rooms
-     WHERE school_id = $1
-     ORDER BY name ASC`,
-    [schoolId]
-  );
+  const result = await query(ROOMS_BY_SCHOOL, [schoolId]);
   return result.rows;
 }
 
@@ -1530,8 +1638,12 @@ export async function updateRoom(schoolId, roomId, body) {
   }
 }
 
-export async function createStaffIdentity(schoolId, body) {
+export async function createStaffIdentity(schoolId, body, actorUserId) {
   const data = staffData(body);
+  const roles = body?.roles ?? [];
+  if (!Array.isArray(roles) || roles.some((role) => !VALID_ROLES.includes(role))) {
+    throw validationError([{ field: "roles", message: "Select valid school roles." }]);
+  }
   try {
     return await withTransaction(async (client) => {
       await requireReference(
@@ -1555,6 +1667,16 @@ export async function createStaffIdentity(schoolId, body) {
           data.isActive,
         ]
       );
+      const grants = await client.query(
+        `INSERT INTO role_grants (school_id, app_user_id, role, granted_by)
+         SELECT $1, $2, role, $3 FROM unnest($4::text[]) AS requested(role)
+         ON CONFLICT (school_id, app_user_id, role) DO NOTHING
+         RETURNING role`,
+        [schoolId, data.appUserId, actorUserId ?? null, [...new Set(roles)]]
+      );
+      for (const { role } of grants.rows) {
+        await writeAuditEvent(client, schoolId, actorUserId, "role.granted", "app_user", String(data.appUserId), { role });
+      }
       return findStaffIdentity(client, schoolId, result.rows[0].id);
     });
   } catch (error) {
@@ -1567,14 +1689,7 @@ export async function createStaffIdentity(schoolId, body) {
 }
 
 export async function listStaffIdentities(schoolId) {
-  const result = await query(
-    `SELECT ${STAFF_SELECT}
-     FROM staff_identities si
-     JOIN app_users u ON u.school_id = si.school_id AND u.id = si.app_user_id
-     WHERE si.school_id = $1
-     ORDER BY si.employee_code ASC`,
-    [schoolId]
-  );
+  const result = await query(STAFF_BY_SCHOOL, [schoolId]);
   return result.rows;
 }
 
@@ -1659,7 +1774,12 @@ export async function updateStaffIdentity(schoolId, staffIdentityId, body) {
 async function verifyAssignmentReferences(client, schoolId, data) {
   const staff = await requireReference(
     client,
-    "SELECT id, is_active FROM staff_identities WHERE school_id = $1 AND id = $2",
+    `SELECT si.is_active AND u.is_active AS is_active,
+            EXISTS (SELECT 1 FROM role_grants
+                    WHERE school_id = si.school_id AND app_user_id = si.app_user_id AND role = 'teacher') AS is_teacher
+     FROM staff_identities si
+     JOIN app_users u ON u.school_id = si.school_id AND u.id = si.app_user_id
+     WHERE si.school_id = $1 AND si.id = $2`,
     [schoolId, data.staffIdentityId],
     "STAFF_IDENTITY_NOT_FOUND",
     "Staff identity not found."
@@ -1671,36 +1791,29 @@ async function verifyAssignmentReferences(client, schoolId, data) {
       "Cannot assign an inactive staff identity."
     );
   }
-  const session = await requireReference(
-    client,
-    "SELECT id, status FROM academic_sessions WHERE school_id = $1 AND id = $2",
-    [schoolId, data.academicSessionId],
-    "ACADEMIC_SESSION_NOT_FOUND",
-    "Academic session not found."
-  );
-  if (session.status === "closed") {
-    throw new AppError(
-      409,
-      "ACADEMIC_SESSION_CLOSED",
-      "New assignments cannot be created for a closed academic session."
-    );
+  if (!staff.is_teacher) {
+    throw new AppError(409, "TEACHER_ROLE_REQUIRED", "Assign the Teacher role before assigning a section.");
   }
   await requireReference(
     client,
-    "SELECT id FROM classes WHERE school_id = $1 AND id = $2",
+    "SELECT id FROM classes WHERE school_id = $1 AND id = $2 FOR UPDATE",
     [schoolId, data.classId],
     "CLASS_NOT_FOUND",
     "Class not found."
   );
-  await requireReference(
+  await requireWritableSession(client, schoolId, data.academicSessionId);
+  const section = await requireReference(
     client,
-    `SELECT id
+    `SELECT id, academic_session_id
      FROM sections
      WHERE school_id = $1 AND class_id = $2 AND id = $3`,
     [schoolId, data.classId, data.sectionId],
     "SECTION_NOT_FOUND",
     "Section not found in this class."
   );
+  if (section.academic_session_id !== String(data.academicSessionId)) {
+    throw new AppError(409, "TEACHER_ASSIGNMENT_SCOPE_CONFLICT", "The section belongs to a different academic session.");
+  }
   if (data.subjectId !== null) {
     await requireReference(
       client,
@@ -1715,7 +1828,7 @@ async function verifyAssignmentReferences(client, schoolId, data) {
        WHERE school_id = $1
          AND academic_session_id = $2
          AND class_id = $3
-         AND subject_id = $4`,
+         AND subject_id = $4 AND is_active`,
       [
         schoolId,
         data.academicSessionId,
@@ -2040,22 +2153,7 @@ export async function listTeacherAssignments(schoolId, filters = {}) {
   addFilter("ta.subject_id", filters.subjectId);
   addFilter("ta.is_active", filters.isActive);
   const result = await query(
-    `SELECT ${ASSIGNMENT_SELECT}
-     FROM teacher_assignments ta
-     JOIN staff_identities si
-       ON si.school_id = ta.school_id AND si.id = ta.staff_identity_id
-     JOIN app_users u
-       ON u.school_id = si.school_id AND u.id = si.app_user_id
-     JOIN academic_sessions sess
-       ON sess.school_id = ta.school_id AND sess.id = ta.academic_session_id
-     JOIN classes c
-       ON c.school_id = ta.school_id AND c.id = ta.class_id
-     JOIN sections s
-       ON s.school_id = ta.school_id AND s.class_id = ta.class_id AND s.id = ta.section_id
-     LEFT JOIN subjects sub
-       ON sub.school_id = ta.school_id AND sub.id = ta.subject_id
-     WHERE ${clauses.join(" AND ")}
-     ORDER BY sess.start_date DESC, c.sort_order ASC, s.sort_order ASC, si.employee_code ASC`,
+    `${ASSIGNMENT_ROWS} WHERE ${clauses.join(" AND ")} ${ASSIGNMENT_ORDER}`,
     values
   );
   return result.rows;
@@ -2108,6 +2206,9 @@ export async function updateTeacherAssignment(
         "TEACHER_ASSIGNMENT_NOT_FOUND",
         "Teacher assignment not found."
       );
+      if (parsed.value && !current.isActive) {
+        await verifyAssignmentReferences(client, schoolId, current);
+      }
       await client.query(
         `UPDATE teacher_assignments
          SET is_active = $1, updated_at = NOW()
@@ -2226,4 +2327,234 @@ export async function checkTeacherAssignment({
     values
   );
   return result.rows[0] || null;
+}
+
+function batchItems(items, field) {
+  if (!Array.isArray(items) || items.length === 0) {
+    throw validationError([{ field, message: "Provide at least one item." }]);
+  }
+  return items;
+}
+
+export async function createClassSetup(schoolId, body) {
+  const groups = batchItems(body?.classes, "classes");
+  const defaultCapacity = parseCapacity(body?.defaultSectionCapacity);
+  if (body?.defaultSectionCapacity !== undefined && (defaultCapacity.error || defaultCapacity.value === null)) {
+    throw validationError([{ field: "defaultSectionCapacity", message: "Enter a positive whole number for the school section capacity." }]);
+  }
+  try {
+    return await withTransaction(async (client) => {
+      if (defaultCapacity.value != null) {
+        await client.query(
+          `UPDATE schools SET default_section_capacity = $2 WHERE id = $1
+           AND default_section_capacity IS DISTINCT FROM $2`,
+          [schoolId, defaultCapacity.value],
+        );
+      }
+      const createdClasses = [];
+      const sections = [];
+      for (const group of groups) {
+        let classId = group?.classId;
+        if (classId == null) {
+          const created = await createClass(schoolId, group, client);
+          createdClasses.push(created);
+          classId = created.id;
+        } else {
+          const parsed = parsePositiveId(classId, "classId");
+          if (parsed.error) throw validationError([{ field: "classId", message: parsed.error }]);
+          requireFound(await findClass(client, schoolId, parsed.value), "CLASS_NOT_FOUND", "Class not found.");
+        }
+        if (group.sections !== undefined) {
+          for (const section of batchItems(group.sections, "sections")) {
+            const data = sectionData({ ...section, academicSessionId: body.academicSessionId, classId });
+            const namingFormat = section.namingFormat ?? null;
+            if (namingFormat !== null && !["letters", "roman", "numbers"].includes(namingFormat)) {
+              throw validationError([{ field: "namingFormat", message: "Invalid section naming format." }]);
+            }
+            sections.push({ ...data, namingFormat });
+          }
+        }
+      }
+      if (sections.length) {
+        const sessionId = sections[0].academicSessionId;
+        await requireWritableSession(client, schoolId, sessionId);
+        await client.query(
+          `INSERT INTO sections
+             (school_id, academic_session_id, class_id, name, code, sort_order, capacity, naming_format, planned_student_count)
+           SELECT $1, $2, "classId", name, code, "sortOrder", capacity, "namingFormat", "plannedStudentCount"
+           FROM jsonb_to_recordset($3::jsonb)
+           AS entries("classId" bigint, name text, code text, "sortOrder" integer, capacity integer,
+                      "namingFormat" text, "plannedStudentCount" integer)`,
+          [schoolId, sessionId, JSON.stringify(sections)]
+        );
+      }
+      return { createdClasses, sectionCount: sections.length };
+    });
+  } catch (error) {
+    return mapConflict(error, "SECTION_CONFLICT", "A section name or code already exists for this class and session.");
+  }
+}
+
+export async function createRoomsBulk(schoolId, body) {
+  const rows = batchItems(body?.rooms, "rooms").map(roomData);
+  try {
+    const result = await query(
+      `INSERT INTO rooms (school_id, name, code, capacity, location)
+       SELECT $1, name, code, capacity, location
+       FROM jsonb_to_recordset($2::jsonb)
+       AS items(name text, code text, capacity integer, location text)
+       RETURNING ${ROOM_SELECT}`,
+      [schoolId, JSON.stringify(rows)]
+    );
+    return result.rows;
+  } catch (error) {
+    return mapConflict(error, "ROOM_CONFLICT", "A room name or code already exists.");
+  }
+}
+
+async function fetchPresets(client, schoolId, presetId = null) {
+  const result = await client.query(
+    `${PRESET_ROWS}
+     WHERE p.school_id = $1 AND ($2::bigint IS NULL OR p.id = $2)
+     GROUP BY p.id
+     ORDER BY p.name`,
+    [schoolId, presetId]
+  );
+  return result.rows;
+}
+
+async function replacePresetSubjects(client, schoolId, presetId, subjectIds) {
+  await client.query(
+    "DELETE FROM subject_preset_items WHERE school_id = $1 AND preset_id = $2",
+    [schoolId, presetId]
+  );
+  await client.query(
+    `INSERT INTO subject_preset_items (school_id, preset_id, subject_id)
+     SELECT $1, $2, id FROM unnest($3::bigint[]) AS requested(id)`,
+    [schoolId, presetId, subjectIds]
+  );
+  return (await fetchPresets(client, schoolId, presetId))[0];
+}
+
+export async function saveSubjectPreset(schoolId, body, presetId = null) {
+  const fields = [];
+  const name = collect(fields, "name", requiredText(body?.name, "name", 120));
+  const ids = batchItems(body?.subjectIds, "subjectIds").map((id, index) =>
+    collect(fields, `subjectIds[${index}]`, parsePositiveId(id, "subjectId"))
+  );
+  throwIfFields(fields);
+  const subjectIds = [...new Set(ids)];
+  try {
+    return await withTransaction(async (client) => {
+      const subjects = await client.query(
+        "SELECT id FROM subjects WHERE school_id = $1 AND id = ANY($2::bigint[])",
+        [schoolId, subjectIds]
+      );
+      if (subjects.rowCount !== subjectIds.length) {
+        throw new AppError(404, "SUBJECT_NOT_FOUND", "One or more subjects were not found.");
+      }
+      const result = presetId === null
+        ? await client.query("INSERT INTO subject_presets (school_id, name) VALUES ($1, $2) RETURNING id", [schoolId, name])
+        : await client.query("UPDATE subject_presets SET name = $2 WHERE school_id = $1 AND id = $3 RETURNING id", [schoolId, name, presetId]);
+      const preset = requireFound(result.rows[0], "PRESET_NOT_FOUND", "Subject preset not found.");
+      return replacePresetSubjects(client, schoolId, preset.id, subjectIds);
+    });
+  } catch (error) {
+    return mapConflict(error, "PRESET_CONFLICT", "A preset with this name already exists.");
+  }
+}
+
+export async function createCommonPreset(schoolId) {
+  return withTransaction(async (client) => {
+    // Preset creation serializes repeated starter requests without overwriting an edited list.
+    const created = await client.query(
+      `INSERT INTO subject_presets (school_id, name) VALUES ($1, 'Common subjects')
+       ON CONFLICT (school_id, lower(name)) DO NOTHING RETURNING id`,
+      [schoolId]
+    );
+    if (!created.rowCount) {
+      return (await fetchPresets(client, schoolId)).find((preset) => preset.name.toLowerCase() === "common subjects");
+    }
+    const ids = [];
+    for (const name of ["English", "Mathematics", "Science", "Social Science"]) {
+      const existing = await client.query(
+        "SELECT id FROM subjects WHERE school_id = $1 AND lower(name) = lower($2) ORDER BY id LIMIT 1",
+        [schoolId, name]
+      );
+      if (existing.rowCount) {
+        ids.push(existing.rows[0].id);
+        continue;
+      }
+      const subject = await client.query(
+        `INSERT INTO subjects (school_id, name, code) VALUES ($1, $2, $3)
+         ON CONFLICT (school_id, name) DO UPDATE SET name = EXCLUDED.name RETURNING id`,
+        [schoolId, name, `SUB-${randomUUID()}`]
+      );
+      ids.push(subject.rows[0].id);
+    }
+    return replacePresetSubjects(client, schoolId, created.rows[0].id, ids);
+  });
+}
+
+export async function clearSchoolSetup(schoolId, actorUserId) {
+  try {
+    const { rows: [{ cleared }] } = await query(
+      `SELECT clear_school_setup($1, $2) AS cleared`, [schoolId, actorUserId],
+    );
+    requireFound(cleared, "SCHOOL_NOT_FOUND", "School not found.");
+  } catch (error) {
+    if (error.code === "40P01" || error.code === "40001") {
+      throw new AppError(409, "SETUP_CHANGED", "School setup changed during the reset. Try again.");
+    }
+    mapDeleteConflict(error, "SETUP_IN_USE", "School setup is linked to records outside the setup workspace and could not be cleared.");
+  }
+}
+
+export async function getSchoolSetup(schoolId) {
+  const { rows: [workspace] } = await query(
+    `SELECT
+       (SELECT default_section_capacity FROM schools WHERE id = $1) AS "defaultSectionCapacity",
+       ${aggregateRows(SESSIONS_BY_SCHOOL)} AS sessions,
+       ${aggregateRows(CLASSES_BY_SCHOOL)} AS classes,
+       ${aggregateRows(`${SECTION_ROWS} WHERE s.school_id = $1 ${SECTION_ORDER}`)} AS sections,
+       ${aggregateRows(SUBJECTS_BY_SCHOOL)} AS subjects,
+       ${aggregateRows(ROOMS_BY_SCHOOL)} AS rooms,
+       ${aggregateRows(STAFF_BY_SCHOOL)} AS staff,
+       ${aggregateRows(`${ASSIGNMENT_ROWS} WHERE ta.school_id = $1 AND ta.is_active ${ASSIGNMENT_ORDER}`)} AS assignments,
+       ${aggregateRows(`${PRESET_ROWS} WHERE p.school_id = $1 GROUP BY p.id ORDER BY p.name`)} AS "subjectPresets",
+       ${aggregateRows(`SELECT academic_session_id::text AS "sessionId", class_id::text AS "classId",
+                               ARRAY_AGG(subject_id::text ORDER BY subject_id) AS "subjectIds"
+                        FROM class_subjects WHERE school_id = $1 AND is_active
+                        GROUP BY academic_session_id, class_id`)} AS "classSubjects",
+       ${aggregateRows(`SELECT u.id::text AS id, u.full_name AS "fullName", u.email,
+                               ARRAY(SELECT r.role FROM role_grants r
+                                     WHERE r.school_id = u.school_id AND r.app_user_id = u.id ORDER BY r.role) AS roles
+                        FROM app_users u WHERE u.school_id = $1 AND u.is_active
+                        AND NOT EXISTS (SELECT 1 FROM staff_identities si
+                                        WHERE si.school_id = u.school_id AND si.app_user_id = u.id)
+                        ORDER BY u.full_name, u.id`)} AS accounts`,
+    [schoolId],
+  );
+  const today = schoolToday();
+  return { ...workspace, today, sessions: resolveAcademicSessions(workspace.sessions, today) };
+}
+
+export async function getTeacherWorkspace(schoolId, appUserId) {
+  const { rows: [{ sessions, assignments, staffLinked }] } = await query(
+    `SELECT
+       EXISTS (SELECT 1 FROM staff_identities
+               WHERE school_id = $1 AND app_user_id = $2 AND is_active) AS "staffLinked",
+       ${aggregateRows(SESSIONS_BY_SCHOOL)} AS sessions,
+       ${aggregateRows(`${ASSIGNMENT_ROWS}
+                        WHERE ta.school_id = $1 AND si.app_user_id = $2 AND si.is_active AND ta.is_active
+                        ${ASSIGNMENT_ORDER}`)} AS assignments`,
+    [schoolId, appUserId],
+  );
+  const assignedSessions = new Set(assignments.map((assignment) => assignment.academicSessionId));
+  return {
+    staffLinked,
+    sessions: resolveAcademicSessions(sessions, schoolToday())
+      .filter((session) => session.isCurrent || assignedSessions.has(session.id)),
+    assignments,
+  };
 }

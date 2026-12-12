@@ -24,7 +24,7 @@ function readBearerToken(req) {
  * Verify a Neon Auth JWT and load the corresponding school user and roles.
  * Accepts an optional verifier in tests.
  */
-export function createRequireAuth({ verifyToken } = {}) {
+export function createRequireAuth({ verifyToken, includeSchool = false } = {}) {
   const verify =
     verifyToken ||
     (async (token) => {
@@ -66,10 +66,14 @@ export function createRequireAuth({ verifyToken } = {}) {
              ARRAY_AGG(r.role) FILTER (WHERE r.role IS NOT NULL),
              '{}'
            ) AS roles
+           ${includeSchool ? `, json_build_object(
+             'id', s.id::text, 'code', s.code, 'name', s.name, 'created_at', s.created_at
+           ) AS school` : ""}
          FROM app_users u
+         ${includeSchool ? "JOIN schools s ON s.id = u.school_id" : ""}
          LEFT JOIN role_grants r ON r.app_user_id = u.id
          WHERE u.neon_auth_user_id = $1
-         GROUP BY u.id`,
+         GROUP BY u.id${includeSchool ? ", s.id" : ""}`,
         [authUserId]
       );
 
@@ -85,6 +89,7 @@ export function createRequireAuth({ verifyToken } = {}) {
         email: row.email,
         fullName: row.full_name,
         roles: row.roles,
+        ...(includeSchool && row.roles.includes("admin") ? { school: row.school } : {}),
       };
 
       return next();

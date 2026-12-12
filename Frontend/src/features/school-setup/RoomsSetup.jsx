@@ -8,7 +8,7 @@ const roomSuggestions = ["Science Lab", "Computer Lab", "Library"];
 const labelStyle = "grid gap-1.5 text-sm font-semibold";
 const panelStyle = "min-w-0 rounded-xl border border-border bg-card p-5 sm:p-6";
 
-export function RoomsSetup({ rooms, onSave, inputStyle }) {
+export function RoomsSetup({ rooms, onSave, inputStyle, busy }) {
   const [mode, setMode] = useState("numbered");
   const [prefix, setPrefix] = useState("Room");
   const [startNumber, setStartNumber] = useState("101");
@@ -57,7 +57,7 @@ export function RoomsSetup({ rooms, onSave, inputStyle }) {
     input.value = "";
   }
 
-  function saveRooms(event) {
+  async function saveRooms(event) {
     event.preventDefault();
     const taken = new Set(rooms.map(({ name }) => nameKey(name)));
     for (const { id, name } of draft) {
@@ -74,7 +74,11 @@ export function RoomsSetup({ rooms, onSave, inputStyle }) {
       }
       taken.add(key);
     }
-    onSave(draft.map(({ name }) => cleanName(name)));
+    const error = await onSave(draft.map(({ name }) => cleanName(name)));
+    if (error) {
+      setReviewError({ message: error });
+      return;
+    }
     setDraft([]);
     setReviewError(null);
   }
@@ -254,6 +258,7 @@ export function RoomsSetup({ rooms, onSave, inputStyle }) {
             <Button
               type="submit"
               size="lg"
+              disabled={busy}
             >{`Add ${draft.length} ${draft.length === 1 ? "room" : "rooms"}`}</Button>
           </form>
         </section>

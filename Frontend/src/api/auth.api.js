@@ -2,12 +2,20 @@ import { apiRequest } from "./client.js";
 import { authClient } from "./neonAuthClient.js";
 import { fetchJwtToken } from "./authToken.js";
 
+let restoreInFlight;
+
 /**
  * Fetch the signed-in user's profile and granted school roles from Express.
  * @param {string} token
  */
 export function fetchCurrentUser(token) {
   return apiRequest("/api/v1/auth/me", { token });
+}
+
+async function loadSchoolSession() {
+  const token = await fetchJwtToken(authClient);
+  const profile = await fetchCurrentUser(token);
+  return { token, ...profile };
 }
 
 /**
@@ -25,9 +33,7 @@ export async function signIn({ email, password }) {
   }
 
   try {
-    const token = await fetchJwtToken(authClient);
-    const { user } = await fetchCurrentUser(token);
-    return { token, user };
+    return await loadSchoolSession();
   } catch (apiError) {
     await authClient.signOut().catch(() => {});
     throw apiError;
@@ -42,18 +48,13 @@ export async function restoreSession() {
     return null;
   }
 
-  const { data } = await authClient.getSession();
-  if (!data?.user) {
-    return null;
+  if (!restoreInFlight) {
+    // The token endpoint already validates the provider's session cookie.
+    restoreInFlight = loadSchoolSession()
+      .catch(() => null)
+      .finally(() => { restoreInFlight = undefined; });
   }
-
-  try {
-    const token = await fetchJwtToken(authClient);
-    const { user } = await fetchCurrentUser(token);
-    return { token, user };
-  } catch {
-    return null;
-  }
+  return restoreInFlight;
 }
 
 /**

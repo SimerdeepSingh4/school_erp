@@ -57,6 +57,7 @@ export function useAuthSession() {
   return {
     user: session?.user || null,
     token: session?.token || null,
+    school: session?.school || null,
     isCheckingSession,
     sessionMessage,
     handleAuthenticated,

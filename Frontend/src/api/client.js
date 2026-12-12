@@ -5,38 +5,53 @@ const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, ""
  * @param {string} path
  * @param {RequestInit & { token?: string }} [options]
  */
-export async function apiRequest(path, { token, headers, ...init } = {}) {
+export async function apiRequest(path, { token, headers, signal, ...init } = {}) {
   const url = `${API_BASE_URL}${path}`;
-  const response = await fetch(url, {
-    ...init,
-    headers: {
-      "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...headers,
-    },
-  });
+  const timeout = AbortSignal.timeout(15_000);
+  const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
+  try {
+    const response = await fetch(url, {
+      ...init,
+      signal: requestSignal,
+      headers: {
+        "Content-Type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...headers,
+      },
+    });
 
-  if (response.status === 204) {
-    return null;
-  }
-
-  const contentType = response.headers.get("content-type") || "";
-  const body = contentType.includes("application/json")
-    ? await response.json()
-    : null;
-
-  if (!response.ok) {
-    if (response.status === 401 && token) {
-      window.dispatchEvent(new CustomEvent("school-erp:session-expired", { detail: { token } }));
+    if (response.status === 204) {
+      return null;
     }
-    const error = new Error(
-      body?.error?.message || "Unable to complete request. Please try again."
-    );
-    error.status = response.status;
-    error.code = body?.error?.code || "REQUEST_FAILED";
-    error.fields = body?.error?.fields || [];
+
+    const contentType = response.headers.get("content-type") || "";
+    const body = contentType.includes("application/json")
+      ? await response.json()
+      : null;
+
+    if (!response.ok) {
+      if (response.status === 401 && token) {
+        window.dispatchEvent(new CustomEvent("school-erp:session-expired", { detail: { token } }));
+      }
+      const error = new Error(
+        body?.error?.message || "Unable to complete request. Please try again."
+      );
+      error.status = response.status;
+      error.code = body?.error?.code || "REQUEST_FAILED";
+      error.fields = body?.error?.fields || [];
+      throw error;
+    }
+
+    return body;
+  } catch (error) {
+    if (requestSignal.reason === timeout.reason && timeout.aborted &&
+        (error.name === "TimeoutError" || error.name === "AbortError")) {
+      const isRead = !init.method || init.method === "GET";
+      const message = isRead
+        ? "The server took too long to respond. Please try again."
+        : "The server took too long to confirm the change. Reload to check the result before trying again.";
+      throw new Error(message, { cause: error });
+    }
     throw error;
   }
-
-  return body;
 }

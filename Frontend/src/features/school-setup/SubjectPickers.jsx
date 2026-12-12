@@ -69,10 +69,13 @@ export function SubjectSourceDialog({
   inputStyle,
   onApply,
   onEdit,
+  onAddCommonPreset,
+  busy,
   onClose,
 }) {
   const [sourceId, setSourceId] = useState(initialSourceId ?? sources[0]?.id);
-  const source = sources.find(({ id }) => id === sourceId);
+  const [error, setError] = useState("");
+  const source = sources.find(({ id }) => id === sourceId) ?? sources[0];
   const sourceSubjects = subjects.filter(({ id }) =>
     source?.subjectIds.includes(id),
   );
@@ -85,6 +88,7 @@ export function SubjectSourceDialog({
       title={copy ? "Copy from previous session" : "Use a subject preset"}
       description={`Review the subjects before adding them to the ${className} draft.`}
       onClose={onClose}
+      error={error}
     >
       {source ? (
         <>
@@ -92,7 +96,7 @@ export function SubjectSourceDialog({
             {copy ? "Source session" : "Preset"}
             <select
               data-initial-focus
-              value={sourceId}
+              value={source.id}
               onChange={(event) => setSourceId(event.target.value)}
               className={inputStyle}
             >
@@ -143,8 +147,18 @@ export function SubjectSourceDialog({
         <p className="text-sm text-muted-foreground">
           {copy
             ? `No saved subjects for ${className} in earlier sessions.`
-            : "Save a subject selection as a preset to use it here."}
+            : "Start with English, Mathematics, Science and Social Science."}
         </p>
+      )}
+      {!copy && !source && (
+        <Button
+          type="button"
+          className="mt-3"
+          disabled={busy}
+          onClick={async () => setError((await onAddCommonPreset()) || "")}
+        >
+          Create Common subjects preset
+        </Button>
       )}
     </SetupDialog>
   );
@@ -158,13 +172,14 @@ export function SubjectPresetDialog({
   inputStyle,
   onSave,
   onClose,
+  busy,
 }) {
   const [subjectIds, setSubjectIds] = useState(
     preset?.subjectIds ?? initialIds,
   );
   const [error, setError] = useState("");
 
-  function savePreset(event) {
+  async function savePreset(event) {
     event.preventDefault();
     const nameInput = event.currentTarget.elements.namedItem("presetName");
     const name = cleanName(nameInput.value);
@@ -183,7 +198,8 @@ export function SubjectPresetDialog({
       nameInput.focus();
       return;
     }
-    onSave({ id: preset?.id, name, subjectIds });
+    const issue = await onSave({ id: preset?.id, name, subjectIds });
+    if (issue) setError(issue);
   }
 
   return (
@@ -221,7 +237,7 @@ export function SubjectPresetDialog({
           <p className="self-center text-sm text-muted-foreground">
             {subjectIds.length} selected
           </p>
-          <Button type="submit" size="lg" disabled={!subjectIds.length}>
+          <Button type="submit" size="lg" disabled={busy || !subjectIds.length}>
             Save preset
           </Button>
         </div>

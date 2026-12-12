@@ -24,6 +24,9 @@ function ClassSubjectEditor({
   onSave,
   onSavePreset,
   onAddSubject,
+  onAddCommonPreset,
+  busy,
+  closed,
   inputStyle,
 }) {
   const [dialog, setDialog] = useState(null);
@@ -48,7 +51,7 @@ function ClassSubjectEditor({
     closeDialog();
   }
 
-  function createSubject(event) {
+  async function createSubject(event) {
     event.preventDefault();
     const input = event.currentTarget.elements.namedItem("name");
     const name = cleanName(input.value);
@@ -64,7 +67,11 @@ function ClassSubjectEditor({
       input.focus();
       return;
     }
-    onAddSubject(name);
+    const issue = await onAddSubject(name);
+    if (issue) {
+      setNameError(issue);
+      return;
+    }
     input.value = "";
     setNameError("");
     setSaveError("");
@@ -81,32 +88,39 @@ function ClassSubjectEditor({
           ? "Sections " + sectionNames.join(", ")
           : "No sections in this session yet"}
       </p>
-      <div className="mt-4 flex flex-wrap gap-2">
-        <Button
-          type="button"
-          variant="outline"
-          size="lg"
-          onClick={() => setDialog({ kind: "preset" })}
-        >
-          <Layers aria-hidden="true" /> Use preset
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="lg"
-          onClick={() => setDialog({ kind: "copy" })}
-        >
-          <History aria-hidden="true" /> Copy from previous session
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="lg"
-          onClick={() => searchRef.current?.focus()}
-        >
-          <Search aria-hidden="true" /> Select subjects
-        </Button>
-      </div>
+      {closed && (
+        <p className="mt-3 text-sm text-muted-foreground">
+          This session’s subject list is read-only.
+        </p>
+      )}
+      {!closed && (
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="lg"
+            onClick={() => setDialog({ kind: "preset" })}
+          >
+            <Layers aria-hidden="true" /> Use preset
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="lg"
+            onClick={() => setDialog({ kind: "copy" })}
+          >
+            <History aria-hidden="true" /> Copy from previous session
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="lg"
+            onClick={() => searchRef.current?.focus()}
+          >
+            <Search aria-hidden="true" /> Select subjects
+          </Button>
+        </div>
+      )}
 
       <div className="mt-4 rounded-lg border border-border bg-muted/40 p-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -115,7 +129,7 @@ function ClassSubjectEditor({
             type="button"
             variant="outline"
             size="sm"
-            disabled={!selected.length}
+            disabled={busy || !selected.length}
             onClick={() => setDialog({ kind: "edit" })}
           >
             Save as preset
@@ -153,43 +167,53 @@ function ClassSubjectEditor({
         )}
       </div>
 
-      <div className="mt-5">
-        <SubjectChecklist
-          subjects={subjects}
-          selectedIds={selectedIds}
-          onChange={changeSelection}
-          inputStyle={inputStyle}
-          searchRef={searchRef}
-        />
-        <form className="mt-3 space-y-2" onSubmit={createSubject}>
-          <div className="flex flex-wrap items-end gap-2">
-            <label className={"min-w-0 flex-1 " + labelStyle}>
-              New subject name
-              <input
-                name="name"
-                className={inputStyle}
-                placeholder="e.g. Computer Science"
-                aria-invalid={Boolean(nameError)}
-                aria-describedby={nameError ? "subject-name-error" : undefined}
-                onChange={() => setNameError("")}
-                required
-              />
-            </label>
-            <Button type="submit" variant="outline" size="lg" className="h-11">
-              <Plus aria-hidden="true" /> Add subject
-            </Button>
-          </div>
-          {nameError && (
-            <p
-              id="subject-name-error"
-              role="alert"
-              className="text-sm text-destructive"
-            >
-              {nameError}
-            </p>
-          )}
-        </form>
-      </div>
+      {!closed && (
+        <div className="mt-5">
+          <SubjectChecklist
+            subjects={subjects}
+            selectedIds={selectedIds}
+            onChange={changeSelection}
+            inputStyle={inputStyle}
+            searchRef={searchRef}
+          />
+          <form className="mt-3 space-y-2" onSubmit={createSubject}>
+            <div className="flex flex-wrap items-end gap-2">
+              <label className={"min-w-0 flex-1 " + labelStyle}>
+                New subject name
+                <input
+                  name="name"
+                  className={inputStyle}
+                  placeholder="e.g. Computer Science"
+                  aria-invalid={Boolean(nameError)}
+                  aria-describedby={
+                    nameError ? "subject-name-error" : undefined
+                  }
+                  onChange={() => setNameError("")}
+                  required
+                />
+              </label>
+              <Button
+                type="submit"
+                disabled={busy}
+                variant="outline"
+                size="lg"
+                className="h-11"
+              >
+                <Plus aria-hidden="true" /> Add subject
+              </Button>
+            </div>
+            {nameError && (
+              <p
+                id="subject-name-error"
+                role="alert"
+                className="text-sm text-destructive"
+              >
+                {nameError}
+              </p>
+            )}
+          </form>
+        </div>
+      )}
 
       <div className="mt-5 border-t border-border pt-4">
         {hasChanges && (
@@ -216,8 +240,8 @@ function ClassSubjectEditor({
           <Button
             type="button"
             size="lg"
-            disabled={!hasChanges}
-            onClick={() => setSaveError(onSave() || "")}
+            disabled={closed || busy || !hasChanges}
+            onClick={async () => setSaveError((await onSave()) || "")}
           >
             Save subjects
           </Button>
@@ -245,6 +269,8 @@ function ClassSubjectEditor({
           inputStyle={inputStyle}
           onApply={applySource}
           onEdit={(preset) => setDialog({ kind: "edit", preset })}
+          onAddCommonPreset={onAddCommonPreset}
+          busy={busy}
           onClose={closeDialog}
         />
       )}
@@ -255,8 +281,10 @@ function ClassSubjectEditor({
           presets={presets}
           subjects={subjects}
           inputStyle={inputStyle}
-          onSave={(preset) => {
-            onSavePreset(preset);
+          busy={busy}
+          onSave={async (preset) => {
+            const issue = await onSavePreset(preset);
+            if (issue) return issue;
             if (preset.id) setDialog({ kind: "preset", presetId: preset.id });
             else closeDialog();
           }}

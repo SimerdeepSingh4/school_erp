@@ -5,6 +5,6 @@ const authUrl = import.meta.env.VITE_NEON_AUTH_URL;
 
 export const authClient = authUrl
   ? createAuthClient(authUrl, {
-      adapter: BetterAuthReactAdapter(),
+      adapter: BetterAuthReactAdapter({ fetchOptions: { timeout: 12_000 } }),
     })
   : null;

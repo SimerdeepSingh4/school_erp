@@ -6,21 +6,21 @@ import { SchoolSetupPage } from "@/features/school-setup/SchoolSetupPage.jsx";
 
 /**
  * Post-login workspace verifying authenticated API access and admin settings.
- * @param {{ user: { fullName: string, email: string, roles: string[] }, token: string, onSignOut: () => void }} props
+ * @param {{ user: { fullName: string, email: string, roles: string[] }, token: string, initialSchool?: { name: string, code: string } | null, onSignOut: () => void }} props
  */
-export function WorkspacePage({ user, token, onSignOut }) {
+export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
   const isAdmin = user.roles.includes("admin");
   const isTeacher = user.roles.includes("teacher");
   const [page, setPage] = useState(isAdmin ? "settings" : "classes");
-  const [school, setSchool] = useState(null);
-  const [name, setName] = useState("");
-  const [code, setCode] = useState("");
+  const [school, setSchool] = useState(initialSchool ?? null);
+  const [name, setName] = useState(initialSchool?.name ?? "");
+  const [code, setCode] = useState(initialSchool?.code ?? "");
   const [loadError, setLoadError] = useState("");
   const [saveMessage, setSaveMessage] = useState("");
   const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
-    if (!isAdmin) return;
+    if (!isAdmin || initialSchool) return;
     let active = true;
 
     fetchSchoolSettings(token)
@@ -38,7 +38,7 @@ export function WorkspacePage({ user, token, onSignOut }) {
     return () => {
       active = false;
     };
-  }, [isAdmin, token]);
+  }, [isAdmin, initialSchool, token]);
 
   const handleSaveSettings = async (event) => {
     event.preventDefault();
@@ -81,14 +81,14 @@ export function WorkspacePage({ user, token, onSignOut }) {
         {(isAdmin || isTeacher) && (
           <nav aria-label="Workspace" className="mb-6 flex flex-wrap gap-2 border-b border-border">
             {isAdmin && <button type="button" onClick={() => setPage("settings")} aria-current={page === "settings" ? "page" : undefined} className={`border-b-2 px-3 py-3 text-sm font-semibold ${page === "settings" ? "border-primary text-primary" : "border-transparent text-muted-foreground"}`}>School settings</button>}
-            {isAdmin && <button type="button" onClick={() => setPage("setup")} aria-current={page === "setup" ? "page" : undefined} className={`border-b-2 px-3 py-3 text-sm font-semibold ${page === "setup" ? "border-primary text-primary" : "border-transparent text-muted-foreground"}`}>School setup preview</button>}
-            {isTeacher && <button type="button" onClick={() => setPage("classes")} aria-current={page === "classes" ? "page" : undefined} className={`border-b-2 px-3 py-3 text-sm font-semibold ${page === "classes" ? "border-primary text-primary" : "border-transparent text-muted-foreground"}`}>My classes preview</button>}
+            {isAdmin && <button type="button" onClick={() => setPage("setup")} aria-current={page === "setup" ? "page" : undefined} className={`border-b-2 px-3 py-3 text-sm font-semibold ${page === "setup" ? "border-primary text-primary" : "border-transparent text-muted-foreground"}`}>School setup</button>}
+            {isTeacher && <button type="button" onClick={() => setPage("classes")} aria-current={page === "classes" ? "page" : undefined} className={`border-b-2 px-3 py-3 text-sm font-semibold ${page === "classes" ? "border-primary text-primary" : "border-transparent text-muted-foreground"}`}>My classes</button>}
           </nav>
         )}
         {page === "setup" && isAdmin ? (
-          <SchoolSetupPage />
+          <SchoolSetupPage key="admin" token={token} schoolName={school?.name} />
         ) : page === "classes" && isTeacher ? (
-          <SchoolSetupPage teacherView />
+          <SchoolSetupPage key="teacher" token={token} teacherView />
         ) : isAdmin ? (
           <section className="rounded-[10px] border border-[#d5e0de] bg-white p-6">
             <h1 className="text-2xl font-bold text-[#142524]">
