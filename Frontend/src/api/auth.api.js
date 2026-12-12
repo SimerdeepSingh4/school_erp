@@ -1,5 +1,6 @@
 import { apiRequest } from "./client.js";
 import { authClient } from "./neonAuthClient.js";
+import { fetchJwtToken } from "./authToken.js";
 
 /**
  * Fetch the signed-in user's profile and granted school roles from Express.
@@ -7,18 +8,6 @@ import { authClient } from "./neonAuthClient.js";
  */
 export function fetchCurrentUser(token) {
   return apiRequest("/api/v1/auth/me", { token });
-}
-
-async function fetchJwtToken() {
-  if (!authClient) {
-    throw new Error("Neon Auth URL is not configured.");
-  }
-
-  const { data, error } = await authClient.token();
-  if (error || !data?.token) {
-    throw new Error(error?.message || "Unable to obtain session token.");
-  }
-  return data.token;
 }
 
 /**
@@ -35,8 +24,8 @@ export async function signIn({ email, password }) {
     throw new Error(error.message || "Invalid email or password.");
   }
 
-  const token = await fetchJwtToken();
   try {
+    const token = await fetchJwtToken(authClient);
     const { user } = await fetchCurrentUser(token);
     return { token, user };
   } catch (apiError) {
@@ -59,7 +48,7 @@ export async function restoreSession() {
   }
 
   try {
-    const token = await fetchJwtToken();
+    const token = await fetchJwtToken(authClient);
     const { user } = await fetchCurrentUser(token);
     return { token, user };
   } catch {

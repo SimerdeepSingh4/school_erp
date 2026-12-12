@@ -23,7 +23,7 @@ const inputIconClassName =
  * Sign-in form panel for School ERP users.
  * @param {{ onAuthenticated?: (session: { token: string, user: object }) => void }} props
  */
-export function LoginForm({ onAuthenticated }) {
+export function LoginForm({ onAuthenticated, message }) {
   const {
     showPassword,
     status,
@@ -53,6 +53,7 @@ export function LoginForm({ onAuthenticated }) {
             <p className="login-form-description mt-2 text-pretty">
               Use the email registered with your school.
             </p>
+            {message && <p role="status" className="mt-2 text-sm">{message}</p>}
           </div>
           <img
             className="pointer-events-none hidden h-auto w-1/4 max-w-36 shrink-0 select-none lg:block"
@@ -169,7 +170,7 @@ export function LoginForm({ onAuthenticated }) {
             />
           </summary>
           <p className="pb-2 pl-[clamp(2rem,2.6vw,2.875rem)] text-base text-muted-foreground">
-            Contact your school administrator for a password reset or help accessing your account.
+            <a className="underline" href={`${import.meta.env.BASE_URL}forgot-password`}>Reset your password</a> or contact your school administrator for help accessing your account.
           </p>
         </details>
       </div>

@@ -26,6 +26,9 @@ export async function apiRequest(path, { token, headers, ...init } = {}) {
     : null;
 
   if (!response.ok) {
+    if (response.status === 401 && token) {
+      window.dispatchEvent(new CustomEvent("school-erp:session-expired", { detail: { token } }));
+    }
     const error = new Error(
       body?.error?.message || "Unable to complete request. Please try again."
     );

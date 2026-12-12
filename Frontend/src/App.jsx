@@ -2,15 +2,25 @@ import { useAuthSession } from "@/features/auth/hooks/useAuthSession.js";
 import { LoginPage } from "@/features/auth/pages/LoginPage.jsx";
 import { SessionLoadingPage } from "@/features/auth/pages/SessionLoadingPage.jsx";
 import { WorkspacePage } from "@/features/workspace/pages/WorkspacePage.jsx";
+import { PasswordRecoveryPage } from "@/features/auth/pages/PasswordRecoveryPage.jsx";
 
 const App = () => {
   const {
     user,
     token,
     isCheckingSession,
+    sessionMessage,
     handleAuthenticated,
     handleSignOut,
   } = useAuthSession();
+
+  if (window.location.pathname.endsWith("/reset-password")) {
+    return <PasswordRecoveryPage reset />;
+  }
+
+  if (window.location.pathname.endsWith("/forgot-password")) {
+    return <PasswordRecoveryPage />;
+  }
 
   if (isCheckingSession) {
     return <SessionLoadingPage />;
@@ -22,7 +32,7 @@ const App = () => {
     );
   }
 
-  return <LoginPage onAuthenticated={handleAuthenticated} />;
+  return <LoginPage onAuthenticated={handleAuthenticated} message={sessionMessage} />;
 };
 
 export default App;

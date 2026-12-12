@@ -6,10 +6,10 @@ import "./login.css";
  * Entry page for unauthenticated School ERP users.
  * @param {{ onAuthenticated?: (session: { token: string, user: object }) => void }} props
  */
-export function LoginPage({ onAuthenticated }) {
+export function LoginPage({ onAuthenticated, message }) {
   return (
     <main className="login-page login-layout isolate grid min-h-svh content-center bg-background text-foreground">
-      <LoginForm onAuthenticated={onAuthenticated} />
+      <LoginForm onAuthenticated={onAuthenticated} message={message} />
       <LoginShowcase />
     </main>
   );

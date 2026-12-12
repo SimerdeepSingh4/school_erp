@@ -7,10 +7,26 @@ import { restoreSession, signOut as signOutApi } from "@/api/auth.api.js";
 export function useAuthSession() {
   const [session, setSession] = useState(null);
   const [isCheckingSession, setIsCheckingSession] = useState(true);
+  const [sessionMessage, setSessionMessage] = useState("");
+
+  useEffect(() => {
+    const expireSession = (event) => {
+      if (!session || event.detail.token !== session.token) return;
+      sessionStorage.setItem("school-erp:signed-out", "1");
+      setSession(null);
+      setSessionMessage("Your session has expired. Please sign in again.");
+      signOutApi().catch(() => {});
+    };
+    window.addEventListener("school-erp:session-expired", expireSession);
+    return () => window.removeEventListener("school-erp:session-expired", expireSession);
+  }, [session]);
 
   useEffect(() => {
     let active = true;
-    restoreSession()
+    const restore = sessionStorage.getItem("school-erp:signed-out")
+      ? Promise.resolve(null)
+      : restoreSession();
+    restore
       .then((restored) => {
         if (active && restored) {
           setSession(restored);
@@ -27,18 +43,22 @@ export function useAuthSession() {
   }, []);
 
   const handleAuthenticated = (nextSession) => {
+    sessionStorage.removeItem("school-erp:signed-out");
+    setSessionMessage("");
     setSession(nextSession);
   };
 
   const handleSignOut = async () => {
-    await signOutApi().catch(() => {});
+    sessionStorage.setItem("school-erp:signed-out", "1");
     setSession(null);
+    await signOutApi().catch(() => {});
   };
 
   return {
     user: session?.user || null,
     token: session?.token || null,
     isCheckingSession,
+    sessionMessage,
     handleAuthenticated,
     handleSignOut,
   };
