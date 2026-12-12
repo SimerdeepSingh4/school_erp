@@ -18,6 +18,8 @@ import {
 import { createRequireAuth } from "./middleware/auth.js";
 import { createAdminRouter } from "./modules/admin/admin.routes.js";
 import { createAuthRouter } from "./modules/auth/auth.routes.js";
+import { createSetupRouter } from "./modules/setup/setup.routes.js";
+import { createTeacherRouter } from "./modules/teacher/teacher.routes.js";
 
 /**
  * Register fixture endpoints strictly for isolated integration tests before login ships.
@@ -283,6 +285,8 @@ export function createApp({ enableTestRoutes = false, verifyToken } = {}) {
 
   app.use("/api/v1/auth", createAuthRouter({ requireAuth }));
   app.use("/api/v1/admin", createAdminRouter({ requireAuth }));
+  app.use("/api/v1/setup", createSetupRouter({ requireAuth }));
+  app.use("/api/v1/teacher", createTeacherRouter({ requireAuth }));
 
   if (enableTestRoutes) {
     registerTestRoutes(app);
