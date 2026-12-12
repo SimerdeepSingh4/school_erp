@@ -30,7 +30,9 @@ Full-stack School ERP built with a React + Vite frontend (`Frontend/`), an Expre
 
 2. Configure environment variables:
    - `Backend/.env` holds local server settings such as `PORT=3000`.
-   - Root `.env.local` is populated by Neon (`neon deploy` / `neon env pull`) with `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3`, `AWS_REGION`, `NEON_BRANCH`, and `NEON_BRANCH_ID`.
+   - Root `.env.local` can be populated by Neon (`neon env pull`) with the database, storage and Neon Auth settings for the linked branch.
+   - The frontend needs the Neon Auth base URL. Set `VITE_NEON_AUTH_URL` in `Frontend/.env.local` or the root `.env.local`, or set `NEON_AUTH_BASE_URL` in the root or `Backend/.env`. Use the Auth base URL for the same Neon branch as the backend, including its `/neondb/auth` path. This URL is public client configuration; do not put database credentials or storage keys in frontend environment files.
+   - Restart the frontend dev server after changing environment files. Rebuild the frontend after changing the URL for a production build.
    - See `Backend/.env.example` for the full list of expected variable names. Never commit `.env` or `.env.local`.
 
 3. Apply database migrations (uses `DATABASE_URL_UNPOOLED` via `Backend/src/db/migrate.js`):

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { fetchSchoolSettings, updateSchoolSettings } from "@/api/admin.api.js";
 import { SchoolBrandMark } from "@/components/common/SchoolBrandMark.jsx";
 import { Button } from "@/components/ui/button.jsx";
+import { SchoolSetupPage } from "@/features/school-setup/SchoolSetupPage.jsx";
 
 /**
  * Post-login workspace verifying authenticated API access and admin settings.
@@ -9,6 +10,8 @@ import { Button } from "@/components/ui/button.jsx";
  */
 export function WorkspacePage({ user, token, onSignOut }) {
   const isAdmin = user.roles.includes("admin");
+  const isTeacher = user.roles.includes("teacher");
+  const [page, setPage] = useState(isAdmin ? "settings" : "classes");
   const [school, setSchool] = useState(null);
   const [name, setName] = useState("");
   const [code, setCode] = useState("");
@@ -75,14 +78,22 @@ export function WorkspacePage({ user, token, onSignOut }) {
       </header>
 
       <main className="mx-auto max-w-5xl px-6 py-8">
-        {isAdmin ? (
+        {(isAdmin || isTeacher) && (
+          <nav aria-label="Workspace" className="mb-6 flex flex-wrap gap-2 border-b border-border">
+            {isAdmin && <button type="button" onClick={() => setPage("settings")} aria-current={page === "settings" ? "page" : undefined} className={`border-b-2 px-3 py-3 text-sm font-semibold ${page === "settings" ? "border-primary text-primary" : "border-transparent text-muted-foreground"}`}>School settings</button>}
+            {isAdmin && <button type="button" onClick={() => setPage("setup")} aria-current={page === "setup" ? "page" : undefined} className={`border-b-2 px-3 py-3 text-sm font-semibold ${page === "setup" ? "border-primary text-primary" : "border-transparent text-muted-foreground"}`}>School setup preview</button>}
+            {isTeacher && <button type="button" onClick={() => setPage("classes")} aria-current={page === "classes" ? "page" : undefined} className={`border-b-2 px-3 py-3 text-sm font-semibold ${page === "classes" ? "border-primary text-primary" : "border-transparent text-muted-foreground"}`}>My classes preview</button>}
+          </nav>
+        )}
+        {page === "setup" && isAdmin ? (
+          <SchoolSetupPage />
+        ) : page === "classes" && isTeacher ? (
+          <SchoolSetupPage teacherView />
+        ) : isAdmin ? (
           <section className="rounded-[10px] border border-[#d5e0de] bg-white p-6">
             <h1 className="text-2xl font-bold text-[#142524]">
               School settings
             </h1>
-            <p className="mt-1 text-sm text-[#5b6b69]">
-              Connected to Express API &amp; Neon Postgres (`/api/v1/admin/settings`).
-            </p>
 
             {loadError ? (
               <p className="mt-4 rounded-md bg-[#fbecef] px-3 py-2 text-sm text-[#a22c34]">

@@ -19,7 +19,7 @@ const App = () => {
   }
 
   if (window.location.pathname.endsWith("/forgot-password")) {
-    return <PasswordRecoveryPage />;
+    return <LoginPage initialRecovery onAuthenticated={handleAuthenticated} />;
   }
 
   if (isCheckingSession) {
