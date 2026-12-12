@@ -1,48 +1,64 @@
-import { useState } from "react";
-import { Plus } from "lucide-react";
+﻿import { useRef, useState } from "react";
+import { ChevronRight, History, Layers, Plus, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button.jsx";
+import {
+  SubjectChecklist,
+  SubjectPresetDialog,
+  SubjectSourceDialog,
+} from "./SubjectPickers.jsx";
 import { cleanName, nameKey } from "./schoolSetupNames.js";
 
-const commonSubjects = ["english", "math", "science", "social-science"];
 const labelStyle = "grid gap-1.5 text-sm font-semibold";
-const panelStyle = "min-w-0 rounded-xl border border-border bg-card p-5 sm:p-6";
+const panelStyle = "min-w-0 rounded-xl border border-border bg-card p-4 sm:p-5";
 
-export function SubjectsSetup({
-  classes,
-  classId,
-  onSelectClass,
+function ClassSubjectEditor({
+  schoolClass,
+  session,
+  sectionNames,
+  previousLists,
+  presets,
   subjects,
   selectedIds,
   savedIds,
   onChange,
   onSave,
+  onSavePreset,
   onAddSubject,
   inputStyle,
 }) {
+  const [dialog, setDialog] = useState(null);
   const [nameError, setNameError] = useState("");
   const [saveError, setSaveError] = useState("");
+  const searchRef = useRef(null);
+  const selected = subjects.filter(({ id }) => selectedIds.includes(id));
+  const added = selected.filter(({ id }) => !savedIds.includes(id));
   const removed = subjects.filter(
     ({ id }) => savedIds.includes(id) && !selectedIds.includes(id),
   );
-  const hasChanges =
-    removed.length > 0 || selectedIds.some((id) => !savedIds.includes(id));
+  const hasChanges = added.length > 0 || removed.length > 0;
+  const closeDialog = () => setDialog(null);
 
   function changeSelection(nextIds) {
     setSaveError("");
     onChange(nextIds);
   }
 
+  function applySource(ids) {
+    changeSelection([...new Set([...selectedIds, ...ids])]);
+    closeDialog();
+  }
+
   function createSubject(event) {
     event.preventDefault();
     const input = event.currentTarget.elements.namedItem("name");
     const name = cleanName(input.value);
-    if (
-      !name ||
-      subjects.some((subject) => nameKey(subject.name) === nameKey(name))
-    ) {
+    const existing = subjects.find(
+      (subject) => nameKey(subject.name) === nameKey(name),
+    );
+    if (!name || existing) {
       setNameError(
-        name
-          ? "This subject already exists. Select it from the list."
+        existing
+          ? "This subject is already in the catalog. Select it above."
           : "Enter a subject name.",
       );
       input.focus();
@@ -55,115 +71,100 @@ export function SubjectsSetup({
   }
 
   return (
-    <>
-      <section className={panelStyle}>
-        <h2 className="text-lg font-bold">Class subjects</h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Every section of the class shares this subject list for the selected
-          session.
-        </p>
-        <label className={`mt-4 max-w-xs ${labelStyle}`}>
-          Class
-          <select
-            value={classId}
-            onChange={(event) => onSelectClass(event.target.value)}
-            className={inputStyle}
-          >
-            {classes.map(({ id, name }) => (
-              <option key={id} value={id}>
-                {name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-border bg-muted/50 px-3 py-2">
+    <section className={panelStyle}>
+      <h2 className="text-lg font-bold wrap-break-word">
+        {schoolClass.name} subjects
+      </h2>
+      <p className="mt-1 text-sm text-muted-foreground">
+        {session.name} ·{" "}
+        {sectionNames.length
+          ? "Sections " + sectionNames.join(", ")
+          : "No sections in this session yet"}
+      </p>
+      <div className="mt-4 flex flex-wrap gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          size="lg"
+          onClick={() => setDialog({ kind: "preset" })}
+        >
+          <Layers aria-hidden="true" /> Use preset
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="lg"
+          onClick={() => setDialog({ kind: "copy" })}
+        >
+          <History aria-hidden="true" /> Copy from previous session
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="lg"
+          onClick={() => searchRef.current?.focus()}
+        >
+          <Search aria-hidden="true" /> Select subjects
+        </Button>
+      </div>
+
+      <div className="mt-4 rounded-lg border border-border bg-muted/40 p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold">{selected.length} selected</h3>
           <Button
             type="button"
             variant="outline"
-            size="lg"
-            onClick={() =>
-              changeSelection([...new Set([...selectedIds, ...commonSubjects])])
-            }
+            size="sm"
+            disabled={!selected.length}
+            onClick={() => setDialog({ kind: "edit" })}
           >
-            <Plus aria-hidden="true" /> Common subjects
+            Save as preset
           </Button>
-          <p className="text-sm text-muted-foreground">
-            English, Mathematics, Science and Social Science
-          </p>
         </div>
-        <fieldset className="mt-4">
-          <legend className="text-sm font-semibold">
-            Subjects for this class
-          </legend>
-          <div className="mt-2 grid gap-2 sm:grid-cols-2">
-            {subjects.map(({ id, name }) => (
-              <label
+        {selected.length ? (
+          <ul
+            aria-label="Selected subjects"
+            className="mt-2 flex flex-wrap gap-2"
+          >
+            {selected.map(({ id, name }) => (
+              <li
                 key={id}
-                className="flex min-w-0 cursor-pointer items-center gap-3 rounded-lg border border-border px-3 py-2.5 text-sm font-semibold has-checked:border-primary/30 has-checked:bg-accent"
+                className="inline-flex min-w-0 items-center gap-1 rounded-md border border-border bg-card pl-2 text-sm"
               >
-                <input
-                  type="checkbox"
-                  checked={selectedIds.includes(id)}
-                  className="size-4 shrink-0 accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                  onChange={(event) =>
-                    changeSelection(
-                      event.target.checked
-                        ? [...selectedIds, id]
-                        : selectedIds.filter((item) => item !== id),
-                    )
-                  }
-                />
                 <span className="wrap-break-word">{name}</span>
-              </label>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={"Remove " + name}
+                  onClick={() =>
+                    changeSelection(selectedIds.filter((item) => item !== id))
+                  }
+                >
+                  <X aria-hidden="true" />
+                </Button>
+              </li>
             ))}
-          </div>
-        </fieldset>
-        {removed.length > 0 && (
-          <p className="mt-3 rounded-md bg-warning-surface px-3 py-2 text-sm text-warning">
-            Subjects to remove on save —{" "}
-            {removed.map(({ name }) => name).join(", ")}
+          </ul>
+        ) : (
+          <p className="mt-2 text-sm text-muted-foreground">
+            Use a preset or select subjects from the catalog.
           </p>
         )}
-        {saveError && (
-          <p role="alert" className="mt-3 text-sm text-destructive">
-            {saveError}
-          </p>
-        )}
-        <div className="mt-4 flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            size="lg"
-            disabled={!hasChanges}
-            onClick={() => setSaveError(onSave() || "")}
-          >
-            Save subjects
-          </Button>
-          {hasChanges && (
-            <>
-              <Button
-                type="button"
-                variant="ghost"
-                size="lg"
-                onClick={() => changeSelection(savedIds)}
-              >
-                Discard changes
-              </Button>
-              <span className="text-sm text-muted-foreground">
-                Unsaved changes
-              </span>
-            </>
-          )}
-        </div>
-      </section>
-      <section className={panelStyle}>
-        <h2 className="text-lg font-bold">Add a subject</h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Add it to this selection and make it available to other classes.
-        </p>
-        <form className="mt-4 space-y-2" onSubmit={createSubject}>
-          <div className="flex flex-wrap items-end gap-3">
-            <label className={`min-w-0 flex-1 ${labelStyle}`}>
-              Subject name
+      </div>
+
+      <div className="mt-5">
+        <SubjectChecklist
+          subjects={subjects}
+          selectedIds={selectedIds}
+          onChange={changeSelection}
+          inputStyle={inputStyle}
+          searchRef={searchRef}
+        />
+        <form className="mt-3 space-y-2" onSubmit={createSubject}>
+          <div className="flex flex-wrap items-end gap-2">
+            <label className={"min-w-0 flex-1 " + labelStyle}>
+              New subject name
               <input
                 name="name"
                 className={inputStyle}
@@ -174,7 +175,7 @@ export function SubjectsSetup({
                 required
               />
             </label>
-            <Button type="submit" size="lg" variant="outline">
+            <Button type="submit" variant="outline" size="lg" className="h-11">
               <Plus aria-hidden="true" /> Add subject
             </Button>
           </div>
@@ -188,7 +189,178 @@ export function SubjectsSetup({
             </p>
           )}
         </form>
-      </section>
-    </>
+      </div>
+
+      <div className="mt-5 border-t border-border pt-4">
+        {hasChanges && (
+          <div className="mb-3 space-y-1 text-sm">
+            <p className="font-semibold">Changes on save</p>
+            {added.length > 0 && (
+              <p className="text-success">
+                Add {added.map(({ name }) => name).join(", ")}
+              </p>
+            )}
+            {removed.length > 0 && (
+              <p className="text-warning">
+                Remove {removed.map(({ name }) => name).join(", ")}
+              </p>
+            )}
+          </div>
+        )}
+        {saveError && (
+          <p role="alert" className="mb-3 text-sm text-destructive">
+            {saveError}
+          </p>
+        )}
+        <div className="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            size="lg"
+            disabled={!hasChanges}
+            onClick={() => setSaveError(onSave() || "")}
+          >
+            Save subjects
+          </Button>
+          {hasChanges && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="lg"
+              onClick={() => changeSelection(savedIds)}
+            >
+              Discard changes
+            </Button>
+          )}
+        </div>
+      </div>
+
+      {(dialog?.kind === "preset" || dialog?.kind === "copy") && (
+        <SubjectSourceDialog
+          copy={dialog.kind === "copy"}
+          className={schoolClass.name}
+          sources={dialog.kind === "copy" ? previousLists : presets}
+          initialSourceId={dialog.presetId}
+          subjects={subjects}
+          selectedIds={selectedIds}
+          inputStyle={inputStyle}
+          onApply={applySource}
+          onEdit={(preset) => setDialog({ kind: "edit", preset })}
+          onClose={closeDialog}
+        />
+      )}
+      {dialog?.kind === "edit" && (
+        <SubjectPresetDialog
+          preset={dialog.preset}
+          initialIds={selectedIds}
+          presets={presets}
+          subjects={subjects}
+          inputStyle={inputStyle}
+          onSave={(preset) => {
+            onSavePreset(preset);
+            if (preset.id) setDialog({ kind: "preset", presetId: preset.id });
+            else closeDialog();
+          }}
+          onClose={closeDialog}
+        />
+      )}
+    </section>
+  );
+}
+
+export function SubjectsSetup({
+  classes,
+  classId,
+  onSelectClass,
+  session,
+  sessions,
+  sections,
+  classSubjects,
+  ...editorProps
+}) {
+  const schoolClass = classes.find(({ id }) => id === classId);
+  const savedCounts = new Map(
+    classSubjects
+      .filter(({ sessionId }) => sessionId === session.id)
+      .map(({ classId, subjectIds }) => [classId, subjectIds.length]),
+  );
+  const previousSubjects = new Map(
+    classSubjects
+      .filter((entry) => entry.classId === classId && entry.subjectIds.length)
+      .map(({ sessionId, subjectIds }) => [sessionId, subjectIds]),
+  );
+  const previousLists = sessions
+    .filter(
+      ({ id, startDate }) =>
+        startDate < session.startDate && previousSubjects.has(id),
+    )
+    .sort((left, right) => right.startDate.localeCompare(left.startDate))
+    .map(({ id, name }) => ({
+      id,
+      name,
+      subjectIds: previousSubjects.get(id),
+    }));
+  const sectionNames = sections
+    .filter((section) => section.classId === classId)
+    .map(({ name }) => name);
+
+  return (
+    <div className="grid items-start gap-4 sm:grid-cols-[9.5rem_minmax(0,1fr)]">
+      <nav
+        aria-label="Classes for subject setup"
+        className="min-w-0 rounded-xl border border-border bg-card p-2"
+      >
+        <h2 className="px-2 py-1 text-sm font-bold">Classes</h2>
+        <ul className="flex gap-1 overflow-x-auto p-1 sm:max-h-96 sm:flex-col sm:overflow-y-auto">
+          {classes.map(({ id, name }) => {
+            const count = savedCounts.get(id) ?? 0;
+            return (
+              <li key={id} className="min-w-0 shrink-0">
+                <button
+                  type="button"
+                  aria-pressed={id === classId}
+                  onClick={() => onSelectClass(id)}
+                  className={
+                    "flex w-full items-center justify-between gap-1 rounded-lg px-2 py-2 text-left text-sm focus-visible:outline-2 focus-visible:outline-ring " +
+                    (id === classId
+                      ? "bg-accent text-accent-foreground"
+                      : "hover:bg-muted")
+                  }
+                >
+                  <span className="min-w-0">
+                    <span className="block font-semibold wrap-break-word">
+                      {name}
+                    </span>
+                    <span className="block text-xs text-muted-foreground">
+                      {count
+                        ? count + (count === 1 ? " subject" : " subjects")
+                        : "Needs subjects"}
+                    </span>
+                  </span>
+                  <ChevronRight
+                    size={14}
+                    className="shrink-0"
+                    aria-hidden="true"
+                  />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
+      {schoolClass ? (
+        <ClassSubjectEditor
+          key={session.id + ":" + classId}
+          schoolClass={schoolClass}
+          session={session}
+          sectionNames={sectionNames}
+          previousLists={previousLists}
+          {...editorProps}
+        />
+      ) : (
+        <p className={panelStyle}>
+          Add a class in Classes &amp; sections to set up its subjects.
+        </p>
+      )}
+    </div>
   );
 }

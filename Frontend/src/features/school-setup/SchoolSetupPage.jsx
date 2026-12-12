@@ -52,6 +52,13 @@ const initialData = {
     { id: "science", name: "Science" },
     { id: "social-science", name: "Social Science" },
   ],
+  subjectPresets: [
+    {
+      id: "common",
+      name: "Common subjects",
+      subjectIds: ["english", "math", "science", "social-science"],
+    },
+  ],
   classSubjects: [
     {
       sessionId: "s1",
@@ -250,6 +257,23 @@ export function SchoolSetupPage({ teacherView = false }) {
     setNotice(
       `${name} added to the selection. Save subjects to apply it to this class.`,
     );
+  };
+
+  const saveSubjectPreset = ({ id, name, subjectIds }) => {
+    const preset = {
+      id: id ?? crypto.randomUUID(),
+      name,
+      subjectIds: [...subjectIds],
+    };
+    setData((previous) => ({
+      ...previous,
+      subjectPresets: id
+        ? previous.subjectPresets.map((item) =>
+            item.id === id ? preset : item,
+          )
+        : [...previous.subjectPresets, preset],
+    }));
+    setNotice(`Preset “${name}” saved.`);
   };
 
   const saveClassSubjects = () => {
@@ -644,18 +668,23 @@ export function SchoolSetupPage({ teacherView = false }) {
 
           {tab === "subjects" && (
             <SubjectsSetup
-              key={subjectScope}
               classes={orderedClasses}
               classId={classId}
               onSelectClass={(id) => {
                 setClassId(id);
                 setNotice("");
               }}
+              session={viewedSession}
+              sessions={data.sessions}
+              sections={sections}
+              classSubjects={data.classSubjects}
+              presets={data.subjectPresets}
               subjects={data.subjects}
               selectedIds={selectedSubjects}
               savedIds={savedSubjects}
               onChange={updateSubjectDraft}
               onSave={saveClassSubjects}
+              onSavePreset={saveSubjectPreset}
               onAddSubject={addSubject}
               inputStyle={inputStyle}
             />

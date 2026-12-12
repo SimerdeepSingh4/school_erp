@@ -1,59 +1,13 @@
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { ChevronRight, LayoutGrid, Pencil, Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button.jsx";
 import { QuickClassSetup } from "./QuickClassSetup.jsx";
+import { SetupDialog } from "./SetupDialog.jsx";
 import { nameKey, splitNames } from "./schoolSetupNames.js";
 
 const fieldStyle =
   "w-full rounded-lg border border-input bg-card px-3 py-2 text-base focus-visible:outline-2 focus-visible:outline-ring aria-invalid:border-destructive";
 const panelStyle = "min-w-0 rounded-xl border border-border bg-card";
-
-function SetupDialog({ title, description, onClose, children }) {
-  const dialogRef = useRef(null);
-  const titleId = useId();
-  const descriptionId = useId();
-
-  useLayoutEffect(() => {
-    const dialog = dialogRef.current;
-    dialog.showModal();
-    dialog.querySelector("[data-initial-focus]")?.focus();
-    return () => dialog.close();
-  }, []);
-
-  return (
-    <dialog
-      ref={dialogRef}
-      aria-labelledby={titleId}
-      aria-describedby={descriptionId}
-      onCancel={(event) => {
-        event.preventDefault();
-        onClose();
-      }}
-      className="m-auto max-h-[calc(100dvh-2rem)] w-[min(34rem,calc(100%-2rem))] overflow-y-auto rounded-xl border border-border bg-card p-5 text-card-foreground shadow-xl backdrop:bg-foreground/35 sm:p-6"
-    >
-      <header className="mb-5 flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h2 id={titleId} className="text-xl font-bold wrap-break-word">
-            {title}
-          </h2>
-          <p id={descriptionId} className="mt-1 text-sm text-muted-foreground">
-            {description}
-          </p>
-        </div>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-lg"
-          aria-label="Close"
-          onClick={onClose}
-        >
-          <X aria-hidden="true" />
-        </Button>
-      </header>
-      {children}
-    </dialog>
-  );
-}
 
 function FormActions({ onClose, children }) {
   return (
