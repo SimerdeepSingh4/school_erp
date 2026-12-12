@@ -11,10 +11,12 @@ const rootDir = path.resolve(__dirname, "..");
 export default defineConfig(({ mode }) => {
   const rootEnv = loadEnv(mode, rootDir, "");
   const frontendEnv = loadEnv(mode, __dirname, "");
+  const backendEnv = loadEnv(mode, path.resolve(rootDir, "Backend"), "");
   const neonAuthUrl =
     frontendEnv.VITE_NEON_AUTH_URL ||
     rootEnv.VITE_NEON_AUTH_URL ||
     rootEnv.NEON_AUTH_BASE_URL ||
+    backendEnv.NEON_AUTH_BASE_URL ||
     "";
 
   return {

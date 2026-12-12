@@ -1,3 +1,4 @@
+import { useRef, useState } from "react";
 import {
   ArrowRight,
   ChevronDown,
@@ -11,6 +12,7 @@ import {
 } from "lucide-react";
 import { SchoolBrandMark } from "@/components/common/SchoolBrandMark.jsx";
 import { Button } from "@/components/ui/button.jsx";
+import { authClient } from "@/api/neonAuthClient.js";
 import { useLoginForm } from "../hooks/useLoginForm.js";
 
 const bookEmblem = `${import.meta.env.BASE_URL}Antique%20gold%20open-book%20emblem.webp`;
@@ -23,7 +25,13 @@ const inputIconClassName =
  * Sign-in form panel for School ERP users.
  * @param {{ onAuthenticated?: (session: { token: string, user: object }) => void }} props
  */
-export function LoginForm({ onAuthenticated, message }) {
+export function LoginForm({ onAuthenticated, message, initialRecovery = false }) {
+  const [isRecovering, setIsRecovering] = useState(initialRecovery);
+  const [resetEmail, setResetEmail] = useState("");
+  const [resetStatus, setResetStatus] = useState("");
+  const [resetError, setResetError] = useState("");
+  const [isSendingReset, setIsSendingReset] = useState(false);
+  const titleRef = useRef(null);
   const {
     showPassword,
     status,
@@ -33,6 +41,37 @@ export function LoginForm({ onAuthenticated, message }) {
   } = useLoginForm({ onSuccess: onAuthenticated });
   const PasswordIcon = showPassword ? EyeOff : Eye;
   const passwordAction = showPassword ? "Hide password" : "Show password";
+
+  const changeForm = (recovering) => {
+    if (!recovering && window.location.pathname.endsWith("/forgot-password")) {
+      window.history.replaceState(null, "", import.meta.env.BASE_URL);
+    }
+    setIsRecovering(recovering);
+    setResetStatus("");
+    setResetError("");
+    requestAnimationFrame(() => titleRef.current?.focus());
+  };
+
+  const handleReset = async (event) => {
+    event.preventDefault();
+    setResetError("");
+    setResetStatus("");
+    if (!authClient) {
+      setResetError("Password recovery is unavailable. Contact your school administrator.");
+      return;
+    }
+    setIsSendingReset(true);
+    try {
+      const redirectTo = new URL(`${import.meta.env.BASE_URL}reset-password`, window.location.origin).href;
+      const { error } = await authClient.requestPasswordReset({ email: resetEmail.trim(), redirectTo });
+      if (error) throw new Error("Could not request a reset link. Please try again.");
+      setResetStatus("If an account exists for this email, a reset link will be sent.");
+    } catch (error) {
+      setResetError(error.message || "Could not complete the request. Please try again.");
+    } finally {
+      setIsSendingReset(false);
+    }
+  };
 
   return (
     <section
@@ -47,13 +86,13 @@ export function LoginForm({ onAuthenticated, message }) {
 
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
-            <h1 id="sign-in-title" className="login-sign-in-title">
-              Sign in
+            <h1 id="sign-in-title" ref={titleRef} tabIndex={-1} className="login-sign-in-title">
+              {isRecovering ? "Reset your password" : "Sign in"}
             </h1>
             <p className="login-form-description mt-2 text-pretty">
-              Use the email registered with your school.
+              {isRecovering ? "Enter your school email and we’ll send you a reset link." : "Use the email registered with your school."}
             </p>
-            {message && <p role="status" className="mt-2 text-sm">{message}</p>}
+            {!isRecovering && message && <p role="status" className="mt-2 text-sm">{message}</p>}
           </div>
           <img
             className="pointer-events-none hidden h-auto w-1/4 max-w-36 shrink-0 select-none lg:block"
@@ -66,6 +105,26 @@ export function LoginForm({ onAuthenticated, message }) {
           />
         </div>
 
+        {isRecovering ? (
+          <div key="reset" className="login-form-transition">
+            <form className="login-form-fields grid" onSubmit={handleReset}>
+              <div className="grid gap-2">
+                <label htmlFor="reset-email" className="login-field-label leading-tight font-bold">Email address</label>
+                <div className="relative">
+                  <Mail className={inputIconClassName} aria-hidden="true" />
+                  <input id="reset-email" type="email" autoComplete="email" autoCapitalize="none" spellCheck={false} placeholder="you@school.edu" required value={resetEmail} onChange={(event) => setResetEmail(event.target.value)} className={`${inputClassName} pr-3`} />
+                </div>
+              </div>
+              <Button type="submit" disabled={isSendingReset} className="login-submit mt-1.5 w-full font-bold hover:bg-primary-hover">
+                {isSendingReset ? "Sending…" : "Send reset link"}
+              </Button>
+              {resetError && <p role="alert" className="rounded-md bg-error-surface p-3 text-sm text-destructive">{resetError}</p>}
+              {resetStatus && <p role="status" className="text-sm">{resetStatus}</p>}
+            </form>
+            <button type="button" onClick={() => changeForm(false)} className="mt-6 cursor-pointer text-sm font-semibold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Back to sign in</button>
+          </div>
+        ) : (
+        <div key="sign-in" className="login-form-transition">
         <form
           className="login-form-fields grid"
           onSubmit={handleSubmit}
@@ -170,9 +229,11 @@ export function LoginForm({ onAuthenticated, message }) {
             />
           </summary>
           <p className="pb-2 pl-[clamp(2rem,2.6vw,2.875rem)] text-base text-muted-foreground">
-            <a className="underline" href={`${import.meta.env.BASE_URL}forgot-password`}>Reset your password</a> or contact your school administrator for help accessing your account.
+            <button type="button" className="cursor-pointer underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" onClick={() => changeForm(true)}>Reset your password</button> or contact your school administrator for help accessing your account.
           </p>
         </details>
+        </div>
+        )}
       </div>
     </section>
   );

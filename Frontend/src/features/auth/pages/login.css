@@ -184,6 +184,23 @@
   gap: clamp(0.875rem, min(1.2vw, 3.2svh), 1.3125rem);
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  .login-form-transition {
+    animation: login-form-enter 220ms ease-out;
+  }
+
+  @keyframes login-form-enter {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+}
+
 .login-form-help {
   margin-top: clamp(1rem, min(1.65vw, 3.6svh), 1.75rem);
 }
