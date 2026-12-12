@@ -41,6 +41,11 @@ Full-stack School ERP built with a React + Vite frontend (`Frontend/`), an Expre
    npm run migrate
    ```
 
+   Migration files run in filename order. `004_teacher.sql` owns staff identities
+   and teacher assignments. `005_school.sql` adds session-aware sections,
+   section capacity and per-session class subject lists. `006_academic_lifecycle.sql`
+   adds session lifecycle status/history.
+
 ## Running the app
 
 - Start both the API and frontend dev servers together:
@@ -70,6 +75,52 @@ Full-stack School ERP built with a React + Vite frontend (`Frontend/`), an Expre
 - Health and readiness endpoints:
   - `GET /health` — HTTP liveness (`200 { "status": "ok" }`)
   - `GET /ready` — Probes Neon Lakebase Postgres (`SELECT 1`) and Neon Object Storage (`uploads` bucket); returns `200` when both succeed or `503` when unavailable.
+
+## Academic setup API
+
+The Phase 3 setup routes are mounted at `/api/v1/setup` and require an authenticated
+`admin` role. They create and update:
+
+- Academic sessions (`/sessions`, including `/sessions/current` and
+  `/sessions/:sessionId/current`)
+- Classes and sections (`/classes`, `/classes/:classId/sections`, `/sections`)
+- Subjects and rooms (`/subjects`, `/rooms`)
+- Staff identities (`/staff-identities`)
+- Teacher assignments (`/teacher-assignments`)
+
+Setup records are always scoped to the signed-in user's school. Historical sessions
+and assignments are not deleted; assignments are deactivated through
+`PATCH /teacher-assignments/:assignmentId`.
+
+The teacher routes at `/api/v1/teacher` require the `teacher` role:
+
+- `GET /assignments` lists assignments for the current or requested session.
+- `GET /assignments/check` checks class, section and optional subject access.
+- `GET /classes/:classId/sections/:sectionId/access` checks assignment access.
+
+The server resolves the teacher's staff identity and school scope. A teacher cannot
+use a valid identifier from another school or an unassigned class.
+
+Additional admin setup APIs:
+
+- `PATCH /api/v1/setup/sessions/:sessionId/activate`
+- `PATCH /api/v1/setup/sessions/:sessionId/close`
+- `GET /api/v1/setup/sessions/:sessionId/history`
+- `GET /api/v1/setup/sections/capacity-summary`
+- `GET /api/v1/setup/sections/available-seats`
+- `GET /api/v1/setup/sections/:sectionId/capacity`
+- `PATCH /api/v1/setup/sections/:sectionId/capacity`
+- `POST /api/v1/setup/teacher-assignments/bulk`
+- `GET /api/v1/setup/teacher-assignments/history`
+- `GET /api/v1/setup/teacher-assignments/:assignmentId/history`
+- `GET /api/v1/setup/teacher-assignments/workload`
+- `GET /api/v1/setup/audit-events`
+- `GET /api/v1/setup/audit-events/:auditId`
+- `GET /api/v1/setup/audit-events/records/:targetType/:targetId`
+
+Section capacity summaries expose `enrollmentStatus` and return `null` enrollment
+counts until the student-enrollment module provides authoritative counts. The API
+does not invent seat availability from a missing student table.
 
 ## Verification
 

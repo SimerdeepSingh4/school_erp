@@ -23,14 +23,14 @@ test("fetches a JWT after the Neon adapter caches a session", async () => {
     });
   };
 
-  try {
-    const client = createAuthClient("https://auth.example.test/auth", {
-      adapter: BetterAuthReactAdapter(),
-    });
-    await client.getSession();
-    assert.equal(await fetchJwtToken(client), "test-jwt");
-    assert.equal(requests.filter((url) => url.endsWith("/token")).length, 1);
-  } finally {
-    globalThis.fetch = originalFetch;
-  }
+    try {
+      const client = createAuthClient("https://auth.example.test/auth", {
+        adapter: BetterAuthReactAdapter(),
+      });
+      await client.getSession();
+      assert.equal(await fetchJwtToken(client), "test-jwt");
+      assert.equal(requests.filter((url) => url.endsWith("/token")).length, 1);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
 });
