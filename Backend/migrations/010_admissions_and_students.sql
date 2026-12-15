@@ -36,6 +36,7 @@ CREATE TABLE IF NOT EXISTS admission_applications (
   submitted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   UNIQUE (school_id, application_reference),
+  UNIQUE (school_id, id),
   FOREIGN KEY (school_id, academic_session_id)
     REFERENCES academic_sessions (school_id, id)
     ON DELETE RESTRICT,
@@ -49,6 +50,9 @@ CREATE TABLE IF NOT EXISTS admission_applications (
     REFERENCES app_users (school_id, id)
     ON DELETE SET NULL
 );
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_admission_applications_school_id_id
+  ON admission_applications (school_id, id);
 
 CREATE INDEX IF NOT EXISTS idx_admission_applications_school_submitted
   ON admission_applications (school_id, submitted_at DESC);

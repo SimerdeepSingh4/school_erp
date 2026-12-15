@@ -49,8 +49,23 @@ UPDATE admission_applications
 SET student_name = 'Student name unavailable'
 WHERE student_name IS NULL;
 
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1
+    FROM information_schema.columns
+    WHERE table_schema = 'public'
+      AND table_name = 'admission_applications'
+      AND column_name = 'previous_class'
+  ) THEN
+    UPDATE admission_applications
+    SET applying_class = COALESCE(NULLIF(TRIM(previous_class), ''), 'Unknown')
+    WHERE applying_class IS NULL;
+  END IF;
+END $$;
+
 UPDATE admission_applications
-SET applying_class = COALESCE(NULLIF(TRIM(previous_class), ''), 'Unknown')
+SET applying_class = 'Unknown'
 WHERE applying_class IS NULL;
 
 UPDATE admission_applications
@@ -151,12 +166,35 @@ UPDATE students
 SET guardian_relationship = 'Guardian'
 WHERE guardian_relationship IS NULL;
 
-UPDATE students
-SET guardian_email = email
-WHERE guardian_email IS NULL;
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1
+    FROM information_schema.columns
+    WHERE table_schema = 'public'
+      AND table_name = 'students'
+      AND column_name = 'email'
+  ) THEN
+    UPDATE students
+    SET guardian_email = email
+    WHERE guardian_email IS NULL;
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM information_schema.columns
+    WHERE table_schema = 'public'
+      AND table_name = 'students'
+      AND column_name = 'phone'
+  ) THEN
+    UPDATE students
+    SET guardian_phone = phone
+    WHERE guardian_phone IS NULL;
+  END IF;
+END $$;
 
 UPDATE students
-SET guardian_phone = phone
+SET guardian_phone = 'Phone unavailable'
 WHERE guardian_phone IS NULL;
 
 ALTER TABLE students

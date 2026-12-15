@@ -32,6 +32,7 @@ const APPLICATION_SELECT = `
 const STUDENT_SELECT = `
   id::text AS id,
   school_id::text AS "schoolId",
+  application_id::text AS "applicationId",
   admission_number AS "admissionNumber",
   full_name AS "fullName",
   date_of_birth::text AS "dateOfBirth",
@@ -408,6 +409,7 @@ export async function approveAdmissionApplication({
     const studentResult = await client.query(
       `INSERT INTO students (
          school_id,
+         application_id,
          admission_number,
          full_name,
          date_of_birth,
@@ -419,10 +421,11 @@ export async function approveAdmissionApplication({
          address,
          notes
        )
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
        RETURNING ${STUDENT_SELECT}`,
       [
         schoolId,
+        applicationId,
         `STU-${application.applicationReference}`,
         application.studentName,
         application.dateOfBirth,
