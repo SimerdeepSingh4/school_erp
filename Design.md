@@ -1,12 +1,10 @@
-# School ERP design system
+# Person B interface guide · Teacher and student workflows
 
 This guide defines the approved forest-green workspace for the React web app and the responsive views shared with the future Capacitor client. It accompanies [the product requirements](PRD.md), [architecture](Architect.md), [phase plan](Phases.md), and [contributor rules](Rules.md).
 
 ## Visual direction
 
 The administrator works from a compact, paper-white surface. Forest green anchors navigation and a few primary surfaces. Lime marks a selected destination, an active period, or a small progress highlight. Warm neutral surfaces distinguish queues and contextual detail. The heading, the relevant record, and its next action establish the hierarchy. Use consistent edges and typography to make dense work easy to scan.
-
-The approved references were supplied as two inline images. Standalone image files were unavailable in the project workspace.
 
 | Reference | Composition |
 | --- | --- |
@@ -62,7 +60,7 @@ Pair semantic colours with a label or an icon. Use the stronger input outline on
 
 The rail shows a school emblem followed by available destinations in task order. Use a single clear selected colour and an accessible current marker. A role may see Overview, People, Academics, Finance, Campus, or Admin where a destination exists. Add Communications when a live communications workflow is available. A route must appear in the user's authorised navigation registry before it can be selected or searched. Server routes continue to enforce role and record scope.
 
-The command bar presents breadcrumbs, global search, the academic session selector, Quick Create, and the account menu. Use slash separators and one current breadcrumb. The overview uses the school name and Overview, while nested views add their module and page labels. Keep the descriptive page heading in the content area. Search matches permitted destinations and relevant records from the existing workspace snapshot. The keyboard shortcut is Ctrl+K or Command+K. Selecting a result opens its context. The account menu shows the person's identity, role and sign-out action. Quick Create lists actions supported by the current accounts and setup data. A selection in the global session selector applies to the current overview or operational view. The academic session stays identifiable in forms and historical records.
+The command bar presents breadcrumbs, global search, the academic session selector, Quick Create, and the account menu. Use slash separators and one current breadcrumb. The overview uses the school name and Overview, while nested views add their module and page labels. Keep the descriptive page heading in the content area. Search matches permitted destinations and relevant records from the existing workspace snapshot. The keyboard shortcut is Ctrl+K or Command+K. Selecting a result opens its context. The account menu shows the person's identity, role and sign-out action. Quick Create lists only actions allowed by current permissions and setup data. A selection in the global session selector applies to the current overview or operational view. The academic session stays identifiable in forms and historical records.
 
 Use [ModuleNavigation](Frontend/src/components/layout/ModuleNavigation.jsx) for secondary section links. At narrow widths allow the row to scroll visibly. Preserve active session, search terms, selected records, and applicable filters during ordinary navigation. Close transient menus and dialogs with Escape, and return focus to the invoking control.
 
@@ -72,21 +70,26 @@ Use [ModuleNavigation](Frontend/src/components/layout/ModuleNavigation.jsx) for 
 
 Use a 1.25:1:0.75 desktop summary grid with a dark primary card, light summary, and warm queue. Place the school-day timeline across the full row. Follow it with a 1.4:1 split between the ledger and notices or events. The work surface is white. At tablet widths let the queue occupy a full row when necessary. At phone widths stack the panels in reading order.
 
-The administrator overview includes monthly fee collections, attendance, pending actions, a school-day timeline, recent fee collections, and school notices and events. The current setup phase supplies the session, class, linked staff and assignment data. Pending actions reflect setup gaps. The ledger, attendance and timetable show a clear availability state until their phase APIs provide records. Use the dated items available from academic sessions to identify upcoming boundaries. Fee or attendance progress graphics require a real numerator and denominator.
+The existing administrator overview reserves regions for monthly collections, attendance, pending actions, a timeline, recent collections, notices and events. Finance remains on hold. Keep its unavailable state until verified services exist. The current setup phase supplies the session, class, linked staff and assignment data. Pending actions reflect setup gaps. The ledger, attendance and timetable show a clear availability state until their phase APIs provide records. Use the dated items available from academic sessions to identify upcoming boundaries. Fee or attendance progress graphics require a real numerator and denominator.
 
 ### Operational cockpit
 
 Use [WorkspaceColumns](Frontend/src/components/layout/WorkspaceColumns.jsx) for a roughly 2:1 work area and a warm contextual panel. The right side can remain sticky below the command bar on wide screens. Place it after the work area on narrow screens. The operations overview uses it for a filterable action queue and upcoming events. The staff directory uses it for the selected staff record. Reuse the same header, table, button and feedback styles across both compositions.
 
-### Phase-specific workspaces
+### Assigned workspaces
 
-- **Students and employees.** Start with a searchable table. Keep filters and allowed bulk actions above it. Open related records or a structured detail view next to the table. The current People area lists staff identities from school setup. The students workspace will use admission number, class, status and authorised guardian details when Phase 4 ships.
-- **Admissions.** Use a status queue, selected applicant details and associated documents. Keep the next authorised step within the current record view.
-- **Fee collection and accounting.** Place student lookup and an outstanding invoice ledger in the work area. The right panel holds applied amounts, method, exact remaining balance and confirmation. Receipt number marks a completed payment. Show currency using the school's locale and exact stored amounts.
-- **Attendance.** Start with class, section, and date controls. Use a compact roster, a labelled progress indicator and a persistent save action. Preserve untouched, unsaved, marked, and failed states.
-- **Timetable.** Use the wide layout for the period grid and class or teacher filters. Use a warning marker with text to identify conflicts. Keep each period, teacher, class, and room attributable.
-- **Exams.** Keep session, exam and subject visible in editable marks registers. Expose draft, review and publication states as clear actions with appropriate version context.
-- **Payroll, library, transport, hostel, inventory, expenses, communications and website CMS.** Use a list, filtered queue or schedule for the primary view. Use details for the next operation, status changes and audit context. Show availability, assignment, date and ownership only where they affect the workflow. Differentiate private drafts, queued work, and published material.
+| View | Primary interaction | Failure and recovery |
+| --- | --- | --- |
+| Teacher home | Lead with assigned sections for the selected session, today's periods, pending registers and teaching actions. | Distinguish no assignment, no roster, unavailable service and permission loss. Clear private data when scope changes. |
+| Register | Pin class, section, local date, unit and Save. Show admission number beside same-name students. Count marked and eligible students. | Untouched rows stay unmarked. Show unsaved changes, failed saves and pending confirmation separately. A conflict keeps the draft beside the current version. |
+| Correction | Display original value, new value and reason. Show actor and time in history. | A stale correction returns to review. Only show Saved after server confirmation. |
+| Homework and notices | Select eligible audience, subject, date and due date. Separate draft, publish and review actions. | Preview intended recipients by scope. Keep a draft private when publication fails. Never imply SMS or WhatsApp delivery. |
+| Schedule and lessons | Use a period grid and class, room or teacher filter. Identify substitution intervals and linked lesson objectives. | Label room, class or teacher conflicts in text. Keep the draft timetable for repair. |
+| Examination | Place exam, session, subject, grading version and review state above the register. Provide a separate absence control. | Distinguish blank, absent and zero. Review and publish are distinct permission-checked operations. |
+| Student web | Show only own timetable, history, released work and results, eligible resources, feedback and loans. | Clear stale content after access changes. Unreleased versions must never reach the client. |
+| Online attempts | Explain eligibility, server deadline, saved answers and final submission. | Resume only an eligible attempt. Recheck outcome after interruption. Display one final submission. |
+
+**First screen to implement.** Extend [My classes](Frontend/src/features/school-setup/TeacherClassesPage.jsx) with an assigned-section entry to the register. Let the server choose eligible records. Keep the selected date and section when returning from a correction. If the assignment expires, clear the roster and return to an authorised destination.
 
 ## Shared components
 
@@ -108,15 +111,9 @@ Loading states use a stable region and a live status message. An empty state des
 
 ## Role and Android patterns
 
-| Role | Entry and priorities |
-| --- | --- |
-| Administrator | Executive overview, actionable setup queue, class and session configuration, staff and school settings. |
-| Teacher | Assigned classes for the selected session. Show today's timetable, attendance, homework, assignments, marks and notices as their phase APIs arrive. Use the server's assignment scope. |
-| Parent | Use an authorised child selector, then attendance, homework, dues and receipts, progress and notices. Guardian-account access depends on the student and guardian phase. |
-| Accounts | Start with finance. Add fee collection, pending dues, invoices, receipts, expenses and reconciliation as the finance APIs ship. |
-| Admissions and office | Lead with applications and authorised student records. Use the same People area and record-preview pattern. |
+Teachers use the shared web shell and the first Capacitor package. Use bottom navigation, safe-area padding, stacked content and a reachable save action. Android Back closes the top overlay before leaving a dirty form. Confirm navigation if edits would be lost. Test keyboard, rotation, expiry and a dropped response on a physical device.
 
-The first Android phase reuses assigned teacher views. Use bottom navigation, stacked panels, device safe areas, comfortable touch targets, and a predictable back action that preserves pending edits. Parent Android uses the same conventions when guardian access is available. Administration stays on the web. Capacitor packaging follows the applicable phase in [Phases.md](Phases.md).
+Students start on the web. Principal review and publication fit the management shell. Provide the academic review view and coordinate route registration with the shell owner. Management Android, guardian screens and fee collection are outside this assignment.
 
 ## Review checklist
 

@@ -1,3 +1,7 @@
 node_modules
 .env*
 .neon
+
+# Local developer guides and combined planning notes
+/docs/person-a/
+/SchoolERP-Roles-Flows-Team-Plan.md

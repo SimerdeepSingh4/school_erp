@@ -1,118 +1,60 @@
-# School ERP — Project Requirements Document
+# Person B requirements · Teaching, assessment and learning
 
-**Status** · Planning draft for a from-scratch build  
-**Date** · 5 December 2026
+**15 December 2026 · Current assignment** · Two people are delivering the core and academic scope. The original operations workstream is on hold. The active milestones in [Phases.md](Phases.md) take precedence over the earlier delivery sequence.
 
-## Product goal
+## Product outcome
 
-Give school staff one place to manage student, academic, financial and campus records. An admission clerk should enter a student's details once. Teachers should then see that student on the correct class roster, and accounts staff should be able to issue an invoice and record payments.
+An assigned teacher can open the correct roster, save a register, publish work and submit marks. An authorised reviewer releases results. A student can see their own released record and complete eligible work. The first mobile release gives teachers the same records on Android.
 
-All remaining modules below belong to the agreed product scope. The first Android release has a narrower scope than the web platform. Suggested milestones and acceptance criteria describe intended behaviour and do not imply that features have shipped.
+| Area | Deliver end to end | Evidence of completion |
+| --- | --- | --- |
+| Teacher home and attendance | Assigned sections, date and unit selection, roster, progress, save, correction history, attendance history and Principal exception reports. | Reload preserves a present mark and an untouched entry. A stale correction conflicts. The author and previous value remain visible. |
+| Homework and academic notices | Dated class or subject drafts, publication, eligible audience, review and student history. | A second section cannot read the publication. Teachers see relevant notices. Outbound delivery stays paused. |
+| Timetable and lessons | Room, staff and section scheduling, substitutions, linked curriculum objectives and lesson dates. | Reject overlapping allocations. A substitute gains access only in the approved interval. |
+| Exams and reports | Papers, dates, grading versions, marks, remarks, review, publication, report cards and authorised summaries for promotion. | Absence differs from zero. A draft stays private. An authorised viewer retrieves the released prior session after promotion. |
+| Student web | Own timetable, attendance, published homework, results, study centre, videos, assignments, submissions, evaluation, feedback and permitted library information. | A student cannot select another identity, a private draft or a resource for an unrelated class. |
+| Online assessment and lessons | Eligible live sessions, question sets, attempt limits, resume, server deadlines and final grading. | A repeated final submission yields one graded attempt. An ineligible viewer cannot join. |
+| Teacher Android | Own the shared Capacitor packaging and teacher screens for assigned attendance, homework and notices. | A physical device and browser show the same committed change. Verify sign-out, expiry, keyboard, Back and interrupted saves. |
 
-## Target users and access
+## First integrated demonstration
 
-| User | Primary responsibilities |
-|---|---|
-| School administrator | Configure sessions, classes, staff access and school-wide operations on the web. |
-| Admissions and office staff | Review applications, enrol students and maintain authorised records. |
-| Teacher | Work with assigned classes, record attendance, publish homework, assess work and enter marks. |
-| Accounts and HR staff | Manage fees, payments, expenses, payroll and staff records according to assigned permissions. |
-| Campus staff | Use the transport, library, hostel, visitor or stock functions assigned to them. |
-| Student | Access published learning materials, assignments, classes and exams through the web as enabled by the school. |
+1. Use a real synthetic enrolment from the shared roster. Check the section, date and session.
+2. Mark one student present and leave another untouched. Save, reload, correct a mark and review history.
+3. Publish homework and an academic notice. Verify visibility for the intended recipient and denial for another class.
+4. Enter an absent mark and a zero. Confirm a draft cannot be read by a student, then release a reviewed version.
+5. Read the released version after rollover. Supply an authorised outcome to the lifecycle service while keeping promotion writes in that service.
 
-### First Android release
+## School decisions to obtain
 
-| Role | Included actions |
-|---|---|
-| Teacher | Select an assigned class, mark attendance, assign daily homework and read notices. |
+Confirm daily or period attendance, who may correct marks and when, subject-teacher register authority, substitutions, transfer visibility, grading, publication authority, exam accommodations and online attempt rules. Confirm the live-class provider and file requirements before enabling those paths. Keep blocked actions unavailable.
 
-Administration stays on the web. Student Android access and live GPS tracking are deferred. Fee payment through the gateway remains in the overall product scope.
+## Access model
 
-## Functional scope
+Seven target role templates share a policy model. One account may hold several grants. Resolve the action, school, session, effective dates, relationship and visibility on the server. The current database recognises only `admin`, `teacher`, `admissions` and `accounts`. Preserve existing accounts during any transition.
 
-| # | Module | Required outcome |
-|---|---|---|
-| 1 | Students | Maintain a student profile, guardian links and session-specific enrolment. View attendance and academic history across sessions. |
-| 2 | Employees | Maintain staff profiles, attendance, payroll and performance records with HR access controls. |
-| 3 | Fees | Define charges, issue invoices, record collections, generate receipts, show outstanding balances and schedule reminders. |
-| 4 | Transportation | Manage routes, stops, schedules and student allocations. Add live tracking in a later phase once the location source is agreed. |
-| 5 | Library | Catalogue titles and individual copies, issue available copies, record returns and reconcile inventory. |
-| 6 | Examination | Define exams and subjects, enter marks, review results and publish them to authorised users. |
-| 7 | Admission Management | Accept online applications, track progress, automate agreed status transitions and convert an approved application into an enrolment. |
-| 8 | Online Classes | Schedule live virtual classrooms and allow assigned students and teachers to join and interact. |
-| 10 | Teacher Panel | Give teachers class administration, grading and performance views scoped to their assignments. |
-| 11 | WhatsApp Sender | Deliver school updates to selected recipients and record provider delivery status where available. |
-| 12 | SMS Sender | Send SMS notices to selected students and staff and track delivery outcomes. |
-| 13 | Payment Gateway Integration | Accept tuition, donations and other payments online. Reconcile confirmed payments to the appropriate account and receipt. |
-| 14 | Android Applications | Deliver the teacher workflows defined above through Capacitor. |
-| 15 | Assignments | Create assessed work, distribute it to a class, collect submissions and return evaluations. |
-| 16 | Daily Homework | Publish dated class or subject homework and track review. |
-| 17 | Study Videos | Upload, organise and publish instructional videos for eligible students. |
-| 18 | Online Exam | Set up questions and exam windows, control student attempts, capture submissions and grade answers. |
-| 19 | Exam Schedule | Publish papers, dates and times and alert affected users when the schedule changes. |
-| 20 | Time Table | Assign periods, subjects, teachers and rooms. Detect class, teacher and room overlaps before publication. |
-| 21 | Lesson Planner | Plan lessons against curriculum objectives, classes and teaching dates. |
-| 22 | Study Center | Give students one class- and subject-based view of published materials, assignments and resources. |
-| 23 | Session Management | Define academic sessions and organise class schedules, exams and activities by session. Preserve past records during rollover. |
-| 24 | Hostel Management | Allocate rooms within capacity and maintain hostel attendance and expenses. |
-| 25 | Documents | Store, classify and retrieve school, student and staff documents with access checks. |
-| 26 | Masters | Maintain shared definitions for classes, sections, subjects and other school reference data. |
-| 27 | Visitor Pass | Issue visitor passes, record the person being visited and track entry and exit. |
-| 28 | Certificate Wizard | Generate student and staff certificates from approved templates and recorded profile data. |
-| 29 | Website CMS | Let authorised staff publish school news, notices and achievements to the public website. |
-| 30 | Stock Section | Record receipts, issues and available quantities for uniforms, supplies and other inventory. |
-| 31 | Manage Expenses | Record expenses by category and compare spending with budgets. |
-| 33 | Centralized System | Share student, employee, session and class identifiers across modules so updates reach the correct downstream records. |
-| 34 | Admin Section | Manage accounts, roles, permissions and school settings. Record changes to sensitive records and access grants. |
+| Template | Access boundary |
+| --- | --- |
+| Super Admin | Future product administration in a separate boundary. No default access to school records or impersonation. |
+| School Admin | School configuration, staff permissions, assignments, admissions and explicitly authorised promotion. Sensitive financial and HR operations require separate authority. |
+| Principal | Academic oversight, admission decisions, result review and publication, and authorised individual or bulk promotion. Respect any separate approval requirement. |
+| Teacher | Assigned classes or subjects on eligible dates. Class and subject teacher are assignments on an account. |
+| Staff | Combine only needed department actions, such as admissions officer, registrar or librarian. A department grant cannot imply unrestricted school access. |
+| Parent or guardian | Verified, current child links and permitted fields only. No direct edits to marks or attendance. Portal work is paused. |
+| Student | Own eligible enrolments, assigned learning, published results and own library records. Exclude unrelated students and guardian financial data. |
 
-## Proposed first build milestone
+Five interface families use shared contracts. Management web serves School Admin, Principal and Staff. Teachers use web then Android. Students use web first. Guardian web and Android and the later ERP owner panel stay deferred.
 
-Deliver one complete workflow on the web before adapting the same screens for Android.
+## Dependencies
 
-1. An administrator creates an academic session, class and section and assigns a teacher.
-2. Admissions staff approve an application, enrol the student in that section and link a guardian.
-3. The teacher opens the class roster, marks attendance for a date and assigns homework.
-4. Accounts staff issue a fee invoice, record a collection and generate a receipt.
+Use the shared identity and roster services, effective assignments, school calendar, subject catalogue, enrolment history and authorised loan summary. Request contract changes from their owner. Keep all academic decisions and negative access tests in this workstream. [Architecture](Architect.md) defines the handoffs.
 
-### Acceptance checks
+## Work on hold
 
-| Scenario | Pass condition |
-|---|---|
-| Enrolment retry | Processing the same approved application twice creates one student and one enrolment for that session. |
-| Attendance correction | Correcting an entry updates the student's attendance for that date and class and records who changed it. |
-| Assigned teacher | A teacher can update their assigned class. The API rejects a write for an unassigned class even if the request includes a valid student ID. |
-| Partial collection | A ₹2,000 collection against a ₹5,000 invoice produces a ₹2,000 receipt and leaves ₹3,000 outstanding. |
-| Session rollover | Moving a student into next year's class preserves the previous year's attendance and results under the original enrolment. |
-| Android parity | A teacher's attendance or homework update appears on the web view after refresh, whether it was entered on web or Android. |
+The original Person B portfolio remains in product scope. It has **no active delivery assignments** in this split.
 
-## Pilot evaluation
+- Migration runner overhaul, new CI infrastructure, durable jobs and outbox, private upload and scanning services, bulk import/export infrastructure, monitoring and backup automation.
+- Applicant billing, fee plans, invoices, collections, refunds, expenses, settlements, gateway and reconciliation.
+- Parent web and Android, payment views, inbox, delivery channels, notifications and CMS.
+- HR, payroll, transport, GPS, inventory, hostel, visitors, provisioning and the Super Admin control plane.
 
-School staff can evaluate the first release with a test class, an admissions clerk, a teacher and one accounts user. Record whether staff can complete the admission-to-receipt workflow and how many times they re-enter the same student details. A duplicate enrolment or duplicate receipt fails the pilot check.
-
-| School task | Evidence to review |
-|---|---|
-| Morning registration | Compare the teacher's submitted count with the class roster. An untouched entry stays unmarked. |
-| Fee counter | Match invoice amount, collection, receipt and remaining balance. Retrying a confirmed transaction produces one receipt. |
-| Year-end review | Retrieve last year's attendance and published marks after promoting a student. Each record retains its original class and session. |
-
-## Technology decisions
-
-| Layer | Decision |
-|---|---|
-| Web | React with Vite. Write components in JavaScript JSX and application logic in JavaScript. |
-| UI | Tailwind CSS and shadcn/ui configured for JavaScript components. |
-| API | Node.js with Express, written in JavaScript. The web and Android clients use the same API. Validate incoming data on the server. |
-| Database | PostgreSQL on Neon. Versioned SQL migrations (`Backend/migrations/`) with `node-postgres` (`pg`) are wired for the Express API. |
-| Authentication | Handled by Neon Auth on Neon Lakebase Postgres, paired with server-side role grants and record-level access checks in the Express API. |
-| Files | Private Neon Object Storage (`uploads` bucket, S3-compatible). Store ownership, permissions and file references in PostgreSQL. |
-| Android | Capacitor wrapping the mobile-friendly React interface. Share screens where tasks match and request device permissions only for the features in use. |
-
-Use JavaScript for handwritten application code and tests throughout the project. SQL migrations use their own format. Database credentials belong on the server.
-
-## Dependencies and decisions still open
-
-- **School model (decided).** Single-school deployment per instance, with configurable school name and profile details stored in `schools` so the same codebase can be deployed for different schools.
-- **School policies.** Confirm attendance frequency, promotion rules, grading scales, fee instalments, payroll rules and who can approve corrections with the intended school.
-- **Hosting and authentication.** Authentication is handled by Neon Auth; confirm the API host before production release.
-- **External services.** Select providers for WhatsApp, SMS, payments and live classes. Live transport tracking also needs a confirmed GPS source.
-- **Production readiness.** Agree on backup and recovery targets, record retention and expected peak usage. Test restore procedures and permissions before entering live student or financial data.
+Keep existing checks and access protections in place. A workflow that requires a held capability remains gated. Never simulate a paid fee, a scanned document, a delivered message or an approved release.

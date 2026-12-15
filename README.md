@@ -1,6 +1,14 @@
-# School ERP
+# School ERP · Person B · Teaching and learning
 
 Full-stack School ERP built with a React + Vite frontend (`Frontend/`), an Express API (`Backend/`), Neon Lakebase Postgres, and Neon Object Storage.
+
+[Requirements](PRD.md) · [Milestones](Phases.md) · [Architecture](Architect.md) · [System design](SystemDesign.md) · [Interface](Design.md) · [Engineering rules](Rules.md)
+
+**Current assignment.** Deliver the teacher and student workflows end to end. The original finance, parent and business operations portfolio is on hold. Start with [milestone 0](Phases.md#milestone-0--verify-the-baseline) and the [verification findings](SystemDesign.md#verification-findings).
+
+1. Run the checks below and inspect [My classes](Frontend/src/features/school-setup/TeacherClassesPage.jsx) and the [teacher routes](Backend/src/modules/teacher/teacher.routes.js).
+2. Agree on the assignment and roster response with the core maintainer. Use synthetic fixtures for planning while enrolment is being completed.
+3. Deliver one assigned-section register from SQL to UI, including a denied class, an unmarked student, a correction and an interrupted save. Continue to homework, results and student learning after the corresponding gates pass.
 
 ## Requirements
 
@@ -48,10 +56,12 @@ Full-stack School ERP built with a React + Vite frontend (`Frontend/`), an Expre
    scheduled activation, section naming formats, and reusable subject presets.
    `008_setup_delete_operations.sql` installs the audited deletion functions.
    `009_section_planning.sql` adds the school section capacity default and per-section planning counts.
+   Files 010–012 cover applications, students, enrolments and legacy compatibility.
+   Review the [migration findings](SystemDesign.md#verification-findings) before applying these files to a shared database.
 
 ## Running the app
 
-- Start both the API and frontend dev servers together:
+- Start both the API and frontend dev servers together from the repository root. Running the same command inside `Frontend/` starts only Vite.
 
   ```bash
   npm run dev
@@ -168,13 +178,14 @@ npm run build
 ```
 
 - `npm run lint` — Runs ESLint across both `Backend/` and `Frontend/`.
-- `npm test` — Runs `Backend/test/neon.integration.test.js` (`node --test`), applying migrations and verifying `/health`, `/ready`, Postgres writes/reads, and Neon Object Storage upload/presigned URL/download/delete end-to-end.
+- `npm test` — Runs both workspace suites. Use an isolated test database and bucket. Backend tests apply migrations and exercise Neon, authentication, administration and academic setup. Use `npm test --workspace=frontend` for the frontend tests alone.
 - `npm run build` — Builds the production Vite bundle in `Frontend/dist/`.
 
 CI is configured in `.github/workflows/ci.yml` (runs `npm ci`, `npm run lint`, `npm run build`, and `npm test` when Neon repository secrets are configured).
 
 ## Reference docs
 
+- [SystemDesign.md](SystemDesign.md) — Implementation status, diagrams, workflow contracts, release risks and verification
 - [PRD.md](PRD.md) — Product scope and technology decisions
 - [Phases.md](Phases.md) — Phased implementation plan
 - [Architect.md](Architect.md) — Application architecture and module boundaries

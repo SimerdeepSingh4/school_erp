@@ -1,148 +1,68 @@
-# School ERP application architecture
+# Person B architecture · Teaching and learning
 
-Design proposal · Companion to [PRD.md](PRD.md), [Phases.md](Phases.md) and [Rules.md](Rules.md)
+## Common platform
 
-## Application shape
+Use the existing npm workspaces and one lockfile. React 19, Vite, JavaScript/JSX, Tailwind, shadcn/ui and Lucide share a design system. Express owns validation and policy. PostgreSQL on Neon is the record store for one school per deployment. Use `pg`, versioned SQL, Neon Auth and the existing private storage adapter. Keep secrets on the server. Use the same API from web and Capacitor.
 
-Build one Express API with domain modules and one PostgreSQL database on Neon. The React web application and Capacitor Android application call the same API. This gives admissions, attendance and fees a common student identity and lets one database transaction cover related writes. Use JavaScript for application code and tests, and JSX for React components.
+[server.js](Backend/server.js) owns the listener and shutdown. [app.js](Backend/src/app.js) mounts middleware and routers. [auth.js](Backend/src/middleware/auth.js) maps the verified Neon subject to an active school user. [client.js](Backend/src/db/client.js) provides a pool and a transaction callback. The [React client](Frontend/src/api/client.js) handles bearer tokens, expiry and timeouts.
 
-| Component | Responsibility |
-|---|---|
-| React + Vite web client | Role-based navigation, forms and reports. Use Tailwind CSS and shadcn/ui configured for JavaScript. |
-| Capacitor Android client | Package the mobile React views. Teachers mark attendance, assign homework and read notices. |
-| Node.js + Express API | Authenticate requests, validate input, enforce school and record access, execute domain rules and return responses. Keep database and provider credentials here or in the worker environment. |
-| Neon PostgreSQL | Store school records, permissions, financial transactions, audit events and delivery jobs. Prisma is the proposed ORM. Select its connection driver after confirming the hosting runtime. |
-| Private object storage | Hold documents, certificates, videos and submissions. Keep owner, audience, object key and publication status in PostgreSQL. The API authorises private downloads. |
-| Background worker | Process due reminders, provider deliveries and retries outside interactive requests. It can share the API codebase and run separately when integrations arrive. |
+Use one modular API and one database. Future durable jobs would use PostgreSQL and a separate worker from this repository. Worker infrastructure, additional databases and a central control plane are outside the current assignment.
 
-## Repository structure
+## File ownership
 
-Keep the existing `Backend/` and `Frontend/` directories. In Phase 1, register both in a private root npm workspace and consolidate the scaffold lockfiles into one root `package-lock.json`. The tree shows where files belong as features ship. Create each feature folder when it has an implementation. [npm workspaces](https://docs.npmjs.com/cli/v11/using-npm/workspaces/)
+Start from [My classes](Frontend/src/features/school-setup/TeacherClassesPage.jsx), [workspace registration](Frontend/src/features/workspace/pages/WorkspacePage.jsx) and the current [teacher router](Backend/src/modules/teacher/teacher.routes.js). Own teacher presentation and feature modules. Coordinate any shared shell, assignment service or router changes with their maintainer.
 
-```text
-school-erp/
-  AGENTS.md                            # Entry point for coding agents
-  README.md                            # Setup and working commands, added in Phase 1
-  package.json                         # Workspaces and shared commands
-  package-lock.json
-  .gitignore                           # Local env files, dependencies and build output
-  Backend/
-    package.json
-    .env.example                       # Variable names and safe example values
-    server.js                          # Start the HTTP listener and shut it down
-    src/
-      app.js                           # Assemble Express middleware and routes
-      config/config.js                 # Load and validate server configuration
-      db/client.js                     # Shared database connection
-      middleware/                      # Request IDs, session resolution and HTTP errors
-      modules/                         # Modules own routes, validation and domain rules
-        admissions/
-        students/
-        attendance/
-        fees/
-      integrations/                    # Provider adapters as integrations arrive
-      jobs/                            # Background processing when needed
-    test/                              # HTTP integration tests and synthetic fixtures
-  Frontend/
-    package.json
-    index.html
-    vite.config.js
-    src/
-      main.jsx                         # React entry point
-      App.jsx                          # Top-level routes and layout
-      index.css                        # Tailwind and shared design tokens
-      api/client.js                    # HTTP requests and session expiry handling
-      components/ui/                   # Shared JavaScript shadcn/ui primitives
-      features/                        # Screens grouped by school workflow
-    capacitor.config.json              # First Android phase
-    android/                           # Native wrapper once Capacitor is added
-```
+| Proposed domain | Owns | Consumes |
+| --- | --- | --- |
+| `attendance` | Register, versions, mark changes, corrections and summaries | Scoped roster, assignment, timetable and placement dates |
+| `homework` and `notices` | Academic drafts, audience references, publication and review | Verified school, permissions, sections and effective audience |
+| `timetable` and `lessons` | Periods, substitutions, overlaps, lesson objectives and dates | Rooms, calendar, staff and subjects from setup |
+| `assessment` | Exam schedules, grading versions, review, release and report cards | Assigned teaching, enrolment history and publication authority |
+| `learning` and `online-exams` | Resources, evaluation, sessions, attempts, eligible access and deadlines | Student account binding, released content and authorised file handles |
+| Teacher and student views | Assigned teacher home, student web and first Capacitor package | Shared shell, API client and own-loan summary |
 
-### Backend module boundaries
+Create a domain only when a workflow starts. Use `Backend/src/modules/<domain>` for routes, validation and service queries, `Frontend/src/features/<domain>` for screens and `Frontend/src/api/<domain>.api.js` for requests. Write SQL in `Backend/migrations` and tests in the relevant workspace. Own `Frontend/capacitor.config.json` and `Frontend/android/` when mobile work begins.
 
-- `server.js` loads configuration, wires dependencies and manages the process. `app.js` assembles and exports the Express app without starting a listener at import time. Tests can start it with test dependencies on an ephemeral port.
-- Start a domain with a route file such as `modules/admissions/admissions.routes.js`. Keep route handlers focused on request and response handling. Extract validation or queries into files in the same module when their size or reuse warrants it.
-- Put rules used by multiple entry points in a domain service. For example, manual payments and gateway confirmations can both call the fee service that posts a collection. Services accept validated data and caller scope. They return domain results or errors for the HTTP layer to translate.
-- Keep queries in the owning module and provider details in `integrations/`. When one domain needs an operation owned by another, call that module's public service. Share middleware only for concerns used across routes, such as resolving sessions or formatting errors.
+Keep account creation, policy, school setup, guardian links, roster, promotion, library loans and certificates in their owning services. Use a shared transaction client for dependent checks and writes. Jointly review changes to shared modules and the migration order before merging.
 
-### HTTP contract
+## Contract between the two active workstreams
 
-- Use `/api/v1` for product routes. Use plural resource paths such as `GET /api/v1/students/:studentId`. Validate route parameters, query values and request bodies. Return the fields the caller is authorised to see.
-- Apply the response codes and shared error envelope in [Rules.md](Rules.md#3-handle-errors-at-the-boundary). Document a changed endpoint's inputs, permissions and response when you introduce it. Keep existing response fields compatible with shipped web and Android clients.
-- Give growing lists a bounded page size and a deterministic sort. Apply record scope and filters before paging or counting. Use `YYYY-MM-DD` for school-local calendar dates and ISO 8601 in UTC for event timestamps.
+Agree these shapes before working in parallel. **Proposed** names below describe service boundaries. Only routes marked current exist. Translate legacy fields at the boundary and keep published response fields compatible.
 
-## How users move through the app
+| Provider | Consumer | Operation and result |
+| --- | --- | --- |
+| Core identity | All academic modules | Current `GET /api/v1/auth/me` resolves user, school and roles. Proposed policy checks use the server actor and action. Map `appUserId` to the account identity. Never derive authority from request fields. |
+| Setup | Teaching | Current `GET /api/v1/teacher/workspace` and `GET /api/v1/teacher/assignments/check` supply assignments and access. Extend policy for effective dates and substitutions. Check writes within the transaction. |
+| Student records | Teaching | Proposed `GET /api/v1/teacher/sections/:sectionId/roster?academicSessionId=…&date=YYYY-MM-DD` returns session, section and eligible entries with `studentId`, `enrolmentId`, `placementId`, display name and admission number. Return no guardian contacts. |
+| Teaching | Setup policy | Proposed substitution lookup by school, staff, section, subject and interval. Teaching owns the schedule. Core policy combines it with grants and assignments. |
+| Assessment | Student lifecycle | Proposed `getReleasedOutcome(actor, enrolmentId, sessionId)` returns released version, authorised summary and publication time. The lifecycle service alone executes promotion. |
+| Library | Student web | Proposed `listOwnLoans(actor)` derives the student from the verified subject and returns only their loans and due dates. |
 
-| User | Entry and actions | Result |
-|---|---|---|
-| Administrator | Sign in, select the academic session, create a section and assign its teacher. | Admissions and teacher views use the same section and assignment. |
-| Admissions clerk | Review an application, approve it, select the class and link the guardian. | One enrolment appears on the class roster. A retried approval resolves to that enrolment. |
-| Teacher | Open an assigned class, mark attendance or publish homework. | The API checks the assignment. The saved mark or published work is visible on web and Android after refresh. |
-| Accounts clerk | Find the student, select an invoice, record a collection and open its receipt. | A ₹2,000 collection on a ₹5,000 invoice leaves ₹3,000 due. |
+- Use the current spelling `enrolmentId` in proposed web contracts. Map any `enrollmentId` integration field explicitly to that same ID. Treat IDs as opaque, including database bigint strings.
+- An eligible roster with no students returns 200 with an empty list. Return 401 for expiry, 403 for denied operations, 404 for hidden records, 400 for invalid values and 409 for stale revisions or conflicting operations. Follow the [shared error rules](Rules.md#3-handle-errors-at-the-boundary).
+- Never join on a name. Use school, academic session, class and section together. Apply visibility before counting, paging or exporting. Preserve the original enrolment and placement for history.
+- Contract fixtures cover two identical names, two schools, same section label in two sessions, an expired assignment, a transfer and a withdrawn student. Exercise each denial through the API.
 
-The first Android release exposes the teacher workflows through the same React views and API. Teachers mark attendance, assign homework and read notices. Administrative work stays on the web.
-
-## Application boundaries
+## Academic data flow
 
 ```mermaid
-flowchart TD
-    Web["React web app"] --> API["Express API"]
-    Mobile["Capacitor Android app"] --> API
-    API --> DB["Neon PostgreSQL"]
-    API --> Files["Private file storage"]
-    Gateway["Payment gateway"] -->|Verified callback| API
-    Worker["Delivery worker"] -->|Claim pending jobs| DB
-    Worker --> Channels["WhatsApp and SMS providers"]
+flowchart LR
+  Policy["Verified actor and effective assignment"] --> Register["Register"]
+  Roster["Eligible placements"] --> Register
+  Roster --> Work["Homework and assignments"]
+  Roster --> Marks["Exam marks"]
+  Marks --> Review["Authorised review"]
+  Review --> Release["Released version"]
+  Register --> Student["Scoped student web"]
+  Work --> Student
+  Release --> Student
+  Release --> Outcome["Outcome for lifecycle service"]
 ```
 
-A typical read starts when React requests a record. Express resolves the signed-in user, checks the requested school and record scope, and queries PostgreSQL. The client handles loading, empty, error and success states. For a write, the API also validates input and commits related changes together before confirming success. The database holds authoritative school records. Android and browser storage may hold temporary interface state.
+The teacher Android client calls the same services. The student view resolves identity on the server. Each feature must enforce access even if its navigation entry is hidden.
 
-## Domain ownership
+## Paused dependencies
 
-| Domain | Owns |
-|---|---|
-| Administration and identity | Accounts, scoped role grants, academic sessions, classes, sections, subjects, staff assignments and audit history. |
-| Admissions and students | Applications, transitions, student profiles, guardian relationships and session-specific enrolments. |
-| Teaching and assessment | Attendance, timetable periods, lesson plans, homework, assessed submissions, study materials, live classes, exam schedules, attempts and published results. |
-| Finance | Charges, invoices, collections, allocations, receipts, donations, expenses and gateway reconciliation. |
-| Employees and campus | HR records, payroll, performance, transport allocations, library copies and loans, hostel rooms, visitors and stock movements. |
-| Content and communications | Document metadata, certificates, public CMS content, internal notices, delivery jobs and provider status. |
+Reserve lifecycle events `StudentEnrolled`, `PlacementChanged`, `StudentWithdrawn` and `EnrollmentPromoted` with unique ID, school, session, stable record IDs and occurrence time. Academic publications will carry a version and audience reference. Durable delivery and consumers remain paused. Do not emit uncommitted changes.
 
-Teacher panel is a view over these domains. Public CMS publication requires an explicit public audience.
-
-## Core records and consistency
-
-- A student profile persists across years. An enrolment links that student to an academic session and section. Attendance and results reference the applicable enrolment so promotion preserves history.
-- A guardian can link to multiple students, and a student can link to multiple guardians. Teacher access derives from active class or subject assignments. An account role alone cannot establish access to a particular child.
-- Approving an application creates the student or links an existing one according to the school's matching policy. Commit the transition and enrolment together. A unique application conversion reference makes retries safe.
-- Define attendance uniqueness using enrolment, date and the school's attendance unit. Confirm daily versus per-period marking before the migration. Record the previous value and author when staff correct an entry.
-- Store money using exact decimal values or integer minor units. A collection can cover multiple charges. Commit allocations and receipt issuance together. Enforce unique provider payment references and reject allocations exceeding the amount received.
-- Assign ownership scope to each school record. Decide single school, multi-branch or independent schools before finalising keys, uniqueness constraints and permission checks. For a deployment serving independent schools, test that a user in one school cannot read or mutate another school's records even when given a valid identifier.
-
-### Database changes
-
-Choose one migration workflow in Phase 1. Use `Backend/prisma/schema.prisma` and `Backend/prisma/migrations/` if Prisma is selected, or `Backend/migrations/` for a versioned SQL migration workflow. Keep migrations under version control and apply them with an explicit command. Correct a migration already applied to a shared database with a new migration.
-
-Use database constraints for invariants such as required relationships and unique receipts. Use parameterised queries when writing SQL. When a workflow spans several writes, use one transaction and run all its queries on the same database connection. Check business-critical concurrency cases against PostgreSQL.
-
-Verify migrations on an empty test database and, for an upgrade, on a database with representative data from the previous schema. Plan schema changes so the running API can tolerate the rollout. For a data rewrite, document the recovery steps and verify them against an isolated copy before release.
-
-## Example request paths
-
-**Attendance.** A teacher selects a roster and date. The API checks the teacher's assignment, enrolment and session before recording the mark and audit entry. Refreshing on Android or web retrieves the same stored entry.
-
-**Online payment.** The API creates a payment request for an invoice or donation. The gateway reports the outcome to a server endpoint. Verify the provider signature, amount, currency and reference, then record the confirmed payment once. Duplicate callbacks return the recorded outcome.
-
-**Notices and reminders.** Save publication and pending delivery jobs together. A worker resolves intended recipients, rechecks the outstanding balance for fee reminders, and records attempts and delivery outcomes. Deduplicate jobs by event, recipient and channel. Select retry limits and provider-specific handling when the provider is chosen.
-
-## Deployment and verification
-
-Serve the compiled Vite client over HTTPS and deploy the API to a Node-compatible host. Use separate database credentials and databases or branches for development, tests and production. Keep privileged values on the server. In Phase 1, follow the saved Neon setup instructions and prove the running API can write and read back a synthetic record.
-
-Use `GET /health` for HTTP process liveness and `GET /ready` to check that the service can handle database-backed traffic. Give the database probe a timeout and return `503` with a generic response when readiness fails. On shutdown, stop accepting traffic, allow in-flight requests a bounded time to finish and close the database pool. [Express health checks and graceful shutdown](https://expressjs.com/en/advanced/healthcheck-graceful-shutdown/)
-
-Before a pilot, test permission boundaries, admission retries, attendance corrections, partial payments, duplicate callbacks, session rollover and Android/web parity. Restore a backup in an isolated environment and verify representative enrolments and balances.
-
-## Open decisions
-
-Confirm the school ownership model, authentication and account recovery, API host, attendance unit, academic and finance policies, object storage, messaging, payment and live-class providers. Live bus tracking also needs a location source. Student and admin Android workflows fall outside the first mobile release.
+Future finance owns `isAdmissionPaymentSatisfied(applicationId, schoolId)` and all ledger entries. Private file infrastructure owns upload authorisation, completion, scan status and download authorisation. Missing required proof blocks the affected action. Use synthetic fixtures for contract development only.

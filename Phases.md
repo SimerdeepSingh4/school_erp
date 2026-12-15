@@ -1,225 +1,55 @@
-# School ERP implementation phases
+# Person B milestones · Teaching and learning
 
-**Status** · The React and Express scaffolds are in place. Phase 1 verification and later phases are pending.
+Use milestones 0–7 for the active split. The former phase numbers below are traceability references. Each ticket includes its migration, scoped service, HTTP contract, interface, negative tests and documentation. These milestones describe gates, with no promised dates.
 
-**First web milestone · Phases 1–7.** An administrator sets up a class, admissions enrols a child, the teacher marks attendance and publishes homework, and accounts records a partial fee payment.
+**Baseline at `8c58c99`.** Identity, setup and teacher assignments have implementations. Admissions is partial. The previous review found a missing shared select export, SQL failures in 010–011, an inconsistent application link and an empty admissions suite. Reproduce on the working revision before changing code. [Verification findings](SystemDesign.md#verification-findings)
 
-**First Android milestone · Phase 8.** Reuse verified teacher web workflows through Capacitor for teachers. Admin work stays on the web.
+## Milestone 0 · Verify the baseline
 
-## How to use this plan
+Run workspace lint, frontend tests and build. Inspect [My classes](Frontend/src/features/school-setup/TeacherClassesPage.jsx) and [teacher access routes](Backend/src/modules/teacher/teacher.routes.js). Record defects in shared controls or enrolment contracts for the owner. Keep production code changes in the assigned modules.
 
-Work on one numbered phase at a time. For a phase with several workflows, start with one workflow and its acceptance check. Start a data-backed workflow with its record ownership and API contract, then implement the migration, API and checks before connecting its UI. Use synthetic records and report the actual commands, outcomes and outstanding checks before marking the phase complete. [PRD.md](PRD.md) · [Architect.md](Architect.md) · [Rules.md](Rules.md) · [Design.md](Design.md)
+**Exit** — Identify what the signed-in teacher can load. Record whether the shared build and real roster dependency are ready. Fixture work can continue while integration is blocked.
 
-The numbers give a suggested sequence. The dependency line identifies what actually has to exist. For example, online payments can start after the fee ledger without waiting for online exams. Confirm school-specific policies and providers when their phase begins.
+## Milestone 1 · Agree the register contract
 
-### Phase 1 · Project foundation
+Settle the attendance unit with the school before defining its key. Agree actor, assignment, effective dates, roster and denial responses. Define the academic module's register, change history, version and operation ID. Agree schema numbers before opening a migration.
 
-**Depends on** — Start here.
+**Exit** — Contract fixtures cover duplicate names, a transfer, expired assignments and an empty section. Confirm that a failed read and an empty roster have distinct UI states.
 
-**Build**
+## Milestone 2 · Save the first register
 
-1. Register the existing `Backend/` and `Frontend/` scaffolds as npm workspaces. Add the root lockfile and ignore rules, document a supported Node.js and npm version, and make the API independently runnable from the web client.
-2. Add startup validation for `PORT` and, once connected, `DATABASE_URL`. Use a safe environment template and add `GET /health` for the HTTP smoke test. Connect a Neon development database, then add `GET /ready` for database readiness.
-3. Confirm whether the product serves one school, one school with branches or independent schools. Confirm the API host and choose the migration workflow before committing the first schema. Follow the saved Neon setup instructions and add the first versioned migration for shared school identifiers.
-4. Add root lint, test and build commands. Replace the API's placeholder test with a check that exercises the running app. Document startup, migration and verification in the README. Configure those checks in CI once repository hosting is in place.
+Build a vertical feature from SQL through the teacher home and register. Integrate the live roster as soon as available. Test same-operation replay, stale concurrent edits, correction history and a mixed list containing an unrelated enrolment.
 
-**Done when** — A clean install passes lint, tests and build. The migration command sets up an empty development database. The API starts on its own and reports readiness against Neon. An integration test writes a synthetic school record through the running HTTP app and reads it back by ID using the migrated database. If this check needs a fixture route before login is implemented, register it only in the test app.
+**Exit** — Reload on a second browser shows one present mark and one unmarked student. A forbidden entry rejects the entire save. The correction retains its author and previous value.
 
-### Phase 2 · Login and permissions
+## Milestone 3 · Run the school day
 
-**Depends on** — 1.
+Add dated homework, academic notices, review history, attendance summaries and Principal exceptions. Exercise audience checks at publication and read time. Confirm a transferred student's history against the shared roster.
 
-**Build** — Authentication and account recovery are handled by **Neon Auth** on Lakebase Postgres. Integrate Neon Auth with the Express API, then implement login, logout, session expiry, role grants and an admin-only route. Apply record-level checks as each domain arrives.
+**Exit** — An assigned teacher publishes once. A different section cannot retrieve it. No external message is required.
 
-**Done when** — An admin opens settings. A teacher receives an API denial for the same operation. A signed-out or expired session cannot reopen private data.
+## Milestone 4 · Review the academic pilot
 
-### Phase 3 · School setup
+Demonstrate the integrated journey using synthetic accounts. Capture teacher feedback, permission failures, retries and load evidence. Bring Android forward only if required by the pilot school.
 
-**Depends on** — 2.
+## Milestone 5 · Release teacher workflows and results
 
-**Build** — Add academic sessions, classes, sections, subjects, rooms, staff identities and teacher assignments. Preserve session history.
+Package teacher Android and verify a physical device. Build timetable, substitution, lesson plans, exam schedules, versioned grades, review, publication and report cards. Return the released outcome contract for rollover. Test timetable conflicts, expiry, absent versus zero and retrieval of a previous result.
 
-**Done when** — An admin assigns a teacher to Class 8A for the current session. The teacher sees 8A and cannot administer another class.
+## Milestone 6 · Extend student learning
 
-### Phase 4 · Admissions and student records
+Complete student web, library summary, study centre, videos, assignments, submissions, feedback, live lessons and online exams. Keep file and provider dependent features disabled until their prerequisites are available. Test deadline and retry behaviour using server time.
 
-**Depends on** — 3.
+## Milestone 7 · Validate growth
 
-**Build** — Accept an online application, track its status, approve it, create the session enrolment and link guardians. Add student search by name and admission number.
+Measure peak registers, publication reads and exam submission bursts. Consider student mobile only after demonstrated demand and explicit scope approval.
 
-**Done when** — Submitting approval twice creates one enrolment. Two students with the same name remain distinguishable on the roster.
+## Earlier phase map
 
-### Phase 5 · Teacher register
+Consume existing assignment access from 3 and enrolments from 4. Own 5–6, 8–13 and the teaching checks of 20. Content ownership includes publication and audience rules. File infrastructure, channel delivery and the original operations portfolio remain paused.
 
-**Depends on** — 4.
+## Shared review cadence
 
-**Build** — Confirm daily or period attendance, then implement the assigned-class register, unmarked state, save, correction history and a teacher home screen.
+In the first ten working days, reproduce the baseline, agree the contracts and integrate fixtures. In the next sprint, connect real synthetic enrolments to the register on staging. Review a complete journey each week and adjust workload by moving a whole module with one accountable owner.
 
-**Done when** — A teacher marks one child present and leaves another unmarked. Reload preserves both states. A correction records the author and previous mark.
-
-### Phase 6 · Homework and notices
-
-**Depends on** — 5.
-
-**Build** — Publish homework and school notices to a defined audience. Provide attendance history and homework review per class and student.
-
-**Done when** — A teacher publishes homework to an assigned section and school notices reach their intended audience. A request for an unassigned class is denied.
-
-### Phase 7 · Invoices and manual collections
-
-**Depends on** — 4, 6.
-
-**Build** — Define charges, issue invoices, allocate a manual payment and print a receipt.
-
-**Done when** — A ₹2,000 collection against ₹5,000 leaves ₹3,000 due. Retrying the same collection creates one receipt. Complete the first school-day walkthrough.
-
-### Phase 8 · First Android release
-
-**Depends on** — 5–7.
-
-**Build** — Package the mobile web views with Capacitor. Teachers mark attendance, assign homework and read notices.
-
-**Done when** — On Android, a teacher marks attendance or publishes homework and the web view shows the same record after refresh. Check keyboard behaviour and Android Back.
-
-### Phase 9 · Timetable and lessons
-
-**Depends on** — 3.
-
-**Build** — Allocate rooms, subjects and teachers to periods. Plan lessons by class, curriculum objective and teaching date.
-
-**Done when** — An overlapping teacher, room or class booking is rejected. The assigned teacher opens the lesson associated with the intended class.
-
-### Phase 10 · Private learning resources
-
-**Depends on** — 4.
-
-**Build** — Choose private object storage. Add permission-checked document upload/download, organise videos by subject and assemble the class study centre.
-
-**Done when** — A student opens a published resource for their class. A different class cannot download it using its identifier. An unpublished video stays private.
-
-### Phase 11 · Assignments and live lessons
-
-**Depends on** — 9, 10.
-
-**Build** — Implement assigned work, submission, evaluation and feedback. Choose the live-class provider and connect scheduled classroom access.
-
-**Done when** — A student submits work and receives the teacher's evaluation. An assigned student can join a test lesson and interact with the teacher.
-
-### Phase 12 · Exams, schedules and results
-
-**Depends on** — 4, 6, 9.
-
-**Build** — Publish the timetable for papers, enter and review marks, release results and notify affected users of schedule changes in the app.
-
-**Done when** — An authorised viewer sees a result only after publication. An absent student is distinguishable from a zero score. Previous-session results remain available after promotion.
-
-### Phase 13 · Online exam attempts
-
-**Depends on** — 12.
-
-**Build** — Add question sets, exam windows, attempt limits, submission and grading according to school policy.
-
-**Done when** — A student resumes an eligible attempt. A repeated submit produces one graded submission. The server enforces the deadline.
-
-### Phase 14 · Online payments
-
-**Depends on** — 7.
-
-**Build** — Choose the gateway. Support tuition, donations and other payments. Verify callbacks, reconcile amounts and issue confirmed receipts.
-
-**Done when** — In provider test mode, a duplicate confirmation produces one receipt. A pending or failed payment leaves the outstanding invoice unchanged.
-
-### Phase 15 · WhatsApp, SMS and reminders
-
-**Depends on** — 6, 7; 12 for exam alerts.
-
-**Build** — Select providers, implement queued delivery, deduplication, delivery history and retry handling. Connect fee reminders and exam schedule changes.
-
-**Done when** — With test recipients, a settled invoice produces no overdue reminder. Rescheduling an exam targets the affected audience. Failed deliveries remain visible.
-
-### Phase 16 · HR and school expenses
-
-**Depends on** — 2, 3.
-
-**Build** — Extend staff identities with HR profiles, employee attendance, restricted performance records and payroll. Add expense categories, budgets and period totals.
-
-**Done when** — Run sample payroll twice for one period without duplicate payouts or postings. Reconcile an expense to its budget. A teacher cannot read another employee's payroll.
-
-### Phase 17 · Library and stock
-
-**Depends on** — 3, 4.
-
-**Build** — Catalogue copies, track loans and returns, and record stock receipts, issues and available quantities.
-
-**Done when** — Two concurrent requests for the last copy yield one loan. Returning it restores availability. Receive ten uniforms and issue three to leave seven.
-
-### Phase 18 · Campus operations
-
-**Depends on** — 3, 4; 16 for hostel expenses.
-
-**Build** — Implement bus routes, stops, schedules and student allocations. Add hostel rooms, attendance and expenses, and visitor entry and exit passes.
-
-**Done when** — Find a student's assigned stop, reject a room allocation over capacity, reconcile one hostel expense and close a visitor pass at checkout.
-
-### Phase 19 · Certificates and publishing
-
-**Depends on** — 4, 6, 10.
-
-**Build** — Generate student and staff certificates from authorised records and publish school website content.
-
-**Done when** — Print a certificate with the correct identity. Publish an achievement while keeping its draft revision private.
-
-### Phase 20 · Pilot and release
-
-**Depends on** — The phases included in the release.
-
-**Build** — Run access, recovery and load checks for the actual release scope. For an early core pilot, apply this gate after phase 7 or 8. Repeat it for later releases.
-
-**Done when** — Restore a backup in isolation and reconcile enrolments, attendance and receipts. Record test results, unresolved defects and which modules are enabled.
-
-### Phase 21 · Live transport tracking
-
-**Depends on** — 18 and a confirmed GPS source.
-
-**Build** — Agree on the device or provider, access rules and update frequency. Connect positions to the correct route and display the timestamp of the last fix.
-
-**Done when** — In a route trial, an authorised viewer sees location updates. Loss of signal shows a stale timestamp. Access to an unrelated route is denied.
-
-## PRD coverage
-
-| PRD module | First owning phase |
-|---|---|
-| Students | 4 |
-| Employees | 16 |
-| Fees | 7 |
-| Transportation | 18 |
-| Library | 17 |
-| Examination | 12 |
-| Admission Management | 4 |
-| Online Classes | 11 |
-| Teacher Panel | 5 |
-| WhatsApp Sender | 15 |
-| SMS Sender | 15 |
-| Payment Gateway Integration | 14 |
-| Android Applications | 8 |
-| Assignments | 11 |
-| Daily Homework | 6 |
-| Study Videos | 10 |
-| Online Exam | 13 |
-| Exam Schedule | 12 |
-| Time Table | 9 |
-| Lesson Planner | 9 |
-| Study Center | 10 |
-| Session Management | 3 |
-| Hostel Management | 18 |
-| Documents | 10 |
-| Masters | 3 |
-| Visitor Pass | 18 |
-| Certificate Wizard | 19 |
-| Website CMS | 19 |
-| Stock Section | 17 |
-| Manage Expenses | 16 |
-| Centralized System | 1 |
-| Admin Section | 2 |
-
-Fees expands in phases 14–15. Transportation adds live tracking in phase 21. Access controls and shared identifiers apply throughout.
+**Release gate.** A limited academic demonstration can proceed with synthetic records. Production intake requires protected documents when collected, verified access, recovery and reconciliation drills, realistic load tests, privacy review, monitoring and school acceptance. A demo cannot count as a production pilot while required capabilities are paused.
