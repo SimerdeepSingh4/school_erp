@@ -1,4 +1,4 @@
-﻿import { useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { ChevronRight, History, Layers, Plus, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button.jsx";
 import {
@@ -9,7 +9,7 @@ import {
 import { cleanName, nameKey } from "./schoolSetupNames.js";
 
 const labelStyle = "grid gap-1.5 text-sm font-semibold";
-const panelStyle = "min-w-0 rounded-xl border border-border bg-card p-4 sm:p-5";
+const panelStyle = "min-w-0 rounded-xl border border-border bg-card p-4 shadow-[0_1px_2px_rgba(25,39,34,0.05)] sm:p-5";
 
 function ClassSubjectEditor({
   schoolClass,
@@ -335,7 +335,7 @@ export function SubjectsSetup({
     <div className="grid items-start gap-4 sm:grid-cols-[9.5rem_minmax(0,1fr)]">
       <nav
         aria-label="Classes for subject setup"
-        className="min-w-0 rounded-xl border border-border bg-card p-2"
+        className="min-w-0 rounded-xl border border-border bg-card p-2 shadow-[0_1px_2px_rgba(25,39,34,0.05)]"
       >
         <h2 className="px-2 py-1 text-sm font-bold">Classes</h2>
         <ul className="flex gap-1 overflow-x-auto p-1 sm:max-h-96 sm:flex-col sm:overflow-y-auto">

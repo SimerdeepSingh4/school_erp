@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { Menu } from "@base-ui/react/menu";
-import { ChevronDown, ChevronRight, LogOut, Plus, Search } from "lucide-react";
+import { ChevronRight, LogOut, Plus, Search } from "lucide-react";
 import { SchoolEmblem } from "@/components/common/SchoolBrandMark.jsx";
 import { cn } from "@/lib/utils.js";
 import { Button } from "@/components/ui/button.jsx";
 import { buttonVariants } from "@/components/ui/button-variants.js";
 import { ModalDialog } from "@/components/ui/ModalDialog.jsx";
+import { SelectField } from "@/components/ui/SelectField.jsx";
 
 const menuPanel = "min-w-48 max-w-[calc(100vw-2rem)] rounded-xl border border-border bg-popover p-1.5 text-sm shadow-(--shadow-overlay)";
 const menuItem = "flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-3 py-2 outline-none data-highlighted:bg-accent data-highlighted:text-accent-foreground md:min-h-9";
@@ -135,14 +136,18 @@ function QuickCreate({ actions, disabled, onNavigate }) {
 
 function SessionSelector({ sessions, sessionId, onSessionChange, disabled }) {
   return (
-    <div className="relative min-w-0 flex-1 md:max-w-42 md:flex-none">
-      <select aria-label="Academic session" value={sessionId} disabled={disabled || !sessions.length} onChange={(event) => onSessionChange(event.target.value)}
-        className="h-11 w-full appearance-none truncate rounded-lg border border-border bg-card px-2.5 pr-7 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-ring disabled:bg-disabled-surface disabled:text-disabled md:h-9">
-        {!sessions.length && <option value="">No sessions</option>}
-        {sessions.map((session) => <option key={session.id} value={session.id}>{session.name}</option>)}
-      </select>
-      <ChevronDown size={14} aria-hidden="true" className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-muted-foreground" />
-    </div>
+    <SelectField
+      size="compact"
+      aria-label="Academic session"
+      value={sessionId}
+      disabled={disabled || !sessions.length}
+      onChange={(event) => onSessionChange(event.target.value)}
+      wrapperClassName="flex-1 md:max-w-44 md:flex-none"
+      className="border-border font-semibold"
+    >
+      {!sessions.length && <option value="">No sessions</option>}
+      {sessions.map((session) => <option key={session.id} value={session.id}>{session.name}</option>)}
+    </SelectField>
   );
 }
 

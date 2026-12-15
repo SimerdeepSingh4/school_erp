@@ -1,5 +1,6 @@
 import { Search, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button.jsx";
+import { SelectField } from "@/components/ui/SelectField.jsx";
 import { DataState, Panel, WorkspaceTable } from "@/components/ui/workspace.jsx";
 import { PageHeader } from "@/components/layout/PageHeader.jsx";
 import { WorkspaceColumns } from "@/components/layout/WorkspaceColumns.jsx";
@@ -53,10 +54,15 @@ export function StaffDirectory({ staff, canLinkStaff, filters, onFilter, selecte
               <input type="search" aria-label="Search staff" placeholder="Name, email, or employee code" value={filters.query}
                 onChange={(event) => onFilter({ ...filters, query: event.target.value })} className="h-11 min-w-0 w-full outline-none md:h-9" />
             </label>
-            <select aria-label="Staff status" value={filters.status} onChange={(event) => onFilter({ ...filters, status: event.target.value })}
-              className="h-11 rounded-lg border border-input bg-card px-3 text-sm focus-visible:outline-2 focus-visible:outline-ring md:h-9">
+            <SelectField
+              size="compact"
+              aria-label="Staff status"
+              value={filters.status}
+              onChange={(event) => onFilter({ ...filters, status: event.target.value })}
+              wrapperClassName="w-full sm:w-40"
+            >
               <option value="all">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option>
-            </select>
+            </SelectField>
           </div>
           <WorkspaceTable caption="School staff" columns={columns} empty={staff.length ? "No staff match these filters." : "No staff records yet."}>
             {visible.length ? visible.map((person) => (

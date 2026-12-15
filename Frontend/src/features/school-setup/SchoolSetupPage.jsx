@@ -10,6 +10,7 @@ import {
   Users,
 } from "lucide-react";
 import { Button } from "@/components/ui/button.jsx";
+import { SelectField } from "@/components/ui/SelectField.jsx";
 import { ModuleNavigation } from "@/components/layout/ModuleNavigation.jsx";
 import { PageHeader } from "@/components/layout/PageHeader.jsx";
 import { ClassesAndSections } from "./ClassesAndSections.jsx";
@@ -45,7 +46,8 @@ const tabs = [
 const inputStyle =
   "h-11 w-full rounded-lg border border-input bg-card px-3 text-base text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 const labelStyle = "grid gap-1.5 text-sm font-semibold";
-const cardStyle = "rounded-xl border border-border bg-card p-5 sm:p-6";
+const cardStyle =
+  "overflow-hidden rounded-xl border border-border bg-card shadow-[0_1px_2px_rgba(25,39,34,0.05)]";
 
 function Field({ label, children }) {
   return (
@@ -59,16 +61,16 @@ function Field({ label, children }) {
 function Panel({ title, description, action, children }) {
   return (
     <section className={cardStyle}>
-      <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
+      <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2 border-b border-border bg-muted/55 px-5 py-3.5 sm:px-6">
         <div className="min-w-0">
-          <h2 className="text-lg font-bold">{title}</h2>
+          <h2 className="text-base font-bold text-foreground">{title}</h2>
           {description && (
-            <p className="mt-1 text-sm text-muted-foreground">{description}</p>
+            <p className="mt-0.5 text-sm text-muted-foreground">{description}</p>
           )}
         </div>
         {action}
       </div>
-      {children}
+      <div className="p-5 sm:p-6">{children}</div>
     </section>
   );
 }
@@ -508,32 +510,32 @@ export function SchoolSetupPage({
                     No current session today.
                   </p>
                 )}
-                <ul className="mt-4 divide-y divide-border">
+                <ul className="divide-y divide-border">
                   {data.sessions.map((session) => (
                     <li
                       key={session.id}
-                      className="flex flex-wrap items-center justify-between gap-3 py-4"
+                      className="flex flex-wrap items-center justify-between gap-3 py-3.5 first:pt-0 last:pb-0"
                     >
                       <div>
-                        <p className="font-semibold">
-                          {session.name}{" "}
+                        <p className="flex flex-wrap items-center gap-2 font-semibold">
+                          <span>{session.name}</span>
                           {session.id === currentSession?.id && (
-                            <span className="ml-2 rounded-full bg-accent px-2 py-1 text-xs text-primary">
+                            <span className="rounded-full border border-primary/20 bg-accent px-2.5 py-0.5 text-xs font-semibold text-accent-foreground">
                               Current
                             </span>
                           )}
                         </p>
-                        <p className="mt-1 text-sm text-muted-foreground">
+                        <p className="mt-1 text-sm text-muted-foreground tabular-nums">
                           {session.startDate} – {session.endDate}
                         </p>
                       </div>
                       {today < session.startDate && (
-                        <span className="text-sm text-muted-foreground">
+                        <span className="rounded-full bg-info-surface px-2.5 py-0.5 text-xs font-semibold text-info">
                           Upcoming
                         </span>
                       )}
                       {today > session.endDate && (
-                        <span className="text-sm text-muted-foreground">
+                        <span className="rounded-full bg-disabled-surface px-2.5 py-0.5 text-xs font-semibold text-disabled">
                           Ended
                         </span>
                       )}
@@ -737,10 +739,9 @@ export function SchoolSetupPage({
                   }
                 >
                   <Field label="School account">
-                    <select
+                    <SelectField
                       name="appUserId"
                       ref={staffAccountRef}
-                      className={inputStyle}
                       value={staffAccountId}
                       onChange={(event) => {
                         setStaffAccountId(event.target.value);
@@ -754,7 +755,7 @@ export function SchoolSetupPage({
                           {account.fullName} · {account.email}
                         </option>
                       ))}
-                    </select>
+                    </SelectField>
                   </Field>
                   <Field label="Employee code">
                     <input
@@ -905,13 +906,12 @@ export function SchoolSetupPage({
                   }
                 >
                   <Field label="Section">
-                    <select
+                    <SelectField
                       name="sectionId"
                       value={assignmentSection}
                       onChange={(event) =>
                         setAssignmentSection(event.target.value)
                       }
-                      className={inputStyle}
                       required
                     >
                       <option value="">Select a section</option>
@@ -920,23 +920,22 @@ export function SchoolSetupPage({
                           {sectionName(section)}
                         </option>
                       ))}
-                    </select>
+                    </SelectField>
                   </Field>
                   <Field label="Teacher">
-                    <select name="staffId" className={inputStyle} required>
+                    <SelectField name="staffId" required>
                       <option value="">Select a teacher</option>
                       {teachers.map((person) => (
                         <option key={person.id} value={person.id}>
                           {person.name}
                         </option>
                       ))}
-                    </select>
+                    </SelectField>
                   </Field>
                   <Field label="Subject">
-                    <select
+                    <SelectField
                       name="subjectId"
                       key={assignmentSection}
-                      className={inputStyle}
                     >
                       <option value="">Section teacher</option>
                       {assignmentSubjectIds.map((id) => (
@@ -944,7 +943,7 @@ export function SchoolSetupPage({
                           {subjectName(id)}
                         </option>
                       ))}
-                    </select>
+                    </SelectField>
                   </Field>
                   <div className="flex items-end">
                     <AddButton
