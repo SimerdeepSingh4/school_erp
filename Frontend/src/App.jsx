@@ -5,6 +5,7 @@ import { SessionLoadingPage } from "@/features/auth/pages/SessionLoadingPage.jsx
 import { PasswordRecoveryPage } from "@/features/auth/pages/PasswordRecoveryPage.jsx";
 
 const WorkspacePage = lazy(async () => ({ default: (await import("@/features/workspace/pages/WorkspacePage.jsx")).WorkspacePage }));
+const PublicAdmissionPage = lazy(async () => ({ default: (await import("@/features/admissions/PublicAdmissionPage.jsx")).PublicAdmissionPage }));
 
 const App = () => {
   const {
@@ -16,6 +17,14 @@ const App = () => {
     handleAuthenticated,
     handleSignOut,
   } = useAuthSession();
+
+  if (window.location.pathname.replace(/\/+$/, "").endsWith("/admission")) {
+    return (
+      <Suspense fallback={<SessionLoadingPage message="Opening admission…" />}>
+        <PublicAdmissionPage />
+      </Suspense>
+    );
+  }
 
   if (window.location.pathname.endsWith("/reset-password")) {
     return <PasswordRecoveryPage reset />;

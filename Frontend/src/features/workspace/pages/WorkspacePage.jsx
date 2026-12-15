@@ -5,6 +5,8 @@ import { loadSchoolSetup } from "@/api/setup.api.js";
 import { AppShell } from "@/components/layout/AppShell.jsx";
 import { PageHeader } from "@/components/layout/PageHeader.jsx";
 import { DataState, Panel } from "@/components/ui/workspace.jsx";
+import { AdmissionPortalPage } from "@/features/admissions/AdmissionPortalPage.jsx";
+import { AdmissionsPage } from "@/features/admissions/AdmissionsPage.jsx";
 import { TeacherClassesPage } from "@/features/school-setup/TeacherClassesPage.jsx";
 import { AdminOverview, FeeCollections } from "./AdminOverview.jsx";
 import { SchoolSettings } from "./SchoolSettings.jsx";
@@ -16,7 +18,8 @@ const pages = {
   overview: { label: "School overview", breadcrumb: "Overview", group: "overview", roles: ["admin"] },
   operations: { label: "School operations", breadcrumb: "Operations", group: "overview", roles: ["admin"] },
   staff: { label: "Staff directory", group: "people", roles: ["admin"] },
-  admissions: { label: "Admissions", group: "people", roles: ["admissions"] },
+  "admin-admissions": { label: "Admissions", group: "people", roles: ["admin"] },
+  admissions: { label: "Admission portal", group: "people", roles: ["admissions"] },
   setup: { label: "School setup", group: "academics", roles: ["admin"] },
   teaching: { label: "My classes", group: "academics", roles: ["teacher"] },
   finance: { label: "Finance", group: "finance", roles: ["accounts"] },
@@ -123,7 +126,16 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
   }, [initialSchool, isAdmin, schoolRetry, token]);
 
   const items = sections.flatMap((group) => {
-    const item = allowed.find(([, config]) => config.group === group.id);
+    const groupPages = allowed.filter(([, config]) => config.group === group.id);
+    if (group.id === "people" && isAdmin) {
+      return groupPages.map(([id, config]) => ({
+        id,
+        label: config.label,
+        icon: group.icon,
+        destination: { page: id },
+      }));
+    }
+    const item = groupPages[0];
     if (!item) return [];
     const home = group.id === "people" && isAdmin ? "staff" : item[0];
     return [{ ...group, destination: { page: home } }];
@@ -171,8 +183,10 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
     content = <SchoolSettings token={token} school={school} error={schoolError} onSave={setSchool} onRetry={() => { setSchoolError(""); setSchoolRetry((value) => value + 1); }} />;
   } else if (page === "finance") {
     content = <div className="space-y-4"><PageHeader title="Finance" /><FeeCollections /></div>;
+  } else if (page === "admin-admissions") {
+    content = <AdmissionsPage token={token} />;
   } else if (page === "admissions") {
-    content = <div className="space-y-4"><PageHeader title="Admissions" /><Panel title="Student records"><DataState>Admissions and student record data unavailable.</DataState></Panel></div>;
+    content = <AdmissionPortalPage />;
   } else {
     content = <div className="space-y-4"><PageHeader title="Workspace" /><Panel><DataState>Ask your school administrator to assign a workspace role.</DataState></Panel></div>;
   }

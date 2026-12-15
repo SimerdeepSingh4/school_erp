@@ -17,6 +17,7 @@ import {
 } from "./middleware/requestContext.js";
 import { createRequireAuth } from "./middleware/auth.js";
 import { createAdminRouter } from "./modules/admin/admin.routes.js";
+import { createAdmissionsRouter } from "./modules/admissions/admissions.routes.js";
 import { createAuthRouter } from "./modules/auth/auth.routes.js";
 import { createSetupRouter } from "./modules/setup/setup.routes.js";
 import { createTeacherRouter } from "./modules/teacher/teacher.routes.js";
@@ -287,6 +288,7 @@ export function createApp({ enableTestRoutes = false, enableDevSetupDelete = fal
     requireAuth: createRequireAuth({ verifyToken, includeSchool: true }),
   }));
   app.use("/api/v1/admin", createAdminRouter({ requireAuth }));
+  app.use("/api/v1/admissions", createAdmissionsRouter({ requireAuth }));
   app.use("/api/v1/setup", createSetupRouter({
     requireAuth,
     clearSetupEnabled: enableDevSetupDelete && config.NODE_ENV === "development",
