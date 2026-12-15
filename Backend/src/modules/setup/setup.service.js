@@ -595,7 +595,10 @@ async function findAssignment(client, schoolId, assignmentId) {
      JOIN classes c
        ON c.school_id = ta.school_id AND c.id = ta.class_id
      JOIN sections s
-       ON s.school_id = ta.school_id AND s.class_id = ta.class_id AND s.id = ta.section_id
+       ON s.school_id = ta.school_id
+      AND s.academic_session_id = ta.academic_session_id
+      AND s.class_id = ta.class_id
+      AND s.id = ta.section_id
      LEFT JOIN subjects sub
        ON sub.school_id = ta.school_id AND sub.id = ta.subject_id
      WHERE ta.school_id = $1 AND ta.id = $2`,
@@ -2172,7 +2175,10 @@ export async function getTeacherAssignment(schoolId, assignmentId) {
      JOIN classes c
        ON c.school_id = ta.school_id AND c.id = ta.class_id
      JOIN sections s
-       ON s.school_id = ta.school_id AND s.class_id = ta.class_id AND s.id = ta.section_id
+       ON s.school_id = ta.school_id
+      AND s.academic_session_id = ta.academic_session_id
+      AND s.class_id = ta.class_id
+      AND s.id = ta.section_id
      LEFT JOIN subjects sub
        ON sub.school_id = ta.school_id AND sub.id = ta.subject_id
      WHERE ta.school_id = $1 AND ta.id = $2`,
@@ -2312,7 +2318,10 @@ export async function checkTeacherAssignment({
      JOIN classes c
        ON c.school_id = ta.school_id AND c.id = ta.class_id
      JOIN sections s
-       ON s.school_id = ta.school_id AND s.class_id = ta.class_id AND s.id = ta.section_id
+       ON s.school_id = ta.school_id
+      AND s.academic_session_id = ta.academic_session_id
+      AND s.class_id = ta.class_id
+      AND s.id = ta.section_id
      LEFT JOIN subjects sub
        ON sub.school_id = ta.school_id AND sub.id = ta.subject_id
      WHERE ta.school_id = $1
