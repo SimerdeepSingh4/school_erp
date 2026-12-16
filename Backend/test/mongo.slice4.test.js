@@ -1,0 +1,504 @@
+import assert from "node:assert/strict";
+import crypto from "node:crypto";
+import { after, before, describe, test } from "node:test";
+import { generateKeyPair, jwtVerify, SignJWT } from "jose";
+import config from "../src/config/config.js";
+import { closeMongo, nextId, runMongoMigrations } from "../src/config/db.js";
+import { deleteObject } from "../src/integrations/storage.js";
+import {
+  AcademicSession,
+  AcademicSessionHistory,
+  AdmissionApplication,
+  AppUser,
+  AuditEvent,
+  ClassSubject,
+  ExamMark,
+  ExamResult,
+  ExamResultSubject,
+  LessonMaterial,
+  LessonPlan,
+  RoleGrant,
+  Room,
+  School,
+  SchoolClass,
+  Section,
+  StaffIdentity,
+  Student,
+  StudentAccess,
+  StudentEnrolment,
+  StudentPlacement,
+  Subject,
+  TeacherAssignment,
+  TimetableEntry,
+  TimetableSubstitution,
+} from "../src/models/index.js";
+import { createMongoApp } from "../src/routes/mongoSlice1.js";
+
+describe("MongoDB Phase 3 Slice 4 · Timetable, substitutions, lesson materials, and assessment results", () => {
+  let server;
+  let baseUrl;
+  let privateKey;
+  let publicKey;
+  let schoolId;
+  let adminToken;
+  let teacherAToken;
+  let teacherAStaffId;
+  let teacherBStaffId;
+  const uploadedObjectKeys = [];
+
+  async function signTestJwt(sub, claims = {}) {
+    return new SignJWT(claims)
+      .setProtectedHeader({ alg: "EdDSA" })
+      .setSubject(sub)
+      .setIssuer(config.ERP_AUTH_ISSUER)
+      .setIssuedAt()
+      .setExpirationTime("10m")
+      .sign(privateKey);
+  }
+
+  async function api(path, { token, method = "GET", body } = {}) {
+    const headers = {};
+    if (token) headers.authorization = `Bearer ${token}`;
+    if (body !== undefined) headers["content-type"] = "application/json";
+    const response = await fetch(`${baseUrl}${path}`, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const contentType = response.headers.get("content-type") ?? "";
+    if (contentType.includes("application/json")) {
+      const text = await response.text();
+      return { status: response.status, body: text ? JSON.parse(text) : null };
+    }
+    const buf = Buffer.from(await response.arrayBuffer());
+    return { status: response.status, body: buf.toString("utf8") };
+  }
+
+  before(async () => {
+    await runMongoMigrations();
+    const pair = await generateKeyPair("EdDSA");
+    privateKey = pair.privateKey;
+    publicKey = pair.publicKey;
+
+    const app = createMongoApp({
+      verifyToken: async (token) => {
+        const { payload } = await jwtVerify(token, publicKey, {
+          issuer: config.ERP_AUTH_ISSUER,
+        });
+        return payload;
+      },
+    });
+
+    await new Promise((resolve) => {
+      server = app.listen(0, "127.0.0.1", () => {
+        const addr = server.address();
+        baseUrl = `http://127.0.0.1:${addr.port}`;
+        resolve();
+      });
+    });
+
+    const tag = crypto.randomBytes(4).toString("hex");
+    schoolId = await nextId("schools");
+    await School.create({
+      id: schoolId,
+      code: `slice4-${tag}`,
+      name: `Slice4 School ${tag}`,
+      createdAt: new Date(),
+    });
+
+    const createActor = async ({ role, email, name, jobTitle }) => {
+      const appUserId = await nextId("app_users");
+      const sub = `sub-s4-${tag}-${role}-${appUserId}`;
+      await AppUser.create({
+        id: appUserId,
+        schoolId,
+        neonAuthUserId: sub,
+        email,
+        fullName: name,
+        isActive: true,
+        createdAt: new Date(),
+      });
+      const grantId = await nextId("role_grants");
+      await RoleGrant.create({
+        id: grantId,
+        schoolId,
+        appUserId,
+        role,
+        grantedBy: appUserId,
+        createdAt: new Date(),
+      });
+      let staffId = null;
+      if (jobTitle) {
+        staffId = await nextId("staff_identities");
+        await StaffIdentity.create({
+          id: staffId,
+          schoolId,
+          appUserId,
+          employeeCode: `EMP-${staffId}`,
+          jobTitle,
+          isActive: true,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        });
+      }
+      const token = await signTestJwt(sub, { email, email_verified: true, name });
+      return { appUserId, staffId, token };
+    };
+
+    const admin = await createActor({
+      role: "admin",
+      email: `admin-${tag}@school.test`,
+      name: "Slice4 Admin",
+    });
+    const teacherA = await createActor({
+      role: "teacher",
+      email: `teachera-${tag}@school.test`,
+      name: "Teacher A",
+      jobTitle: "Math Teacher",
+    });
+    const teacherB = await createActor({
+      role: "teacher",
+      email: `teacherb-${tag}@school.test`,
+      name: "Teacher B",
+      jobTitle: "Science Teacher",
+    });
+
+    adminToken = admin.token;
+    teacherAToken = teacherA.token;
+    teacherAStaffId = teacherA.staffId;
+    teacherBStaffId = teacherB.staffId;
+  });
+
+  after(async () => {
+    if (server) {
+      await new Promise((resolve) => server.close(resolve));
+    }
+    for (const key of uploadedObjectKeys) {
+      try {
+        await deleteObject(key);
+      } catch {
+        // Ignore cleanup errors for deleted/missing keys
+      }
+    }
+    if (schoolId) {
+      await Promise.all([
+        AcademicSession.deleteMany({ schoolId }),
+        AcademicSessionHistory.deleteMany({ schoolId }),
+        SchoolClass.deleteMany({ schoolId }),
+        Section.deleteMany({ schoolId }),
+        Subject.deleteMany({ schoolId }),
+        ClassSubject.deleteMany({ schoolId }),
+        Room.deleteMany({ schoolId }),
+        TeacherAssignment.deleteMany({ schoolId }),
+        AdmissionApplication.deleteMany({ schoolId }),
+        Student.deleteMany({ schoolId }),
+        StudentEnrolment.deleteMany({ schoolId }),
+        StudentPlacement.deleteMany({ schoolId }),
+        StudentAccess.deleteMany({ schoolId }),
+        TimetableEntry.deleteMany({ schoolId }),
+        TimetableSubstitution.deleteMany({ schoolId }),
+        LessonPlan.deleteMany({ schoolId }),
+        LessonMaterial.deleteMany({ schoolId }),
+        ExamResult.deleteMany({ schoolId }),
+        ExamResultSubject.deleteMany({ schoolId }),
+        ExamMark.deleteMany({ schoolId }),
+        StaffIdentity.deleteMany({ schoolId }),
+        RoleGrant.deleteMany({ schoolId }),
+        AppUser.deleteMany({ schoolId }),
+        AuditEvent.deleteMany({ schoolId }),
+        School.deleteMany({ id: schoolId }),
+      ]);
+    }
+    await closeMongo();
+  });
+
+  test("concurrent booking conflicts, substitutions, eligible lesson materials, and released student results", async () => {
+    // 1. Setup session, class, two sections, subject, room, teacher assignments
+    const sesRes = await api("/api/v1/setup/academic-sessions", {
+      token: adminToken,
+      method: "POST",
+      body: {
+        name: "2026-2027",
+        startDate: "2026-04-01",
+        endDate: "2027-03-31",
+        isCurrent: true,
+      },
+    });
+    assert.equal(sesRes.status, 201);
+    const sessionId = sesRes.body.id;
+
+    const clsRes = await api("/api/v1/setup/classes/setup", {
+      token: adminToken,
+      method: "POST",
+      body: {
+        academicSessionId: sessionId,
+        name: "Grade 7",
+        code: "G7",
+        sections: [
+          { name: "Section A", code: "A", capacity: 10 },
+          { name: "Section B", code: "B", capacity: 10 },
+        ],
+      },
+    });
+    assert.equal(clsRes.status, 201);
+    const classId = clsRes.body.class.id;
+    const secA = clsRes.body.sections.find((s) => s.code === "A");
+    const secB = clsRes.body.sections.find((s) => s.code === "B");
+
+    const subjRes = await api("/api/v1/setup/subjects", {
+      token: adminToken,
+      method: "POST",
+      body: { name: "Physics", code: "PHY", academicSessionId: sessionId, classIds: [classId] },
+    });
+    assert.equal(subjRes.status, 201);
+    const subjectId = subjRes.body.id;
+
+    const roomRes = await api("/api/v1/setup/rooms", {
+      token: adminToken,
+      method: "POST",
+      body: { name: "Lab 1", code: "LAB1", capacity: 30 },
+    });
+    assert.equal(roomRes.status, 201);
+    const roomId = roomRes.body.id;
+
+    await api("/api/v1/setup/teacher-assignments", {
+      token: adminToken,
+      method: "POST",
+      body: {
+        staffIdentityId: teacherAStaffId,
+        academicSessionId: sessionId,
+        classId,
+        sectionId: secA.id,
+        subjectId,
+      },
+    });
+    await api("/api/v1/setup/teacher-assignments", {
+      token: adminToken,
+      method: "POST",
+      body: {
+        staffIdentityId: teacherAStaffId,
+        academicSessionId: sessionId,
+        classId,
+        sectionId: secB.id,
+        subjectId,
+      },
+    });
+
+    // 2. Concurrent conflicting timetable bookings for Teacher A on Monday 09:00-10:00
+    const [book1, book2] = await Promise.all([
+      api("/api/v1/timetable/admin/entries", {
+        token: adminToken,
+        method: "POST",
+        body: {
+          academicSessionId: sessionId,
+          classId,
+          sectionId: secA.id,
+          subjectId,
+          staffIdentityId: teacherAStaffId,
+          roomId,
+          dayOfWeek: 1,
+          startsAt: "09:00",
+          endsAt: "10:00",
+        },
+      }),
+      api("/api/v1/timetable/admin/entries", {
+        token: adminToken,
+        method: "POST",
+        body: {
+          academicSessionId: sessionId,
+          classId,
+          sectionId: secB.id,
+          subjectId,
+          staffIdentityId: teacherAStaffId,
+          dayOfWeek: 1,
+          startsAt: "09:30",
+          endsAt: "10:30",
+        },
+      }),
+    ]);
+    const bookingStatuses = [book1.status, book2.status].sort((a, b) => a - b);
+    assert.deepEqual(bookingStatuses, [201, 409]);
+
+    const winningEntryId = book1.status === 201 ? book1.body.entry.id : book2.body.entry.id;
+
+    // 3. Substitution + conflict check
+    const subRes = await api("/api/v1/timetable/admin/substitutions", {
+      token: adminToken,
+      method: "POST",
+      body: {
+        timetableEntryId: winningEntryId,
+        substituteStaffIdentityId: teacherBStaffId,
+        date: "2026-09-14",
+      },
+    });
+    assert.equal(subRes.status, 201);
+
+    // 4. Enrol two students (Student A in Section A, Student B in Section B)
+    const enrolStudent = async (name, sectionId, email) => {
+      const appRes = await api("/api/v1/admissions/applications", {
+        method: "POST",
+        body: {
+          schoolId,
+          studentName: name,
+          dateOfBirth: "2013-07-01",
+          gender: "male",
+          applyingClass: "Grade 7",
+          academicSession: "2026-2027",
+          guardianName: "Parent",
+          guardianRelationship: "Father",
+          guardianPhone: "+919888888888",
+          address: "22 Lake View",
+        },
+      });
+      const appId = appRes.body.application.id;
+      await api(`/api/v1/admissions/applications/${appId}/status`, {
+        token: adminToken,
+        method: "PATCH",
+        body: { status: "approved" },
+      });
+      const enr = await api(`/api/v1/admissions/applications/${appId}/enrol`, {
+        token: adminToken,
+        method: "POST",
+        body: { academicSessionId: sessionId, classId, sectionId, startsOn: "2026-04-01" },
+      });
+      const access = await api(`/api/v1/students/${enr.body.student.id}/access`, {
+        token: adminToken,
+        method: "POST",
+        body: { email },
+      });
+      const jwt = await signTestJwt(`sub-s4-stu-${enr.body.student.id}`, {
+        email,
+        email_verified: true,
+      });
+      await api("/api/v1/invitations/accept", {
+        token: jwt,
+        method: "POST",
+        body: { kind: "student", code: access.body.invitationCode },
+      });
+      return { studentId: enr.body.student.id, jwt };
+    };
+
+    const studentA = await enrolStudent("Rohan Das", secA.id, "rohan.s4@example.com");
+    const studentB = await enrolStudent("Mira Nair", secB.id, "mira.s4@example.com");
+
+    // 5. Lesson materials: upload Section A published PDF and Section B published PDF
+    const matARes = await api("/api/v1/timetable/teacher/materials", {
+      token: teacherAToken,
+      method: "POST",
+      body: {
+        sessionId,
+        classId,
+        sectionId: secA.id,
+        subjectId,
+        title: "Section A Kinematics",
+        fileName: "sec-a-kinematics.pdf",
+        content: "Section A PDF bytes",
+        isPublished: true,
+      },
+    });
+    assert.equal(matARes.status, 201);
+    uploadedObjectKeys.push(matARes.body.material.objectKey);
+
+    const matBRes = await api("/api/v1/timetable/teacher/materials", {
+      token: teacherAToken,
+      method: "POST",
+      body: {
+        sessionId,
+        classId,
+        sectionId: secB.id,
+        subjectId,
+        title: "Section B Optics",
+        fileName: "sec-b-optics.pdf",
+        content: "Section B PDF bytes",
+        isPublished: true,
+      },
+    });
+    assert.equal(matBRes.status, 201);
+    uploadedObjectKeys.push(matBRes.body.material.objectKey);
+
+    // Student A sees only Section A material and is denied Section B download
+    const stuAMats = await api("/api/v1/student/materials", { token: studentA.jwt });
+    assert.equal(stuAMats.status, 200);
+    assert.equal(stuAMats.body.materials.length, 1);
+    assert.equal(stuAMats.body.materials[0].id, matARes.body.material.id);
+
+    const dlA = await api(`/api/v1/timetable/student/materials/${matARes.body.material.id}/download`, {
+      token: studentA.jwt,
+    });
+    assert.equal(dlA.status, 200);
+    assert.equal(dlA.body, "Section A PDF bytes");
+
+    const dlB = await api(`/api/v1/timetable/student/materials/${matBRes.body.material.id}/download`, {
+      token: studentA.jwt,
+    });
+    assert.equal(dlB.status, 403);
+
+    // 6. Assessment: create result, draft marks (hidden from student), submit, release, student sees only own released marks
+    const resCreate = await api("/api/v1/assessment/admin/results", {
+      token: adminToken,
+      method: "POST",
+      body: {
+        academicSessionId: sessionId,
+        title: "Midterm Exam",
+        examCode: "MID-2026",
+        subjects: [
+          { classId, sectionId: secA.id, subjectId, staffIdentityId: teacherAStaffId, maxMarks: 100 },
+          { classId, sectionId: secB.id, subjectId, staffIdentityId: teacherAStaffId, maxMarks: 100 },
+        ],
+      },
+    });
+    assert.equal(resCreate.status, 201);
+    const resultId = resCreate.body.result.id;
+    const subTaskA = resCreate.body.result.subjects.find((s) => s.sectionId === secA.id);
+    const subTaskB = resCreate.body.result.subjects.find((s) => s.sectionId === secB.id);
+
+    // Teacher saves draft for Student A -> Student A still sees []
+    const draftSave = await api(`/api/v1/assessment/teacher/tasks/${subTaskA.id}/draft`, {
+      token: teacherAToken,
+      method: "PUT",
+      body: { entries: [{ studentId: studentA.studentId, marksObtained: 88, remarks: "Draft" }] },
+    });
+    assert.equal(draftSave.status, 200);
+
+    const beforeRelease = await api("/api/v1/student/results", { token: studentA.jwt });
+    assert.equal(beforeRelease.status, 200);
+    assert.deepEqual(beforeRelease.body.results, []);
+
+    // Teacher submits marks for both sections
+    const subA = await api(`/api/v1/assessment/teacher/tasks/${subTaskA.id}/submit`, {
+      token: teacherAToken,
+      method: "POST",
+      body: { entries: [{ studentId: studentA.studentId, marksObtained: 91, remarks: "Great" }] },
+    });
+    assert.equal(subA.status, 200);
+
+    const subB = await api(`/api/v1/assessment/teacher/tasks/${subTaskB.id}/submit`, {
+      token: teacherAToken,
+      method: "POST",
+      body: { entries: [{ studentId: studentB.studentId, marksObtained: 77, remarks: "Good" }] },
+    });
+    assert.equal(subB.status, 200);
+
+    // Admin releases result -> Student A sees only Student A's mark (91), Student B sees only Student B's (77)
+    const releaseRes = await api(`/api/v1/assessment/admin/results/${resultId}/release`, {
+      token: adminToken,
+      method: "POST",
+    });
+    assert.equal(releaseRes.status, 200);
+    assert.equal(releaseRes.body.result.status, "released");
+
+    const stuAResults = await api("/api/v1/student/results", { token: studentA.jwt });
+    assert.equal(stuAResults.status, 200);
+    assert.equal(stuAResults.body.results.length, 1);
+    assert.equal(stuAResults.body.results[0].marks.length, 1);
+    assert.equal(stuAResults.body.results[0].marks[0].studentId, studentA.studentId);
+    assert.equal(stuAResults.body.results[0].marks[0].marksObtained, 91);
+
+    const stuBResults = await api("/api/v1/student/results", { token: studentB.jwt });
+    assert.equal(stuBResults.status, 200);
+    assert.equal(stuBResults.body.results.length, 1);
+    assert.equal(stuBResults.body.results[0].marks.length, 1);
+    assert.equal(stuBResults.body.results[0].marks[0].studentId, studentB.studentId);
+    assert.equal(stuBResults.body.results[0].marks[0].marksObtained, 77);
+  });
+});

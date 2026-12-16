@@ -1,5 +1,8 @@
 # Person B system design · Academic services
 
+**Migration status.** Express defaults to MongoDB through Mongoose. First-party bcrypt/JWT login is implemented. PostgreSQL routes, the snapshot importer and legacy auth integrations still have callers. Verify the remaining setup, admissions and publication workflows before retiring their implementations. PostgreSQL instructions below apply to the legacy backend.
+
+
 **15 December 2026 · One school per deployment** · This design distinguishes the reviewed code from proposed interfaces. Use [Phases.md](Phases.md) for current milestones. The original operations portfolio remains paused.
 
 The first deliverable is an assigned teacher register backed by the real roster. The [owner boundaries](Architect.md) and [delivery gates](Phases.md) govern implementation. [Register](#register-transaction) · [Publication](#publication-and-results) · [Android](#teacher-android) · [Verification](#verification-findings)
@@ -104,8 +107,8 @@ Historical evidence from the 15 December 2026 review of `8c58c99`. Reproduce on 
 | `npm run build` | Failed. [SelectField.jsx](Frontend/src/components/ui/SelectField.jsx) is empty. Five consumers import its missing named export, including the signed-in shell. |
 | Running Vite proxy | `/admission` and `/health` returned 200. Signed-out requests to `/api/v1/auth/me` and `/api/v1/admissions/applications` returned 401. An HTML response alone does not establish a working form. |
 | Readiness | The sandboxed API returned 503 for both dependencies. A separate read-only run of the same Express app outside the sandbox returned 200 with both services healthy. |
-| Isolated SQL replay | In-memory PGlite 0.3.16 with PostgreSQL 17.5 ran each SQL file in its own transaction. Files 001–009 passed. [010](Backend/migrations/010_admissions_and_students.sql) failed with `42830`. The enrolment foreign key references `admission_applications(school_id, id)`, which lacks a matching unique key. |
-| Diagnostic replay | Adding only that missing unique key in memory allowed 010 to pass. [011](Backend/migrations/011_admissions_workflow.sql) then failed with `42703` on `previous_class`. It also reads legacy `students.email` and `students.phone` absent from 010. Migration 012 was never reached. |
+| Isolated SQL replay | In-memory PGlite 0.3.16 with PostgreSQL 17.5 ran each SQL file in its own transaction. Files 001–009 passed. [010](https://github.com/SimerdeepSingh4/school_erp/blob/bc3e299a4ba96ef514038d98a9b0235087b60f8f/Backend/migrations/010_admissions_and_students.sql) failed with `42830`. The enrolment foreign key references `admission_applications(school_id, id)`, which lacks a matching unique key. |
+| Diagnostic replay | Adding only that missing unique key in memory allowed 010 to pass. [011](https://github.com/SimerdeepSingh4/school_erp/blob/bc3e299a4ba96ef514038d98a9b0235087b60f8f/Backend/migrations/011_admissions_workflow.sql) then failed with `42703` on `previous_class`. It also reads legacy `students.email` and `students.phone` absent from 010. Migration 012 was never reached. |
 | Approval review | 011 makes `students.application_id` mandatory. The [student insert](Backend/src/modules/admissions/admissions.service.js) omits it. The [Phase 4 test file](Backend/test/phase4.integration.test.js) is empty. The signed-in conversion path remains unverified. |
 
 The backend integration suites run migrations and write records or objects. They require an isolated database and storage target. This review did not run them against the configured Neon environment, perform a clean install, exercise a signed-in browser or test Android.

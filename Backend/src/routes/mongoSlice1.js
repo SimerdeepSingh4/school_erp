@@ -1,0 +1,82 @@
+import { createPublicationsRouter } from "./publications.routes.js";
+import cookieParser from "cookie-parser";
+import cors from "cors";
+import express from "express";
+import config from "../config/config.js";
+import { checkMongoReady } from "../config/db.js";
+import { createMongoRequireAuth } from "../controllers/auth.controller.js";
+import { checkStorageReady } from "../integrations/storage.js";
+import { errorHandler, notFoundHandler, requestContext } from "../middleware/requestContext.js";
+import { createMongoAdminRouter } from "./admin.routes.js";
+import { createMongoAdmissionsRouter } from "./admissions.routes.js";
+import { createMongoAssessmentRouter } from "./assessment.routes.js";
+import { createMongoAttendanceRouter } from "./attendance.routes.js";
+import { createMongoAuthRouter } from "./auth.routes.js";
+import { createMongoInvitationRouter } from "./invitations.routes.js";
+import { createMongoProgressionRouter } from "./progression.routes.js";
+import { createMongoServicesRouter } from "./services.routes.js";
+import { createMongoSetupRouter } from "./setup.routes.js";
+import { createMongoStorageRouter } from "./storage.routes.js";
+import { createMongoStudentDashboardRouter } from "./studentDashboard.routes.js";
+import { createMongoStudentsRouter } from "./students.routes.js";
+import { createMongoTeacherRouter } from "./teacher.routes.js";
+import { createMongoTimetableRouter } from "./timetable.routes.js";
+
+export function createMongoApp({ verifyToken, provisionAuthUser, onResetTokenIssued } = {}) {
+  const app = express();
+  const requireAuth = createMongoRequireAuth({ verifyToken });
+  const identityAuth = createMongoRequireAuth({ verifyToken, identityOnly: true });
+
+  app.disable("x-powered-by");
+  app.use(requestContext);
+  app.use(cors({ origin: config.CORS_ORIGIN, credentials: true }));
+  app.use(cookieParser());
+  app.use(express.json({ limit: "2mb" }));
+
+  app.get("/health", (_req, res) => res.status(200).json({ status: "ok" }));
+  app.get("/ready", async (_req, res) => {
+    const [mongoCheck, storageCheck] = await Promise.allSettled([
+      checkMongoReady(5000),
+      checkStorageReady(5000),
+    ]);
+    const services = {
+      mongodb: mongoCheck.status === "fulfilled" ? "ok" : "unavailable",
+      objectStorage: storageCheck.status === "fulfilled" ? "ok" : "unavailable",
+    };
+    if (services.mongodb !== "ok" || services.objectStorage !== "ok") {
+      return res.status(503).json({ status: "unavailable", services });
+    }
+    return res.status(200).json({ status: "ready", services });
+  });
+
+  app.use(
+    "/api/v1/auth",
+    createMongoAuthRouter({
+      requireAuth: createMongoRequireAuth({ verifyToken, includeSchool: true }),
+      onResetTokenIssued,
+    }),
+  );
+  app.use("/api/v1/admin", createMongoAdminRouter({ requireAuth, provisionAuthUser }));
+  app.use("/api/v1/invitations", createMongoInvitationRouter({ requireAuth, identityAuth }));
+  app.use("/api/v1/storage", createMongoStorageRouter({ requireAuth }));
+  app.use("/api/v1/setup", createMongoSetupRouter({ requireAuth }));
+  app.use("/api/v1/admissions", createMongoAdmissionsRouter({ requireAuth }));
+  app.use("/api/v1/students", createMongoStudentsRouter({ requireAuth }));
+  app.use("/api/v1/teacher", createMongoTeacherRouter({ requireAuth }));
+  app.use("/api/v1/attendance", createMongoAttendanceRouter({ requireAuth, identityAuth }));
+  app.use("/api/v1/student", createMongoStudentDashboardRouter({ identityAuth }));
+  app.use("/api/v1/timetable", createMongoTimetableRouter({ requireAuth, identityAuth }));
+  app.use("/api/v1/assessment", createMongoAssessmentRouter({ requireAuth, identityAuth }));
+  app.use("/api/v1/progression", createMongoProgressionRouter({ requireAuth }));
+  app.use("/api/v1/services", createMongoServicesRouter({ requireAuth }));
+  app.use("/api/v1/student-services", createMongoServicesRouter({ requireAuth }));
+  app.use("/api/v1/academic", createMongoServicesRouter({ requireAuth }));
+  app.use("/api/v1/academics", createPublicationsRouter({ requireAuth, identityAuth }));
+  app.use("/api/v1/academics", createMongoServicesRouter({ requireAuth }));
+
+  app.use(notFoundHandler);
+  app.use(errorHandler);
+  return app;
+}
+
+export const createMongoSlice1App = createMongoApp;

@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { apiRequest } from "@/api/client.js";
-import { authClient } from "@/api/neonAuthClient.js";
-import { fetchJwtToken } from "@/api/authToken.js";
+import { activateAccount, loginWithPassword, signOut } from "@/api/auth.api.js";
 import { Button } from "@/components/ui/button.jsx";
 
 export function ActivationPage() {
@@ -16,22 +15,14 @@ export function ActivationPage() {
         className="grid gap-3"
         onSubmit={async (e) => {
           e.preventDefault();
-          const { email, password, name, kind, code, mode } = Object.fromEntries(
+          const { email, password, activationToken, kind, code, mode } = Object.fromEntries(
             new FormData(e.currentTarget),
           );
           setBusy(true);
           setLoans(null);
           try {
-            const result =
-              mode === "create"
-                ? await authClient.signUp.email({ name, email, password })
-                : await authClient.signIn.email({ email, password });
-            if (result.error) throw Error(result.error.message);
-            if (mode === "create") {
-              setMessage("Verify your email, then choose Sign in and enter your invitation code.");
-              return;
-            }
-            const token = await fetchJwtToken(authClient);
+            if (mode === "create") await activateAccount({ token: activationToken, password });
+            const token = await loginWithPassword({ email, password });
             if (mode !== "loans")
               await apiRequest("/api/v1/invitations/accept", {
                 method: "POST",
@@ -72,12 +63,10 @@ export function ActivationPage() {
           <select name="mode" value={mode} onChange={(e) => setMode(e.target.value)}>
             <option value="loans">View my student loans</option>
             <option value="login">Sign in</option>
-            <option value="create">Create account</option>
+            <option value="create">Set initial password</option>
           </select>
         </label>
-        <label>
-          Full name <input name="name" required={mode === "create"} />
-        </label>
+        {mode === "create" && <label>Account activation token <input name="activationToken" defaultValue={new URLSearchParams(window.location.search).get("token") || ""} required /></label>}
         <label>
           Invited email <input name="email" type="email" required />
         </label>
@@ -104,7 +93,7 @@ export function ActivationPage() {
             onClick={async () => {
               setLoans(null);
               setMessage("");
-              await authClient.signOut();
+              await signOut();
             }}
           >
             Sign out

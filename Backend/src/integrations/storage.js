@@ -1,75 +1,65 @@
-import { Files } from "files-sdk";
-import { neon } from "files-sdk/neon";
+﻿import { randomUUID } from "node:crypto";
+import { buffer } from "node:stream/consumers";
+import { finished } from "node:stream/promises";
+import mongoose from "mongoose";
+import { SignJWT, jwtVerify } from "jose";
 import config from "../config/config.js";
+import { connectMongo } from "../config/db.js";
+import { AppError } from "../middleware/requestContext.js";
 
-const files = new Files({
-  adapter: neon({
-    bucket: config.STORAGE_BUCKET,
-    endpoint: config.AWS_ENDPOINT_URL_S3,
-    region: config.AWS_REGION,
-    accessKeyId: config.AWS_ACCESS_KEY_ID,
-    secretAccessKey: config.AWS_SECRET_ACCESS_KEY,
-  }),
-});
-
-/**
- * Upload an object to the configured Neon Object Storage bucket.
- * @param {string} key
- * @param {Buffer|Uint8Array|string} body
- * @param {{ contentType?: string, cacheControl?: string }} [options]
- */
-export function uploadObject(key, body, options = {}) {
-  return files.upload(key, body, {
-    contentType: options.contentType || "application/octet-stream",
-    ...(options.cacheControl ? { cacheControl: options.cacheControl } : {}),
-  });
+async function bucket() {
+  return new mongoose.mongo.GridFSBucket(await connectMongo(), { bucketName: "uploads" });
 }
 
-/**
- * Download an object from Neon Object Storage as a Buffer.
- * @param {string} key
- * @returns {Promise<{ bytes: Buffer, contentType: string | undefined }>}
- */
+export async function uploadObject(key, bytes, { contentType = "application/octet-stream" } = {}) {
+  const store = await bucket();
+  const stream = store.openUploadStream(key, { metadata: { contentType } });
+  const done = finished(stream);
+  stream.end(bytes);
+  await done;
+  return { key };
+}
+
+async function findFile(store, key) {
+  return store.find({ filename: key }).sort({ uploadDate: -1 }).limit(1).next();
+}
+
 export async function downloadObject(key) {
-  const file = await files.download(key);
-  const bytes = Buffer.from(await file.arrayBuffer());
-  return {
-    bytes,
-    contentType: file.type || undefined,
-  };
+  const store = await bucket();
+  const file = await findFile(store, key);
+  if (!file) throw new AppError(404, "OBJECT_NOT_FOUND", "File unavailable.");
+  return { bytes: await buffer(store.openDownloadStream(file._id)), contentType: file.metadata?.contentType };
 }
 
-/**
- * Mint a presigned GET URL for a private Neon Object Storage object.
- * @param {string} key
- * @param {number} [expiresInSeconds]
- */
-export function getPresignedObjectUrl(key, expiresInSeconds = 3600) {
-  return files.url(key, { expiresIn: expiresInSeconds });
+export async function deleteObject(key) {
+  const store = await bucket();
+  const file = await findFile(store, key);
+  if (file) await store.delete(file._id);
 }
 
-/**
- * Check whether an object exists in Neon Object Storage.
- * @param {string} key
- */
-export function objectExists(key) {
-  return files.exists(key);
+export async function objectExists(key) {
+  return Boolean(await findFile(await bucket(), key));
 }
 
-/**
- * Delete an object from Neon Object Storage.
- * @param {string} key
- */
-export function deleteObject(key) {
-  return files.delete(key);
+const signingKey = new TextEncoder().encode(config.JWT_SECRET || randomUUID());
+export async function getPresignedObjectUrl(key, expiresInSeconds = 300) {
+  const token = await new SignJWT({ key }).setProtectedHeader({ alg: "HS256" })
+    .setAudience("erp-file-download").setExpirationTime(Math.floor(Date.now()/1000) + expiresInSeconds).sign(signingKey);
+  return "/api/v1/storage/download/" + token;
 }
 
-/**
- * Probe Neon Object Storage bucket connectivity with a bounded timeout.
- * @param {number} [timeoutMs]
- */
+export async function serveSignedDownload(req, res) {
+  let payload;
+  try {
+    ({ payload } = await jwtVerify(req.params.token, signingKey, { algorithms: ["HS256"], audience: "erp-file-download" }));
+  } catch {
+    throw new AppError(403, "INVALID_DOWNLOAD", "Download link is invalid or expired.");
+  }
+  const { bytes } = await downloadObject(payload.key);
+  res.set({ "Cache-Control": "private, no-store", "Content-Disposition": "attachment", "X-Content-Type-Options": "nosniff" }).type("application/octet-stream").send(bytes);
+}
+
 export async function checkStorageReady(timeoutMs = 3000) {
-  await files.list({ limit: 1, timeout: timeoutMs });
+  const db = await connectMongo();
+  await db.collection("uploads.files").findOne({}, { projection: { _id: 1 }, maxTimeMS: timeoutMs });
 }
-
-export default files;

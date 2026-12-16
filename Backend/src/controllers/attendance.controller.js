@@ -1,0 +1,1137 @@
+import crypto from "node:crypto";
+import {
+  AcademicSession,
+  AttendanceDraft,
+  AttendanceMark,
+  AttendanceMarkHistory,
+  AttendanceOperation,
+  AuditEvent,
+  ClassRegister,
+  GuardianLink,
+  School,
+  SchoolClass,
+  Section,
+  StaffIdentity,
+  Student,
+  StudentAccess,
+  StudentEnrolment,
+  StudentPlacement,
+  TeacherAssignment,
+  TeacherAttendancePermission,
+} from "../models/index.js";
+import { nextId, withMongoTransaction } from "../config/db.js";
+import { AppError } from "../middleware/requestContext.js";
+
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const MONTH_RE = /^\d{4}-\d{2}$/;
+const VALID_MARKS = new Set(["present", "absent", "late", "excused"]);
+
+function assertNonEmpty(raw, field) {
+  const value = typeof raw === "string" ? raw.trim() : "";
+  if (!value) {
+    throw new AppError(400, "VALIDATION_ERROR", `${field} is required.`, [
+      { field, message: "Must be a non-empty string." },
+    ]);
+  }
+  return value;
+}
+
+function assertDate(raw, field) {
+  const value = typeof raw === "string" ? raw.trim() : "";
+  if (!ISO_DATE_RE.test(value)) {
+    throw new AppError(400, "VALIDATION_ERROR", `Invalid ${field}.`, [
+      { field, message: "Must be YYYY-MM-DD." },
+    ]);
+  }
+  return value;
+}
+
+function assertMonth(raw, field) {
+  const value = typeof raw === "string" ? raw.trim() : "";
+  if (!MONTH_RE.test(value)) {
+    throw new AppError(400, "VALIDATION_ERROR", `Invalid ${field}.`, [
+      { field, message: "Must be YYYY-MM." },
+    ]);
+  }
+  return value;
+}
+
+function normalizeRecords(records) {
+  if (!Array.isArray(records) || records.length === 0) {
+    throw new AppError(400, "VALIDATION_ERROR", "records must be a non-empty array.");
+  }
+  return records.map((r, index) => {
+    const mark = typeof r?.mark === "string" ? r.mark.trim() : "";
+    if (!VALID_MARKS.has(mark)) {
+      throw new AppError(400, "VALIDATION_ERROR", `Invalid mark at records[${index}].`, [
+        { field: `records[${index}].mark`, message: "Must be present, absent, late, or excused." },
+      ]);
+    }
+    return {
+      placementId: r?.placementId ? String(r.placementId).trim() : null,
+      enrolmentId: r?.enrolmentId ? String(r.enrolmentId).trim() : null,
+      studentId: r?.studentId ? String(r.studentId).trim() : null,
+      mark,
+      note: typeof r?.note === "string" ? r.note.trim() : "",
+    };
+  });
+}
+
+function hashPayload(payload) {
+  return crypto.createHash("sha256").update(JSON.stringify(payload)).digest("hex");
+}
+
+async function resolveSectionContext({ schoolId, sectionId, academicSessionId }, session = null) {
+  const filter = { id: sectionId, schoolId };
+  if (academicSessionId) filter.academicSessionId = academicSessionId;
+  const sec = await Section.findOne(filter, null, session ? { session } : undefined).lean();
+  if (!sec) {
+    throw new AppError(404, "SECTION_NOT_FOUND", "Section not found.");
+  }
+  return sec;
+}
+
+async function assertTeacherAssigned({ schoolId, appUserId, section, schoolDate }, session = null) {
+  const staff = await StaffIdentity.findOne(
+    { schoolId, appUserId, isActive: true },
+    null,
+    session ? { session } : undefined,
+  ).lean();
+  if (!staff) {
+    throw new AppError(403, "TEACHER_ASSIGNMENT_REQUIRED", "No active staff identity for teacher.");
+  }
+
+  const assignment = await TeacherAssignment.findOne(
+    {
+      schoolId,
+      staffIdentityId: staff.id,
+      academicSessionId: section.academicSessionId,
+      classId: section.classId,
+      sectionId: section.id,
+      isActive: true,
+      $and: [
+        { $or: [{ startsOn: null }, { startsOn: { $lte: schoolDate } }] },
+        { $or: [{ endsOn: null }, { endsOn: { $gte: schoolDate } }] },
+      ],
+    },
+    null,
+    session ? { session } : undefined,
+  ).lean();
+
+  if (!assignment) {
+    throw new AppError(
+      403,
+      "TEACHER_ASSIGNMENT_REQUIRED",
+      "You are not assigned to this section on the requested date.",
+    );
+  }
+
+  return staff;
+}
+
+async function loadDatedPlacementsWithStudents({ schoolId, section, schoolDate }, session = null) {
+  const placements = await StudentPlacement.find(
+    {
+      schoolId,
+      sessionId: section.academicSessionId,
+      classId: section.classId,
+      sectionId: section.id,
+      startsOn: { $lte: schoolDate },
+      $or: [{ endsBefore: null }, { endsBefore: { $gt: schoolDate } }],
+    },
+    null,
+    session ? { session } : undefined,
+  )
+    .sort({ id: 1 })
+    .lean();
+
+  if (placements.length === 0) return [];
+
+  const enrolmentIds = placements.map((p) => p.enrolmentId);
+  const enrolments = await StudentEnrolment.find(
+    { schoolId, id: { $in: enrolmentIds } },
+    null,
+    session ? { session } : undefined,
+  ).lean();
+  const enrolmentMap = new Map(enrolments.map((e) => [e.id, e]));
+
+  const studentIds = [...new Set(enrolments.map((e) => e.studentId))];
+  const students = await Student.find(
+    { schoolId, id: { $in: studentIds } },
+    {
+      _id: 0,
+      id: 1,
+      admissionNumber: 1,
+      fullName: 1,
+      dateOfBirth: 1,
+      gender: 1,
+    },
+    session ? { session } : undefined,
+  ).lean();
+  const studentMap = new Map(students.map((s) => [s.id, s]));
+
+  return placements
+    .map((p) => {
+      const enr = enrolmentMap.get(p.enrolmentId);
+      const stu = enr ? studentMap.get(enr.studentId) : null;
+      if (!enr || !stu) return null;
+      return {
+        placementId: p.id,
+        enrolmentId: enr.id,
+        studentId: stu.id,
+        admissionNumber: stu.admissionNumber,
+        fullName: stu.fullName,
+        startsOn: p.startsOn,
+        endsBefore: p.endsBefore,
+      };
+    })
+    .filter(Boolean)
+    .sort((a, b) => a.fullName.localeCompare(b.fullName));
+}
+
+function matchRecordToRoster(roster, record) {
+  if (record.placementId) {
+    return roster.find((r) => r.placementId === record.placementId) ?? null;
+  }
+  if (record.enrolmentId) {
+    return roster.find((r) => r.enrolmentId === record.enrolmentId) ?? null;
+  }
+  if (record.studentId) {
+    return roster.find((r) => r.studentId === record.studentId) ?? null;
+  }
+  return null;
+}
+
+async function buildRegisterPayload({ schoolId, section, schoolDate, authorUserId = null }) {
+  const roster = await loadDatedPlacementsWithStudents({ schoolId, section, schoolDate });
+  const register = await ClassRegister.findOne({
+    schoolId,
+    sessionId: section.academicSessionId,
+    classId: section.classId,
+    sectionId: section.id,
+    schoolDate,
+  }).lean();
+
+  const marks = register
+    ? await AttendanceMark.find({ schoolId, registerId: register.id }).lean()
+    : [];
+  const markByPlacement = new Map(marks.map((m) => [m.placementId, m]));
+
+  const draft = authorUserId
+    ? await AttendanceDraft.findOne({
+        schoolId,
+        sessionId: section.academicSessionId,
+        sectionId: section.id,
+        schoolDate,
+        authorUserId,
+      }).lean()
+    : null;
+
+  return {
+    section,
+    schoolDate,
+    register: register ?? {
+      id: null,
+      revision: 0,
+      schoolDate,
+      sectionId: section.id,
+      classId: section.classId,
+      sessionId: section.academicSessionId,
+    },
+    students: roster.map((r) => {
+      const m = markByPlacement.get(r.placementId);
+      return {
+        ...r,
+        mark: m?.mark ?? null,
+        note: m?.note ?? "",
+        markId: m?.id ?? null,
+        markedBy: m?.markedBy ?? null,
+        updatedBy: m?.updatedBy ?? null,
+      };
+    }),
+    draft: draft ?? null,
+  };
+}
+
+export async function getTeacherAttendanceRegister(req, res) {
+  const schoolId = req.actor.schoolId;
+  const sectionId = assertNonEmpty(String(req.query?.sectionId ?? ""), "sectionId");
+  const academicSessionId = req.query?.academicSessionId
+    ? String(req.query.academicSessionId).trim()
+    : undefined;
+  const schoolDate = req.query?.date
+    ? assertDate(req.query.date, "date")
+    : new Date().toISOString().slice(0, 10);
+
+  const section = await resolveSectionContext({ schoolId, sectionId, academicSessionId });
+  await assertTeacherAssigned({ schoolId, appUserId: req.actor.appUserId, section, schoolDate });
+
+  const payload = await buildRegisterPayload({
+    schoolId,
+    section,
+    schoolDate,
+    authorUserId: req.actor.appUserId,
+  });
+  res.json(payload);
+}
+
+export async function saveTeacherDraft(req, res) {
+  const schoolId = req.actor.schoolId;
+  const sectionId = assertNonEmpty(String(req.body?.sectionId ?? ""), "sectionId");
+  const academicSessionId = req.body?.academicSessionId
+    ? String(req.body.academicSessionId).trim()
+    : undefined;
+  const schoolDate = req.body?.date
+    ? assertDate(req.body.date, "date")
+    : new Date().toISOString().slice(0, 10);
+  const entries = normalizeRecords(req.body?.entries);
+
+  const section = await resolveSectionContext({ schoolId, sectionId, academicSessionId });
+  await assertTeacherAssigned({ schoolId, appUserId: req.actor.appUserId, section, schoolDate });
+
+  const roster = await loadDatedPlacementsWithStudents({ schoolId, section, schoolDate });
+  const normalizedEntries = entries.map((entry) => {
+    const matched = matchRecordToRoster(roster, entry);
+    if (!matched) {
+      throw new AppError(
+        400,
+        "UNRELATED_ENROLMENT",
+        "Draft contains a student or enrolment not placed in this section on the given date.",
+      );
+    }
+    return {
+      placementId: matched.placementId,
+      enrolmentId: matched.enrolmentId,
+      studentId: matched.studentId,
+      mark: entry.mark,
+      note: entry.note,
+    };
+  });
+
+  const existing = await AttendanceDraft.findOne({
+    schoolId,
+    sessionId: section.academicSessionId,
+    sectionId: section.id,
+    schoolDate,
+    authorUserId: req.actor.appUserId,
+  }).lean();
+  const draftId = existing ? existing.id : await nextId("attendance_drafts");
+
+  const draft = await AttendanceDraft.findOneAndUpdate(
+    {
+      schoolId,
+      sessionId: section.academicSessionId,
+      sectionId: section.id,
+      schoolDate,
+      authorUserId: req.actor.appUserId,
+    },
+    {
+      $setOnInsert: { id: draftId, classId: section.classId },
+      $set: { entries: normalizedEntries, updatedAt: new Date() },
+    },
+    { upsert: true, returnDocument: "after" },
+  ).lean();
+
+  res.json({ draft });
+}
+
+async function submitRegisterInternal({
+  schoolId,
+  actorUserId,
+  sectionId,
+  academicSessionId,
+  schoolDate,
+  rawRecords,
+  expectedRevision,
+  operationKey,
+  requireTeacherAssignment,
+}) {
+  const records = normalizeRecords(rawRecords);
+  const requestHash = hashPayload({
+    sectionId,
+    academicSessionId: academicSessionId ?? null,
+    schoolDate,
+    expectedRevision: expectedRevision ?? null,
+    records,
+  });
+
+  if (operationKey) {
+    const existingOp = await AttendanceOperation.findOne({ schoolId, operationKey }).lean();
+    if (existingOp) {
+      if (existingOp.requestHash !== requestHash) {
+        throw new AppError(
+          409,
+          "IDEMPOTENCY_CONFLICT",
+          "Operation key already used with a different attendance payload.",
+        );
+      }
+      return { ...existingOp.responseBody, deduplicated: true };
+    }
+  }
+
+  const result = await withMongoTransaction(async (session) => {
+    if (operationKey) {
+      const existingOpInTx = await AttendanceOperation.findOne({ schoolId, operationKey }, null, {
+        session,
+      }).lean();
+      if (existingOpInTx) {
+        if (existingOpInTx.requestHash !== requestHash) {
+          throw new AppError(
+            409,
+            "IDEMPOTENCY_CONFLICT",
+            "Operation key already used with a different attendance payload.",
+          );
+        }
+        return { ...existingOpInTx.responseBody, deduplicated: true };
+      }
+    }
+
+    const section = await resolveSectionContext(
+      { schoolId, sectionId, academicSessionId },
+      session,
+    );
+    if (requireTeacherAssignment) {
+      await assertTeacherAssigned(
+        { schoolId, appUserId: actorUserId, section, schoolDate },
+        session,
+      );
+    }
+
+    const roster = await loadDatedPlacementsWithStudents(
+      { schoolId, section, schoolDate },
+      session,
+    );
+    const resolvedRecords = records.map((rec) => {
+      const matched = matchRecordToRoster(roster, rec);
+      if (!matched) {
+        throw new AppError(
+          400,
+          "UNRELATED_ENROLMENT",
+          "Attendance payload includes an unrelated student or enrolment for this section and date.",
+        );
+      }
+      return { ...matched, mark: rec.mark, note: rec.note };
+    });
+
+    let register = await ClassRegister.findOne(
+      {
+        schoolId,
+        sessionId: section.academicSessionId,
+        classId: section.classId,
+        sectionId: section.id,
+        schoolDate,
+      },
+      null,
+      { session },
+    );
+
+    const currentRevision = register ? register.revision : 0;
+    if (expectedRevision !== undefined && expectedRevision !== null) {
+      const expectedNum = Number(expectedRevision);
+      if (!Number.isInteger(expectedNum) || expectedNum !== currentRevision) {
+        throw new AppError(
+          409,
+          "STALE_REVISION",
+          `Register revision mismatch: expected ${expectedRevision}, current is ${currentRevision}.`,
+        );
+      }
+    }
+
+    const now = new Date();
+    if (!register) {
+      const regId = await nextId("class_registers", session);
+      const [createdReg] = await ClassRegister.create(
+        [
+          {
+            id: regId,
+            schoolId,
+            sessionId: section.academicSessionId,
+            classId: section.classId,
+            sectionId: section.id,
+            schoolDate,
+            revision: 1,
+            submittedBy: actorUserId,
+            submittedAt: now,
+            createdAt: now,
+            updatedAt: now,
+          },
+        ],
+        { session },
+      );
+      register = createdReg;
+    } else {
+      register.revision += 1;
+      register.submittedBy = register.submittedBy ?? actorUserId;
+      register.submittedAt = register.submittedAt ?? now;
+      register.updatedAt = now;
+      await register.save({ session });
+    }
+
+    const savedMarks = [];
+    for (const item of resolvedRecords) {
+      const existingMark = await AttendanceMark.findOne(
+        { schoolId, registerId: register.id, placementId: item.placementId },
+        null,
+        { session },
+      );
+
+      let markDoc;
+      if (!existingMark) {
+        const markId = await nextId("attendance_marks", session);
+        const [createdMark] = await AttendanceMark.create(
+          [
+            {
+              id: markId,
+              schoolId,
+              registerId: register.id,
+              sessionId: section.academicSessionId,
+              classId: section.classId,
+              sectionId: section.id,
+              schoolDate,
+              placementId: item.placementId,
+              enrolmentId: item.enrolmentId,
+              studentId: item.studentId,
+              mark: item.mark,
+              note: item.note,
+              markedBy: actorUserId,
+              markedAt: now,
+              updatedBy: actorUserId,
+              updatedAt: now,
+            },
+          ],
+          { session },
+        );
+        markDoc = createdMark;
+
+        const histId = await nextId("attendance_mark_history", session);
+        await AttendanceMarkHistory.create(
+          [
+            {
+              id: histId,
+              schoolId,
+              registerId: register.id,
+              markId: createdMark.id,
+              placementId: item.placementId,
+              studentId: item.studentId,
+              schoolDate,
+              previousMark: null,
+              nextMark: item.mark,
+              previousAuthorId: null,
+              changedBy: actorUserId,
+              reason: "initial_submit",
+              operationType: "submit",
+              createdAt: now,
+            },
+          ],
+          { session },
+        );
+      } else {
+        const previousMark = existingMark.mark;
+        const previousAuthorId = existingMark.updatedBy ?? existingMark.markedBy;
+        existingMark.mark = item.mark;
+        existingMark.note = item.note;
+        existingMark.updatedBy = actorUserId;
+        existingMark.updatedAt = now;
+        await existingMark.save({ session });
+        markDoc = existingMark;
+
+        const histId = await nextId("attendance_mark_history", session);
+        await AttendanceMarkHistory.create(
+          [
+            {
+              id: histId,
+              schoolId,
+              registerId: register.id,
+              markId: existingMark.id,
+              placementId: item.placementId,
+              studentId: item.studentId,
+              schoolDate,
+              previousMark,
+              nextMark: item.mark,
+              previousAuthorId,
+              changedBy: actorUserId,
+              reason: "resubmit",
+              operationType: "submit",
+              createdAt: now,
+            },
+          ],
+          { session },
+        );
+      }
+      savedMarks.push(markDoc.toObject());
+    }
+
+    await AttendanceDraft.deleteMany(
+      {
+        schoolId,
+        sessionId: section.academicSessionId,
+        sectionId: section.id,
+        schoolDate,
+        authorUserId: actorUserId,
+      },
+      { session },
+    );
+
+    const auditId = await nextId("audit_events", session);
+    await AuditEvent.create(
+      [
+        {
+          id: auditId,
+          schoolId,
+          actorUserId,
+          action: "attendance.register_submitted",
+          targetType: "class_register",
+          targetId: register.id,
+          metadata: {
+            sectionId: section.id,
+            schoolDate,
+            revision: register.revision,
+            markCount: savedMarks.length,
+          },
+          createdAt: now,
+        },
+      ],
+      { session },
+    );
+
+    const responseBody = {
+      register: register.toObject(),
+      marks: savedMarks,
+      deduplicated: false,
+    };
+
+    if (operationKey) {
+      await AttendanceOperation.create(
+        [
+          {
+            schoolId,
+            operationKey,
+            requestHash,
+            registerId: register.id,
+            revision: register.revision,
+            responseBody,
+            createdAt: now,
+          },
+        ],
+        { session },
+      );
+    }
+
+    return responseBody;
+  });
+
+  return result;
+}
+
+export async function submitTeacherAttendance(req, res) {
+  const schoolId = req.actor.schoolId;
+  const sectionId = assertNonEmpty(String(req.body?.sectionId ?? ""), "sectionId");
+  const academicSessionId = req.body?.academicSessionId
+    ? String(req.body.academicSessionId).trim()
+    : undefined;
+  const schoolDate = req.body?.date
+    ? assertDate(req.body.date, "date")
+    : new Date().toISOString().slice(0, 10);
+  const operationKey = req.body?.operationKey
+    ? String(req.body.operationKey).trim()
+    : req.headers["idempotency-key"]
+      ? String(req.headers["idempotency-key"]).trim()
+      : null;
+
+  const result = await submitRegisterInternal({
+    schoolId,
+    actorUserId: req.actor.appUserId,
+    sectionId,
+    academicSessionId,
+    schoolDate,
+    rawRecords: req.body?.records,
+    expectedRevision: req.body?.expectedRevision,
+    operationKey,
+    requireTeacherAssignment: true,
+  });
+
+  res.status(200).json(result);
+}
+
+export async function getAdminAttendanceRegister(req, res) {
+  const schoolId = req.actor.schoolId;
+  const sectionId = assertNonEmpty(String(req.query?.sectionId ?? ""), "sectionId");
+  const academicSessionId = req.query?.academicSessionId
+    ? String(req.query.academicSessionId).trim()
+    : undefined;
+  const schoolDate = req.query?.date
+    ? assertDate(req.query.date, "date")
+    : new Date().toISOString().slice(0, 10);
+
+  const section = await resolveSectionContext({ schoolId, sectionId, academicSessionId });
+  const payload = await buildRegisterPayload({ schoolId, section, schoolDate });
+  const history = payload.register.id
+    ? await AttendanceMarkHistory.find({ schoolId, registerId: payload.register.id })
+        .sort({ createdAt: 1, id: 1 })
+        .lean()
+    : [];
+
+  res.json({ ...payload, history });
+}
+
+export async function submitAdminAttendance(req, res) {
+  const schoolId = req.actor.schoolId;
+  const sectionId = assertNonEmpty(String(req.body?.sectionId ?? ""), "sectionId");
+  const academicSessionId = req.body?.academicSessionId
+    ? String(req.body.academicSessionId).trim()
+    : undefined;
+  const schoolDate = req.body?.date
+    ? assertDate(req.body.date, "date")
+    : new Date().toISOString().slice(0, 10);
+  const operationKey = req.body?.operationKey
+    ? String(req.body.operationKey).trim()
+    : req.headers["idempotency-key"]
+      ? String(req.headers["idempotency-key"]).trim()
+      : null;
+
+  const result = await submitRegisterInternal({
+    schoolId,
+    actorUserId: req.actor.appUserId,
+    sectionId,
+    academicSessionId,
+    schoolDate,
+    rawRecords: req.body?.records,
+    expectedRevision: req.body?.expectedRevision,
+    operationKey,
+    requireTeacherAssignment: false,
+  });
+
+  res.status(201).json(result);
+}
+
+export async function correctAdminAttendance(req, res) {
+  const schoolId = req.actor.schoolId;
+  const registerId = assertNonEmpty(String(req.params?.registerId ?? ""), "registerId");
+  const reason = assertNonEmpty(req.body?.reason, "reason");
+  const updates = normalizeRecords(req.body?.updates);
+  const expectedRevision = req.body?.expectedRevision;
+
+  const result = await withMongoTransaction(async (session) => {
+    const register = await ClassRegister.findOne({ id: registerId, schoolId }, null, { session });
+    if (!register) {
+      throw new AppError(404, "REGISTER_NOT_FOUND", "Attendance register not found.");
+    }
+    if (expectedRevision !== undefined && expectedRevision !== null) {
+      const expectedNum = Number(expectedRevision);
+      if (!Number.isInteger(expectedNum) || expectedNum !== register.revision) {
+        throw new AppError(
+          409,
+          "STALE_REVISION",
+          `Register revision mismatch: expected ${expectedRevision}, current is ${register.revision}.`,
+        );
+      }
+    }
+
+    const existingMarks = await AttendanceMark.find({ schoolId, registerId: register.id }, null, {
+      session,
+    });
+    const markByPlacement = new Map(existingMarks.map((m) => [m.placementId, m]));
+    const markByStudent = new Map(existingMarks.map((m) => [m.studentId, m]));
+    const markByEnrolment = new Map(existingMarks.map((m) => [m.enrolmentId, m]));
+
+    const now = new Date();
+    const historyEntries = [];
+    const updatedMarks = [];
+
+    for (const upd of updates) {
+      const target =
+        (upd.placementId && markByPlacement.get(upd.placementId)) ||
+        (upd.enrolmentId && markByEnrolment.get(upd.enrolmentId)) ||
+        (upd.studentId && markByStudent.get(upd.studentId)) ||
+        null;
+      if (!target) {
+        throw new AppError(
+          400,
+          "MARK_NOT_FOUND",
+          "Correction target mark was not found in this register.",
+        );
+      }
+
+      const previousMark = target.mark;
+      const previousAuthorId = target.markedBy;
+      // Retain original markedBy/markedAt; update current mark + updatedBy/updatedAt
+      target.mark = upd.mark;
+      if (upd.note !== undefined) target.note = upd.note;
+      target.updatedBy = req.actor.appUserId;
+      target.updatedAt = now;
+      await target.save({ session });
+      updatedMarks.push(target.toObject());
+
+      const histId = await nextId("attendance_mark_history", session);
+      const [hist] = await AttendanceMarkHistory.create(
+        [
+          {
+            id: histId,
+            schoolId,
+            registerId: register.id,
+            markId: target.id,
+            placementId: target.placementId,
+            studentId: target.studentId,
+            schoolDate: register.schoolDate,
+            previousMark,
+            nextMark: upd.mark,
+            previousAuthorId,
+            changedBy: req.actor.appUserId,
+            reason,
+            operationType: "correction",
+            createdAt: now,
+          },
+        ],
+        { session },
+      );
+      historyEntries.push(hist.toObject());
+    }
+
+    register.revision += 1;
+    register.lastCorrectedBy = req.actor.appUserId;
+    register.lastCorrectedAt = now;
+    register.updatedAt = now;
+    await register.save({ session });
+
+    const auditId = await nextId("audit_events", session);
+    await AuditEvent.create(
+      [
+        {
+          id: auditId,
+          schoolId,
+          actorUserId: req.actor.appUserId,
+          action: "attendance.register_corrected",
+          targetType: "class_register",
+          targetId: register.id,
+          metadata: { reason, revision: register.revision, updateCount: updatedMarks.length },
+          createdAt: now,
+        },
+      ],
+      { session },
+    );
+
+    return {
+      register: register.toObject(),
+      marks: updatedMarks,
+      history: historyEntries,
+    };
+  });
+
+  res.json(result);
+}
+
+export async function listTeacherPermissions(req, res) {
+  const filter = { schoolId: req.actor.schoolId, revokedAt: null };
+  if (req.query?.academicSessionId) {
+    filter.sessionId = String(req.query.academicSessionId).trim();
+  }
+  const permissions = await TeacherAttendancePermission.find(filter).sort({ id: -1 }).lean();
+  res.json({ permissions });
+}
+
+export async function grantTeacherPermission(req, res) {
+  const schoolId = req.actor.schoolId;
+  const sectionId = assertNonEmpty(String(req.body?.sectionId ?? ""), "sectionId");
+  const classId = assertNonEmpty(String(req.body?.classId ?? ""), "classId");
+  const academicSessionId = req.body?.academicSessionId
+    ? String(req.body.academicSessionId).trim()
+    : undefined;
+  const schoolDate = assertDate(req.body?.date, "date");
+
+  const section = await resolveSectionContext({ schoolId, sectionId, academicSessionId });
+  if (section.classId !== classId) {
+    throw new AppError(400, "VALIDATION_ERROR", "classId does not match section.");
+  }
+
+  const id = await nextId("teacher_attendance_permissions");
+  const permission = await TeacherAttendancePermission.create({
+    id,
+    schoolId,
+    sessionId: section.academicSessionId,
+    classId,
+    sectionId,
+    schoolDate,
+    grantedBy: req.actor.appUserId,
+    createdAt: new Date(),
+  });
+
+  res.status(201).json({ permission: permission.toObject() });
+}
+
+export async function revokeTeacherPermission(req, res) {
+  const schoolId = req.actor.schoolId;
+  const permissionId = assertNonEmpty(String(req.params?.permissionId ?? ""), "permissionId");
+
+  const permission = await TeacherAttendancePermission.findOneAndUpdate(
+    { id: permissionId, schoolId, revokedAt: null },
+    { $set: { revokedAt: new Date(), revokedBy: req.actor.appUserId } },
+    { returnDocument: "after" },
+  ).lean();
+
+  if (!permission) {
+    throw new AppError(404, "PERMISSION_NOT_FOUND", "Teacher attendance permission not found.");
+  }
+  res.json({ permission });
+}
+
+export async function getDailyAttendanceReport(req, res) {
+  const schoolId = req.actor.schoolId;
+  const schoolDate = req.query?.date
+    ? assertDate(req.query.date, "date")
+    : new Date().toISOString().slice(0, 10);
+
+  const regFilter = { schoolId, schoolDate };
+  if (req.query?.academicSessionId)
+    regFilter.sessionId = String(req.query.academicSessionId).trim();
+  if (req.query?.classId) regFilter.classId = String(req.query.classId).trim();
+  if (req.query?.sectionId) regFilter.sectionId = String(req.query.sectionId).trim();
+
+  const registers = await ClassRegister.find(regFilter).sort({ classId: 1, sectionId: 1 }).lean();
+  const registerIds = registers.map((r) => r.id);
+  const marks = registerIds.length
+    ? await AttendanceMark.find({ schoolId, registerId: { $in: registerIds } }).lean()
+    : [];
+
+  const countsByRegister = new Map();
+  for (const m of marks) {
+    const bucket = countsByRegister.get(m.registerId) ?? {
+      present: 0,
+      absent: 0,
+      late: 0,
+      excused: 0,
+      total: 0,
+    };
+    bucket[m.mark] = (bucket[m.mark] ?? 0) + 1;
+    bucket.total += 1;
+    countsByRegister.set(m.registerId, bucket);
+  }
+
+  res.json({
+    rows: registers.map((r) => ({
+      registerId: r.id,
+      sessionId: r.sessionId,
+      classId: r.classId,
+      sectionId: r.sectionId,
+      schoolDate: r.schoolDate,
+      revision: r.revision,
+      ...(countsByRegister.get(r.id) ?? {
+        present: 0,
+        absent: 0,
+        late: 0,
+        excused: 0,
+        total: 0,
+      }),
+    })),
+  });
+}
+
+export async function getMonthlyStudentReport(req, res) {
+  const schoolId = req.actor.schoolId;
+  const academicSessionId = assertNonEmpty(
+    String(req.query?.academicSessionId ?? ""),
+    "academicSessionId",
+  );
+  const sectionId = assertNonEmpty(String(req.query?.sectionId ?? ""), "sectionId");
+  const month = assertMonth(req.query?.month, "month");
+
+  const start = `${month}-01`;
+  const end = `${month}-31`;
+
+  const marks = await AttendanceMark.find({
+    schoolId,
+    sessionId: academicSessionId,
+    sectionId,
+    schoolDate: { $gte: start, $lte: end },
+  }).lean();
+
+  const byStudent = new Map();
+  for (const m of marks) {
+    const entry = byStudent.get(m.studentId) ?? {
+      studentId: m.studentId,
+      present: 0,
+      absent: 0,
+      late: 0,
+      excused: 0,
+      totalMarked: 0,
+    };
+    entry[m.mark] += 1;
+    entry.totalMarked += 1;
+    byStudent.set(m.studentId, entry);
+  }
+
+  const studentIds = [...byStudent.keys()];
+  const students = studentIds.length
+    ? await Student.find({ schoolId, id: { $in: studentIds } })
+        .select({ _id: 0, id: 1, fullName: 1, admissionNumber: 1 })
+        .lean()
+    : [];
+  const studentMap = new Map(students.map((s) => [s.id, s]));
+
+  res.json({
+    students: [...byStudent.values()].map((row) => ({
+      ...row,
+      fullName: studentMap.get(row.studentId)?.fullName ?? null,
+      admissionNumber: studentMap.get(row.studentId)?.admissionNumber ?? null,
+    })),
+  });
+}
+
+async function resolveCurrentStudentForSubject(subject) {
+  const access = await StudentAccess.findOne({
+    authSubject: subject,
+    activatedAt: { $ne: null },
+    revokedAt: null,
+  }).lean();
+  if (!access) return null;
+
+  const student = await Student.findOne({
+    schoolId: access.schoolId,
+    id: access.studentId,
+  }).lean();
+  if (!student) return null;
+
+  const enrolment = await StudentEnrolment.findOne({
+    schoolId: access.schoolId,
+    studentId: student.id,
+    status: "active",
+  })
+    .sort({ enrolledAt: -1 })
+    .lean();
+  if (!enrolment) return null;
+
+  const placement = await StudentPlacement.findOne({
+    schoolId: access.schoolId,
+    enrolmentId: enrolment.id,
+    endsBefore: null,
+  })
+    .sort({ startsOn: -1, id: -1 })
+    .lean();
+  if (!placement) return null;
+
+  const [school, session, cls, section] = await Promise.all([
+    School.findOne({ id: access.schoolId }).lean(),
+    AcademicSession.findOne({ schoolId: access.schoolId, id: placement.sessionId }).lean(),
+    SchoolClass.findOne({ schoolId: access.schoolId, id: placement.classId }).lean(),
+    Section.findOne({ schoolId: access.schoolId, id: placement.sectionId }).lean(),
+  ]);
+
+  return {
+    access,
+    student,
+    enrolment,
+    placement,
+    school,
+    session,
+    cls,
+    section,
+  };
+}
+
+export async function getStudentMe(req, res) {
+  const resolved = await resolveCurrentStudentForSubject(req.identity.subject);
+  if (!resolved) {
+    throw new AppError(
+      403,
+      "STUDENT_ACCESS_REQUIRED",
+      "An activated student account with a current placement is required.",
+    );
+  }
+  res.set("Cache-Control", "no-store").json({
+    user: {
+      id: resolved.student.id,
+      fullName: resolved.student.fullName,
+      admissionNumber: resolved.student.admissionNumber,
+      school: resolved.school?.name ?? null,
+      session: resolved.session?.name ?? null,
+      class: resolved.cls?.name ?? null,
+      section: resolved.section?.name ?? null,
+    },
+  });
+}
+
+export async function getStudentDashboard(req, res) {
+  const resolved = await resolveCurrentStudentForSubject(req.identity.subject);
+  if (!resolved) {
+    throw new AppError(
+      403,
+      "STUDENT_ACCESS_REQUIRED",
+      "An activated student account with a current placement is required.",
+    );
+  }
+
+  const today = new Date().toISOString().slice(0, 10);
+  const marks = await AttendanceMark.find({
+    schoolId: resolved.access.schoolId,
+    studentId: resolved.student.id,
+    sessionId: resolved.placement.sessionId,
+  })
+    .sort({ schoolDate: -1 })
+    .limit(10)
+    .lean();
+
+  res.set("Cache-Control", "no-store").json({
+    student: {
+      id: resolved.student.id,
+      fullName: resolved.student.fullName,
+      admissionNumber: resolved.student.admissionNumber,
+      school: resolved.school?.name ?? null,
+      session: resolved.session?.name ?? null,
+      class: resolved.cls?.name ?? null,
+      section: resolved.section?.name ?? null,
+    },
+    today,
+    attendance: marks.map((m) => ({
+      date: m.schoolDate,
+      mark: m.mark,
+      sectionId: m.sectionId,
+    })),
+    timetable: [],
+    notices: [],
+    results: null,
+  });
+}
+
+export async function getOwnAttendance(req, res) {
+  const subject = req.identity?.subject ?? req.actor?.authSubject;
+  const role = req.actor?.roles?.includes("student")
+    ? "student"
+    : req.actor?.roles?.includes("parent")
+      ? "parent"
+      : null;
+
+  if (role === "parent") {
+    const today = new Date().toISOString().slice(0, 10);
+    const links = await GuardianLink.find({
+      schoolId: req.actor.schoolId,
+      authSubject: subject,
+      activatedAt: { $ne: null },
+      revokedAt: null,
+      expiresOn: { $gte: today },
+    }).lean();
+    const studentIds = links.map((l) => l.studentId);
+    const marks = studentIds.length
+      ? await AttendanceMark.find({
+          schoolId: req.actor.schoolId,
+          studentId: { $in: studentIds },
+        })
+          .sort({ schoolDate: -1 })
+          .limit(31)
+          .lean()
+      : [];
+    return res.json({ items: marks });
+  }
+
+  const resolved = await resolveCurrentStudentForSubject(subject);
+  if (!resolved) {
+    throw new AppError(403, "STUDENT_ACCESS_REQUIRED", "Activated student access is required.");
+  }
+  const marks = await AttendanceMark.find({
+    schoolId: resolved.access.schoolId,
+    studentId: resolved.student.id,
+  })
+    .sort({ schoolDate: -1 })
+    .limit(31)
+    .lean();
+
+  res.json({ items: marks });
+}

@@ -1,5 +1,9 @@
+import bcrypt from "bcrypt";
+import { randomUUID } from "node:crypto";
 import config from "../config/config.js";
-import { closePool, withTransaction } from "./client.js";
+import { closeMongo, nextId, runMongoMigrations, withMongoTransaction } from "../config/db.js";
+import { assertValidPassword } from "../controllers/auth.controller.js";
+import { School, AppUser, RoleGrant, AuthCredential } from "../models/index.js";
 
 const ROLE_ACCOUNTS = [
   { role: "admin", email: "admin@school.com", fullName: "Demo Admin" },
@@ -16,106 +20,26 @@ const ROLE_ACCOUNTS = [
   },
 ];
 
-async function ensureNeonAuthUser({ email, password, fullName }) {
-  const baseUrl = config.NEON_AUTH_BASE_URL.replace(/\/$/, "");
-  const headers = {
-    "content-type": "application/json",
-    origin: config.CORS_ORIGIN,
-  };
-
-  const signUpRes = await fetch(`${baseUrl}/sign-up/email`, {
-    method: "POST",
-    headers,
-    body: JSON.stringify({ email, password, name: fullName }),
-  });
-
-  if (signUpRes.ok) {
-    const body = await signUpRes.json();
-    if (body?.user?.id) {
-      return body.user.id;
-    }
-  }
-
-  const signInRes = await fetch(`${baseUrl}/sign-in/email`, {
-    method: "POST",
-    headers,
-    body: JSON.stringify({ email, password }),
-  });
-
-  if (!signInRes.ok) {
-    const errText = await signInRes.text();
-    throw new Error(
-      `Failed to provision Neon Auth user for ${email} (${signInRes.status}): ${errText}`
-    );
-  }
-
-  const signInBody = await signInRes.json();
-  if (!signInBody?.user?.id) {
-    throw new Error(`Neon Auth did not return user.id for ${email}`);
-  }
-  return signInBody.user.id;
-}
-
-async function main() {
+try {
+  if (config.NODE_ENV === "production") throw Error("Use seed:dev on a development database.");
   const password = process.env.DEV_SEED_PASSWORD;
-  if (!password || password.length < 8) {
-    throw new Error(
-      "Set DEV_SEED_PASSWORD (at least 8 characters) before running seed:dev."
-    );
-  }
-
-  const provisioned = [];
-  for (const account of ROLE_ACCOUNTS) {
-    const authUserId = await ensureNeonAuthUser({
-      email: account.email,
-      password,
-      fullName: account.fullName,
-    });
-    provisioned.push({ ...account, authUserId });
-  }
-
-  await withTransaction(async (client) => {
-    const schoolRes = await client.query(
-      `INSERT INTO schools (code, name)
-       VALUES ($1, $2)
-       ON CONFLICT (code) DO UPDATE SET name = EXCLUDED.name
-       RETURNING id`,
-      ["SCH001", "School ERP Demo"]
-    );
-    const schoolId = schoolRes.rows[0].id;
-
-    for (const account of provisioned) {
-      const userRes = await client.query(
-        `INSERT INTO app_users (school_id, neon_auth_user_id, email, full_name, is_active)
-         VALUES ($1, $2, $3, $4, TRUE)
-         ON CONFLICT (neon_auth_user_id) DO UPDATE
-           SET email = EXCLUDED.email,
-               full_name = EXCLUDED.full_name,
-               is_active = TRUE,
-               updated_at = NOW()
-         RETURNING id`,
-        [schoolId, account.authUserId, account.email, account.fullName]
-      );
-      const appUserId = userRes.rows[0].id;
-
-      await client.query(
-        `INSERT INTO role_grants (school_id, app_user_id, role, granted_by)
-         VALUES ($1, $2, $3, $2)
-         ON CONFLICT (school_id, app_user_id, role) DO NOTHING`,
-        [schoolId, appUserId, account.role]
-      );
+  assertValidPassword(password);
+  const passwordHash = await bcrypt.hash(password, config.BCRYPT_COST);
+  await runMongoMigrations();
+  await withMongoTransaction(async session => {
+    let school = await School.findOne({code: "SCH001"}).session(session);
+    if (!school) [school] = await School.create([{ id: await nextId("schools", session), code: "SCH001", name: "School ERP Demo" }], {session});
+    for (const {role,email,fullName} of ROLE_ACCOUNTS) {
+      let user = await AppUser.findOne({schoolId: school.id, email}).session(session);
+      if (!user) [user] = await AppUser.create([{id: await nextId("app_users", session), schoolId: school.id, neonAuthUserId: randomUUID(), email, fullName}], {session});
+      if (!await AuthCredential.exists({subject:user.neonAuthUserId}).session(session)) {
+        await AuthCredential.create([{id:await nextId("auth_credentials", session),subject:user.neonAuthUserId,email,passwordHash,emailVerified:true}],{session});
+      }
+      const grant = {schoolId: school.id, appUserId: user.id, role};
+      if (!await RoleGrant.exists(grant).session(session)) await RoleGrant.create([{...grant,id:await nextId("role_grants",session),grantedBy:user.id}],{session});
     }
   });
-
-  console.log(
-    "Provisioned dev role accounts:",
-    provisioned.map((a) => `${a.role}:${a.email}`).join(", ")
-  );
+  console.log("Development accounts are ready.");
+} finally {
+  await closeMongo();
 }
-
-main()
-  .catch((error) => {
-    console.error("Seed failed:", error.message);
-    process.exitCode = 1;
-  })
-  .finally(() => closePool());

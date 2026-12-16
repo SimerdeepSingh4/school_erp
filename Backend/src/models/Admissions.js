@@ -1,0 +1,93 @@
+import mongoose from "mongoose";
+
+const admissionIntakeSchema = new mongoose.Schema(
+  {
+    schoolId: { type: String, required: true },
+    sessionId: { type: String, required: true },
+    classId: { type: String, required: true },
+    opensOn: { type: String, required: true },
+    closesOn: { type: String, required: true },
+    isOpen: { type: Boolean, required: true, default: true },
+    requiredDocuments: { type: String, default: "" },
+    paymentRequired: { type: Boolean, required: true, default: false },
+    principalRequired: { type: Boolean, required: true, default: false },
+    testRequired: { type: Boolean, required: true, default: false },
+  },
+  { collection: "admission_intakes", versionKey: false },
+);
+
+admissionIntakeSchema.index({ schoolId: 1, sessionId: 1, classId: 1 }, { unique: true });
+
+export const AdmissionIntake =
+  mongoose.models.AdmissionIntake || mongoose.model("AdmissionIntake", admissionIntakeSchema);
+
+const admissionApplicationSchema = new mongoose.Schema(
+  {
+    id: { type: String, required: true, unique: true },
+    schoolId: { type: String, required: true },
+    applicationReference: { type: String, required: true },
+    status: {
+      type: String,
+      required: true,
+      enum: [
+        "submitted",
+        "under_review",
+        "documents_pending",
+        "test_scheduled",
+        "waitlisted",
+        "approved",
+        "rejected",
+        "withdrawn",
+        "enrolled",
+      ],
+      default: "submitted",
+    },
+    channel: { type: String, required: true, enum: ["online", "walk_in"], default: "online" },
+    submissionKey: { type: String, default: null },
+    submissionHash: { type: String, default: null },
+    studentName: { type: String, required: true, trim: true },
+    dateOfBirth: { type: String, required: true },
+    gender: {
+      type: String,
+      required: true,
+      enum: ["male", "female", "other", "prefer-not-to-say"],
+    },
+    applyingClass: { type: String, required: true, trim: true },
+    academicSession: { type: String, required: true, trim: true },
+    guardianName: { type: String, required: true, trim: true },
+    guardianRelationship: { type: String, required: true, trim: true },
+    guardianEmail: { type: String, default: null },
+    guardianPhone: { type: String, required: true, trim: true },
+    address: { type: String, required: true, trim: true },
+    notes: { type: String, default: null },
+    intakeSessionId: { type: String, default: null },
+    intakeClassId: { type: String, default: null },
+    academicSessionId: { type: String, default: null },
+    classId: { type: String, default: null },
+    sectionId: { type: String, default: null },
+    convertedStudentId: { type: String, default: null },
+    convertedEnrolmentId: { type: String, default: null },
+    receivedBy: { type: String, default: null },
+    approvedBy: { type: String, default: null },
+    approvedAt: { type: Date, default: null },
+    missingItems: { type: String, default: null },
+    testAt: { type: Date, default: null },
+    testCompletedBy: { type: String, default: null },
+    testCompletedAt: { type: Date, default: null },
+    statusTokenHash: { type: String, default: null },
+    statusTokenExpires: { type: Date, default: null },
+    submittedAt: { type: Date, required: true, default: () => new Date() },
+    updatedAt: { type: Date, required: true, default: () => new Date() },
+  },
+  { collection: "admission_applications", versionKey: false },
+);
+
+admissionApplicationSchema.index({ schoolId: 1, applicationReference: 1 }, { unique: true });
+admissionApplicationSchema.index(
+  { schoolId: 1, channel: 1, submissionKey: 1 },
+  { unique: true, partialFilterExpression: { submissionKey: { $type: "string" } } },
+);
+
+export const AdmissionApplication =
+  mongoose.models.AdmissionApplication ||
+  mongoose.model("AdmissionApplication", admissionApplicationSchema);

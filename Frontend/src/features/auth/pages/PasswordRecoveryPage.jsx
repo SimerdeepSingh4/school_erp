@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { authClient } from "@/api/neonAuthClient.js";
+import { requestPasswordReset, resetPassword } from "@/api/auth.api.js";
 import { SchoolBrandMark } from "@/components/common/SchoolBrandMark.jsx";
 import { Button } from "@/components/ui/button.jsx";
 
@@ -16,10 +16,6 @@ export function PasswordRecoveryPage({ reset = false }) {
     event.preventDefault();
     setError("");
     setMessage("");
-    if (!authClient) {
-      setError("Password recovery is unavailable. Contact your school administrator.");
-      return;
-    }
     if (reset && password !== confirmation) {
       setError("Passwords do not match.");
       return;
@@ -27,16 +23,13 @@ export function PasswordRecoveryPage({ reset = false }) {
     setBusy(true);
     try {
       if (reset) {
-        const result = await authClient.resetPassword({ token, newPassword: password });
-        if (result.error) throw new Error("This reset link may have expired. Request a new one.");
+        await resetPassword({ token, password });
         window.history.replaceState(null, "", window.location.pathname);
         setPassword("");
         setConfirmation("");
         setMessage("Your password has been reset. You can sign in now.");
       } else {
-        const redirectTo = new URL(`${import.meta.env.BASE_URL}reset-password`, window.location.origin).href;
-        const result = await authClient.requestPasswordReset({ email: email.trim(), redirectTo });
-        if (result.error) throw new Error("Could not request a reset link. Please try again.");
+        await requestPasswordReset({ email: email.trim() });
         setMessage("If an account exists for this email, a reset link will be sent.");
       }
     } catch (submitError) {

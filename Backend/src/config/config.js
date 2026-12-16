@@ -8,7 +8,7 @@ const __dirname = path.dirname(__filename);
 const backendDir = path.resolve(__dirname, "../..");
 const rootDir = path.resolve(backendDir, "..");
 
-// Load Backend env files first, then repo-root env files (where `neon deploy` writes .env.local).
+// Load Backend env files first, then repo-root env files.
 // dotenv leaves already-set process.env values untouched.
 const envCandidates = [
   path.join(backendDir, ".env.local"),
@@ -23,16 +23,7 @@ for (const envPath of envCandidates) {
   }
 }
 
-const requiredEnvVars = [
-  "PORT",
-  "DATABASE_URL",
-  "NEON_AUTH_BASE_URL",
-  "NEON_AUTH_JWKS_URL",
-  "AWS_ACCESS_KEY_ID",
-  "AWS_SECRET_ACCESS_KEY",
-  "AWS_ENDPOINT_URL_S3",
-  "AWS_REGION",
-];
+const requiredEnvVars = ["PORT", ...(process.env.NODE_ENV === "production" ? ["JWT_SECRET"] : [])];
 
 const missingEnvVars = requiredEnvVars.filter((name) => !process.env[name]);
 if (missingEnvVars.length > 0) {
@@ -47,22 +38,21 @@ if (!Number.isInteger(parsedPort) || parsedPort <= 0 || parsedPort > 65535) {
 }
 
 const config = {
+  MONGO_URI: process.env.MONGO_URI || process.env.MONGODB_URI || null,
+  MONGODB_URI: process.env.MONGODB_URI || process.env.MONGO_URI || null,
+  MONGODB_DB_NAME: process.env.MONGODB_DB_NAME || null,
+  JWT_SECRET: process.env.JWT_SECRET,
+  ERP_AUTH_ISSUER: process.env.ERP_AUTH_ISSUER || "school-erp-auth",
+  ERP_AUTH_AUDIENCE: process.env.ERP_AUTH_AUDIENCE || "school-erp-api",
+  ACCESS_TOKEN_TTL_SECONDS: Number(process.env.ACCESS_TOKEN_TTL_SECONDS || 900),
+  REFRESH_TOKEN_TTL_DAYS: Number(process.env.REFRESH_TOKEN_TTL_DAYS || 14),
+  BCRYPT_COST: Math.max(10, Number(process.env.BCRYPT_COST || 10)),
   NODE_ENV: process.env.NODE_ENV || "development",
   PORT: parsedPort,
-  JWT_SECRET: process.env.JWT_SECRET || null,
   CORS_ORIGIN: process.env.CORS_ORIGIN || "http://localhost:5173",
-  DATABASE_URL: process.env.DATABASE_URL,
-  DATABASE_URL_UNPOOLED:
-    process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL,
-  NEON_BRANCH: process.env.NEON_BRANCH || null,
-  NEON_BRANCH_ID: process.env.NEON_BRANCH_ID || null,
   NEON_AUTH_BASE_URL: process.env.NEON_AUTH_BASE_URL,
   NEON_AUTH_JWKS_URL: process.env.NEON_AUTH_JWKS_URL,
-  AWS_ACCESS_KEY_ID: process.env.AWS_ACCESS_KEY_ID,
-  AWS_SECRET_ACCESS_KEY: process.env.AWS_SECRET_ACCESS_KEY,
-  AWS_ENDPOINT_URL_S3: process.env.AWS_ENDPOINT_URL_S3,
-  AWS_REGION: process.env.AWS_REGION,
-  STORAGE_BUCKET: process.env.NEON_STORAGE_BUCKET || "uploads",
+  STORAGE_BUCKET: "uploads",
 };
 
 export default config;

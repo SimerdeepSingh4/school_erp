@@ -1,6 +1,6 @@
 # School ERP · Person B · Teaching and learning
 
-Full-stack School ERP built with a React + Vite frontend (`Frontend/`), an Express API (`Backend/`), Neon Lakebase Postgres, and Neon Object Storage.
+Full-stack School ERP built with a React + Vite frontend (`Frontend/`), an Express API (`Backend/`), MongoDB with Mongoose, and MongoDB GridFS.
 
 [Requirements](PRD.md) · [Milestones](Phases.md) · [Architecture](Architect.md) · [System design](SystemDesign.md) · [Interface](Design.md) · [Engineering rules](Rules.md)
 
@@ -10,54 +10,9 @@ Full-stack School ERP built with a React + Vite frontend (`Frontend/`), an Expre
 2. Agree on the assignment and roster response with the core maintainer. Use synthetic fixtures for planning while enrolment is being completed.
 3. Deliver one assigned-section register from SQL to UI, including a denied class, an unmarked student, a correction and an interrupted save. Continue to homework, results and student learning after the corresponding gates pass.
 
-## Requirements
+## Requirements and setup
 
-- **Node.js**: `>= 22.17.1` (`>= 22.20.0` required only if running `neon skills` directly)
-- **npm**: `>= 11.1.0` (workspaces enabled with a single root `package-lock.json`)
-- **Neon project**: Provisioned and linked via `neon.ts` and `.neon`
-
-## Workspace structure
-
-- `Backend/` — Node.js + Express API, `pg` pool/transactions, SQL migrations (`Backend/migrations/`), Neon Object Storage integration (`files-sdk/neon`), and integration tests (`Backend/test/`).
-- `Frontend/` — React 19 + Vite + Tailwind CSS + shadcn/ui JavaScript client styled with tokens from `Design.md`.
-- `neon.ts` — Neon infrastructure-as-code configuration (Lakebase Postgres + private `uploads` Object Storage bucket).
-
-## Setup
-
-1. Install dependencies from the repository root:
-
-   ```bash
-   npm install
-   ```
-
-   For clean CI/reproducible installs:
-
-   ```bash
-   npm ci
-   ```
-
-2. Configure environment variables:
-   - `Backend/.env` holds local server settings such as `PORT=3000`.
-   - Root `.env.local` can be populated by Neon (`neon env pull`) with the database, storage and Neon Auth settings for the linked branch.
-   - The frontend needs the Neon Auth base URL. Set `VITE_NEON_AUTH_URL` in `Frontend/.env.local` or the root `.env.local`, or set `NEON_AUTH_BASE_URL` in the root or `Backend/.env`. Use the Auth base URL for the same Neon branch as the backend, including its `/neondb/auth` path. This URL is public client configuration; do not put database credentials or storage keys in frontend environment files.
-   - Restart the frontend dev server after changing environment files. Rebuild the frontend after changing the URL for a production build.
-   - See `Backend/.env.example` for the full list of expected variable names. Never commit `.env` or `.env.local`.
-
-3. Apply database migrations (uses `DATABASE_URL_UNPOOLED` via `Backend/src/db/migrate.js`):
-
-   ```bash
-   npm run migrate
-   ```
-
-   Migration files run in filename order. `004_teacher.sql` owns staff identities
-   and teacher assignments. `005_school.sql` adds session-aware sections,
-   section capacity and per-session class subject lists. `006_academic_lifecycle.sql`
-   adds session lifecycle status/history. `007_setup_workflows.sql` adds
-   scheduled activation, section naming formats, and reusable subject presets.
-   `008_setup_delete_operations.sql` installs the audited deletion functions.
-   `009_section_planning.sql` adds the school section capacity default and per-section planning counts.
-   Files 010–012 cover applications, students, enrolments and legacy compatibility.
-   Review the [migration findings](SystemDesign.md#verification-findings) before applying these files to a shared database.
+Use Node.js 22.17.1 or later, npm workspaces and a MongoDB replica set. Run `npm ci` at the repository root. Set `PORT`, `MONGODB_URI` and a random server-only `JWT_SECRET` in `Backend/.env`. Optionally set `MONGODB_DB_NAME` and `CORS_ORIGIN`. Express uses bcrypt and JWTs for identity and GridFS for private files.
 
 ## Running the app
 
@@ -87,9 +42,11 @@ Full-stack School ERP built with a React + Vite frontend (`Frontend/`), an Expre
 
 - Health and readiness endpoints:
   - `GET /health` — HTTP liveness (`200 { "status": "ok" }`)
-  - `GET /ready` — Probes Neon Lakebase Postgres (`SELECT 1`) and Neon Object Storage (`uploads` bucket); returns `200` when both succeed or `503` when unavailable.
+  - `GET /ready` — Checks MongoDB connectivity and GridFS readiness.
 
-## Academic setup API
+## Legacy academic setup API
+
+These contracts are the baseline for the MongoDB port. The MongoDB setup router currently implements a subset.
 
 The Phase 3 setup routes are mounted at `/api/v1/setup` and require an authenticated
 `admin` role. They create and update:
@@ -173,6 +130,8 @@ Students open `/student` after activating a registrar-issued student invitation 
 `GET /api/v1/student/dashboard` supplies the student's ten latest saved register days, the next seven days of section periods and the ten latest student-visible school notices for the current session. Apply migration 023 before using student notices. In Operations, choose **School notice for students and staff** to publish on the selected school date.
 
 The assessment integration supplies the `results` field. Until the teacher assessment module is merged it is `null`. Once connected, return an array of student-visible releases with string fields `id`, `title` and `summary`, or an empty array when there are no releases. Resolve eligibility and publication on the server.
+
+Legacy PostgreSQL integration suites expect an isolated database already initialized with the schema from revision `bc3e299`. MongoDB applies its six existing migrations under their original filenames, preserving the applied-migration history.
 
 ## Verification
 

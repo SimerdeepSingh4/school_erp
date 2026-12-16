@@ -1,5 +1,8 @@
 # Person B architecture · Teaching and learning
 
+**Migration status.** Express defaults to MongoDB through Mongoose. First-party bcrypt/JWT login is implemented. PostgreSQL routes, the snapshot importer and legacy auth integrations still have callers. Verify the remaining setup, admissions and publication workflows before retiring their implementations. PostgreSQL instructions below apply to the legacy backend.
+
+
 ## Common platform
 
 Use the existing npm workspaces and one lockfile. React 19, Vite, JavaScript/JSX, Tailwind, shadcn/ui and Lucide share a design system. Express owns validation and policy. PostgreSQL on Neon is the record store for one school per deployment. Use `pg`, versioned SQL, Neon Auth and the existing private storage adapter. Keep secrets on the server. Use the same API from web and Capacitor.
@@ -21,7 +24,7 @@ Start from [My classes](Frontend/src/features/school-setup/TeacherClassesPage.js
 | `learning` and `online-exams` | Resources, evaluation, sessions, attempts, eligible access and deadlines | Student account binding, released content and authorised file handles |
 | Teacher and student views | Assigned teacher home, student web and first Capacitor package | Shared shell, API client and own-loan summary |
 
-Create a domain only when a workflow starts. Use `Backend/src/modules/<domain>` for routes, validation and service queries, `Frontend/src/features/<domain>` for screens and `Frontend/src/api/<domain>.api.js` for requests. Write SQL in `Backend/migrations` and tests in the relevant workspace. Own `Frontend/capacitor.config.json` and `Frontend/android/` when mobile work begins.
+Create a domain only when a workflow starts. Use `Backend/src/modules/<domain>` for routes, validation and service queries, `Frontend/src/features/<domain>` for screens and `Frontend/src/api/<domain>.api.js` for requests. Write MongoDB migrations in `Backend/src/db/migrations` and tests in the relevant workspace. Own `Frontend/capacitor.config.json` and `Frontend/android/` when mobile work begins.
 
 Keep account creation, policy, school setup, guardian links, roster, promotion, library loans and certificates in their owning services. Use a shared transaction client for dependent checks and writes. Jointly review changes to shared modules and the migration order before merging.
 

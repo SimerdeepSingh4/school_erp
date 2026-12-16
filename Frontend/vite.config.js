@@ -12,12 +12,6 @@ export default defineConfig(({ mode }) => {
   const rootEnv = loadEnv(mode, rootDir, "");
   const frontendEnv = loadEnv(mode, __dirname, "");
   const backendEnv = loadEnv(mode, path.resolve(rootDir, "Backend"), "");
-  const neonAuthUrl =
-    frontendEnv.VITE_NEON_AUTH_URL ||
-    rootEnv.VITE_NEON_AUTH_URL ||
-    rootEnv.NEON_AUTH_BASE_URL ||
-    backendEnv.NEON_AUTH_BASE_URL ||
-    "";
   const backendPort =
     frontendEnv.VITE_BACKEND_PORT ||
     rootEnv.PORT ||
@@ -30,9 +24,6 @@ export default defineConfig(({ mode }) => {
     devtools: {
       // Remove this `apply` property to enable devtools for build as well
       apply: "serve",
-    },
-    define: {
-      "import.meta.env.VITE_NEON_AUTH_URL": JSON.stringify(neonAuthUrl),
     },
     resolve: {
       alias: {

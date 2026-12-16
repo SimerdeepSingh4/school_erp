@@ -1,5 +1,8 @@
 # Person B engineering rules · Teaching and learning
 
+**Migration status.** Express defaults to MongoDB through Mongoose. First-party bcrypt/JWT login is implemented. PostgreSQL routes, the snapshot importer and legacy auth integrations still have callers. Verify the remaining setup, admissions and publication workflows before retiring their implementations. PostgreSQL instructions below apply to the legacy backend.
+
+
 ## 1. Work from the agreed scope
 
 Use the product requirements for scope, the architecture for file ownership, the phase plan for build order and the design guide for interface decisions. Treat planning requests as documentation work. The saved Neon setup instructions take effect when the user requests setup. [PRD.md](PRD.md) · [Architect.md](Architect.md) · [Phases.md](Phases.md) · [Design.md](Design.md)

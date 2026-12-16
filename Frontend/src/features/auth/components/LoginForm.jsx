@@ -12,8 +12,8 @@ import {
 } from "lucide-react";
 import { SchoolBrandMark } from "@/components/common/SchoolBrandMark.jsx";
 import { Button } from "@/components/ui/button.jsx";
-import { authClient } from "@/api/neonAuthClient.js";
-import { isStudentPortal } from "@/api/auth.api.js";
+
+import { isStudentPortal, requestPasswordReset } from "@/api/auth.api.js";
 import { useLoginForm } from "../hooks/useLoginForm.js";
 
 const bookEmblem = `${import.meta.env.BASE_URL}Antique%20gold%20open-book%20emblem.webp`;
@@ -57,15 +57,9 @@ export function LoginForm({ onAuthenticated, message, initialRecovery = false })
     event.preventDefault();
     setResetError("");
     setResetStatus("");
-    if (!authClient) {
-      setResetError("Password recovery is unavailable. Contact your school administrator.");
-      return;
-    }
     setIsSendingReset(true);
     try {
-      const redirectTo = new URL(`${import.meta.env.BASE_URL}reset-password`, window.location.origin).href;
-      const { error } = await authClient.requestPasswordReset({ email: resetEmail.trim(), redirectTo });
-      if (error) throw new Error("Could not request a reset link. Please try again.");
+      await requestPasswordReset({ email: resetEmail.trim() });
       setResetStatus("If an account exists for this email, a reset link will be sent.");
     } catch (error) {
       setResetError(error.message || "Could not complete the request. Please try again.");

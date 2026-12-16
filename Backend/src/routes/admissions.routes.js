@@ -1,0 +1,63 @@
+import { publicLimit } from "../middleware/publicAdmissionLimit.js";
+import { Router } from "express";
+import { requireRole } from "../middleware/requireRole.js";
+import { requireAction } from "../middleware/departmentAccess.js";
+import {
+  issueStatusAccess,
+  lookupPublicStatus,
+  publicIntakes,
+  enrolApplication,
+  getApplication,
+  listApplications,
+  listOptions,
+  submitApplication,
+  updateApplicationStatus,
+  upsertIntake,
+} from "../controllers/admissions.controller.js";
+
+export function createMongoAdmissionsRouter({ requireAuth }) {
+  const router = Router();
+
+  router.use("/public", publicLimit());
+  router.post("/public/intakes", publicIntakes);
+  router.post("/public/applications", submitApplication);
+  router.post("/public/status", lookupPublicStatus);
+  router.get("/options", listOptions);
+  router.post("/applications", submitApplication);
+
+  router.use(requireAuth);
+  router.post("/applications/:id/status-access", requireRole("admin", "principal", "admissions", "registrar"), requireAction("admissions.status_code"), issueStatusAccess);
+  router.put("/intakes", requireRole("admin", "principal"), upsertIntake);
+  router.post(
+    "/walk-in",
+    requireRole("admin", "principal", "admissions", "registrar"),
+    requireAction("admissions.intake"),
+    submitApplication,
+  );
+  router.get(
+    "/applications",
+    requireRole("admin", "principal", "admissions", "registrar"),
+    requireAction("admissions.review"),
+    listApplications,
+  );
+  router.get(
+    "/applications/:applicationId",
+    requireRole("admin", "principal", "admissions", "registrar"),
+    requireAction("admissions.review"),
+    getApplication,
+  );
+  router.patch(
+    "/applications/:applicationId/status",
+    requireRole("admin", "principal", "admissions", "registrar"),
+    requireAction("admissions.review"),
+    updateApplicationStatus,
+  );
+  router.post(
+    "/applications/:applicationId/enrol",
+    requireRole("admin", "principal", "admissions", "registrar"),
+    requireAction("admissions.enrol"),
+    enrolApplication,
+  );
+
+  return router;
+}

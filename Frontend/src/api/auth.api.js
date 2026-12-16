@@ -1,8 +1,7 @@
 import { apiRequest } from "./client.js";
-import { authClient } from "./neonAuthClient.js";
-import { fetchJwtToken } from "./authToken.js";
 
 let restoreInFlight;
+let refreshInFlight;
 
 export function isStudentPortal() {
   return window.location.pathname.replace(/\/+$/, "") === `${import.meta.env.BASE_URL}student`;
@@ -16,62 +15,118 @@ export function fetchCurrentUser(token) {
   return apiRequest("/api/v1/auth/me", { token });
 }
 
+async function refreshAccessToken() {
+  if (!refreshInFlight) {
+    refreshInFlight = apiRequest("/api/v1/auth/refresh", {
+      method: "POST",
+      credentials: "include",
+    })
+      .then((res) => res?.token || res?.accessToken || null)
+      .finally(() => {
+        refreshInFlight = undefined;
+      });
+  }
+  return refreshInFlight;
+}
+
 async function loadSchoolSession() {
-  const token = await fetchJwtToken(authClient);
+  const token = await refreshAccessToken();
+  if (!token) return null;
   const profile = isStudentPortal()
     ? await apiRequest("/api/v1/student/me", { token })
     : await fetchCurrentUser(token);
   if (!profile?.user?.id) {
     throw new Error(
-      "Could not load your school profile. Make sure the backend API is running."
+      "Could not load your school profile. Make sure the backend API is running.",
     );
   }
   return { token, ...profile };
 }
 
 /**
- * Sign in via Neon Auth and resolve the user's school profile from the Express API.
+ * Sign in via Express first-party auth and resolve school profile.
  * @param {{ email: string, password: string }} credentials
  */
 export async function signIn({ email, password }) {
-  if (!authClient) {
-    throw new Error("Neon Auth URL is not configured.");
-  }
 
-  const { error } = await authClient.signIn.email({ email, password });
-  if (error) {
-    throw new Error(error.message || "Invalid email or password.");
+  const token = await loginWithPassword({ email, password });
+  const profile = isStudentPortal()
+    ? await apiRequest("/api/v1/student/me", { token })
+    : await fetchCurrentUser(token);
+  if (!profile?.user?.id) {
+    throw new Error("Could not load your school profile.");
   }
-
-  try {
-    return await loadSchoolSession();
-  } catch (apiError) {
-    await authClient.signOut().catch(() => {});
-    throw apiError;
-  }
+  return { token, ...profile };
 }
 
 /**
- * Restore an existing Neon Auth session and load the user's school profile.
+ * Restore an existing session via refresh cookie and load the user's school profile.
  */
 export async function restoreSession() {
-  if (!authClient) {
-    return null;
-  }
-
   if (!restoreInFlight) {
-    // The token endpoint already validates the provider's session cookie.
     restoreInFlight = loadSchoolSession()
       .catch(() => null)
-      .finally(() => { restoreInFlight = undefined; });
+      .finally(() => {
+        restoreInFlight = undefined;
+      });
   }
   return restoreInFlight;
 }
 
 /**
- * Sign out of Neon Auth.
+ * Activate a new or migrated account with an activation token and password.
+ * @param {{ token: string, password: string }} payload
  */
-export async function signOut() {
-  if (!authClient) return;
-  await authClient.signOut();
+export function activateAccount({ token, password }) {
+  return apiRequest("/api/v1/auth/activate", {
+    method: "POST",
+    body: JSON.stringify({ token, password }),
+  });
+}
+
+/**
+ * Request a password reset link (returns identical response for known/unknown emails).
+ * @param {{ email: string }} payload
+ */
+export function requestPasswordReset({ email }) {
+  return apiRequest("/api/v1/auth/forgot-password", {
+    method: "POST",
+    body: JSON.stringify({ email }),
+  });
+}
+
+/**
+ * Complete password reset with a single-use reset token.
+ * @param {{ token: string, password: string }} payload
+ */
+export function resetPassword({ token, password }) {
+  return apiRequest("/api/v1/auth/reset-password", {
+    method: "POST",
+    body: JSON.stringify({ token, password }),
+  });
+}
+
+/**
+ * Sign out of the current session.
+ * @param {string} [token]
+ */
+export async function signOut(token) {
+  await apiRequest("/api/v1/auth/logout", {
+    method: "POST",
+    credentials: "include",
+    ...(token ? { token } : {}),
+  }).catch(() => {});
+}
+
+export async function loginWithPassword({ email, password }) {
+  const res = await apiRequest("/api/v1/auth/login", {
+    method: "POST",
+    credentials: "include",
+    body: JSON.stringify({ email, password }),
+  });
+  const token = res?.token || res?.accessToken;
+  if (!token) {
+    throw new Error("Could not sign in.");
+  }
+  return token;
 }

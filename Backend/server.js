@@ -1,6 +1,8 @@
 import app from "./src/app.js";
 import config from "./src/config/config.js";
-import { closePool } from "./src/db/client.js";
+import { closeMongo, runMongoMigrations } from "./src/config/db.js";
+
+await runMongoMigrations();
 
 const server = app.listen(config.PORT, () => {
   console.log(`Server is running on port ${config.PORT}`);
@@ -24,9 +26,9 @@ async function shutdown(signal) {
       console.error("Error closing HTTP server:", serverErr.message);
     }
     try {
-      await closePool();
+      await closeMongo();
     } catch (poolErr) {
-      console.error("Error closing database pool:", poolErr.message);
+      console.error("Error closing database connections:", poolErr.message);
     }
     clearTimeout(forceExitTimer);
     process.exit(serverErr ? 1 : 0);
