@@ -219,6 +219,11 @@ export async function acceptInvitation(req, res) {
   res.json({ activated: true });
 }
 
+export async function listMyLoans(req, res) {
+  await connectMongo();
+  res.json({ loans: [] });
+}
+
 export async function listInvitations(req, res) {
   await connectMongo();
   const rows = await StaffInvitation.find({ schoolId: req.actor.schoolId })

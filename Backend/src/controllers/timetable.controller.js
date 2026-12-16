@@ -659,3 +659,109 @@ export async function downloadLessonMaterial(req, res) {
   res.setHeader("Cache-Control", "private, no-store");
   res.status(200).send(bytes);
 }
+
+export async function listStudentTimetable(req, res) {
+  const subject = req.identity?.subject ?? req.actor?.authSubject;
+  const resolved = await resolveStudentPlacementForIdentity(subject);
+  if (!resolved) return res.json({ entries: [] });
+  const entries = await TimetableEntry.find({
+    schoolId: resolved.access.schoolId,
+    sessionId: resolved.placement.sessionId,
+    sectionId: resolved.placement.sectionId,
+    isActive: true,
+  })
+    .sort({ dayOfWeek: 1, startsAt: 1 })
+    .lean();
+  res.json({ entries });
+}
+
+export async function listTeacherLessonPlanHistory(req, res) {
+  const planId = assertNonEmpty(String(req.params?.planId ?? ""), "planId");
+  const plan = await LessonPlan.findOne({ id: planId, schoolId: req.actor.schoolId }).lean();
+  res.json({ history: plan ? [plan] : [] });
+}
+
+export async function listTeacherLessonMaterials(req, res) {
+  const filter = { schoolId: req.actor.schoolId };
+  if (req.params?.planId) filter.lessonPlanId = String(req.params.planId).trim();
+  const materials = await LessonMaterial.find(filter).sort({ createdAt: -1 }).lean();
+  res.json({ materials });
+}
+
+export async function listAdminSyllabi(req, res) {
+  const syllabi = await LessonMaterial.find({
+    schoolId: req.actor.schoolId,
+    lessonPlanId: null,
+  })
+    .sort({ createdAt: -1 })
+    .lean();
+  res.json({ syllabi });
+}
+
+export async function setAdminSyllabusActive(req, res) {
+  const syllabusId = assertNonEmpty(String(req.params?.syllabusId ?? ""), "syllabusId");
+  const syllabus = await LessonMaterial.findOneAndUpdate(
+    { id: syllabusId, schoolId: req.actor.schoolId },
+    { $set: { isPublished: Boolean(req.body?.isActive) } },
+    { returnDocument: "after" },
+  ).lean();
+  if (!syllabus) throw new AppError(404, "SYLLABUS_NOT_FOUND", "Syllabus not found.");
+  res.json({ syllabus });
+}
+
+export async function listTeacherSyllabi(req, res) {
+  const syllabi = await LessonMaterial.find({
+    schoolId: req.actor.schoolId,
+    uploadedBy: req.actor.appUserId,
+    lessonPlanId: null,
+  })
+    .sort({ createdAt: -1 })
+    .lean();
+  res.json({ syllabi });
+}
+
+export async function listTeacherSyllabusHistory(req, res) {
+  const syllabi = await LessonMaterial.find({
+    schoolId: req.actor.schoolId,
+    uploadedBy: req.actor.appUserId,
+    lessonPlanId: null,
+  })
+    .sort({ createdAt: -1 })
+    .lean();
+  res.json({ history: syllabi });
+}
+
+export async function uploadTeacherSyllabus(req, res) {
+  const assignmentId = assertNonEmpty(String(req.params?.teacherAssignmentId ?? ""), "teacherAssignmentId");
+  const assignment = await TeacherAssignment.findOne({
+    id: assignmentId,
+    schoolId: req.actor.schoolId,
+    isActive: true,
+  }).lean();
+  if (!assignment) throw new AppError(404, "ASSIGNMENT_NOT_FOUND", "Teacher assignment not found.");
+  req.body = {
+    ...(req.body ?? {}),
+    sessionId: assignment.academicSessionId,
+    classId: assignment.classId,
+    sectionId: assignment.sectionId,
+    subjectId: assignment.subjectId,
+    title: req.body?.title ?? `Syllabus ${assignment.subjectId ?? assignment.id}`,
+  };
+  return uploadTeacherLessonMaterial(req, res);
+}
+
+export async function listStudentSyllabi(req, res) {
+  const subject = req.identity?.subject ?? req.actor?.authSubject;
+  const resolved = await resolveStudentPlacementForIdentity(subject);
+  if (!resolved) return res.json({ syllabi: [] });
+  const syllabi = await LessonMaterial.find({
+    schoolId: resolved.access.schoolId,
+    sessionId: resolved.placement.sessionId,
+    classId: resolved.placement.classId,
+    lessonPlanId: null,
+    isPublished: true,
+  })
+    .sort({ createdAt: -1 })
+    .lean();
+  res.json({ syllabi });
+}

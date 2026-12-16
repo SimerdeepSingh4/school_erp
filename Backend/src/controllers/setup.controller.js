@@ -166,7 +166,7 @@ export async function createAcademicSession(req, res) {
       return doc.toObject();
     });
 
-    res.status(201).json(created);
+    res.status(201).json({ ...created, session: created });
   } catch (err) {
     mapMongoConflict(
       err,
@@ -286,10 +286,11 @@ export async function closeAcademicSession(req, res) {
 export async function createClassSetup(req, res) {
   const schoolId = req.actor.schoolId;
   const academicSessionId = assertId(req.body?.academicSessionId, "academicSessionId");
-  const name = assertNonEmpty(req.body?.name, "name");
-  const code = assertNonEmpty(req.body?.code ?? name.toUpperCase().replace(/\s+/g, "_"), "code");
-  const sortOrder = parseOptionalNonNegativeInt(req.body?.sortOrder, "sortOrder") ?? 1;
-  const sectionInputs = Array.isArray(req.body?.sections) ? req.body.sections : [];
+  const isBatch = Array.isArray(req.body?.classes);
+  const defaultSectionCapacity = parseOptionalNonNegativeInt(
+    req.body?.defaultSectionCapacity,
+    "defaultSectionCapacity",
+  );
 
   try {
     const result = await withMongoTransaction(async (session) => {
@@ -300,57 +301,117 @@ export async function createClassSetup(req, res) {
         throw new AppError(404, "SESSION_NOT_FOUND", "Academic session not found.");
       }
 
-      const classId = await nextId("classes", session);
-      const [cls] = await SchoolClass.create(
-        [{ id: classId, schoolId, name, code, sortOrder, createdAt: new Date() }],
-        { session },
-      );
-
-      const createdSections = [];
-      for (let i = 0; i < sectionInputs.length; i += 1) {
-        const item = sectionInputs[i] ?? {};
-        const secName = assertNonEmpty(item.name, `sections[${i}].name`);
-        const secCode = assertNonEmpty(
-          item.code ?? secName.toUpperCase().replace(/\s+/g, "_"),
-          `sections[${i}].code`,
-        );
-        const capacity = parseOptionalNonNegativeInt(item.capacity, `sections[${i}].capacity`);
-        const plannedStudentCount = parseOptionalNonNegativeInt(
-          item.plannedStudentCount,
-          `sections[${i}].plannedStudentCount`,
-        );
-        const secId = await nextId("sections", session);
-        const [sec] = await Section.create(
-          [
+      const classItems = isBatch
+        ? req.body.classes
+        : [
             {
-              id: secId,
-              schoolId,
-              academicSessionId,
-              classId,
-              name: secName,
-              code: secCode,
-              sortOrder:
-                parseOptionalNonNegativeInt(item.sortOrder, `sections[${i}].sortOrder`) ?? i + 1,
-              capacity,
-              plannedStudentCount,
-              createdAt: new Date(),
+              name: req.body?.name,
+              code: req.body?.code,
+              sortOrder: req.body?.sortOrder,
+              sections: req.body?.sections,
             },
-          ],
-          { session },
-        );
-        createdSections.push(sec.toObject());
+          ];
+
+      if (classItems.length === 0) {
+        throw new AppError(400, "VALIDATION_ERROR", "At least one class entry is required.");
       }
 
-      await writeAudit(session, {
-        schoolId,
-        actorId: req.actor.appUserId,
-        action: "class.setup_created",
-        entityType: "class",
-        entityId: classId,
-        details: { name, code, academicSessionId, sectionCount: createdSections.length },
-      });
+      const createdClasses = [];
+      const createdSections = [];
 
-      return { class: cls.toObject(), sections: createdSections };
+      for (let c = 0; c < classItems.length; c += 1) {
+        const entry = classItems[c] ?? {};
+        let clsDoc;
+
+        if (entry.classId) {
+          const existingId = assertId(entry.classId, `classes[${c}].classId`);
+          clsDoc = await SchoolClass.findOne({ id: existingId, schoolId }, null, {
+            session,
+          }).lean();
+          if (!clsDoc) {
+            throw new AppError(404, "CLASS_NOT_FOUND", "Class not found.");
+          }
+        } else {
+          const name = assertNonEmpty(entry.name, isBatch ? `classes[${c}].name` : "name");
+          const code = assertNonEmpty(
+            entry.code ?? name.toUpperCase().replace(/\s+/g, "_"),
+            isBatch ? `classes[${c}].code` : "code",
+          );
+          const sortOrder =
+            parseOptionalNonNegativeInt(entry.sortOrder, "sortOrder") ?? c + 1;
+          const classId = await nextId("classes", session);
+          const [createdCls] = await SchoolClass.create(
+            [{ id: classId, schoolId, name, code, sortOrder, createdAt: new Date() }],
+            { session },
+          );
+          clsDoc = createdCls.toObject();
+          createdClasses.push(clsDoc);
+        }
+
+        const sectionInputs = Array.isArray(entry.sections) ? entry.sections : [];
+        for (let i = 0; i < sectionInputs.length; i += 1) {
+          const item = sectionInputs[i] ?? {};
+          const secName = assertNonEmpty(item.name, `sections[${i}].name`);
+          const secCode = assertNonEmpty(
+            item.code ?? secName.toUpperCase().replace(/\s+/g, "_"),
+            `sections[${i}].code`,
+          );
+          const capacity =
+            parseOptionalNonNegativeInt(item.capacity, `sections[${i}].capacity`) ??
+            defaultSectionCapacity;
+          const plannedStudentCount = parseOptionalNonNegativeInt(
+            item.plannedStudentCount,
+            `sections[${i}].plannedStudentCount`,
+          );
+          const secId = await nextId("sections", session);
+          const [sec] = await Section.create(
+            [
+              {
+                id: secId,
+                schoolId,
+                academicSessionId,
+                classId: clsDoc.id,
+                name: secName,
+                code: secCode,
+                sortOrder:
+                  parseOptionalNonNegativeInt(item.sortOrder, `sections[${i}].sortOrder`) ?? i + 1,
+                capacity,
+                plannedStudentCount,
+                createdAt: new Date(),
+              },
+            ],
+            { session },
+          );
+          createdSections.push(sec.toObject());
+        }
+
+        await writeAudit(session, {
+          schoolId,
+          actorId: req.actor.appUserId,
+          action: "class.setup_created",
+          entityType: "class",
+          entityId: clsDoc.id,
+          details: { name: clsDoc.name, code: clsDoc.code, academicSessionId },
+        });
+      }
+
+      if (defaultSectionCapacity !== null) {
+        await School.updateOne(
+          { id: schoolId },
+          { $set: { defaultSectionCapacity } },
+          { session },
+        );
+      }
+
+      if (isBatch) {
+        return {
+          classes: createdClasses,
+          createdClasses,
+          sections: createdSections,
+          sectionCount: createdSections.length,
+        };
+      }
+      return { class: createdClasses[0], sections: createdSections };
     });
 
     res.status(201).json(result);
@@ -541,7 +602,7 @@ export async function createSubject(req, res) {
       return subject.toObject();
     });
 
-    res.status(201).json(created);
+    res.status(201).json({ ...created, subject: created });
   } catch (err) {
     mapMongoConflict(err, "SUBJECT_CONFLICT", "Subject code already exists.");
   }
@@ -831,4 +892,200 @@ export async function getSchoolWorkspace(req, res) {
       className: classById.get(row.classId)?.name, sectionName: sectionById.get(row.sectionId)?.name,
       sectionCapacity: sectionById.get(row.sectionId)?.capacity, subjectName: subjectById.get(row.subjectId)?.name ?? null })),
   });
+}
+
+export async function assignmentOverview(req,res) {
+  const schoolId = req.actor.schoolId;
+  const academicSessionId = assertId(req.query.academicSessionId, "academicSessionId");
+  const filter = {schoolId, academicSessionId};
+  const [rows, people, staff, classes, sections, subjects] = await Promise.all([
+    TeacherAssignment.find(filter).sort({createdAt:-1}).lean(), AppUser.find({schoolId},"id fullName").lean(),
+    StaffIdentity.find({schoolId},"id appUserId").lean(), SchoolClass.find({schoolId},"id name").lean(),
+    Section.find({schoolId,academicSessionId},"id name").lean(), Subject.find({schoolId},"id name").lean(),
+  ]);
+  const names = records => new Map(records.map(r=>[r.id,r.name]));
+  const users = new Map(people.map(p=>[p.id,p.fullName]));
+  const staffNames = new Map(staff.map(s=>[s.id,users.get(s.appUserId)]));
+  const classNames = names(classes), sectionNames = names(sections), subjectNames = names(subjects);
+  const workload = new Map();
+  const assignments = rows.map(row=>{
+    const staffName = staffNames.get(row.staffIdentityId);
+    if(row.isActive) {
+      const total = workload.get(row.staffIdentityId) || {staffIdentityId:row.staffIdentityId,staffName,assignmentCount:0,sections:new Set()};
+      total.assignmentCount++;
+      total.sections.add(row.sectionId);
+      workload.set(row.staffIdentityId,total);
+    }
+    return {...row,staffName,className:classNames.get(row.classId),sectionName:sectionNames.get(row.sectionId),subjectName:subjectNames.get(row.subjectId)};
+  });
+  if(req.path.endsWith("/history")) return res.json({assignments});
+  res.json({workload:Array.from(workload.values(),({sections,...row})=>({...row,sectionCount:sections.size}))});
+}
+
+export async function sessionHistory(req,res) {
+  const history = await AcademicSessionHistory.find({schoolId:req.actor.schoolId,sessionId:req.params.id}).sort({createdAt:-1}).lean();
+  res.json({history});
+}
+
+export async function createClass(req, res) {
+  const schoolId = req.actor.schoolId;
+  const name = assertNonEmpty(req.body?.name, "name");
+  const code = assertNonEmpty(req.body?.code ?? name.toUpperCase().replace(/\s+/g, "_"), "code");
+  const sortOrder = parseOptionalNonNegativeInt(req.body?.sortOrder, "sortOrder") ?? 1;
+  try {
+    const id = await nextId("classes");
+    const cls = await SchoolClass.create({ id, schoolId, name, code, sortOrder, createdAt: new Date() });
+    const obj = cls.toObject();
+    res.status(201).json({ ...obj, class: obj });
+  } catch (err) {
+    mapMongoConflict(err, "CLASS_CONFLICT", "Class code already exists.");
+  }
+}
+
+export async function updateClass(req, res) {
+  const schoolId = req.actor.schoolId;
+  const classId = assertId(req.params.classId, "classId");
+  const update = {};
+  if (req.body?.name !== undefined) update.name = assertNonEmpty(req.body.name, "name");
+  if (req.body?.code !== undefined) update.code = assertNonEmpty(req.body.code, "code");
+  if (req.body?.sortOrder !== undefined) {
+    update.sortOrder = parseOptionalNonNegativeInt(req.body.sortOrder, "sortOrder") ?? 1;
+  }
+  try {
+    const updated = await SchoolClass.findOneAndUpdate(
+      { id: classId, schoolId },
+      { $set: update },
+      { returnDocument: "after" },
+    ).lean();
+    if (!updated) throw new AppError(404, "CLASS_NOT_FOUND", "Class not found.");
+    res.json({ ...updated, class: updated });
+  } catch (err) {
+    mapMongoConflict(err, "CLASS_CONFLICT", "Class code already exists.");
+  }
+}
+
+export async function deleteClass(req, res) {
+  const schoolId = req.actor.schoolId;
+  const classId = assertId(req.params.classId, "classId");
+  const hasSections = await Section.exists({ schoolId, classId });
+  if (hasSections) {
+    throw new AppError(409, "CLASS_IN_USE", "Delete sections in this class before deleting the class.");
+  }
+  const deleted = await SchoolClass.findOneAndDelete({ id: classId, schoolId }).lean();
+  if (!deleted) throw new AppError(404, "CLASS_NOT_FOUND", "Class not found.");
+  res.json({ deleted: true, id: classId });
+}
+
+export async function deleteSection(req, res) {
+  const schoolId = req.actor.schoolId;
+  const sectionId = assertId(req.params.sectionId, "sectionId");
+  const hasPlacements = await StudentPlacement.exists({ schoolId, sectionId });
+  if (hasPlacements) {
+    throw new AppError(409, "SECTION_IN_USE", "Section has student placements and cannot be deleted.");
+  }
+  const deleted = await Section.findOneAndDelete({ id: sectionId, schoolId }).lean();
+  if (!deleted) throw new AppError(404, "SECTION_NOT_FOUND", "Section not found.");
+  res.json({ deleted: true, id: sectionId });
+}
+
+export async function createRoomsBulk(req, res) {
+  const schoolId = req.actor.schoolId;
+  const items = Array.isArray(req.body?.rooms) ? req.body.rooms : [];
+  if (items.length === 0) {
+    throw new AppError(400, "VALIDATION_ERROR", "rooms must be a non-empty array.");
+  }
+  try {
+    const created = await withMongoTransaction(async (session) => {
+      const rooms = [];
+      for (let i = 0; i < items.length; i += 1) {
+        const item = items[i] ?? {};
+        const name = assertNonEmpty(item.name, `rooms[${i}].name`);
+        const code = assertNonEmpty(item.code ?? name.toUpperCase().replace(/\s+/g, "_"), `rooms[${i}].code`);
+        const capacity = parseOptionalNonNegativeInt(item.capacity, `rooms[${i}].capacity`);
+        const location = item.location ? String(item.location).trim() : null;
+        const id = await nextId("rooms", session);
+        const [doc] = await Room.create(
+          [{ id, schoolId, name, code, capacity, location, createdAt: new Date() }],
+          { session },
+        );
+        rooms.push(doc.toObject());
+      }
+      return rooms;
+    });
+    res.status(201).json({ rooms: created });
+  } catch (err) {
+    mapMongoConflict(err, "ROOM_CONFLICT", "Room code already exists.");
+  }
+}
+
+export async function setClassSubjects(req, res) {
+  const schoolId = req.actor.schoolId;
+  const classId = assertId(req.params.classId, "classId");
+  const academicSessionId = assertId(req.body?.academicSessionId, "academicSessionId");
+  const subjectIds = Array.isArray(req.body?.subjectIds)
+    ? [...new Set(req.body.subjectIds.map((id) => assertId(id, "subjectIds")))]
+    : [];
+
+  await withMongoTransaction(async (session) => {
+    await ClassSubject.deleteMany({ schoolId, academicSessionId, classId }, { session });
+    for (const subjectId of subjectIds) {
+      const id = await nextId("class_subjects", session);
+      await ClassSubject.create(
+        [{ id, schoolId, academicSessionId, classId, subjectId }],
+        { session },
+      );
+    }
+  });
+
+  res.json({ saved: true, classId, academicSessionId, subjectIds });
+}
+
+export async function saveSubjectPreset(req, res) {
+  const schoolId = req.actor.schoolId;
+  const db = await connectMongo();
+  const name = assertNonEmpty(req.body?.name, "name");
+  const subjectIds = Array.isArray(req.body?.subjectIds)
+    ? req.body.subjectIds.map((id) => String(id).trim()).filter(Boolean)
+    : [];
+  const presetId = req.params?.id ? String(req.params.id).trim() : await nextId("subject_presets");
+  const doc = { id: presetId, schoolId, name, subjectIds, updatedAt: new Date() };
+  await db.collection("subject_presets").updateOne(
+    { id: presetId, schoolId },
+    { $set: doc },
+    { upsert: true },
+  );
+  res.status(req.params?.id ? 200 : 201).json({ preset: doc });
+}
+
+export async function createStarterSubjectPreset(req, res) {
+  const schoolId = req.actor.schoolId;
+  const db = await connectMongo();
+  const starter = [
+    { name: "English", code: "ENG" },
+    { name: "Mathematics", code: "MATH" },
+    { name: "Science", code: "SCI" },
+    { name: "Social Studies", code: "SST" },
+  ];
+  const subjectIds = [];
+  for (const item of starter) {
+    let existing = await Subject.findOne({ schoolId, code: item.code }).lean();
+    if (!existing) {
+      const id = await nextId("subjects");
+      const created = await Subject.create({ id, schoolId, name: item.name, code: item.code });
+      existing = created.toObject();
+    }
+    subjectIds.push(existing.id);
+  }
+  const presetId = await nextId("subject_presets");
+  const preset = { id: presetId, schoolId, name: "Common Subjects", subjectIds, updatedAt: new Date() };
+  await db.collection("subject_presets").insertOne(preset);
+  res.status(201).json({ preset });
+}
+
+export async function listAuditEvents(req, res) {
+  const filter = { schoolId: req.actor.schoolId };
+  if (req.query?.targetType) filter.targetType = String(req.query.targetType).trim();
+  const limit = Math.min(200, Math.max(1, Number(req.query?.limit || 50)));
+  const events = await AuditEvent.find(filter).sort({ createdAt: -1, id: -1 }).limit(limit).lean();
+  res.json({ events });
 }

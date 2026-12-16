@@ -1,6 +1,7 @@
 import {
   AcademicSession,
   AttendanceMark,
+  ClassRegister,
   AuditEvent,
   ExamResult,
   LibraryCopy,
@@ -425,7 +426,7 @@ export async function listCalendarEvents(req, res) {
   const events = await SchoolCalendarEvent.find(filter)
     .sort({ eventDate: 1, startsAt: 1, id: 1 })
     .lean();
-  res.json({ events });
+  res.json({ events:events.map(e=>({...e,event_date:e.eventDate,starts_at:e.startsAt,ends_at:e.endsAt,visible_to_students:e.visibleToStudents})) });
 }
 
 export async function createCalendarEvent(req, res) {
@@ -507,4 +508,35 @@ export async function getManagementDashboard(req, res) {
       attendanceMarksCount,
     },
   });
+}
+
+export async function sectionReport(req,res) {
+  const schoolId = req.actor.schoolId;
+  const sessionId = assertNonEmpty(req.query.sessionId,"sessionId");
+  const date = req.query.date;
+  if(typeof date !== "string" || !ISO_DATE_RE.test(date)) throw new AppError(400,"INVALID_DATE","Choose a report date.");
+  const [sections,classes,registers,marks,placements] = await Promise.all([
+    Section.find({schoolId,academicSessionId:sessionId}).sort({sortOrder:1,name:1}).lean(),
+    SchoolClass.find({schoolId},"id name").lean(), ClassRegister.find({schoolId,sessionId,schoolDate:date}).lean(),
+    AttendanceMark.find({schoolId,sessionId,schoolDate:date},"registerId placementId mark").lean(),
+    StudentPlacement.find({schoolId,sessionId,startsOn:{$lte:date},$or:[{endsBefore:null},{endsBefore:{$gt:date}}]},"id sectionId").lean(),
+  ]);
+  const names = new Map(classes.map(c=>[c.id,c.name]));
+  const registerBySection = new Map(registers.map(r=>[r.sectionId,r]));
+  const byPlacement = new Map(marks.map(m=>[m.placementId,m]));
+  const totals = new Map();
+  for (const p of placements) {
+    const total = totals.get(p.sectionId) || {present:0,absent:0,late:0,excused:0,unmarked:0};
+    const mark = byPlacement.get(p.id);
+    total[mark && mark.registerId===registerBySection.get(p.sectionId)?.id ? mark.mark : "unmarked"]++;
+    totals.set(p.sectionId,total);
+  }
+  res.json({sections:sections.map(s=>({id:s.id,section_id:s.id,class:names.get(s.classId),section:s.name,
+    revision:registerBySection.get(s.id)?.revision ?? null,present:0,absent:0,unmarked:0,...totals.get(s.id)}))});
+}
+
+export async function removeCalendarEvent(req,res) {
+  const result = await SchoolCalendarEvent.deleteOne({schoolId:req.actor.schoolId,id:req.params.id});
+  if(!result.deletedCount) throw new AppError(404,"EVENT_NOT_FOUND","Calendar event not found.");
+  res.sendStatus(204);
 }

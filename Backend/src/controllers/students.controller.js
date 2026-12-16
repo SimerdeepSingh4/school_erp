@@ -52,6 +52,33 @@ async function assertDepartmentActionAllowed(actor, action) {
   }
 }
 
+export async function previewStudentImport(req, res) {
+  const schoolId = req.actor.schoolId;
+  const rows = Array.isArray(req.body?.rows) ? req.body.rows : [];
+  const results = [];
+  for (const row of rows) {
+    const issues = [];
+    const admissionNumber = String(row?.admissionNumber ?? "").trim();
+    const name = String(row?.name ?? "").trim();
+    const sessionId = String(row?.sessionId ?? "").trim();
+    const sectionId = String(row?.sectionId ?? "").trim();
+    if (!admissionNumber) issues.push("Missing admissionNumber");
+    if (!name) issues.push("Missing name");
+    if (!sessionId) issues.push("Missing sessionId");
+    if (!sectionId) issues.push("Missing sectionId");
+    if (admissionNumber) {
+      const dup = await Student.exists({ schoolId, admissionNumber });
+      if (dup) issues.push("Duplicate admissionNumber");
+    }
+    if (sessionId && sectionId) {
+      const sec = await Section.exists({ schoolId, academicSessionId: sessionId, id: sectionId });
+      if (!sec) issues.push("Section not found in session");
+    }
+    results.push({ admissionNumber, name, sessionId, sectionId, issues });
+  }
+  res.json({ rows: results });
+}
+
 export async function searchDirectory(req, res) {
   const schoolId = req.actor.schoolId;
   const studentFilter = { schoolId };
