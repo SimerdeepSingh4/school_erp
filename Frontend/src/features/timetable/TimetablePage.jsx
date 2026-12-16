@@ -50,13 +50,31 @@ function AdminTimetable({ token, data = {}, session }) {
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(null);
-  const [entryForm, setEntryForm] = useState({ teacherAssignmentId: "", roomId: "", dayOfWeek: "1", startsAt: "09:00", endsAt: "09:45" });
+  const [entryForm, setEntryForm] = useState({ classId: "", sectionId: "", subjectId: "", staffIdentityId: "", roomId: "", dayOfWeek: "1", startsAt: "09:00", endsAt: "09:45" });
   const [subForm, setSubForm] = useState({ timetableEntryId: "", substituteStaffIdentityId: "", date: schoolToday(), startsAt: "09:00", endsAt: "09:45" });
   const [filters, setFilters] = useState({ classId: "", sectionId: "", staffIdentityId: "" });
   const sessionId = session?.id ?? "";
   const requestKey = `${token}:${sessionId}:${filters.classId}:${filters.sectionId}:${filters.staffIdentityId}:${attempt}`;
   const assignments = useMemo(() => (data.assignments ?? []).filter((item) => item.isActive && item.academicSessionId === sessionId && item.subjectId), [data.assignments, sessionId]);
   const scopedSections = (data.sections ?? []).filter((item) => !sessionId || item.academicSessionId === sessionId);
+  const entrySections = scopedSections;
+  const entryClasses = data.classes ?? [];
+  const entryAssignments = assignments.filter((item) => (!entryForm.classId || item.classId === entryForm.classId) && (!entryForm.sectionId || item.sectionId === entryForm.sectionId));
+  const activeEntryForm = {
+    ...entryForm,
+    academicSessionId: sessionId,
+  };
+  const classSubjectIds = (data.classSubjects ?? [])
+    .filter((item) => item.sessionId === sessionId && item.classId === entryForm.classId)
+    .flatMap((item) => item.subjectIds ?? []);
+  const entrySubjects = Array.from(new Set([...classSubjectIds, ...entryAssignments.map((item) => item.subjectId)]))
+    .map((id) => [id, data.subjects?.find((subject) => subject.id === id)?.name ?? entryAssignments.find((item) => item.subjectId === id)?.subjectName ?? `Subject ${id}`]);
+  const entryTeachers = entryAssignments.filter((item) => item.subjectId === entryForm.subjectId);
+  const teacherOptions = (data.staff ?? [])
+    .filter((person) => person.isActive && person.isAccountActive !== false && person.roles?.includes("teacher"))
+    .map((person) => ({
+      ...person,
+    }));
   const visibleEntries = loadedKey === requestKey ? entries : [];
 
   useEffect(() => {
@@ -73,15 +91,15 @@ function AdminTimetable({ token, data = {}, session }) {
 
   function startEdit(entry) {
     setEditing(entry.id);
-    setEntryForm({ teacherAssignmentId: entry.teacherAssignmentId, roomId: entry.roomId ?? "", dayOfWeek: String(entry.dayOfWeek), startsAt: entry.startsAt, endsAt: entry.endsAt });
+    setEntryForm({ classId: entry.classId, sectionId: entry.sectionId, subjectId: entry.subjectId, staffIdentityId: entry.staffIdentityId, roomId: entry.roomId ?? "", dayOfWeek: String(entry.dayOfWeek), startsAt: entry.startsAt, endsAt: entry.endsAt });
   }
   function resetEntryForm() {
     setEditing(null);
-    setEntryForm({ teacherAssignmentId: assignments[0]?.id ?? "", roomId: "", dayOfWeek: "1", startsAt: "09:00", endsAt: "09:45" });
+    setEntryForm({ classId: "", sectionId: "", subjectId: "", staffIdentityId: "", roomId: "", dayOfWeek: "1", startsAt: "09:00", endsAt: "09:45" });
   }
   async function submitEntry(event) {
     event.preventDefault(); setBusy(true); setError(""); setNotice("");
-    try { await saveAdminTimetableEntry(token, { ...entryForm, dayOfWeek: Number(entryForm.dayOfWeek) }, editing); setNotice(editing ? "Timetable entry updated." : "Timetable entry saved."); resetEntryForm(); setAttempt((n) => n + 1); }
+    try { await saveAdminTimetableEntry(token, { ...activeEntryForm, dayOfWeek: Number(entryForm.dayOfWeek) }, editing); setNotice(editing ? "Timetable entry updated." : "Timetable entry saved."); resetEntryForm(); setAttempt((n) => n + 1); }
     catch (failure) { setError(failure.message); }
     finally { setBusy(false); }
   }
@@ -117,15 +135,23 @@ function AdminTimetable({ token, data = {}, session }) {
     <PageHeader title="Timetable" context={session?.name} description="Manage weekly class schedules and date-specific teacher substitutions." />
     {error && <DataState kind="error" onRetry={() => setAttempt((n) => n + 1)}>{error}</DataState>}
     {notice && <p role="status" className="rounded-lg bg-success-surface px-4 py-3 text-sm text-success-foreground">{notice}</p>}
-    <Panel title={editing ? "Edit timetable entry" : "Add timetable entry"} description="Entries use school weekdays and explicit start/end times.">
+    <Panel title={editing ? "Edit timetable entry" : "Add timetable entry"} description="Choose the class, section, subject and teacher assignment, then set the weekday and period time. The academic session is selected in the top bar.">
       <form className="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-6" onSubmit={submitEntry}>
-        <FormField label="Assigned class and subject"><SelectField required value={entryForm.teacherAssignmentId} onChange={(e) => setEntryForm({ ...entryForm, teacherAssignmentId: e.target.value })}><option value="">Choose an assignment</option>{assignments.map((item) => <option key={item.id} value={item.id}>{item.className} · {item.sectionName} · {item.subjectName} · {item.staffName}</option>)}</SelectField></FormField>
+        <FormField label="Class"><SelectField required value={entryForm.classId} onChange={(e) => setEntryForm({ ...entryForm, classId: e.target.value, sectionId: "", subjectId: "", staffIdentityId: "" })}><option value="">Choose a class</option>{entryClasses.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</SelectField></FormField>
+        <FormField label="Section"><SelectField required value={entryForm.sectionId} onChange={(e) => setEntryForm({ ...entryForm, sectionId: e.target.value, subjectId: "", staffIdentityId: "" })}><option value="">Choose a section</option>{entrySections.filter((item) => !entryForm.classId || item.classId === entryForm.classId).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</SelectField></FormField>
+        <FormField label="Subject"><SelectField required disabled={!entryForm.sectionId} value={entryForm.subjectId} onChange={(e) => setEntryForm({ ...entryForm, subjectId: e.target.value, staffIdentityId: "" })}><option value="">{entryForm.sectionId && !entrySubjects.length ? "No subjects configured" : "Choose a subject"}</option>{entrySubjects.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</SelectField></FormField>
+        <FormField label="Teacher"><SelectField required disabled={!entryForm.subjectId} value={entryForm.staffIdentityId} onChange={(e) => setEntryForm({ ...entryForm, staffIdentityId: e.target.value })}><option value="">{entryForm.subjectId && !teacherOptions.length ? "No teachers created" : "Choose a teacher"}</option>{teacherOptions.map((person) => <option key={person.id} value={person.id}>{person.fullName}</option>)}</SelectField></FormField>
         <FormField label="Weekday"><SelectField value={entryForm.dayOfWeek} onChange={(e) => setEntryForm({ ...entryForm, dayOfWeek: e.target.value })}>{weekdays.map((day, index) => <option key={day} value={index + 1}>{day}</option>)}</SelectField></FormField>
         <FormField label="Starts"><input className={inputClass} type="time" required value={entryForm.startsAt} onChange={(e) => setEntryForm({ ...entryForm, startsAt: e.target.value })} /></FormField>
         <FormField label="Ends"><input className={inputClass} type="time" required value={entryForm.endsAt} onChange={(e) => setEntryForm({ ...entryForm, endsAt: e.target.value })} /></FormField>
         <FormField label="Room (optional)"><SelectField value={entryForm.roomId} onChange={(e) => setEntryForm({ ...entryForm, roomId: e.target.value })}><option value="">No room</option>{(data.rooms ?? []).map((room) => <option key={room.id} value={room.id}>{room.name}</option>)}</SelectField></FormField>
-        <div className="flex items-end gap-2"><Button type="submit" disabled={busy || !assignments.length}><Plus size={16} />{editing ? "Save" : "Add"}</Button>{editing && <Button type="button" variant="outline" onClick={resetEntryForm}>Cancel</Button>}</div>
+        <div className="flex items-end gap-2"><Button type="submit" disabled={busy || !activeEntryForm.classId || !activeEntryForm.sectionId || !activeEntryForm.subjectId || !activeEntryForm.staffIdentityId}><Plus size={16} />{editing ? "Save" : "Add"}</Button>{editing && <Button type="button" variant="outline" onClick={resetEntryForm}>Cancel</Button>}</div>
       </form>
+      {!entryClasses.length && <p className="px-4 pb-4 text-sm text-muted-foreground">No classes are set up for this school. Create them under School setup → Classes &amp; sections first.</p>}
+      {!!entryClasses.length && !assignments.length && <p className="px-4 pb-4 text-sm text-muted-foreground">Classes and sections are available, but no active teacher subject assignments were found for this academic session. Add them under School setup → Teacher assignments first, then return here to allocate periods.</p>}
+      {!!entryForm.sectionId && !entrySubjects.length && <p className="px-4 pb-4 text-sm text-muted-foreground">No subjects are configured for this class in the selected session. Add them under School setup → Subjects first.</p>}
+      {!!entryForm.subjectId && !teacherOptions.length && <p className="px-4 pb-4 text-sm text-muted-foreground">No active staff with the Teacher role are set up yet. Add or activate a teacher under School setup → Staff.</p>}
+      {!!entryForm.subjectId && !!teacherOptions.length && !entryTeachers.length && <p className="px-4 pb-4 text-sm text-muted-foreground">Choose a teacher and save the timetable entry. The system will create the class, section and subject assignment along with the period.</p>}
     </Panel>
     <Panel title="Weekly schedule" description="Filter by the current academic session.">
       <div className="grid gap-3 p-4 sm:grid-cols-3">
