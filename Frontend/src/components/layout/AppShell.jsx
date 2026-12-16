@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Menu } from "@base-ui/react/menu";
-import { ChevronRight, LogOut, Plus, Search } from "lucide-react";
+import { ChevronRight, LogOut, PanelLeftClose, PanelLeftOpen, Plus, Search } from "lucide-react";
 import { SchoolEmblem } from "@/components/common/SchoolBrandMark.jsx";
 import { cn } from "@/lib/utils.js";
 import { Button } from "@/components/ui/button.jsx";
@@ -12,27 +12,117 @@ const menuPanel = "min-w-48 max-w-[calc(100vw-2rem)] rounded-xl border border-bo
 const menuItem = "flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-3 py-2 outline-none data-highlighted:bg-accent data-highlighted:text-accent-foreground md:min-h-9";
 const roleNames = { admin: "Administrator", teacher: "Teacher", admissions: "Admissions", accounts: "Accounts" };
 
-function NavigationRail({ items, current, schoolName, onNavigate }) {
+function NavigationRail({ items, current, schoolName, user, collapsed, onToggleCollapse, onNavigate, onSignOut }) {
+  const initials = user?.fullName?.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "S";
+  const primaryRole = user?.roles?.[0] ? (roleNames[user.roles[0]] ?? user.roles[0]) : "Member";
+
   return (
-    <nav aria-label="Main navigation" className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-1 overflow-x-auto border-t border-rail-active bg-rail px-2 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] text-rail-foreground md:sticky md:top-3 md:h-[calc(100dvh-1.5rem)] md:flex-col md:gap-2 md:self-start md:overflow-x-hidden md:rounded-(--radius-shell) md:border-0 md:p-2">
-      <span className="mb-2 hidden md:block" title={schoolName}>
-        <SchoolEmblem />
-      </span>
-      {items.map(({ id, label, icon: Icon, destination }) => (
-        <button
-          key={id}
-          type="button"
-          aria-current={current === id ? "page" : undefined}
-          onClick={() => onNavigate(destination)}
+    <nav
+      aria-label="Main navigation"
+      className={cn(
+        "fixed inset-x-0 bottom-0 z-30 flex items-center gap-1 overflow-x-auto border-t border-rail-active bg-rail px-2 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] text-rail-foreground transition-[width] duration-200 md:sticky md:top-3 md:flex md:h-[calc(100dvh-1.5rem)] md:flex-col md:justify-between md:self-start md:overflow-x-hidden md:rounded-(--radius-shell) md:border-0 md:p-2.5 md:shadow-sm",
+        collapsed ? "md:w-[68px]" : "md:w-60",
+      )}
+    >
+      <div className="flex w-full items-center gap-1 md:flex-col md:items-stretch md:gap-1.5">
+        <div
           className={cn(
-            "grid min-h-12 min-w-13 flex-1 place-content-center justify-items-center gap-0.5 rounded-xl px-1 text-[0.6875rem]/4 font-semibold focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-lime md:w-full md:flex-none md:gap-1",
-            current === id ? "bg-rail-active text-lime" : "hover:bg-rail-active",
+            "mb-2 hidden items-center border-b border-white/10 pb-2.5 md:flex",
+            collapsed ? "justify-center" : "justify-between gap-2 px-1",
           )}
         >
-          <Icon size={18} aria-hidden="true" />
-          {label}
-        </button>
-      ))}
+          <span className="flex min-w-0 items-center gap-2.5" title={schoolName}>
+            <SchoolEmblem className="shrink-0" />
+            {!collapsed && (
+              <span className="truncate text-sm font-bold tracking-tight text-rail-foreground">
+                {schoolName}
+              </span>
+            )}
+          </span>
+          <button
+            type="button"
+            onClick={onToggleCollapse}
+            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            className={cn(
+              "hidden size-7 shrink-0 items-center justify-center rounded-lg text-rail-foreground/70 transition-colors hover:bg-rail-active hover:text-rail-foreground focus-visible:outline-2 focus-visible:outline-lime md:inline-flex",
+              collapsed && "mt-1",
+            )}
+          >
+            {collapsed ? <PanelLeftOpen size={15} /> : <PanelLeftClose size={15} />}
+          </button>
+        </div>
+
+        <div className="flex w-full items-center gap-1 md:flex-col md:items-stretch md:gap-1">
+          {items.map(({ id, label, icon: Icon, destination }) => {
+            const active = current === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                aria-current={active ? "page" : undefined}
+                title={collapsed ? label : undefined}
+                onClick={() => onNavigate(destination)}
+                className={cn(
+                  "group relative flex min-h-12 min-w-13 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1.5 text-[0.6875rem]/4 font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-lime md:min-h-10 md:flex-none md:flex-row md:gap-3 md:px-3 md:py-2 md:text-sm",
+                  collapsed ? "md:justify-center md:px-0" : "md:justify-start",
+                  active
+                    ? "bg-rail-active font-semibold text-lime shadow-xs"
+                    : "text-rail-foreground/80 hover:bg-rail-active/70 hover:text-rail-foreground",
+                )}
+              >
+                {active && !collapsed && (
+                  <span
+                    aria-hidden="true"
+                    className="hidden h-4 w-1 rounded-full bg-lime md:block"
+                  />
+                )}
+                <Icon
+                  size={18}
+                  aria-hidden="true"
+                  className={cn(
+                    "shrink-0 transition-transform duration-150 group-hover:scale-105",
+                    active ? "text-lime" : "text-rail-foreground/75 group-hover:text-rail-foreground",
+                  )}
+                />
+                <span className={cn("truncate", collapsed && "md:sr-only")}>{label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {user && (
+        <div
+          className={cn(
+            "hidden border-t border-white/10 pt-2.5 md:flex md:items-center",
+            collapsed ? "md:flex-col md:gap-2" : "md:justify-between md:gap-2 md:px-1",
+          )}
+        >
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-rail-active text-xs font-bold text-lime">
+              {initials}
+            </span>
+            {!collapsed && (
+              <div className="min-w-0">
+                <p className="truncate text-xs font-semibold text-rail-foreground">{user.fullName}</p>
+                <p className="truncate text-[0.6875rem] capitalize text-rail-foreground/65">
+                  {primaryRole}
+                </p>
+              </div>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={onSignOut}
+            aria-label="Sign out"
+            title="Sign out"
+            className="flex size-8 shrink-0 items-center justify-center rounded-lg text-rail-foreground/70 transition-colors hover:bg-rail-active hover:text-rail-foreground focus-visible:outline-2 focus-visible:outline-lime"
+          >
+            <LogOut size={15} aria-hidden="true" />
+          </button>
+        </div>
+      )}
     </nav>
   );
 }
@@ -165,6 +255,7 @@ function SessionSelector({ sessions, sessionId, onSessionChange, disabled }) {
 
 export function AppShell({ schoolName, user, items, group, title, searchEntries, sessions, sessionId, onSessionChange, quickActions, busy, onNavigate, onSignOut, children }) {
   const [searchOpen, setSearchOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const searchButton = useRef(null);
   const activeItem = items.find((item) => item.id === group);
   const showGroup = activeItem && activeItem.label !== title;
@@ -184,9 +275,23 @@ export function AppShell({ schoolName, user, items, group, title, searchEntries,
   }, []);
 
   return (
-    <div className="grid min-h-dvh bg-background md:grid-cols-[68px_minmax(0,1fr)] md:gap-2.5 md:p-3">
+    <div
+      className={cn(
+        "grid min-h-dvh bg-background md:gap-2.5 md:p-3",
+        sidebarCollapsed ? "md:grid-cols-[68px_minmax(0,1fr)]" : "md:grid-cols-[240px_minmax(0,1fr)]",
+      )}
+    >
       <a href="#workspace-content" className="sr-only z-50 rounded bg-card p-3 focus:not-sr-only focus:fixed focus:top-2 focus:left-2">Skip to main content</a>
-      <NavigationRail items={items} current={group} schoolName={schoolName} onNavigate={onNavigate} />
+      <NavigationRail
+        items={items}
+        current={group}
+        schoolName={schoolName}
+        user={user}
+        collapsed={sidebarCollapsed}
+        onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
+        onNavigate={onNavigate}
+        onSignOut={onSignOut}
+      />
       <div className="min-w-0 bg-card pb-[calc(3.75rem+env(safe-area-inset-bottom))] md:rounded-(--radius-shell) md:border md:border-border md:pb-0">
         <header className="sticky top-0 z-20 flex min-h-13 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border bg-card px-4 py-2 md:top-3 md:rounded-t-(--radius-shell) lg:px-5">
           <nav aria-label="Breadcrumb" className="flex min-w-0 flex-1 items-center gap-1.5 text-sm md:gap-2">
