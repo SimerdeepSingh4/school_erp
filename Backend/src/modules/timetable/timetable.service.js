@@ -36,8 +36,17 @@ function interval(start, end) {
 }
 
 export function validateTimetableEntry(payload) {
+  const teacherAssignmentId = payload?.teacherAssignmentId ? id(payload.teacherAssignmentId, "teacherAssignmentId") : null;
+  const assignmentScope = teacherAssignmentId ? null : {
+    academicSessionId: id(payload?.academicSessionId, "academicSessionId"),
+    classId: id(payload?.classId, "classId"),
+    sectionId: id(payload?.sectionId, "sectionId"),
+    subjectId: id(payload?.subjectId, "subjectId"),
+    staffIdentityId: id(payload?.staffIdentityId, "staffIdentityId"),
+  };
   const result = {
-    teacherAssignmentId: id(payload?.teacherAssignmentId, "teacherAssignmentId"),
+    teacherAssignmentId,
+    assignmentScope,
     roomId: payload?.roomId == null || payload.roomId === "" ? null : id(payload.roomId, "roomId"),
     dayOfWeek: day(payload?.dayOfWeek),
     startsAt: payload?.startsAt,
@@ -45,6 +54,51 @@ export function validateTimetableEntry(payload) {
   };
   interval(result.startsAt, result.endsAt);
   return result;
+}
+
+async function ensureTimetableAssignment(client, { schoolId, actorUserId, scope }) {
+  const eligible = await client.query(
+    `SELECT si.id
+     FROM academic_sessions sess
+     JOIN sections sec ON sec.school_id = sess.school_id AND sec.academic_session_id = sess.id
+     JOIN class_subjects cs ON cs.school_id = sess.school_id AND cs.academic_session_id = sess.id
+       AND cs.class_id = sec.class_id AND cs.subject_id = $5 AND cs.is_active
+     JOIN staff_identities si ON si.school_id = sess.school_id AND si.id = $6 AND si.is_active
+     JOIN app_users au ON au.school_id = si.school_id AND au.id = si.app_user_id AND au.is_active
+     JOIN role_grants rg ON rg.school_id = au.school_id AND rg.app_user_id = au.id AND rg.role = 'teacher'
+     WHERE sess.school_id = $1 AND sess.id = $2 AND sess.status <> 'closed'
+       AND sec.class_id = $3 AND sec.id = $4
+     FOR SHARE OF sess, sec, cs, si, au, rg`,
+    [schoolId, scope.academicSessionId, scope.classId, scope.sectionId, scope.subjectId, scope.staffIdentityId],
+  );
+  if (!eligible.rowCount) {
+    throw new AppError(409, "TIMETABLE_ASSIGNMENT_SCOPE_INVALID", "Choose an active teacher, a section in this class and session, and a subject configured for this class.");
+  }
+  const inserted = await client.query(
+    `INSERT INTO teacher_assignments
+       (school_id, staff_identity_id, academic_session_id, class_id, section_id, subject_id, is_active)
+     VALUES ($1, $2, $3, $4, $5, $6, TRUE)
+     ON CONFLICT DO NOTHING
+     RETURNING id::text AS id`,
+    [schoolId, scope.staffIdentityId, scope.academicSessionId, scope.classId, scope.sectionId, scope.subjectId],
+  );
+  if (inserted.rowCount) {
+    await client.query(
+      `INSERT INTO audit_events (school_id, actor_user_id, action, target_type, target_id, metadata)
+       VALUES ($1, $2, 'teacher_assignment.created', 'teacher_assignment', $3, $4::jsonb)`,
+      [schoolId, actorUserId, inserted.rows[0].id, JSON.stringify(scope)],
+    );
+    return inserted.rows[0].id;
+  }
+  const existing = await client.query(
+    `SELECT id::text AS id FROM teacher_assignments
+     WHERE school_id = $1 AND staff_identity_id = $2 AND academic_session_id = $3
+       AND class_id = $4 AND section_id = $5 AND subject_id = $6 AND is_active
+     FOR SHARE`,
+    [schoolId, scope.staffIdentityId, scope.academicSessionId, scope.classId, scope.sectionId, scope.subjectId],
+  );
+  if (!existing.rowCount) throw new AppError(409, "TEACHER_ASSIGNMENT_CONFLICT", "The teacher assignment changed. Reload the timetable and try again.");
+  return existing.rows[0].id;
 }
 
 function overlapError(resource) {
@@ -146,9 +200,10 @@ export async function listAdminTimetable({ schoolId, sessionId, classId, section
 }
 
 export async function saveAdminTimetableEntry({ schoolId, actorUserId, entryId, payload }) {
-  const { teacherAssignmentId: assignmentId, roomId, dayOfWeek: weekday, startsAt, endsAt } = validateTimetableEntry(payload);
+  const { teacherAssignmentId: assignmentId, assignmentScope, roomId, dayOfWeek: weekday, startsAt, endsAt } = validateTimetableEntry(payload);
   return withTransaction(async (client) => {
-    const assignment = await activeAssignment(client, schoolId, assignmentId, { lock: true });
+    const resolvedAssignmentId = assignmentId ?? await ensureTimetableAssignment(client, { schoolId, actorUserId, scope: assignmentScope });
+    const assignment = await activeAssignment(client, schoolId, resolvedAssignmentId, { lock: true });
     if (assignment.sessionStatus === "closed") throw new AppError(409, "SESSION_CLOSED", "Timetable entries cannot be changed in a closed academic session.");
     await lockScheduleDay(client, schoolId, assignment.academicSessionId, weekday);
     await assertRoom(client, schoolId, roomId);

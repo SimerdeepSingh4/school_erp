@@ -129,7 +129,7 @@ export function academicRouter({ requireAuth }) {
       FROM sections s JOIN classes c ON c.id=s.class_id LEFT JOIN class_registers r ON r.section_id=s.id AND r.school_date=$3
       LEFT JOIN student_placements p ON p.section_id=s.id AND p.starts_on<=$3 AND (p.ends_before IS NULL OR p.ends_before>$3)
       LEFT JOIN attendance_marks m ON m.register_id=r.id AND m.placement_id=p.id
-      WHERE s.school_id=$1 AND s.academic_session_id=$2 GROUP BY s.id,c.name,r.revision ORDER BY c.name,s.name`,
+      WHERE s.school_id=$1 AND s.academic_session_id=$2 GROUP BY s.id,c.name,s.name,r.revision ORDER BY c.name,s.name`,
       [req.actor.schoolId, sessionId, date],
     );
     res.json({ sections: result.rows });
