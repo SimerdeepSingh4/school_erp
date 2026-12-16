@@ -86,6 +86,10 @@ describe("Department permissions, two-person safeguards, progression resilience,
       await query("DELETE FROM progression_decisions WHERE school_id = $1", [sid]).catch(() => {});
       await query("DELETE FROM released_progression_outcomes WHERE school_id = $1", [sid]).catch(() => {});
       await query("DELETE FROM assessment_recommendations WHERE school_id = $1", [sid]).catch(() => {});
+      await query("DELETE FROM teacher_substitutions WHERE school_id = $1", [sid]).catch(() => {});
+      await query("DELETE FROM timetable_entries WHERE school_id = $1", [sid]).catch(() => {});
+      await query("DELETE FROM attendance_records WHERE school_id = $1", [sid]).catch(() => {});
+      await query("DELETE FROM attendance_registers WHERE school_id = $1", [sid]).catch(() => {});
       await query("DELETE FROM class_registers WHERE school_id = $1", [sid]).catch(() => {});
       await query("DELETE FROM academic_certificates WHERE school_id = $1", [sid]).catch(() => {});
       await query("DELETE FROM guardian_links WHERE school_id = $1", [sid]).catch(() => {});
@@ -624,5 +628,168 @@ describe("Department permissions, two-person safeguards, progression resilience,
     assert.equal(allCerts.body.certificates.length, 2);
     assert.equal(allCerts.body.certificates[1].snapshot.full_name, "First Student");
     assert.equal(allCerts.body.certificates[0].snapshot.full_name, "Updated Student Name");
+  });
+
+  test("synchronizes student_section_placements across enrolment, Teammate attendance, transfer, and timetable substitutions", async () => {
+    const suffix = crypto.randomUUID().slice(0, 8).toUpperCase();
+    const schoolId = (
+      await query("INSERT INTO schools (code, name) VALUES ($1, $2) RETURNING id", [
+        `SYNC_${suffix}`,
+        `Sync School ${suffix}`,
+      ])
+    ).rows[0].id;
+    schoolIds.push(schoolId);
+
+    const admin = await createUser(schoolId, `sy_adm_${suffix}`, `sy_adm_${suffix}@school.test`, "Sync Admin", ["admin"]);
+    const admissions = await createUser(schoolId, `sy_adms_${suffix}`, `sy_adms_${suffix}@school.test`, "Sync Admissions", ["admissions"], admin.id);
+    const registrar = await createUser(schoolId, `sy_reg_${suffix}`, `sy_reg_${suffix}@school.test`, "Sync Registrar", ["registrar"], admin.id);
+    const classTeacher = await createUser(schoolId, `sy_ct_${suffix}`, `sy_ct_${suffix}@school.test`, "Class Teacher", ["teacher"], admin.id);
+    const subTeacher = await createUser(schoolId, `sy_sub_${suffix}`, `sy_sub_${suffix}@school.test`, "Sub Teacher", ["teacher"], admin.id);
+
+    const ctStaffId = (
+      await query("INSERT INTO staff_identities (school_id, app_user_id, employee_code) VALUES ($1, $2, $3) RETURNING id", [
+        schoolId,
+        classTeacher.id,
+        `CT-${suffix}`,
+      ])
+    ).rows[0].id;
+    const subStaffId = (
+      await query("INSERT INTO staff_identities (school_id, app_user_id, employee_code) VALUES ($1, $2, $3) RETURNING id", [
+        schoolId,
+        subTeacher.id,
+        `SUB-${suffix}`,
+      ])
+    ).rows[0].id;
+
+    const today = (await query("SELECT (now() AT TIME ZONE 'Asia/Kolkata')::date::text AS today")).rows[0].today;
+    const sessionId = (
+      await query(
+        "INSERT INTO academic_sessions (school_id, name, start_date, end_date, is_current, status) VALUES ($1, '2026-2027', $2::date - 10, $2::date + 200, TRUE, 'active') RETURNING id",
+        [schoolId, today],
+      )
+    ).rows[0].id;
+    const classId = (
+      await query("INSERT INTO classes (school_id, name, code, sort_order) VALUES ($1, 'Class 1', 'C1', 1) RETURNING id", [schoolId])
+    ).rows[0].id;
+    const secA = (
+      await query("INSERT INTO sections (school_id, academic_session_id, class_id, name, code, capacity) VALUES ($1, $2, $3, 'A', 'A', 10) RETURNING id", [schoolId, sessionId, classId])
+    ).rows[0].id;
+    const secB = (
+      await query("INSERT INTO sections (school_id, academic_session_id, class_id, name, code, capacity) VALUES ($1, $2, $3, 'B', 'B', 10) RETURNING id", [schoolId, sessionId, classId])
+    ).rows[0].id;
+    const subjectId = (
+      await query("INSERT INTO subjects (school_id, name, code) VALUES ($1, 'Math', 'MTH') RETURNING id", [schoolId])
+    ).rows[0].id;
+    await query(
+      "INSERT INTO class_subjects (school_id, academic_session_id, class_id, subject_id) VALUES ($1, $2, $3, $4)",
+      [schoolId, sessionId, classId, subjectId],
+    );
+
+    // Class teacher assignment (subject_id IS NULL) + subject teacher assignment for timetable entry.
+    await query(
+      "INSERT INTO teacher_assignments (school_id, staff_identity_id, academic_session_id, class_id, section_id) VALUES ($1, $2, $3, $4, $5)",
+      [schoolId, ctStaffId, sessionId, classId, secA],
+    );
+    const subjAssignId = (
+      await query(
+        "INSERT INTO teacher_assignments (school_id, staff_identity_id, academic_session_id, class_id, section_id, subject_id) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
+        [schoolId, ctStaffId, sessionId, classId, secA, subjectId],
+      )
+    ).rows[0].id;
+
+    // 1. Enrol student via Admissions -> automatically creates student_section_placements for Teammate's attendance module.
+    const walkIn = await api("/api/v1/admissions/walk-in", {
+      token: admissions.token,
+      method: "POST",
+      body: {
+        studentName: "Sync Learner",
+        dateOfBirth: "2018-03-01",
+        gender: "female",
+        applyingClass: "Class 1",
+        academicSession: "2026-2027",
+        guardianName: "Parent",
+        guardianRelationship: "Mother",
+        guardianPhone: "+919800000300",
+        address: "10 Sync St",
+        submissionKey: crypto.randomUUID(),
+      },
+    });
+    assert.equal(walkIn.response.status, 201);
+    const appId = walkIn.body.application.id;
+    assert.equal(
+      (await api(`/api/v1/admissions/applications/${appId}/status`, {
+        token: admissions.token,
+        method: "PATCH",
+        body: { status: "approved" },
+      })).response.status,
+      200,
+    );
+    const enrolRes = await api(`/api/v1/admissions/applications/${appId}/enrol`, {
+      token: admissions.token,
+      method: "POST",
+      body: { academicSessionId: sessionId, classId, sectionId: secA },
+    });
+    assert.equal(enrolRes.response.status, 200);
+    const studentId = enrolRes.body.student.id;
+
+    // Teammate's attendance register sees the newly enrolled student immediately.
+    const attGet = await api(
+      `/api/v1/attendance/register?academicSessionId=${sessionId}&sectionId=${secA}&date=${today}`,
+      { token: classTeacher.token },
+    );
+    assert.equal(attGet.response.status, 200);
+    assert.equal(attGet.body.students.length, 1);
+    assert.equal(attGet.body.students[0].studentId, String(studentId));
+
+    // Save attendance in Teammate's register -> backdated transfer on `today` must be blocked (409 ATTENDANCE_EXISTS).
+    const attSave = await api("/api/v1/attendance/registers/submit", {
+      token: classTeacher.token,
+      method: "POST",
+      body: {
+        academicSessionId: sessionId,
+        sectionId: secA,
+        date: today,
+        records: [{ enrolmentId: enrolRes.body.enrolment.id, status: "present" }],
+      },
+    });
+    assert.equal(attSave.response.status, 200);
+
+    const history = await api(`/api/v1/students/${studentId}/history`, { token: registrar.token });
+    const placementId = history.body.placements[0].placementId;
+    const blockedTransfer = await api(`/api/v1/students/${studentId}/placement`, {
+      token: registrar.token,
+      method: "POST",
+      body: { kind: "transfer", placementId, sectionId: String(secB), date: today, reason: "Same-day move" },
+    });
+    assert.equal(blockedTransfer.response.status, 409);
+    assert.equal(blockedTransfer.body.error.code, "ATTENDANCE_EXISTS");
+
+    // 2. Approved timetable substitution grants roster access on substitution_date.
+    const ttEntry = (
+      await query(
+        `INSERT INTO timetable_entries (
+           school_id, teacher_assignment_id, academic_session_id, class_id, section_id, subject_id,
+           staff_identity_id, day_of_week, starts_at, ends_at, created_by, updated_by
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, 1, '09:00', '10:00', $8, $8) RETURNING id`,
+        [schoolId, subjAssignId, sessionId, classId, secA, subjectId, ctStaffId, admin.id],
+      )
+    ).rows[0].id;
+    assert.equal(
+      (await api(`/api/v1/teacher/sections/${secA}/roster?academicSessionId=${sessionId}&date=${today}`, {
+        token: subTeacher.token,
+      })).response.status,
+      403,
+    );
+    await query(
+      `INSERT INTO teacher_substitutions (
+         school_id, timetable_entry_id, substitute_staff_identity_id, substitution_date, starts_at, ends_at, created_by
+       ) VALUES ($1, $2, $3, $4, '09:00', '10:00', $5)`,
+      [schoolId, ttEntry, subStaffId, today, admin.id],
+    );
+    const subRoster = await api(`/api/v1/teacher/sections/${secA}/roster?academicSessionId=${sessionId}&date=${today}`, {
+      token: subTeacher.token,
+    });
+    assert.equal(subRoster.response.status, 200);
+    assert.equal(subRoster.body.students.length, 1);
   });
 });

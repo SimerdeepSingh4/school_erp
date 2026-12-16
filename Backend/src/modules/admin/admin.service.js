@@ -589,6 +589,24 @@ export async function createSchoolUser({
   const dbQuery = dependencies.query ?? query;
   const transaction = dependencies.withTransaction ?? withTransaction;
   const signUp = dependencies.signUp ?? ((url, options) => fetch(url, options));
+
+  const existingUser = await dbQuery(
+    "SELECT id FROM app_users WHERE school_id = $1 AND lower(email) = $2 LIMIT 1",
+    [schoolId, cleanEmail],
+  );
+  if (existingUser.rows?.length > 0) {
+    throw new AppError(409, "USER_EMAIL_CONFLICT", "A school user with this email already exists.");
+  }
+  if (cleanEmployeeCode) {
+    const existingStaff = await dbQuery(
+      "SELECT id FROM staff_identities WHERE school_id = $1 AND employee_code = $2 LIMIT 1",
+      [schoolId, cleanEmployeeCode],
+    );
+    if (existingStaff.rows?.length > 0) {
+      throw new AppError(409, "STAFF_CODE_CONFLICT", "A staff member with this employee code already exists.");
+    }
+  }
+
   const attemptId = (dependencies.randomUUID ?? randomUUID)();
   await dbQuery(
     `INSERT INTO admin_auth_provisioning_attempts
@@ -668,7 +686,7 @@ export async function createSchoolUser({
           [schoolId, userId, requestedRole, actorUserId],
         );
       }
-      if (uniqueRoles.includes("teacher")) {
+      if (cleanEmployeeCode || uniqueRoles.includes("teacher")) {
         await client.query(
           `INSERT INTO staff_identities
              (school_id, app_user_id, employee_code, job_title, department, is_active)

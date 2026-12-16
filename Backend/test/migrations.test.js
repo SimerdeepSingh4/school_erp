@@ -20,7 +20,7 @@ test("migration sequence orders composite key dependencies before attendance", a
   ];
   const academicMigrationPositions = academicMigrationOrder.map((name) => names.indexOf(name));
   assert.ok(academicMigrationPositions.every((position, index) => position >= 0 && (!index || position > academicMigrationPositions[index - 1])));
-  assert.equal(names.at(-1), "024_user_role_constraints.sql");
+  assert.equal(names.at(-1), "025_sync_student_section_placements.sql");
   const m010 = await read("010_admissions_and_students.sql");
   const m011 = await read("011_admissions_workflow.sql");
   const m012 = await read("012_admissions_legacy_compat.sql");

@@ -224,13 +224,19 @@ export function SchoolSetupPage({
     form.reset();
   };
 
-  const addRooms = (names) =>
+  const addRooms = (items) =>
     write(
       "/rooms/bulk",
       {
-        rooms: names.map((name) => ({ name, code: setupCode(name) })),
+        rooms: items.map((item) => {
+          const room = typeof item === "string" ? { name: item } : item;
+          return {
+            ...room,
+            code: room.code || setupCode(room.name),
+          };
+        }),
       },
-      names.length === 1 ? "Room added." : names.length + " rooms added.",
+      items.length === 1 ? "Room added." : items.length + " rooms added.",
     );
 
   const updateSubjectDraft = (ids) => {

@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { query, withTransaction } from "../../db/client.js";
 import { AppError } from "../../middleware/requestContext.js";
+import { syncOpenSectionPlacement } from "../students/placementSync.js";
 
 const APPLICATION_SELECT = `
   id::text AS id,
@@ -630,12 +631,23 @@ export async function approveAdmissionApplication({
       [schoolId, studentResult.rows[0].id, applicationId, academicSessionId, classId, sectionId],
     );
 
-    await client.query(
+    const placementResult = await client.query(
       `INSERT INTO student_placements(school_id,enrolment_id,session_id,class_id,section_id,starts_on,reason,actor_id)
       SELECT $1,$2,id,$4,$5,greatest(start_date,least(end_date,(now() AT TIME ZONE 'Asia/Kolkata')::date)),'Admission',$6
-      FROM academic_sessions WHERE school_id=$1 AND id=$3`,
+      FROM academic_sessions WHERE school_id=$1 AND id=$3
+      RETURNING starts_on::text AS "startsOn"`,
       [schoolId, enrolmentResult.rows[0].id, academicSessionId, classId, sectionId, actorUserId],
     );
+    if (placementResult.rows[0]) {
+      await syncOpenSectionPlacement(client, {
+        schoolId,
+        enrolmentId: enrolmentResult.rows[0].id,
+        academicSessionId,
+        classId,
+        sectionId,
+        effectiveFrom: placementResult.rows[0].startsOn,
+      });
+    }
     await recordDecision(
       client,
       schoolId,

@@ -1,3 +1,4 @@
+import { syncCloseSectionPlacement, syncOpenSectionPlacement } from "./placementSync.js";
 import { requireAction } from "../../middleware/departmentAccess.js";
 import { Router } from "express";
 import { query, withTransaction } from "../../db/client.js";
@@ -118,8 +119,12 @@ export function createStudentsRouter({ requireAuth }) {
         throw new AppError(400, "INVALID_DATE", "Choose an effective date within the session through today.");
       const marked = await client.query(
         `SELECT 1 FROM attendance_marks m JOIN class_registers r ON r.id=m.register_id
-        WHERE m.placement_id=$1 AND r.school_date>=$2 LIMIT 1`,
-        [placementId, date],
+        WHERE m.placement_id=$1 AND r.school_date>=$2
+        UNION ALL
+        SELECT 1 FROM attendance_records rec JOIN attendance_registers ar ON ar.id=rec.register_id
+        WHERE rec.school_id=$3 AND rec.enrolment_id=$4 AND ar.attendance_date>=$2
+        LIMIT 1`,
+        [placementId, date, school, p.enrolment_id],
       );
       if (marked.rowCount)
         throw new AppError(
@@ -132,6 +137,12 @@ export function createStudentsRouter({ requireAuth }) {
         [placementId, school, date, reason],
       );
       if (!updated.rowCount) throw new AppError(409, "INVALID_DATE", "The change precedes this placement.");
+      await syncCloseSectionPlacement(client, {
+        schoolId: school,
+        enrolmentId: p.enrolment_id,
+        effectiveTo: date,
+        withdrawn: kind === "withdraw",
+      });
       if (kind === "transfer") {
         if (!/^\d+$/.test(sectionId) || String(sectionId) === String(p.section_id))
           throw new AppError(400, "INVALID_SECTION", "Choose another section.");
@@ -165,6 +176,14 @@ export function createStudentsRouter({ requireAuth }) {
             req.actor.appUserId,
           ],
         );
+        await syncOpenSectionPlacement(client, {
+          schoolId: school,
+          enrolmentId: p.enrolment_id,
+          academicSessionId: p.session_id,
+          classId: target.class_id,
+          sectionId,
+          effectiveFrom: date,
+        });
         await client.query(
           "UPDATE student_enrolments SET class_id=$2,section_id=$3,updated_at=now() WHERE school_id=$4 AND id=$1",
           [p.enrolment_id, target.class_id, sectionId, school],
@@ -203,9 +222,15 @@ export async function roster(req, res) {
       LEFT JOIN attendance_marks m ON m.placement_id=p.id AND m.register_id=reg.id
       WHERE p.school_id=s.school_id AND p.section_id=s.id AND p.starts_on<=$5 AND (p.ends_before IS NULL OR p.ends_before>$5)),'[]') AS students
     FROM sections s JOIN academic_sessions a ON a.id=s.academic_session_id JOIN classes c ON c.id=s.class_id AND c.school_id=s.school_id LEFT JOIN class_registers reg ON reg.section_id=s.id AND reg.school_date=$5 WHERE s.school_id=$1 AND s.id=$2 AND a.id=$3
-    AND $5::date BETWEEN a.start_date AND a.end_date AND EXISTS (SELECT 1 FROM teacher_assignments t JOIN staff_identities si ON si.id=t.staff_identity_id
-      WHERE t.school_id=s.school_id AND t.section_id=s.id AND t.academic_session_id=a.id AND t.is_active AND si.is_active AND si.app_user_id=$4
-      AND (t.starts_on IS NULL OR t.starts_on<=$5) AND (t.ends_on IS NULL OR t.ends_on>=$5))`,
+    AND $5::date BETWEEN a.start_date AND a.end_date AND (
+      EXISTS (SELECT 1 FROM teacher_assignments t JOIN staff_identities si ON si.id=t.staff_identity_id
+        WHERE t.school_id=s.school_id AND t.section_id=s.id AND t.academic_session_id=a.id AND t.is_active AND si.is_active AND si.app_user_id=$4
+        AND (t.starts_on IS NULL OR t.starts_on<=$5) AND (t.ends_on IS NULL OR t.ends_on>=$5))
+      OR EXISTS (SELECT 1 FROM teacher_substitutions ts JOIN timetable_entries te ON te.school_id=ts.school_id AND te.id=ts.timetable_entry_id
+        JOIN staff_identities si ON si.school_id=ts.school_id AND si.id=ts.substitute_staff_identity_id
+        WHERE ts.school_id=s.school_id AND te.section_id=s.id AND te.academic_session_id=a.id AND te.is_active
+        AND ts.substitution_date=$5 AND ts.status='approved' AND si.is_active AND si.app_user_id=$4)
+    )`,
     [req.actor.schoolId, req.params.sectionId, academicSessionId, req.actor.appUserId, date],
   );
   const row = result.rows[0];

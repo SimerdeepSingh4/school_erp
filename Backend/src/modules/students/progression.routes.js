@@ -1,3 +1,4 @@
+import { syncOpenSectionPlacement } from "./placementSync.js";
 import { requireAction } from "../../middleware/departmentAccess.js";
 import { Router } from "express";
 import { query, withTransaction } from "../../db/client.js";
@@ -286,6 +287,14 @@ export function progressionRouter({ requireAuth }) {
               actor,
             ],
           );
+          await syncOpenSectionPlacement(client, {
+            schoolId: school,
+            enrolmentId,
+            academicSessionId: destination.academic_session_id,
+            classId: destination.class_id,
+            sectionId,
+            effectiveFrom: section.start_date,
+          });
           await client.query(
             `INSERT INTO progression_decisions(school_id,source_id,session_id,outcome_id,section_id,decision,executed_by,destination_id)
             VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(school_id,source_id,session_id) DO UPDATE SET

@@ -30,7 +30,7 @@ export function writeSchoolSetup(token, path, body, method = "POST") {
 }
 
 export function setupCode(name) {
-  const label = name
+  const label = String(name ?? "")
     .normalize("NFKD")
     .toUpperCase()
     .replace(/[^A-Z0-9]+/g, "-")
