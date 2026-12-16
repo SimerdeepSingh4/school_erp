@@ -1,18 +1,49 @@
-import { useEffect, useState } from "react";
+import { ActionForm } from "@/features/students/StudentServices.jsx";
+import { write } from "@/features/students/records.js";
+import { IntakeTools, ReviewRecord } from "./IntakeTools.jsx";
+import { useEffect, useRef, useState } from "react";
+import { CheckCircle2, ExternalLink, Search, UserCheck, UsersRound } from "lucide-react";
 import {
+  approveAdmissionApplication,
   getAdmissionApplication,
   listAdmissionApplications,
+  listAdmissionOptions,
+  updateAdmissionApplicationStatus,
 } from "@/api/admissions.api.js";
+import { ModuleNavigation } from "@/components/layout/ModuleNavigation.jsx";
 import { PageHeader } from "@/components/layout/PageHeader.jsx";
+import { WorkspaceColumns } from "@/components/layout/WorkspaceColumns.jsx";
+import { Button } from "@/components/ui/button.jsx";
 import { buttonVariants } from "@/components/ui/button-variants.js";
-import {
-  DataState,
-  Panel,
-  WorkspaceTable,
-} from "@/components/ui/workspace.jsx";
+import { ModalDialog } from "@/components/ui/ModalDialog.jsx";
+import { SelectField } from "@/components/ui/SelectField.jsx";
+import { DataState, Panel, StatusPill, WorkspaceTable } from "@/components/ui/workspace.jsx";
+import { cn } from "@/lib/utils.js";
+
+const peopleTabs = [
+  { id: "staff", label: "Staff directory", icon: UsersRound },
+  { id: "admin-admissions", label: "Admissions", icon: UserCheck },
+];
+
+const STATUS_TONES = {
+  submitted: "info",
+  under_review: "warning",
+  documents_pending: "warning",
+  approved: "accent",
+  enrolled: "success",
+  rejected: "error",
+};
+
+const tableColumns = [
+  { label: "Reference" },
+  { label: "Applicant" },
+  { label: "Class" },
+  { label: "Status" },
+  { label: "Submitted" },
+];
 
 function formatDate(value) {
-  if (!value) return "-";
+  if (!value) return "—";
   return new Intl.DateTimeFormat("en-IN", {
     dateStyle: "medium",
     timeStyle: "short",
@@ -20,28 +51,479 @@ function formatDate(value) {
 }
 
 function statusLabel(status) {
-  return status
+  return String(status || "")
     .split("_")
+    .filter(Boolean)
     .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
     .join(" ");
 }
 
-export function AdmissionsPage({ token }) {
+function StatusBadge({ status }) {
+  return <StatusPill tone={STATUS_TONES[status] ?? "muted"}>{statusLabel(status)}</StatusPill>;
+}
+
+function ApplicantDetails({
+  canReview,
+  canDecide,
+  canEnrol,
+  canIssueCode,
+  refresh,
+  token,
+  application,
+  detailLoading,
+  detailError,
+  options,
+  optionsError,
+  busyAction,
+  feedback,
+  onStatusChange,
+  onConfirmReject,
+  onEnrol,
+  onOpenStudent,
+}) {
+  const [selectedSessionId, setSelectedSessionId] = useState(application?.intakeSessionId || "");
+  const [selectedClassId, setSelectedClassId] = useState(application?.intakeClassId || "");
+  const [selectedSectionId, setSelectedSectionId] = useState("");
+
+  const sessions = options?.sessions ?? [];
+  const classes = options?.classes ?? [];
+  const allSections = options?.sections ?? [];
+
+  const [reason, setReason] = useState("");
+  const [testAt, setTestAt] = useState("");
+  const openSessions = sessions.filter((item) => item.status !== "closed");
+  const effectiveSessionId = sessions.some((item) => item.id === selectedSessionId)
+    ? selectedSessionId
+    : (openSessions.find((item) => item.isCurrent)?.id ?? openSessions[0]?.id ?? sessions[0]?.id ?? "");
+
+  const matchedClass =
+    classes.find((item) => item.id === selectedClassId) ??
+    classes.find(
+      (item) =>
+        item.name.toLowerCase() ===
+        String(application?.applyingClass || "")
+          .trim()
+          .toLowerCase(),
+    ) ??
+    classes[0];
+  const effectiveClassId = matchedClass?.id ?? "";
+
+  const policy = options?.intakes?.find(
+    (i) => i.session_id === effectiveSessionId && i.class_id === effectiveClassId,
+  );
+  const availableSections = allSections.filter(
+    (item) => item.academicSessionId === effectiveSessionId && item.classId === effectiveClassId,
+  );
+  const effectiveSectionId = availableSections.some((item) => item.id === selectedSectionId)
+    ? selectedSectionId
+    : (availableSections[0]?.id ?? "");
+
+  const selectedSession = sessions.find((item) => item.id === effectiveSessionId);
+  const selectedSection = availableSections.find((item) => item.id === effectiveSectionId);
+  const sectionFull =
+    selectedSection &&
+    selectedSection.capacity !== null &&
+    selectedSection.enrolledCount >= selectedSection.capacity;
+
+  if (detailLoading) {
+    return <DataState kind="loading">Loading applicant details…</DataState>;
+  }
+  if (detailError) {
+    return <DataState kind="error">{detailError}</DataState>;
+  }
+  if (!application) {
+    return <DataState>Select an application to view its details.</DataState>;
+  }
+
+  const isEnrolled = application.status === "enrolled";
+  const isRejected = application.status === "rejected";
+  const placement = [
+    sessions.find((item) => item.id === application.academicSessionId)?.name,
+    classes.find((item) => item.id === application.classId)?.name,
+    allSections.find((item) => item.id === application.sectionId)?.name,
+  ].filter(Boolean).join(" · ");
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-xs font-semibold tracking-wide uppercase text-muted-foreground">
+            {application.applicationReference}
+          </p>
+          <h2 className="mt-0.5 text-lg font-bold wrap-break-word">{application.studentName}</h2>
+          <p className="text-xs text-muted-foreground">Submitted {formatDate(application.submittedAt)}</p>
+        </div>
+        <StatusBadge status={application.status} />
+      </div>
+
+      {feedback?.message && (
+        <p
+          role={feedback.kind === "error" ? "alert" : "status"}
+          className={cn(
+            "rounded-lg px-3 py-2 text-sm font-medium",
+            feedback.kind === "error"
+              ? "bg-error-surface text-destructive"
+              : "bg-success-surface text-success",
+          )}
+        >
+          {feedback.message}
+        </p>
+      )}
+
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 rounded-lg border border-border bg-card p-3 text-sm">
+        <dt className="text-muted-foreground">Applying class</dt>
+        <dd className="font-semibold">{application.applyingClass}</dd>
+        <dt className="text-muted-foreground">Session text</dt>
+        <dd className="font-semibold">{application.academicSession}</dd>
+        <dt className="text-muted-foreground">Date of birth</dt>
+        <dd className="font-semibold tabular-nums">{application.dateOfBirth}</dd>
+        <dt className="text-muted-foreground">Gender</dt>
+        <dd className="font-semibold">{statusLabel(application.gender)}</dd>
+        <dt className="text-muted-foreground">Guardian</dt>
+        <dd className="font-semibold wrap-break-word">
+          {application.guardianName} ({application.guardianRelationship})
+        </dd>
+        <dt className="text-muted-foreground">Phone</dt>
+        <dd className="font-semibold tabular-nums">{application.guardianPhone}</dd>
+        <dt className="text-muted-foreground">Email</dt>
+        <dd className="font-semibold break-all">{application.guardianEmail || "—"}</dd>
+        <dt className="text-muted-foreground">Address</dt>
+        <dd className="wrap-break-word">{application.address}</dd>
+        {application.notes && (
+          <>
+            <dt className="text-muted-foreground">Notes</dt>
+            <dd className="wrap-break-word">{application.notes}</dd>
+          </>
+        )}
+      </dl>
+
+      {isEnrolled && (
+        <div className="rounded-lg border border-success/30 bg-success-surface p-3 text-sm text-success">
+          <p className="flex items-center gap-1.5 font-semibold">
+            <CheckCircle2 size={16} aria-hidden="true" /> Applicant enrolled
+          </p>
+          {application.admissionNumber && (
+            <p className="mt-2 font-semibold">Admission number · {application.admissionNumber}</p>
+          )}
+          {placement && <p className="mt-1">Enrolled in {placement}</p>}
+          <p className="mt-1 text-xs">
+            Student ID #{application.convertedStudentId} · Enrolment ID #{application.convertedEnrolmentId}
+          </p>
+          {onOpenStudent && application.convertedStudentId && (
+            <Button type="button" size="sm" variant="outline" className="mt-3"
+              onClick={() => onOpenStudent({ id: application.convertedStudentId, admissionNumber: application.admissionNumber })}>
+              Open student record
+            </Button>
+          )}
+        </div>
+      )}
+
+      {canReview &&
+        application.testAt &&
+        !application.testCompletedAt &&
+        !isEnrolled &&
+        !isRejected &&
+        application.status !== "withdrawn" && (
+          <ActionForm
+            title="Record completed test or interview"
+            onSave={async (fields) => {
+              await write(
+                token,
+                "/api/v1/admissions/applications/" + application.id + "/test-completion",
+                fields,
+              );
+              refresh();
+            }}
+          >
+            <label>
+              Outcome <textarea name="reason" required />
+            </label>
+          </ActionForm>
+        )}
+      {application.testCompletedAt && (
+        <p>Admissions test completed · {new Date(application.testCompletedAt).toLocaleDateString()}</p>
+      )}
+      <ReviewRecord
+        key={`${application.id}-${canReview}-${canIssueCode}`}
+        canReview={canReview}
+        canIssueCode={canIssueCode}
+        token={token}
+        application={application}
+      />
+      {canDecide && !isEnrolled && application.status !== "withdrawn" && (
+        <section aria-labelledby="review-decision-heading" className="space-y-2 border-t border-border pt-3">
+          <h3
+            id="review-decision-heading"
+            className="text-xs font-semibold tracking-wide uppercase text-muted-foreground"
+          >
+            Review & status
+          </h3>
+          <label className="block">
+            Decision reason or missing items{" "}
+            <input value={reason} onChange={(event) => setReason(event.target.value)} />
+          </label>
+          {canReview && (
+            <label className="block">
+              Test or interview time{" "}
+              <input
+                type="datetime-local"
+                value={testAt}
+                onChange={(event) => setTestAt(event.target.value)}
+              />
+            </label>
+          )}
+          <div className="flex flex-wrap gap-2">
+            {[
+              ...(canReview
+                ? [
+                    { id: "under_review", label: "Under review" },
+                    { id: "documents_pending", label: "Docs pending" },
+                    { id: "test_scheduled", label: "Schedule test" },
+                  ]
+                : []),
+              { id: "waitlisted", label: "Waitlist" },
+              { id: "withdrawn", label: "Withdraw application" },
+              { id: "approved", label: "Approve" },
+            ].map((item) => (
+              <Button
+                key={item.id}
+                type="button"
+                size="sm"
+                variant={application.status === item.id ? "default" : "outline"}
+                disabled={Boolean(busyAction) || application.status === item.id}
+                onClick={() =>
+                  onStatusChange(application.id, item.id, {
+                    reason,
+                    missingItems: reason,
+                    testAt: testAt ? new Date(testAt).toISOString() : null,
+                  })
+                }
+              >
+                {busyAction === `status:${item.id}` ? "Saving…" : item.label}
+              </Button>
+            ))}
+            <Button
+              type="button"
+              size="sm"
+              variant="destructive"
+              disabled={Boolean(busyAction) || isRejected}
+              onClick={() => onConfirmReject({ ...application, reason })}
+            >
+              Reject
+            </Button>
+          </div>
+        </section>
+      )}
+
+      {canEnrol && application.status === "approved" && (
+        <section aria-labelledby="enrol-applicant-heading" className="space-y-3 border-t border-border pt-3">
+          <h3
+            id="enrol-applicant-heading"
+            className="text-xs font-semibold tracking-wide uppercase text-muted-foreground"
+          >
+            Enrol in section
+          </h3>
+          {optionsError ? (
+            <DataState kind="error">{optionsError}</DataState>
+          ) : !options ? (
+            <DataState kind="loading">Loading setup options…</DataState>
+          ) : !sessions.length || !classes.length ? (
+            <p className="text-xs text-muted-foreground">
+              Add an active academic session, class, and section in School setup before enrolling.
+            </p>
+          ) : (
+            <form
+              className="space-y-3"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (!effectiveSessionId || !effectiveClassId || !effectiveSectionId) return;
+                onEnrol(application.id, {
+                  existingAdmissionNumber: new FormData(event.currentTarget).get("existingAdmissionNumber"),
+                  duplicateReviewed: new FormData(event.currentTarget).has("duplicateReviewed"),
+                  academicSessionId: effectiveSessionId,
+                  classId: effectiveClassId,
+                  sectionId: effectiveSectionId,
+                });
+              }}
+            >
+              <label className="grid gap-1 text-xs font-semibold">
+                Academic session
+                <SelectField
+                  size="compact"
+                  aria-label="Enrolment academic session"
+                  value={effectiveSessionId}
+                  onChange={(event) => {
+                    setSelectedSessionId(event.target.value);
+                    setSelectedSectionId("");
+                  }}
+                >
+                  {sessions.map((item) => (
+                    <option key={item.id} value={item.id} disabled={item.status === "closed"}>
+                      {item.name}
+                      {item.status === "closed" ? " (Closed)" : item.isCurrent ? " (Current)" : ""}
+                    </option>
+                  ))}
+                </SelectField>
+              </label>
+
+              <div className="grid gap-2 sm:grid-cols-2">
+                <label className="grid gap-1 text-xs font-semibold">
+                  Class
+                  <SelectField
+                    size="compact"
+                    aria-label="Enrolment class"
+                    value={effectiveClassId}
+                    onChange={(event) => {
+                      setSelectedClassId(event.target.value);
+                      setSelectedSectionId("");
+                    }}
+                  >
+                    {classes.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.name}
+                      </option>
+                    ))}
+                  </SelectField>
+                </label>
+
+                <label className="grid gap-1 text-xs font-semibold">
+                  Section
+                  <SelectField
+                    size="compact"
+                    aria-label="Enrolment section"
+                    value={effectiveSectionId}
+                    disabled={!availableSections.length}
+                    onChange={(event) => setSelectedSectionId(event.target.value)}
+                  >
+                    {!availableSections.length ? (
+                      <option value="">No sections in session</option>
+                    ) : (
+                      availableSections.map((item) => {
+                        const seatText =
+                          item.capacity !== null ? ` (${item.enrolledCount}/${item.capacity})` : "";
+                        return (
+                          <option key={item.id} value={item.id}>
+                            {item.name}
+                            {seatText}
+                          </option>
+                        );
+                      })
+                    )}
+                  </SelectField>
+                </label>
+              </div>
+
+              {selectedSession?.status === "closed" && (
+                <p className="text-xs font-medium text-destructive">
+                  Cannot enrol into a closed academic session.
+                </p>
+              )}
+              {sectionFull && (
+                <p className="text-xs font-medium text-destructive">
+                  Selected section is at seat capacity ({selectedSection.enrolledCount}/
+                  {selectedSection.capacity}).
+                </p>
+              )}
+
+              {policy && (
+                <div className="text-sm">
+                  <p>
+                    Intake · {policy.opens_on} – {policy.closes_on} · {policy.is_open ? "Open" : "Closed"}
+                  </p>
+                  <p>Required documents · {policy.required_documents || "None"}</p>
+                  <p>Payment · {policy.payment_required ? "Verification required" : "No fee required"}</p>
+                  {policy.principal_required && <p>Separate Principal approval required</p>}
+                  {policy.test_required && <p>Admissions test required</p>}
+                  {(policy.payment_required || policy.required_documents) && (
+                    <p>Confirmation is blocked until verification is available.</p>
+                  )}
+                </div>
+              )}
+              {canReview && (
+                <>
+                  <label>
+                    Existing admission number for a verified match only{" "}
+                    <input
+                      className="w-full rounded border p-2"
+                      name="existingAdmissionNumber"
+                      placeholder="Leave blank for a new student"
+                    />
+                  </label>
+                  <label>
+                    <input type="checkbox" name="duplicateReviewed" /> I reviewed the matching records and
+                    confirmed the identity choice.
+                  </label>
+                </>
+              )}
+              <Button
+                type="submit"
+                className="w-full"
+                disabled={
+                  Boolean(busyAction) ||
+                  !effectiveSessionId ||
+                  !effectiveClassId ||
+                  !effectiveSectionId ||
+                  selectedSession?.status === "closed" ||
+                  Boolean(
+                    policy?.payment_required ||
+                    policy?.required_documents ||
+                    (policy?.test_required && !application.testCompletedAt) ||
+                    sectionFull,
+                  )
+                }
+              >
+                {busyAction === "enrol" ? "Enrolling…" : "Confirm & enrol student"}
+              </Button>
+            </form>
+          )}
+        </section>
+      )}
+      {!canEnrol && application.status === "approved" && (
+        <p className="rounded-lg border border-warning/30 bg-warning-surface px-3 py-2 text-xs font-medium text-warning">
+          This account does not have admission enrolment permission.
+        </p>
+      )}
+    </div>
+  );
+}
+
+export function AdmissionsPage({ token, onEnrolled, isAdmin = false, roles = [], limits = [], onNavigate, onOpenStudent }) {
+  const officer = roles.includes("admissions");
+  const canDecide =
+    roles.some((role) => ["admin", "admissions", "principal", "registrar"].includes(role)) &&
+    !limits.includes("admissions.review");
+  const canReview = officer && canDecide;
+  const canIntake = officer && !limits.includes("admissions.intake");
   const [applications, setApplications] = useState([]);
   const [selectedApplication, setSelectedApplication] = useState(null);
+  const [options, setOptions] = useState(null);
+  const [optionsError, setOptionsError] = useState("");
   const [error, setError] = useState("");
   const [detailError, setDetailError] = useState("");
   const [loading, setLoading] = useState(true);
   const [detailLoading, setDetailLoading] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const [query, setQuery] = useState("");
+  const [channel, setChannel] = useState("");
+  const [intake, setIntake] = useState("");
+  const [missing, setMissing] = useState(false);
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [busyAction, setBusyAction] = useState("");
+  const [feedback, setFeedback] = useState(null);
+  const [rejectTarget, setRejectTarget] = useState(null);
 
   useEffect(() => {
     const controller = new AbortController();
     listAdmissionApplications(token, controller.signal)
       .then((result) => {
-        if (!controller.signal.aborted) {
-          setApplications(result.applications);
-        }
+        if (controller.signal.aborted) return;
+        const rows = result.applications ?? [];
+        setApplications(rows);
+        setSelectedApplication((current) => {
+          if (!current) return rows[0] ?? null;
+          return rows.find((item) => item.id === current.id) ?? rows[0] ?? null;
+        });
+        setError("");
       })
       .catch((requestError) => {
         if (!controller.signal.aborted) {
@@ -55,206 +537,351 @@ export function AdmissionsPage({ token }) {
   }, [attempt, token]);
 
   useEffect(() => {
-    const refreshApplications = () => {
-      setAttempt((value) => value + 1);
+    let active = true;
+    listAdmissionOptions(token)
+      .then((result) => {
+        if (active) {
+          setOptions(result);
+          setOptionsError("");
+        }
+      })
+      .catch((requestError) => {
+        if (active) setOptionsError(requestError.message || "Could not load setup options.");
+      });
+    return () => {
+      active = false;
     };
-    window.addEventListener("focus", refreshApplications);
-    return () => window.removeEventListener("focus", refreshApplications);
-  }, []);
+  }, [token, attempt]);
 
-  const openApplication = async (applicationId) => {
-    setSelectedApplication(null);
+  const detailRequest = useRef(null);
+  useEffect(() => () => detailRequest.current?.abort(), [token]);
+
+  const openApplication = async (application) => {
+    detailRequest.current?.abort();
+    const controller = new AbortController();
+    detailRequest.current = controller;
+    setSelectedApplication(application);
     setDetailError("");
+    setFeedback(null);
     setDetailLoading(true);
     try {
-      const result = await getAdmissionApplication(token, applicationId);
+      const result = await getAdmissionApplication(token, application.id, controller.signal);
+      if (controller.signal.aborted) return;
       setSelectedApplication(result.application);
     } catch (requestError) {
-      setDetailError(requestError.message || "Could not load application.");
+      if (!controller.signal.aborted) setDetailError(requestError.message || "Could not load application.");
     } finally {
-      setDetailLoading(false);
+      if (!controller.signal.aborted) setDetailLoading(false);
     }
   };
 
-  const backToList = () => {
-    setSelectedApplication(null);
-    setDetailError("");
-  };
+  async function handleStatusChange(applicationId, status, details) {
+    setBusyAction(`status:${status}`);
+    setFeedback(null);
+    try {
+      const result = await updateAdmissionApplicationStatus(token, applicationId, status, {
+        ...details,
+        expectedStatus: selectedApplication?.status,
+      });
+      const updated = result.application;
+      setSelectedApplication(updated);
+      setApplications((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+      setRejectTarget(null);
+      setFeedback({
+        kind: "success",
+        message: `Application marked ${statusLabel(updated.status).toLowerCase()}.`,
+      });
+    } catch (requestError) {
+      setRejectTarget(null);
+      setFeedback({
+        kind: "error",
+        message: requestError.message || "Could not update status.",
+      });
+    } finally {
+      setBusyAction("");
+    }
+  }
+
+  async function handleEnrol(applicationId, payload) {
+    setBusyAction("enrol");
+    setFeedback(null);
+    try {
+      const result = await approveAdmissionApplication(token, applicationId, payload);
+      onEnrolled?.();
+      const updated = { ...result.application, admissionNumber: result.student.admissionNumber };
+      setSelectedApplication(updated);
+      setApplications((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+      setAttempt((value) => value + 1);
+      setFeedback({
+        kind: "success",
+        message: `Enrolled as ${result.student.admissionNumber}.`,
+      });
+    } catch (requestError) {
+      setFeedback({
+        kind: "error",
+        message: requestError.message || "Could not enrol applicant.",
+      });
+    } finally {
+      setBusyAction("");
+    }
+  }
+
+  const search = query.trim().toLowerCase();
+  const visible = applications.filter((item) => {
+    const matchesSearch =
+      !search ||
+      `${item.applicationReference} ${item.studentName} ${item.guardianName} ${item.guardianPhone} ${item.applyingClass}`
+        .toLowerCase()
+        .includes(search);
+    const matchesStatus = statusFilter === "all" || item.status === statusFilter;
+    return (
+      matchesSearch &&
+      matchesStatus &&
+      (!channel || item.channel === channel) &&
+      (!intake || item.academicSession === intake) &&
+      (!missing || item.missingItems || item.status === "documents_pending")
+    );
+  });
+
+  const pendingCount = applications.filter(
+    (item) => !["enrolled", "rejected", "withdrawn"].includes(item.status),
+  ).length;
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Admissions" />
-      <Panel
-        title={
-          detailLoading || detailError
-            ? "Applicant details"
-            : selectedApplication
-              ? "Applicant details"
-              : "Student applications"
+      <PageHeader
+        title="Admissions"
+        context={`${applications.length} total · ${pendingCount} awaiting decision or enrolment`}
+        actions={
+          <a
+            href={`${import.meta.env.BASE_URL}admission`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={buttonVariants({ variant: "outline", size: "lg" })}
+          >
+            Public form <ExternalLink size={15} aria-hidden="true" />
+          </a>
         }
-        action={
-          detailLoading || detailError || selectedApplication ? (
-            <button
-              type="button"
-              className={buttonVariants({ variant: "outline", size: "lg" })}
-              onClick={backToList}
-            >
-              Back to list
-            </button>
-          ) : (
-            <a
-              href={`${import.meta.env.BASE_URL}admission`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={buttonVariants({ size: "lg" })}
-            >
-              Apply
-            </a>
-          )
+      />
+
+      {isAdmin && onNavigate && (
+        <ModuleNavigation
+          label="People directory sections"
+          items={peopleTabs}
+          current="admin-admissions"
+          onSelect={(page) => onNavigate({ page })}
+        />
+      )}
+
+      {(canIntake || isAdmin) && (
+        <IntakeTools
+          canIntake={canIntake}
+          token={token}
+          options={options}
+          isAdmin={isAdmin}
+          onSaved={(application) => {
+            if (application) {
+              openApplication(application);
+              setQuery("");
+              setStatusFilter("all");
+              setChannel("");
+              setIntake("");
+              setMissing(false);
+            }
+            setAttempt((value) => value + 1);
+          }}
+        />
+      )}
+      <WorkspaceColumns
+        label="Applicant details and actions"
+        detail={
+          <ApplicantDetails
+            canReview={canReview}
+            canDecide={canDecide}
+            canEnrol={officer && !limits.includes("admissions.enrol")}
+            canIssueCode={!limits.includes("admissions.status_code")}
+            refresh={() => setAttempt((v) => v + 1)}
+            key={selectedApplication?.id}
+            token={token}
+            application={selectedApplication}
+            detailLoading={detailLoading}
+            detailError={detailError}
+            options={options}
+            optionsError={optionsError}
+            busyAction={busyAction}
+            feedback={feedback}
+            onStatusChange={handleStatusChange}
+            onConfirmReject={(app) => setRejectTarget(app)}
+            onEnrol={handleEnrol}
+            onOpenStudent={onOpenStudent}
+          />
         }
       >
-        {detailLoading ? (
-          <DataState kind="loading">Loading applicant details…</DataState>
-        ) : detailError ? (
-          <DataState kind="error">{detailError}</DataState>
-        ) : selectedApplication ? (
-          <ApplicantDetails application={selectedApplication} />
-        ) : loading ? (
-          <DataState kind="loading">Loading applications…</DataState>
-        ) : error ? (
-          <DataState
-            kind="error"
-            onRetry={() => {
-              setError("");
-              setLoading(true);
-              setAttempt((value) => value + 1);
-            }}
-          >
-            {error}
-          </DataState>
-        ) : applications.length === 0 ? (
-          <DataState>No applications submitted yet.</DataState>
-        ) : (
-          <WorkspaceTable
-            caption="Submitted admission applications"
-            columns={[
-              { label: "Reference" },
-              { label: "Student" },
-              { label: "Class" },
-              { label: "Guardian" },
-              { label: "Status" },
-              { label: "Submitted" },
-              { label: "Action" },
-            ]}
-          >
-            {applications.map((application) => (
-              <tr key={application.id}>
-                <td className="font-semibold">
-                  {application.applicationReference}
-                </td>
-                <td>{application.studentName}</td>
-                <td>{application.applyingClass}</td>
-                <td>
-                  <div>{application.guardianName}</div>
-                  <div className="text-xs text-muted-foreground">
-                    {application.guardianPhone}
-                  </div>
-                </td>
-                <td>{statusLabel(application.status)}</td>
-                <td className="whitespace-nowrap">
-                  {formatDate(application.submittedAt)}
-                </td>
-                <td>
-                  <button
-                    type="button"
-                    className="font-semibold text-primary underline-offset-4 hover:underline"
-                    onClick={() => openApplication(application.id)}
-                  >
-                    View
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </WorkspaceTable>
-        )}
-      </Panel>
-    </div>
-  );
-}
-
-function ApplicantDetails({ application }) {
-  return (
-    <div className="p-4 sm:p-5">
-      <div className="mb-5 rounded-xl border border-border bg-muted/40 p-4 sm:p-5">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-              Application reference
-            </p>
-            <p className="mt-1 text-xl font-bold text-foreground">
-              {application.applicationReference}
-            </p>
+        <Panel title="Applications queue">
+          <div className="flex flex-wrap gap-2 border-b border-border p-3">
+            <select
+              aria-label="Application channel"
+              value={channel}
+              onChange={(e) => setChannel(e.target.value)}
+            >
+              <option value="">All channels</option>
+              <option value="walk_in">Walk-in</option>
+              <option value="online">Online</option>
+            </select>
+            <select aria-label="Intake session" value={intake} onChange={(e) => setIntake(e.target.value)}>
+              <option value="">All intakes</option>
+              {[...new Set(applications.map((a) => a.academicSession))].map((name) => (
+                <option key={name}>{name}</option>
+              ))}
+            </select>
+            <label>
+              <input type="checkbox" checked={missing} onChange={(e) => setMissing(e.target.checked)} />{" "}
+              Missing items
+            </label>
+            <label className="flex min-w-44 flex-1 items-center gap-2 rounded-lg border border-input bg-card px-3 focus-within:outline-2 focus-within:outline-ring">
+              <Search size={16} aria-hidden="true" className="shrink-0 text-muted-foreground" />
+              <input
+                type="search"
+                aria-label="Search applications"
+                placeholder="Reference, student, guardian, or phone"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                className="h-11 min-w-0 w-full outline-none md:h-9"
+              />
+            </label>
+            <SelectField
+              size="compact"
+              aria-label="Filter by application status"
+              value={statusFilter}
+              onChange={(event) => setStatusFilter(event.target.value)}
+              wrapperClassName="w-full sm:w-44"
+            >
+              <option value="all">All statuses</option>
+              <option value="submitted">Submitted</option>
+              <option value="under_review">Under review</option>
+              <option value="documents_pending">Documents pending</option>
+              <option value="test_scheduled">Test scheduled</option>
+              <option value="waitlisted">Waitlisted</option>
+              <option value="withdrawn">Withdrawn</option>
+              <option value="approved">Approved</option>
+              <option value="enrolled">Enrolled</option>
+              <option value="rejected">Rejected</option>
+            </SelectField>
           </div>
-          <span className="w-fit rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
-            {statusLabel(application.status)}
-          </span>
-        </div>
-        <div className="mt-4 grid gap-3 border-t border-border pt-4 sm:grid-cols-2">
-          <Detail label="Student" value={application.studentName} />
-          <Detail label="Submitted" value={formatDate(application.submittedAt)} />
-        </div>
-      </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <DetailSection title="Student information">
-          <Detail label="Full name" value={application.studentName} />
-          <Detail label="Date of birth" value={application.dateOfBirth} />
-          <Detail label="Gender" value={statusLabel(application.gender)} />
-          <Detail label="Applying class" value={application.applyingClass} />
-          <Detail label="Academic session" value={application.academicSession} />
-        </DetailSection>
+          {loading ? (
+            <DataState kind="loading">Loading applications…</DataState>
+          ) : error ? (
+            <DataState
+              kind="error"
+              onRetry={() => {
+                setError("");
+                setLoading(true);
+                setAttempt((value) => value + 1);
+              }}
+            >
+              {error}
+            </DataState>
+          ) : (
+            <WorkspaceTable
+              caption="Submitted admission applications"
+              columns={tableColumns}
+              empty={
+                applications.length
+                  ? "No applications match these filters."
+                  : "No applications submitted yet."
+              }
+              emptyAction={
+                applications.length > 0 &&
+                (query || statusFilter !== "all" || missing || channel || intake) ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setQuery("");
+                      setStatusFilter("all");
+                      setMissing(false);
+                      setChannel("");
+                      setIntake("");
+                    }}
+                  >
+                    Clear filters
+                  </Button>
+                ) : null
+              }
+            >
+              {visible.length
+                ? visible.map((application) => {
+                    const isSelected = selectedApplication?.id === application.id;
+                    return (
+                      <tr key={application.id} className={isSelected ? "bg-accent" : "hover:bg-muted"}>
+                        <td className="font-semibold whitespace-nowrap">
+                          {application.applicationReference}
+                        </td>
+                        <td>
+                          <button
+                            type="button"
+                            data-row-select
+                            aria-pressed={isSelected}
+                            disabled={Boolean(busyAction)}
+                            onClick={() => openApplication(application)}
+                            className="min-h-11 rounded text-left focus-visible:outline-2 focus-visible:outline-ring md:min-h-7"
+                          >
+                            <span className="block font-semibold text-primary">
+                              {application.studentName}
+                            </span>
+                            <span className="block text-xs text-muted-foreground">
+                              {application.guardianName} · {application.guardianPhone}
+                            </span>
+                          </button>
+                        </td>
+                        <td className="whitespace-nowrap">{application.applyingClass}</td>
+                        <td>
+                          <StatusBadge status={application.status} />
+                        </td>
+                        <td className="whitespace-nowrap text-xs text-muted-foreground">
+                          {formatDate(application.submittedAt)}
+                        </td>
+                      </tr>
+                    );
+                  })
+                : null}
+            </WorkspaceTable>
+          )}
+        </Panel>
+      </WorkspaceColumns>
 
-        <DetailSection title="Guardian information">
-          <Detail label="Full name" value={application.guardianName} />
-          <Detail
-            label="Relationship"
-            value={application.guardianRelationship}
-          />
-          <Detail label="Email" value={application.guardianEmail || "-"} />
-          <Detail label="Phone" value={application.guardianPhone} />
-        </DetailSection>
-
-        <DetailSection title="Address" className="lg:col-span-2">
-          <Detail label="Home address" value={application.address} />
-          <Detail label="Additional notes" value={application.notes || "-"} />
-        </DetailSection>
-      </div>
-    </div>
-  );
-}
-
-function DetailSection({ title, children, className = "" }) {
-  return (
-    <section
-      className={`rounded-xl border border-border bg-card p-4 shadow-sm ${className}`}
-    >
-      <h3 className="mb-4 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-        {title}
-      </h3>
-      <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
-        {children}
-      </dl>
-    </section>
-  );
-}
-
-function Detail({ label, value }) {
-  return (
-    <div className="grid gap-1 rounded-lg bg-muted/35 px-3 py-2.5">
-      <dt className="text-xs font-semibold uppercase text-muted-foreground">
-        {label}
-      </dt>
-      <dd className="break-words">{value}</dd>
+      {rejectTarget && (
+        <ModalDialog
+          title="Reject admission application"
+          description={`${rejectTarget.studentName} (${rejectTarget.applicationReference})`}
+          onClose={() => !busyAction && setRejectTarget(null)}
+        >
+          <p className="text-sm text-muted-foreground">
+            Rejected applications cannot be enrolled into a section.
+          </p>
+          <div className="mt-5 flex flex-wrap justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              data-initial-focus
+              disabled={Boolean(busyAction)}
+              onClick={() => setRejectTarget(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={Boolean(busyAction)}
+              onClick={() => handleStatusChange(rejectTarget.id, "rejected", { reason: rejectTarget.reason })}
+            >
+              {busyAction === "status:rejected" ? "Rejecting…" : "Reject application"}
+            </Button>
+          </div>
+        </ModalDialog>
+      )}
     </div>
   );
 }

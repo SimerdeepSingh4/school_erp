@@ -32,7 +32,7 @@ function parsePositiveId(raw, fieldName) {
  * Assemble admin-only routes under /api/v1/admin.
  * @param {{ requireAuth: import("express").RequestHandler }} deps
  */
-export function createAdminRouter({ requireAuth }) {
+export function createAdminRouter({ requireAuth, provisionAuthUser } = {}) {
   const router = Router();
   router.use(requireAuth, requireRole("admin"));
 
@@ -143,9 +143,11 @@ export function createAdminRouter({ requireAuth }) {
         fullName: req.body?.fullName,
         password: req.body?.password,
         role: req.body?.role,
+        roles: req.body?.roles,
         employeeCode: req.body?.employeeCode,
         jobTitle: req.body?.jobTitle,
         department: req.body?.department,
+        provisionAuthUser,
       });
       return res.status(201).json({ user });
     } catch (error) {
@@ -193,6 +195,21 @@ export function createAdminRouter({ requireAuth }) {
         actorUserId: req.actor.appUserId,
         targetUserId,
         role,
+      });
+      return res.status(200).json({ user });
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  router.patch("/users/:userId/status", async (req, res, next) => {
+    try {
+      const targetUserId = parsePositiveId(req.params.userId, "userId");
+      const user = await updateUserStatus({
+        schoolId: req.actor.schoolId,
+        actorUserId: req.actor.appUserId,
+        targetUserId,
+        isActive: req.body?.isActive,
       });
       return res.status(200).json({ user });
     } catch (error) {

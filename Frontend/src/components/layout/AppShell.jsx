@@ -79,13 +79,25 @@ function SearchWorkspace({ entries, open, onClose, onNavigate }) {
               <li key={entry.id}>
                 <button type="button" ref={index === 0 ? firstResult : undefined} onClick={() => openResult(entry)}
                   className="flex min-h-11 w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
-                  <span className="min-w-0"><span className="block truncate font-semibold">{entry.title}</span><span className="block truncate text-xs text-muted-foreground">{entry.context}</span></span>
-                  <ChevronRight size={16} aria-hidden="true" className="shrink-0 text-muted-foreground" />
+                  <span className="min-w-0">
+                    <span className="block truncate font-semibold">{entry.title}</span>
+                    <span className="block truncate text-xs text-muted-foreground">{entry.context}</span>
+                  </span>
+                  <span className="flex shrink-0 items-center gap-2">
+                    <span className="rounded bg-muted px-1.5 py-0.5 text-[0.6875rem] font-semibold text-muted-foreground">
+                      {entry.record ? "Record" : "Page"}
+                    </span>
+                    <ChevronRight size={16} aria-hidden="true" className="text-muted-foreground" />
+                  </span>
                 </button>
               </li>
             ))}
           </ul>
         ) : <p className="mt-3 text-sm text-muted-foreground">No matching pages or records.</p>}
+        <p className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2 text-[0.6875rem] text-muted-foreground">
+          <span>Use Arrow keys to navigate · Enter to open</span>
+          <span>Esc to close</span>
+        </p>
       </form>
     </ModalDialog>
   );
@@ -192,9 +204,13 @@ export function AppShell({ schoolName, user, items, group, title, searchEntries,
             </ol>
           </nav>
           <div className="flex w-full min-w-0 items-center gap-2 md:w-auto">
-            <Button ref={searchButton} type="button" variant="ghost" size="lg" aria-label="Search workspace" aria-keyshortcuts="Control+k Meta+k" onClick={() => setSearchOpen(true)} className="min-h-11 gap-2 border border-border bg-muted md:min-h-9">
-              <Search size={16} aria-hidden="true" /> <span className="hidden sm:inline">Search</span>
-              <kbd className="hidden rounded border border-border bg-card px-1 text-[0.6875rem] text-muted-foreground xl:inline">Ctrl+K</kbd>
+            <Button ref={searchButton} type="button" variant="ghost" size="lg" aria-label="Search workspace" aria-keyshortcuts="Control+k Meta+k" onClick={() => setSearchOpen(true)} className="min-h-11 gap-2 border border-border bg-muted md:min-h-9 lg:min-w-52 lg:justify-between">
+              <span className="flex items-center gap-2">
+                <Search size={15} aria-hidden="true" className="text-muted-foreground" />
+                <span className="hidden text-muted-foreground sm:inline lg:hidden">Search</span>
+                <span className="hidden text-muted-foreground lg:inline">Search workspace…</span>
+              </span>
+              <kbd className="hidden rounded border border-border bg-card px-1.5 py-0.5 text-[0.6875rem] font-semibold text-muted-foreground xl:inline">Ctrl+K</kbd>
             </Button>
             {sessions && <SessionSelector sessions={sessions} sessionId={sessionId} onSessionChange={onSessionChange} disabled={busy} />}
             <QuickCreate actions={quickActions} onNavigate={onNavigate} disabled={busy} />

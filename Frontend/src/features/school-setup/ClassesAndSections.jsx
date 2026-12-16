@@ -1,6 +1,7 @@
 import { lazy, Suspense, useRef, useState } from "react";
-import { ChevronRight, LayoutGrid, Pencil, Plus, Trash2, X } from "lucide-react";
+import { ChevronRight, LayoutGrid, Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button.jsx";
+import { WorkspaceTable } from "@/components/ui/workspace.jsx";
 import { SetupDialog } from "./SetupDialog.jsx";
 
 const ClassSetup = lazy(() => import("./ClassSetup.jsx"));
@@ -187,6 +188,8 @@ export function ClassesAndSections({
   defaultSectionCapacity,
   onSelectClass,
   onAddClasses,
+  onCreateClass,
+  onRenameClass,
   openClassSetup,
   onClassSetupDismissed,
   onAddSections,
@@ -197,12 +200,20 @@ export function ClassesAndSections({
   closed,
 }) {
   const [editor, setEditor] = useState(openClassSetup && !closed ? "classes" : null);
+  const [classQuery, setClassQuery] = useState("");
   const [sectionToEdit, setSectionToEdit] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [writeError, setWriteError] = useState("");
   const selectedClass = classes.find(({ id }) => id === classId);
   const classSections = sections.filter(
     (section) => section.classId === classId,
+  );
+  const filteredClasses = classes.filter((item) =>
+    item.name.toLowerCase().includes(classQuery.trim().toLowerCase()),
+  );
+  const selectedSeats = classSections.reduce(
+    (sum, item) => sum + (item.capacity ?? 0),
+    0,
   );
 
   const openClassDelete = () => setDeleteTarget({
@@ -233,64 +244,93 @@ export function ClassesAndSections({
   };
 
   return (
-    <div className="grid items-start gap-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
       <section className={panelStyle}>
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/55 px-4 py-3">
-          <h2 className="text-base font-bold">Classes</h2>
-          <Button
-            type="button"
-            variant="outline"
-            size="lg"
-            disabled={busy || closed}
-            onClick={() => setEditor("classes")}
-          >
-            <Plus aria-hidden="true" /> Add classes
-          </Button>
+          <div>
+            <h2 className="text-base font-bold">Classes</h2>
+            <p className="text-xs text-muted-foreground">
+              {classes.length} {classes.length === 1 ? "class" : "classes"} · {sections.length} {sections.length === 1 ? "section" : "sections"}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {onCreateClass && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={busy || closed}
+                onClick={() => setEditor("single-class")}
+              >
+                <Plus aria-hidden="true" /> New class
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={busy || closed}
+              onClick={() => setEditor("classes")}
+            >
+              <LayoutGrid aria-hidden="true" /> Preset batch
+            </Button>
+          </div>
         </div>
-        <ul className="max-h-96 space-y-1 overflow-y-auto p-2">
-          {classes.map((schoolClass) => {
-            const selected = schoolClass.id === classId;
-            const count = sections.filter(
-              (section) => section.classId === schoolClass.id,
-            ).length;
-            return (
-              <li key={schoolClass.id}>
-                <button
-                  type="button"
-                  aria-pressed={selected}
-                  onClick={() => onSelectClass(schoolClass.id)}
-                  className={`flex w-full items-center justify-between gap-2 rounded-lg border px-3 py-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-ring ${selected ? "border-primary/30 bg-accent text-accent-foreground shadow-xs" : "border-transparent hover:bg-muted"}`}
-                >
-                  <span className="min-w-0">
-                    <span className="block font-semibold wrap-break-word">
-                      {schoolClass.name}
+        {classes.length > 5 && (
+          <div className="border-b border-border p-2.5">
+            <label className="flex items-center gap-2 rounded-lg border border-input bg-card px-2.5 focus-within:outline-2 focus-within:outline-ring">
+              <Search size={15} aria-hidden="true" className="shrink-0 text-muted-foreground" />
+              <input
+                type="search"
+                aria-label="Filter classes"
+                placeholder="Filter classes"
+                value={classQuery}
+                onChange={(event) => setClassQuery(event.target.value)}
+                className="h-9 min-w-0 w-full text-sm outline-none"
+              />
+            </label>
+          </div>
+        )}
+        {filteredClasses.length ? (
+          <ul className="max-h-[28rem] space-y-1 overflow-y-auto p-2">
+            {filteredClasses.map((schoolClass) => {
+              const selected = schoolClass.id === classId;
+              const matched = sections.filter(
+                (section) => section.classId === schoolClass.id,
+              );
+              const seats = matched.reduce((sum, item) => sum + (item.capacity ?? 0), 0);
+              return (
+                <li key={schoolClass.id}>
+                  <button
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => onSelectClass(schoolClass.id)}
+                    className={`flex w-full items-center justify-between gap-2 rounded-lg border px-3 py-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-ring ${selected ? "border-primary/30 bg-accent text-accent-foreground shadow-xs" : "border-transparent hover:bg-muted"}`}
+                  >
+                    <span className="min-w-0">
+                      <span className="block font-semibold wrap-break-word">
+                        {schoolClass.name}
+                      </span>
+                      <span className="block text-xs text-muted-foreground tabular-nums">
+                        {matched.length} {matched.length === 1 ? "section" : "sections"}
+                        {matched.length > 0 ? ` · ${seats.toLocaleString()} seats` : ""}
+                      </span>
                     </span>
-                    <span className="block text-sm text-muted-foreground">
-                      {count} {count === 1 ? "section" : "sections"}
-                    </span>
-                  </span>
-                  <ChevronRight
-                    size={16}
-                    aria-hidden="true"
-                    className="shrink-0"
-                  />
-                </button>
-                {selected && (
-                  <div className="flex flex-wrap gap-2 px-3 py-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      disabled={busy}
-                      onClick={openClassDelete}
-                    >
-                      <Trash2 aria-hidden="true" /> Delete class
-                    </Button>
-                  </div>
-                )}
-              </li>
-            );
-          })}
-        </ul>
+                    <ChevronRight
+                      size={16}
+                      aria-hidden="true"
+                      className="shrink-0"
+                    />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p className="p-4 text-sm text-muted-foreground">
+            {classes.length ? "No classes match that filter." : "No classes created yet."}
+          </p>
+        )}
       </section>
 
       <section
@@ -304,93 +344,190 @@ export function ClassesAndSections({
                 <h2 className="text-base font-bold wrap-break-word">
                   {selectedClass.name} sections
                 </h2>
-                <p className="text-sm text-muted-foreground">{sessionName}</p>
+                <p className="text-xs text-muted-foreground tabular-nums">
+                  {sessionName} · {classSections.length} {classSections.length === 1 ? "section" : "sections"}
+                  {classSections.length > 0 ? ` · ${selectedSeats.toLocaleString()} total seats` : ""}
+                </p>
               </div>
-              <Button
-                type="button"
-                size="lg"
-                disabled={busy || closed}
-                onClick={() => setEditor("sections")}
-              >
-                <Plus aria-hidden="true" /> Add sections
-              </Button>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {onRenameClass && !closed && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => setEditor("rename-class")}
+                  >
+                    <Pencil size={14} aria-hidden="true" /> Rename
+                  </Button>
+                )}
+                {!closed && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={busy}
+                    className="text-destructive hover:text-destructive"
+                    onClick={openClassDelete}
+                  >
+                    <Trash2 size={14} aria-hidden="true" /> Delete class
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={busy || closed}
+                  onClick={() => setEditor("sections")}
+                >
+                  <Plus aria-hidden="true" /> Add sections
+                </Button>
+              </div>
             </div>
             {classSections.length ? (
-              <table className="w-full table-fixed text-left text-sm">
-                <thead className="bg-muted/60 text-muted-foreground">
-                  <tr>
-                    <th scope="col" className="px-4 py-2.5 font-semibold">
-                      Section
-                    </th>
-                    <th
-                      scope="col"
-                      className="w-20 px-2 py-2.5 text-right font-semibold"
-                    >
-                      Capacity
-                    </th>
-                    <th scope="col" className="w-32 px-2 py-2.5 text-right font-semibold sm:w-36">
-                      Actions
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {classSections.map((section) => (
-                    <tr key={section.id}>
-                      <td className="px-4 py-3 font-semibold wrap-break-word">
-                        {section.name}
-                      </td>
-                      <td className="break-all px-2 py-2 text-right tabular-nums">
-                        {section.capacity?.toLocaleString() ?? "?"}
-                        {section.plannedStudentCount != null && (
-                          <span className="block break-words text-xs text-muted-foreground">
-                            {section.plannedStudentCount.toLocaleString()} planned
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-2 py-2">
-                        <div className="flex flex-wrap items-center justify-end gap-1">
+              <WorkspaceTable
+                caption={`Sections for ${selectedClass.name}`}
+                columns={[
+                  { label: "Section" },
+                  { label: "Capacity", numeric: true },
+                  { label: "Actions", numeric: true },
+                ]}
+              >
+                {classSections.map((section) => (
+                  <tr key={section.id} className="hover:bg-muted/60">
+                    <td className="font-semibold wrap-break-word">
+                      {section.name}
+                    </td>
+                    <td className="text-right tabular-nums">
+                      {section.capacity?.toLocaleString() ?? "—"}
+                      <small className="block">{section.enrolledCount} enrolled{section.capacity != null && ` · ${section.capacity - section.enrolledCount} available`}</small>
+                      {section.plannedStudentCount != null && (
+                        <span className="block text-xs text-muted-foreground">
+                          {section.plannedStudentCount.toLocaleString()} planned
+                        </span>
+                      )}
+                    </td>
+                    <td>
+                      <div className="flex flex-wrap items-center justify-end gap-1">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={busy || closed}
+                          onClick={() => setSectionToEdit(section)}
+                        >
+                          <Pencil size={14} aria-hidden="true" /> Edit
+                        </Button>
+                        {!closed && (
                           <Button
                             type="button"
                             variant="ghost"
-                            size="icon"
-                            aria-label={`Edit capacity for section ${section.name}`}
-                            disabled={busy || closed}
-                            onClick={() => setSectionToEdit(section)}
+                            size="sm"
+                            className="text-destructive hover:text-destructive"
+                            aria-label={`Delete section ${section.name}`}
+                            disabled={busy}
+                            onClick={() => openSectionDelete(section)}
                           >
-                            <Pencil aria-hidden="true" />
+                            <Trash2 size={14} aria-hidden="true" /> Delete
                           </Button>
-                          {!closed && (
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              aria-label={`Delete section ${section.name}`}
-                              title={`Delete section ${section.name}`}
-                              disabled={busy}
-                              onClick={() => openSectionDelete(section)}
-                            >
-                              <Trash2 aria-hidden="true" /> Delete
-                            </Button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </WorkspaceTable>
             ) : (
-              <div className="flex items-center gap-3 px-4 py-6 text-sm text-muted-foreground">
-                <LayoutGrid size={20} className="shrink-0" aria-hidden="true" />
-                No sections for this class in {sessionName}.
+              <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-6 text-sm text-muted-foreground">
+                <div className="flex items-center gap-3">
+                  <LayoutGrid size={20} className="shrink-0" aria-hidden="true" />
+                  No sections for {selectedClass.name} in {sessionName}.
+                </div>
+                {!closed && (
+                  <Button type="button" size="sm" variant="outline" onClick={() => setEditor("sections")}>
+                    <Plus aria-hidden="true" /> Add sections
+                  </Button>
+                )}
               </div>
             )}
           </>
         ) : (
-          <p className="p-5 text-sm text-muted-foreground">
-            Add a class to start creating sections.
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-3 p-5 text-sm text-muted-foreground">
+            <p>Add a class to start creating sections for {sessionName}.</p>
+            {!closed && (
+              <Button type="button" size="sm" onClick={() => setEditor("classes")}>
+                <Plus aria-hidden="true" /> Add classes
+              </Button>
+            )}
+          </div>
         )}
       </section>
+
+      {editor === "single-class" && onCreateClass && (
+        <SetupDialog
+          title="Create class"
+          description="Add a single class to your school catalog."
+          onClose={closeEditor}
+          error={writeError}
+        >
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              const fields = new FormData(event.currentTarget);
+              const name = String(fields.get("name") ?? "").trim();
+              if (!name) return;
+              saveAndClose(() => onCreateClass(name));
+            }}
+          >
+            <label className="grid gap-1.5 text-sm font-semibold">
+              Class name
+              <input
+                name="name"
+                className={fieldStyle}
+                placeholder="e.g. Pre-KG or Class 1"
+                data-initial-focus
+                maxLength={80}
+                required
+              />
+            </label>
+            <FormActions onClose={closeEditor} busy={busy}>
+              Create class
+            </FormActions>
+          </form>
+        </SetupDialog>
+      )}
+
+      {editor === "rename-class" && selectedClass && onRenameClass && (
+        <SetupDialog
+          title={`Rename ${selectedClass.name}`}
+          description="Update this class name across sessions."
+          onClose={closeEditor}
+          error={writeError}
+        >
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              const fields = new FormData(event.currentTarget);
+              const name = String(fields.get("name") ?? "").trim();
+              if (!name) return;
+              saveAndClose(() => onRenameClass(selectedClass.id, name));
+            }}
+          >
+            <label className="grid gap-1.5 text-sm font-semibold">
+              Class name
+              <input
+                name="name"
+                defaultValue={selectedClass.name}
+                className={fieldStyle}
+                data-initial-focus
+                maxLength={80}
+                required
+              />
+            </label>
+            <FormActions onClose={closeEditor} busy={busy}>
+              Save name
+            </FormActions>
+          </form>
+        </SetupDialog>
+      )}
 
       {editor === "classes" && (
         <Suspense fallback={<p role="status">Loading class setup…</p>}>

@@ -1,14 +1,40 @@
+import { AlertCircle, LoaderCircle } from "lucide-react";
 import { cn } from "@/lib/utils.js";
 import { Button } from "./button.jsx";
 
+const STATUS_TONES = {
+  success: { wrap: "bg-success-surface text-success", dot: "bg-success" },
+  warning: { wrap: "bg-warning-surface text-warning", dot: "bg-warning" },
+  error: { wrap: "bg-error-surface text-destructive", dot: "bg-destructive" },
+  info: { wrap: "bg-info-surface text-info", dot: "bg-info" },
+  accent: { wrap: "bg-accent text-accent-foreground", dot: "bg-primary" },
+  muted: { wrap: "bg-disabled-surface text-disabled", dot: "bg-disabled" },
+};
+
+export function StatusPill({ tone = "muted", children, className }) {
+  const palette = STATUS_TONES[tone] ?? STATUS_TONES.muted;
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap",
+        palette.wrap,
+        className,
+      )}
+    >
+      <span className={cn("size-1.5 shrink-0 rounded-full", palette.dot)} aria-hidden="true" />
+      {children}
+    </span>
+  );
+}
+
 export function Panel({ title, description, action, children, className }) {
   return (
-    <section className={cn("min-w-0 overflow-hidden rounded-xl border border-border bg-card shadow-[0_1px_2px_rgba(25,39,34,0.05)]", className)}>
+    <section className={cn("min-w-0 overflow-hidden rounded-xl border border-border bg-card shadow-[0_1px_2px_rgba(25,39,34,0.04)]", className)}>
       {title && (
-        <header className="flex min-h-12 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border bg-muted/65 px-5 py-3">
+        <header className="flex min-h-12 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border bg-muted/55 px-5 py-3">
           <div className="min-w-0">
             <h2 className="text-base font-bold text-foreground">{title}</h2>
-            {description && <p className="mt-0.5 text-sm text-muted-foreground">{description}</p>}
+            {description && <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>}
           </div>
           {action}
         </header>
@@ -18,29 +44,63 @@ export function Panel({ title, description, action, children, className }) {
   );
 }
 
-export function DataState({ kind = "empty", children, onRetry }) {
+export function DataState({ kind = "empty", children, onRetry, action }) {
   return (
-    <div className={cn("flex min-h-12 items-center justify-between gap-3 px-4 py-3 text-sm", kind === "error" ? "text-destructive" : "text-muted-foreground")} role={kind === "error" ? "alert" : kind === "loading" ? "status" : undefined}>
-      <p>{children}</p>
-      {onRetry && <Button type="button" size="sm" variant="outline" onClick={onRetry}>Retry</Button>}
+    <div
+      className={cn(
+        "flex min-h-13 flex-wrap items-center justify-between gap-3 px-4 py-3.5 text-sm",
+        kind === "error" ? "bg-error-surface/50 text-destructive" : "text-muted-foreground",
+      )}
+      role={kind === "error" ? "alert" : kind === "loading" ? "status" : undefined}
+    >
+      <p className="flex items-center gap-2">
+        {kind === "loading" && (
+          <LoaderCircle size={15} className="shrink-0 text-primary motion-safe:animate-spin" aria-hidden="true" />
+        )}
+        {kind === "error" && (
+          <AlertCircle size={15} className="shrink-0" aria-hidden="true" />
+        )}
+        <span>{children}</span>
+      </p>
+      <div className="flex items-center gap-2">
+        {action}
+        {onRetry && <Button type="button" size="sm" variant="outline" onClick={onRetry}>Retry</Button>}
+      </div>
     </div>
   );
 }
 
-export function WorkspaceTable({ caption, columns, children, empty }) {
+// The row's selection button also provides Enter/Space support and announces selection.
+function selectTableRow(event) {
+  if (event.target.closest("button, a, input, select, textarea, label, [role='button'], [contenteditable='true']")) return;
+  const row = event.target.closest("tr");
+  if (row?.parentElement !== event.currentTarget) return;
+  row.querySelector("button[data-row-select]:enabled")?.click();
+}
+
+export function WorkspaceTable({ caption, columns, children, empty, emptyAction }) {
   return (
     <div className="overflow-x-auto">
       <table className="w-full border-collapse text-left text-sm">
         <caption className="sr-only">{caption}</caption>
-        <thead className="border-b border-border bg-muted text-muted-foreground">
+        <thead className="border-b border-border bg-muted/75 text-xs tracking-wide uppercase text-muted-foreground">
           <tr>
             {columns.map(({ label, numeric }) => (
-              <th key={label} scope="col" className={cn("px-4 py-2 whitespace-nowrap font-semibold", numeric && "text-right")}>{label}</th>
+              <th key={label} scope="col" className={cn("px-4 py-2.5 whitespace-nowrap font-semibold", numeric && "text-right")}>{label}</th>
             ))}
           </tr>
         </thead>
-        <tbody className="divide-y divide-border [&_td]:h-[42px] [&_td]:px-4 [&_td]:py-2">
-          {children || <tr><td colSpan={columns.length} className="text-muted-foreground">{empty}</td></tr>}
+        <tbody onClick={selectTableRow} className="[&_tr:has(button[data-row-select]:enabled)]:cursor-pointer divide-y divide-border [&_td]:h-[42px] [&_td]:px-4 [&_td]:py-2">
+          {children || (
+            <tr>
+              <td colSpan={columns.length} className="text-muted-foreground">
+                <div className="flex flex-wrap items-center justify-between gap-2 py-2">
+                  <span>{empty}</span>
+                  {emptyAction}
+                </div>
+              </td>
+            </tr>
+          )}
         </tbody>
       </table>
     </div>

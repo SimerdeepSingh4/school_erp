@@ -9,7 +9,7 @@ const read = (name) => fs.readFile(path.join(root, name), "utf8");
 
 test("migration sequence orders composite key dependencies before attendance", async () => {
   const names = (await fs.readdir(root)).filter((name) => name.endsWith(".sql")).sort();
-  assert.deepEqual(names.slice(-7), [
+  const academicMigrationOrder = [
     "013_student_placements.sql",
     "014_attendance.sql",
     "015_attendance_portal_access.sql",
@@ -17,7 +17,10 @@ test("migration sequence orders composite key dependencies before attendance", a
     "017_timetable_and_lessons.sql",
     "018_syllabus_and_lesson_materials.sql",
     "019_assessment_results.sql",
-  ]);
+  ];
+  const academicMigrationPositions = academicMigrationOrder.map((name) => names.indexOf(name));
+  assert.ok(academicMigrationPositions.every((position, index) => position >= 0 && (!index || position > academicMigrationPositions[index - 1])));
+  assert.equal(names.at(-1), "024_user_role_constraints.sql");
   const m010 = await read("010_admissions_and_students.sql");
   const m011 = await read("011_admissions_workflow.sql");
   const m012 = await read("012_admissions_legacy_compat.sql");
@@ -80,6 +83,13 @@ test("academic documents reference scoped private objects and retain syllabus ve
   assert.match(sql, /FOREIGN KEY \(school_id, stored_object_id\)[\s\S]*?REFERENCES stored_objects \(school_id, id\)/);
   assert.match(sql, /FOREIGN KEY \(school_id, lesson_plan_id\)[\s\S]*?REFERENCES teacher_lesson_plans/);
   assert.match(sql, /content_type = 'application\/pdf'/);
+});
+
+test("merged role constraints preserve portal, department, and recovery roles", async () => {
+  const sql = await read("024_user_role_constraints.sql");
+  assert.match(sql, /'parent', 'student', 'principal', 'registrar', 'librarian'/);
+  assert.match(sql, /ADD COLUMN IF NOT EXISTS roles TEXT\[\]/);
+  assert.match(sql, /ALTER COLUMN role DROP NOT NULL/);
 });
 
 test("assessment migration scopes marks to results, subjects, enrolments, and placements", async () => {

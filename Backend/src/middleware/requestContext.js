@@ -95,8 +95,8 @@ export function errorHandler(err, req, res, _next) {
   console.error("Unhandled request error:", {
     requestId,
     method: req.method,
-    path: req.originalUrl,
-    message: err instanceof Error ? err.message : "Unknown error",
+    route: req.route?.path,
+    code: typeof err?.code === "string" ? err.code : "INTERNAL_ERROR",
   });
 
   return res.status(500).json({

@@ -1,0 +1,305 @@
+import { useState } from "react";
+import { AlertCircle, Plus, Search, Trash2, Users } from "lucide-react";
+import { Button } from "@/components/ui/button.jsx";
+import { SelectField } from "@/components/ui/SelectField.jsx";
+import { Panel, WorkspaceTable } from "@/components/ui/workspace.jsx";
+import { WorkspaceColumns } from "@/components/layout/WorkspaceColumns.jsx";
+
+const columns = [
+  { label: "Class & section" },
+  { label: "Teacher" },
+  { label: "Scope" },
+  { label: "Action", numeric: true },
+];
+
+export function AssignmentsSetup({
+  session,
+  sections,
+  classes,
+  subjects,
+  staff,
+  assignments,
+  classSubjects,
+  busy,
+  onAssign,
+  onRemove,
+  onOpenStaffTab,
+}) {
+  const [selectedSectionId, setSelectedSectionId] = useState("");
+  const [query, setQuery] = useState("");
+  const [scopeFilter, setScopeFilter] = useState("all");
+  const [formError, setFormError] = useState("");
+
+  const closed = session.status === "closed";
+  const teachers = staff.filter(
+    (person) => person.isActive && person.isAccountActive && person.roles.includes("teacher"),
+  );
+  const classNameMap = new Map(classes.map((item) => [item.id, item.name]));
+  const subjectNameMap = new Map(subjects.map((item) => [item.id, item.name]));
+  const staffNameMap = new Map(staff.map((item) => [item.id, item.name]));
+  const sectionMap = new Map(sections.map((item) => [item.id, item]));
+
+  const sectionLabel = (section) =>
+    section ? `${classNameMap.get(section.classId) || "Class"} · ${section.name}` : "Section";
+
+  const sessionAssignments = assignments.filter((item) => sectionMap.has(item.sectionId));
+  const assignedSectionTeacherIds = new Set(
+    sessionAssignments.filter((item) => !item.subjectId).map((item) => item.sectionId),
+  );
+  const unassignedSections = sections.filter((item) => !assignedSectionTeacherIds.has(item.id));
+
+  const effectiveSectionId = sectionMap.has(selectedSectionId) ? selectedSectionId : "";
+  const activeSection = sectionMap.get(effectiveSectionId);
+  const sectionSubjectIds =
+    classSubjects.find(
+      (entry) =>
+        entry.sessionId === session.id && entry.classId === activeSection?.classId,
+    )?.subjectIds ?? [];
+
+  const search = query.trim().toLowerCase();
+  const visibleAssignments = sessionAssignments.filter((item) => {
+    const section = sectionMap.get(item.sectionId);
+    const sLabel = sectionLabel(section).toLowerCase();
+    const tName = (staffNameMap.get(item.staffId) ?? "").toLowerCase();
+    const subName = (subjectNameMap.get(item.subjectId) ?? "section teacher").toLowerCase();
+    const matchesQuery =
+      !search || sLabel.includes(search) || tName.includes(search) || subName.includes(search);
+    const matchesScope =
+      scopeFilter === "all" ||
+      (scopeFilter === "section" ? !item.subjectId : Boolean(item.subjectId));
+    return matchesQuery && matchesScope;
+  });
+
+  async function handleAssign(event) {
+    event.preventDefault();
+    setFormError("");
+    const form = event.currentTarget;
+    const formData = new FormData(form);
+    const sectionId = String(formData.get("sectionId") ?? "");
+    const staffId = String(formData.get("staffId") ?? "");
+    const subjectId = String(formData.get("subjectId") ?? "");
+    const section = sectionMap.get(sectionId);
+    if (!section) {
+      setFormError("Select a section.");
+      return;
+    }
+    if (!teachers.some((person) => person.id === staffId)) {
+      setFormError("Select a staff member with the Teacher role.");
+      return;
+    }
+    if (
+      sessionAssignments.some(
+        (item) =>
+          item.sectionId === sectionId &&
+          item.staffId === staffId &&
+          (item.subjectId || "") === subjectId,
+      )
+    ) {
+      setFormError("This teacher assignment already exists.");
+      return;
+    }
+    const err = await onAssign({
+      academicSessionId: session.id,
+      sectionId,
+      classId: section.classId,
+      staffIdentityId: staffId,
+      subjectId: subjectId || null,
+      startsOn:formData.get("startsOn"),endsOn:formData.get("endsOn"),
+    });
+    if (err) {
+      setFormError(err);
+      return;
+    }
+    form.reset();
+    setSelectedSectionId("");
+  }
+
+  return (
+    <WorkspaceColumns
+      label="Assign a teacher"
+      detail={
+        <div className="space-y-4">
+          <div>
+            <h2 className="text-lg font-bold">Assign a teacher</h2>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              {session.name} · Assign a section teacher or a subject specialist.
+            </p>
+          </div>
+
+          {teachers.length === 0 ? (
+            <div className="space-y-3 rounded-lg border border-border bg-card p-3 text-sm">
+              <p className="text-muted-foreground">
+                No active staff members have the <strong>Teacher</strong> role yet.
+              </p>
+              <Button type="button" size="sm" variant="outline" onClick={onOpenStaffTab}>
+                <Users size={14} aria-hidden="true" /> Open Staff setup
+              </Button>
+            </div>
+          ) : (
+            <form className="grid gap-3" onSubmit={handleAssign}>
+              <label className="grid gap-1 text-sm font-semibold">
+                Section
+                <SelectField
+                  name="sectionId"
+                  value={effectiveSectionId}
+                  onChange={(event) => {
+                    setSelectedSectionId(event.target.value);
+                    setFormError("");
+                  }}
+                  required
+                >
+                  <option value="">Select a section</option>
+                  {sections.map((section) => (
+                    <option key={section.id} value={section.id}>
+                      {sectionLabel(section)}
+                      {!assignedSectionTeacherIds.has(section.id) ? " (Needs teacher)" : ""}
+                    </option>
+                  ))}
+                </SelectField>
+              </label>
+
+              <label className="grid gap-1 text-sm font-semibold">
+                Teacher
+                <SelectField name="staffId" required onChange={() => setFormError("")}>
+                  <option value="">Select a teacher</option>
+                  {teachers.map((person) => (
+                    <option key={person.id} value={person.id}>
+                      {person.name} ({person.employeeCode})
+                    </option>
+                  ))}
+                </SelectField>
+              </label>
+
+              <label className="grid gap-1 text-sm font-semibold">
+                Subject (optional)
+                <SelectField name="subjectId" key={effectiveSectionId} onChange={() => setFormError("")}>
+                  <option value="">Section teacher (all subjects)</option>
+                  {sectionSubjectIds.map((id) => (
+                    <option key={id} value={id}>
+                      {subjectNameMap.get(id)}
+                    </option>
+                  ))}
+                </SelectField>
+              </label>
+
+              <label>Assignment or substitute start <input type="date" name="startsOn" min={session.startDate} max={session.endDate}/></label>
+              <label>Assignment or substitute end <input type="date" name="endsOn" min={session.startDate} max={session.endDate}/></label>
+              {formError && (
+                <p role="alert" className="rounded-md bg-error-surface px-3 py-2 text-xs font-medium text-destructive">
+                  {formError}
+                </p>
+              )}
+
+              <Button
+                type="submit"
+                disabled={busy || closed || !sections.length}
+              >
+                <Plus size={16} aria-hidden="true" /> Assign teacher
+              </Button>
+            </form>
+          )}
+        </div>
+      }
+    >
+      {unassignedSections.length > 0 && !closed && (
+        <section className="rounded-xl border border-warning/30 bg-warning-surface p-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="flex items-center gap-2 text-sm font-semibold text-warning">
+              <AlertCircle size={16} aria-hidden="true" />
+              {unassignedSections.length}{" "}
+              {unassignedSections.length === 1 ? "section needs" : "sections need"} a section teacher
+            </p>
+            <span className="text-xs text-warning">Click to pre-fill form</span>
+          </div>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {unassignedSections.slice(0, 12).map((section) => (
+              <button
+                key={section.id}
+                type="button"
+                onClick={() => setSelectedSectionId(section.id)}
+                className="rounded-md border border-warning/30 bg-card px-2.5 py-1 text-xs font-semibold text-foreground hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
+              >
+                {sectionLabel(section)}
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
+      <Panel
+        title="Teacher assignments"
+        description={`${sessionAssignments.length} active ${sessionAssignments.length === 1 ? "assignment" : "assignments"} in ${session.name}`}
+      >
+        <div className="flex flex-wrap gap-2 border-b border-border p-3">
+          <label className="flex min-w-44 flex-1 items-center gap-2 rounded-lg border border-input bg-card px-3 focus-within:outline-2 focus-within:outline-ring">
+            <Search size={16} aria-hidden="true" className="shrink-0 text-muted-foreground" />
+            <input
+              type="search"
+              aria-label="Filter assignments"
+              placeholder="Section, teacher, or subject"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              className="h-11 min-w-0 w-full outline-none md:h-9"
+            />
+          </label>
+          <SelectField
+            size="compact"
+            aria-label="Filter by assignment scope"
+            value={scopeFilter}
+            onChange={(event) => setScopeFilter(event.target.value)}
+            wrapperClassName="w-full sm:w-44"
+          >
+            <option value="all">All scopes</option>
+            <option value="section">Section teachers</option>
+            <option value="subject">Subject teachers</option>
+          </SelectField>
+        </div>
+
+        <WorkspaceTable
+          caption={`Teacher assignments for ${session.name}`}
+          columns={columns}
+          empty={
+            sessionAssignments.length
+              ? "No assignments match these filters."
+              : "No assignments for this session yet."
+          }
+        >
+          {visibleAssignments.length
+            ? visibleAssignments.map((assignment) => {
+                const section = sectionMap.get(assignment.sectionId);
+                return (
+                  <tr key={assignment.id} className="hover:bg-muted/60">
+                    <td className="font-semibold whitespace-nowrap">{sectionLabel(section)}</td>
+                    <td>{staffNameMap.get(assignment.staffId) ?? "Staff"}</td>
+                    <td>
+                      <span
+                        className={
+                          assignment.subjectId
+                            ? "rounded bg-info-surface px-2 py-0.5 text-xs font-semibold text-info"
+                            : "rounded bg-accent px-2 py-0.5 text-xs font-semibold text-accent-foreground"
+                        }
+                      >
+                        {subjectNameMap.get(assignment.subjectId) || "Section teacher"}
+                      </span>
+                    </td>
+                    <td className="text-right">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="text-destructive hover:text-destructive"
+                        disabled={busy || closed}
+                        onClick={() => onRemove(assignment.id)}
+                      >
+                        <Trash2 size={14} aria-hidden="true" /> Remove
+                      </Button>
+                    </td>
+                  </tr>
+                );
+              })
+            : null}
+        </WorkspaceTable>
+      </Panel>
+    </WorkspaceColumns>
+  );
+}

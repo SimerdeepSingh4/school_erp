@@ -10,6 +10,9 @@ export const VALID_ROLES = [
   "accounts",
   "parent",
   "student",
+  "principal",
+  "registrar",
+  "librarian",
 ];
 
 export async function listAttendanceAccountLinks(schoolId) {
@@ -181,7 +184,7 @@ export async function unlinkStudentAccount({ schoolId, actorUserId, accountId, s
 
 export async function listAuthProvisioningRecovery(schoolId) {
   const result = await query(
-    `SELECT id::text AS id, email, full_name AS "fullName", role, auth_user_id AS "authUserId",
+    `SELECT id::text AS id, email, full_name AS "fullName", role, roles, auth_user_id AS "authUserId",
             status, error_code AS "errorCode", created_at AS "createdAt"
      FROM admin_auth_provisioning_attempts
      WHERE school_id = $1 AND status IN ('started', 'auth_created', 'recovery_required')
@@ -192,18 +195,21 @@ export async function listAuthProvisioningRecovery(schoolId) {
 }
 
 async function attachProvisionedUser(client, attempt, schoolId, actorUserId) {
+  const roles = Array.isArray(attempt.roles) && attempt.roles.length ? attempt.roles : attempt.role ? [attempt.role] : [];
   const userRes = await client.query(
     `INSERT INTO app_users (school_id, neon_auth_user_id, email, full_name, is_active)
      VALUES ($1, $2, $3, $4, TRUE) RETURNING id`,
     [schoolId, attempt.auth_user_id, attempt.email, attempt.full_name],
   );
   const userId = userRes.rows[0].id;
-  await client.query(
-    `INSERT INTO role_grants (school_id, app_user_id, role, granted_by)
-     VALUES ($1, $2, $3, $4)`,
-    [schoolId, userId, attempt.role, actorUserId],
-  );
-  if (attempt.role === "teacher") {
+  for (const role of roles) {
+    await client.query(
+      `INSERT INTO role_grants (school_id, app_user_id, role, granted_by)
+       VALUES ($1, $2, $3, $4) ON CONFLICT (school_id, app_user_id, role) DO NOTHING`,
+      [schoolId, userId, role, actorUserId],
+    );
+  }
+  if (roles.includes("teacher")) {
     await client.query(
       `INSERT INTO staff_identities
          (school_id, app_user_id, employee_code, job_title, department, is_active)
@@ -214,7 +220,7 @@ async function attachProvisionedUser(client, attempt, schoolId, actorUserId) {
   await client.query(
     `INSERT INTO audit_events (school_id, actor_user_id, action, target_type, target_id, metadata)
      VALUES ($1, $2, 'user.created', 'app_user', $3, $4::jsonb)`,
-    [schoolId, actorUserId, String(userId), JSON.stringify({ role: attempt.role, recoveryReference: attempt.id })],
+    [schoolId, actorUserId, String(userId), JSON.stringify({ roles, recoveryReference: attempt.id })],
   );
   await client.query(
     `UPDATE admin_auth_provisioning_attempts
@@ -372,14 +378,21 @@ export async function listUsersWithRoles(schoolId) {
        u.full_name,
        u.is_active,
        u.created_at,
+       si.id AS staff_id,
+       si.employee_code,
+       si.job_title AS staff_job_title,
+       si.department AS staff_department,
+       si.is_active AS staff_is_active,
        COALESCE(
          ARRAY_AGG(r.role ORDER BY r.role) FILTER (WHERE r.role IS NOT NULL),
          '{}'
        ) AS roles
      FROM app_users u
      LEFT JOIN role_grants r ON r.app_user_id = u.id
+     LEFT JOIN staff_identities si
+       ON si.school_id = u.school_id AND si.app_user_id = u.id
      WHERE u.school_id = $1
-     GROUP BY u.id
+     GROUP BY u.id, si.id
      ORDER BY u.id ASC
      LIMIT 200`,
     [schoolId]
@@ -402,14 +415,22 @@ async function findSchoolUser(client, schoolId, userId) {
        u.email,
        u.full_name,
        u.is_active,
+       u.created_at,
+       si.id AS staff_id,
+       si.employee_code,
+       si.job_title AS staff_job_title,
+       si.department AS staff_department,
+       si.is_active AS staff_is_active,
        COALESCE(
          ARRAY_AGG(r.role ORDER BY r.role) FILTER (WHERE r.role IS NOT NULL),
          '{}'
        ) AS roles
      FROM app_users u
      LEFT JOIN role_grants r ON r.app_user_id = u.id
+     LEFT JOIN staff_identities si
+       ON si.school_id = u.school_id AND si.app_user_id = u.id
      WHERE u.school_id = $1 AND u.id = $2
-     GROUP BY u.id`,
+     GROUP BY u.id, si.id`,
     [schoolId, userId]
   );
 
@@ -428,6 +449,14 @@ export async function grantRole({ schoolId, actorUserId, targetUserId, role }) {
         message: `Role must be one of: ${VALID_ROLES.join(", ")}.`,
       },
     ]);
+  }
+
+  if (String(actorUserId) === String(targetUserId)) {
+    throw new AppError(
+      403,
+      "SELF_ROLE_GRANT_FORBIDDEN",
+      "Another authorised administrator must grant roles to your account."
+    );
   }
 
   return withTransaction(async (client) => {
@@ -519,8 +548,8 @@ export async function revokeRole({ schoolId, actorUserId, targetUserId, role }) 
 }
 
 export async function createSchoolUser({
-  schoolId, actorUserId, email, fullName, password, role = "teacher",
-  employeeCode, jobTitle, department,
+  schoolId, actorUserId, email, fullName, password, role,
+  roles, employeeCode, jobTitle, department, provisionAuthUser,
 }, dependencies = {}) {
   const cleanEmail = typeof email === "string" ? email.trim().toLowerCase() : "";
   const cleanName = typeof fullName === "string" ? fullName.trim() : "";
@@ -531,6 +560,8 @@ export async function createSchoolUser({
     typeof jobTitle === "string" ? jobTitle.trim() : null;
   const cleanDepartment =
     typeof department === "string" ? department.trim() : null;
+  const requestedRoles = Array.isArray(roles) ? roles : role ? [role] : [];
+  const uniqueRoles = [...new Set(requestedRoles)];
 
   const fields = [];
   if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
@@ -542,10 +573,10 @@ export async function createSchoolUser({
   if (cleanPassword.length < 8) {
     fields.push({ field: "password", message: "Password must be at least 8 characters." });
   }
-  if (!VALID_ROLES.includes(role)) {
-    fields.push({ field: "role", message: `Role must be one of: ${VALID_ROLES.join(", ")}.` });
+  if (!Array.isArray(requestedRoles) || requestedRoles.some((requestedRole) => !VALID_ROLES.includes(requestedRole))) {
+    fields.push({ field: "roles", message: `Roles must be chosen from: ${VALID_ROLES.join(", ")}.` });
   }
-  if (role === "teacher" && !cleanEmployeeCode) {
+  if (uniqueRoles.includes("teacher") && !cleanEmployeeCode) {
     fields.push({
       field: "employeeCode",
       message: "Employee code is required for a teacher account.",
@@ -561,9 +592,9 @@ export async function createSchoolUser({
   const attemptId = (dependencies.randomUUID ?? randomUUID)();
   await dbQuery(
     `INSERT INTO admin_auth_provisioning_attempts
-       (id, school_id, requested_by, email, full_name, role, employee_code, job_title, department, status)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'started')`,
-    [attemptId, schoolId, actorUserId, cleanEmail, cleanName, role,
+       (id, school_id, requested_by, email, full_name, role, roles, employee_code, job_title, department, status)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'started')`,
+    [attemptId, schoolId, actorUserId, cleanEmail, cleanName, uniqueRoles[0] ?? null, uniqueRoles,
       cleanEmployeeCode || null, cleanJobTitle, cleanDepartment],
   );
 
@@ -576,40 +607,40 @@ export async function createSchoolUser({
     );
   };
 
-  const baseUrl = config.NEON_AUTH_BASE_URL.replace(/\/$/, "");
-  let signUpRes;
-  try {
-    signUpRes = await signUp(`${baseUrl}/sign-up/email`, {
-      method: "POST",
-      headers: { "content-type": "application/json", origin: config.CORS_ORIGIN },
-      body: JSON.stringify({ email: cleanEmail, password: cleanPassword, name: cleanName }),
-    });
-  } catch {
-    await markAttempt("auth_failed", null, "auth_unavailable");
-    throw new AppError(502, "AUTH_PROVISION_FAILED", "Could not provision account in Neon Auth.");
-  }
-
-  if (!signUpRes.ok) {
-    await markAttempt("auth_failed", null, "auth_signup_rejected");
-    throw new AppError(
-      signUpRes.status === 409 || signUpRes.status === 422 ? 409 : 502,
-      "AUTH_PROVISION_FAILED",
-      "Could not provision account in Neon Auth.",
-    );
-  }
-
-  let signUpBody;
-  try {
-    signUpBody = await signUpRes.json();
-  } catch {
+  let neonAuthUserId;
+  if (typeof (provisionAuthUser ?? dependencies.provisionAuthUser) === "function") {
     try {
-      await markAttempt("recovery_required", null, "auth_response_invalid");
+      neonAuthUserId = await (provisionAuthUser ?? dependencies.provisionAuthUser)({ email: cleanEmail, password: cleanPassword, fullName: cleanName });
     } catch {
-      console.error("Neon Auth signup response requires manual reconciliation.", { recoveryReference: attemptId });
+      await markAttempt("auth_failed", null, "auth_signup_rejected");
+      throw new AppError(502, "AUTH_PROVISION_FAILED", "Could not provision account in Neon Auth.");
     }
-    throw new AppError(502, "AUTH_RECOVERY_REQUIRED", `Neon Auth signup response could not be reconciled. Recovery reference: ${attemptId}.`);
+  } else {
+    const baseUrl = config.NEON_AUTH_BASE_URL.replace(/\/$/, "");
+    let signUpRes;
+    try {
+      signUpRes = await signUp(`${baseUrl}/sign-up/email`, {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: config.CORS_ORIGIN },
+        body: JSON.stringify({ email: cleanEmail, password: cleanPassword, name: cleanName }),
+      });
+    } catch {
+      await markAttempt("auth_failed", null, "auth_unavailable");
+      throw new AppError(502, "AUTH_PROVISION_FAILED", "Could not provision account in Neon Auth.");
+    }
+    if (!signUpRes.ok) {
+      await markAttempt("auth_failed", null, "auth_signup_rejected");
+      throw new AppError(signUpRes.status === 409 || signUpRes.status === 422 ? 409 : 502, "AUTH_PROVISION_FAILED", "Could not provision account in Neon Auth.");
+    }
+    let signUpBody;
+    try { signUpBody = await signUpRes.json(); }
+    catch {
+      try { await markAttempt("recovery_required", null, "auth_response_invalid"); }
+      catch { console.error("Neon Auth signup response requires manual reconciliation.", { recoveryReference: attemptId }); }
+      throw new AppError(502, "AUTH_RECOVERY_REQUIRED", `Neon Auth signup response could not be reconciled. Recovery reference: ${attemptId}.`);
+    }
+    neonAuthUserId = signUpBody?.user?.id;
   }
-  const neonAuthUserId = signUpBody?.user?.id;
   if (typeof neonAuthUserId !== "string" || !neonAuthUserId) {
     await markAttempt("recovery_required", null, "auth_user_id_missing");
     throw new AppError(502, "AUTH_RECOVERY_REQUIRED", `Neon Auth responded without a user ID. Recovery reference: ${attemptId}.`);
@@ -630,12 +661,14 @@ export async function createSchoolUser({
         [schoolId, neonAuthUserId, cleanEmail, cleanName],
       );
       const userId = userRes.rows[0].id;
-      await client.query(
-        `INSERT INTO role_grants (school_id, app_user_id, role, granted_by)
-         VALUES ($1, $2, $3, $4)`,
-        [schoolId, userId, role, actorUserId],
-      );
-      if (role === "teacher") {
+      for (const requestedRole of uniqueRoles) {
+        await client.query(
+          `INSERT INTO role_grants (school_id, app_user_id, role, granted_by)
+           VALUES ($1, $2, $3, $4)`,
+          [schoolId, userId, requestedRole, actorUserId],
+        );
+      }
+      if (uniqueRoles.includes("teacher")) {
         await client.query(
           `INSERT INTO staff_identities
              (school_id, app_user_id, employee_code, job_title, department, is_active)
@@ -646,7 +679,7 @@ export async function createSchoolUser({
       await client.query(
         `INSERT INTO audit_events (school_id, actor_user_id, action, target_type, target_id, metadata)
          VALUES ($1, $2, 'user.created', 'app_user', $3, $4::jsonb)`,
-        [schoolId, actorUserId, String(userId), JSON.stringify({ role })],
+        [schoolId, actorUserId, String(userId), JSON.stringify({ roles: uniqueRoles })],
       );
       await client.query(
         `UPDATE admin_auth_provisioning_attempts
@@ -676,22 +709,35 @@ export async function updateUserStatus({ schoolId, actorUserId, targetUserId, is
   }
 
   return withTransaction(async (client) => {
-    const res = await client.query(
-      `UPDATE app_users
-       SET is_active = $1, updated_at = NOW()
-       WHERE school_id = $2 AND id = $3
-       RETURNING id`,
-      [isActive, schoolId, targetUserId],
+    const existing = await client.query(
+      `SELECT id, is_active FROM app_users WHERE school_id = $1 AND id = $2 FOR UPDATE`,
+      [schoolId, targetUserId],
     );
-    if (res.rowCount === 0) {
+    if (!existing.rowCount) {
       throw new AppError(404, "USER_NOT_FOUND", "User not found.");
     }
+    const previousActive = Boolean(existing.rows[0].is_active);
+    if (previousActive !== isActive) {
+      await client.query(
+        `UPDATE app_users
+         SET is_active = $3, updated_at = NOW()
+         WHERE school_id = $1 AND id = $2`,
+        [schoolId, targetUserId, isActive]
+      );
 
-    await client.query(
-      `INSERT INTO audit_events (school_id, actor_user_id, action, target_type, target_id, metadata)
-       VALUES ($1, $2, $3, $4, $5, $6)`,
-      [schoolId, actorUserId, isActive ? "user.activated" : "user.deactivated", "app_user", String(targetUserId), "{}"],
-    );
+      await client.query(
+        `INSERT INTO audit_events (school_id, actor_user_id, action, target_type, target_id, metadata)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [
+          schoolId,
+          actorUserId,
+          isActive ? "user.activated" : "user.deactivated",
+          "app_user",
+          String(targetUserId),
+          JSON.stringify({ previousActive, isActive }),
+        ]
+      );
+    }
 
     return findSchoolUser(client, schoolId, targetUserId);
   });

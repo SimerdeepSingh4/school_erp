@@ -36,6 +36,7 @@ CREATE TABLE IF NOT EXISTS admission_applications (
   submitted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   UNIQUE (school_id, application_reference),
+  UNIQUE (school_id, id),
   FOREIGN KEY (school_id, academic_session_id)
     REFERENCES academic_sessions (school_id, id)
     ON DELETE RESTRICT,

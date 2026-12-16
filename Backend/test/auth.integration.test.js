@@ -77,6 +77,8 @@ describe("Phase 2 authentication, roles, and admin settings", () => {
         });
         return payload;
       },
+      provisionAuthUser: async ({ email }) =>
+        `auth_${email.replace(/[^a-z0-9]/gi, "_")}_${crypto.randomUUID().slice(0, 6)}`,
     });
 
     await new Promise((resolve) => {
@@ -228,5 +230,125 @@ describe("Phase 2 authentication, roles, and admin settings", () => {
       auditRes.rows.map((r) => r.action),
       ["school.settings.updated", "role.granted", "role.revoked"]
     );
+  });
+
+  test("allows admin to deactivate/reactivate another user, blocks self-deactivation, and denies inactive accounts", async () => {
+    const adminToken = await signTestJwt(adminAuthSub);
+    const teacherToken = await signTestJwt(teacherAuthSub);
+
+    const selfDeactivateRes = await fetch(
+      `${baseUrl}/api/v1/admin/users/${adminUserId}/status`,
+      {
+        method: "PATCH",
+        headers: {
+          authorization: `Bearer ${adminToken}`,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ isActive: false }),
+      }
+    );
+    assert.equal(selfDeactivateRes.status, 409);
+    const selfDeactivateBody = await selfDeactivateRes.json();
+    assert.equal(selfDeactivateBody.error.code, "SELF_DEACTIVATE_FORBIDDEN");
+
+    const deactivateRes = await fetch(
+      `${baseUrl}/api/v1/admin/users/${teacherUserId}/status`,
+      {
+        method: "PATCH",
+        headers: {
+          authorization: `Bearer ${adminToken}`,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ isActive: false }),
+      }
+    );
+    assert.equal(deactivateRes.status, 200);
+    const deactivateBody = await deactivateRes.json();
+    assert.equal(deactivateBody.user.is_active, false);
+
+    const inactiveMeRes = await fetch(`${baseUrl}/api/v1/auth/me`, {
+      headers: { authorization: `Bearer ${teacherToken}` },
+    });
+    assert.equal(inactiveMeRes.status, 401);
+
+    const reactivateRes = await fetch(
+      `${baseUrl}/api/v1/admin/users/${teacherUserId}/status`,
+      {
+        method: "PATCH",
+        headers: {
+          authorization: `Bearer ${adminToken}`,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ isActive: true }),
+      }
+    );
+    assert.equal(reactivateRes.status, 200);
+    const reactivateBody = await reactivateRes.json();
+    assert.equal(reactivateBody.user.is_active, true);
+
+    const activeMeRes = await fetch(`${baseUrl}/api/v1/auth/me`, {
+      headers: { authorization: `Bearer ${teacherToken}` },
+    });
+    assert.equal(activeMeRes.status, 200);
+  });
+
+  test("allows admin to create a new staff account with roles and staff profile, and rejects duplicates", async () => {
+    const adminToken = await signTestJwt(adminAuthSub);
+    const staffEmail = `newstaff_${crypto.randomUUID().slice(0, 6)}@school.test`;
+
+    const createRes = await fetch(`${baseUrl}/api/v1/admin/users`, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${adminToken}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        fullName: "Priya Nair",
+        email: staffEmail,
+        password: "TempPassword123",
+        roles: ["teacher", "admissions"],
+        employeeCode: "EMP-901",
+        jobTitle: "Mathematics Teacher",
+        department: "Academics",
+      }),
+    });
+    assert.equal(createRes.status, 201);
+    const createBody = await createRes.json();
+    assert.equal(createBody.user.full_name, "Priya Nair");
+    assert.equal(createBody.user.email, staffEmail);
+    assert.equal(createBody.user.employee_code, "EMP-901");
+    assert.deepEqual(createBody.user.roles, ["admissions", "teacher"]);
+
+    const dupEmailRes = await fetch(`${baseUrl}/api/v1/admin/users`, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${adminToken}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        fullName: "Duplicate Email",
+        email: staffEmail,
+        password: "TempPassword123",
+        employeeCode: "EMP-902",
+      }),
+    });
+    assert.equal(dupEmailRes.status, 409);
+    assert.equal((await dupEmailRes.json()).error.code, "USER_EMAIL_CONFLICT");
+
+    const dupCodeRes = await fetch(`${baseUrl}/api/v1/admin/users`, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${adminToken}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        fullName: "Duplicate Code",
+        email: `other_${staffEmail}`,
+        password: "TempPassword123",
+        employeeCode: "EMP-901",
+      }),
+    });
+    assert.equal(dupCodeRes.status, 409);
+    assert.equal((await dupCodeRes.json()).error.code, "STAFF_CODE_CONFLICT");
   });
 });

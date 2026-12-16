@@ -1,4 +1,4 @@
-const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
+const API_BASE_URL = (import.meta.env?.VITE_API_BASE_URL || "").replace(/\/$/, "");
 
 /**
  * Send an HTTP request to the School ERP API and normalize error responses.
@@ -39,6 +39,15 @@ export async function apiRequest(path, { token, headers, signal, ...init } = {})
       error.status = response.status;
       error.code = body?.error?.code || "REQUEST_FAILED";
       error.fields = body?.error?.fields || [];
+      throw error;
+    }
+
+    if (!contentType.includes("application/json")) {
+      const error = new Error(
+        "School ERP API returned an unexpected non-JSON response. Make sure the backend server is running on port 3000."
+      );
+      error.status = response.status;
+      error.code = "INVALID_API_RESPONSE";
       throw error;
     }
 

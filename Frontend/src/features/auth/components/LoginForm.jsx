@@ -13,6 +13,7 @@ import {
 import { SchoolBrandMark } from "@/components/common/SchoolBrandMark.jsx";
 import { Button } from "@/components/ui/button.jsx";
 import { authClient } from "@/api/neonAuthClient.js";
+import { isStudentPortal } from "@/api/auth.api.js";
 import { useLoginForm } from "../hooks/useLoginForm.js";
 
 const bookEmblem = `${import.meta.env.BASE_URL}Antique%20gold%20open-book%20emblem.webp`;
@@ -87,12 +88,18 @@ export function LoginForm({ onAuthenticated, message, initialRecovery = false })
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
             <h1 id="sign-in-title" ref={titleRef} tabIndex={-1} className="login-sign-in-title">
-              {isRecovering ? "Reset your password" : "Sign in"}
+              {isRecovering ? "Reset your password" : isStudentPortal() ? "Student sign in" : "Sign in"}
             </h1>
             <p className="login-form-description mt-2 text-pretty">
               {isRecovering ? "Enter your school email and we’ll send you a reset link." : "Use the email registered with your school."}
             </p>
             {!isRecovering && message && <p role="status" className="mt-2 text-sm">{message}</p>}
+            {!isRecovering && (
+              <a className="mt-2 inline-block text-sm font-semibold text-primary underline underline-offset-4"
+                 href={isStudentPortal() ? import.meta.env.BASE_URL : `${import.meta.env.BASE_URL}student`}>
+                {isStudentPortal() ? "Staff sign in" : "Student sign in"}
+              </a>
+            )}
           </div>
           <img
             className="pointer-events-none hidden h-auto w-1/4 max-w-36 shrink-0 select-none lg:block"
@@ -216,6 +223,7 @@ export function LoginForm({ onAuthenticated, message, initialRecovery = false })
           </div>
         </form>
 
+        <a href="/activate" className="text-sm font-semibold underline">Activate an invitation</a>
         <details className="login-form-help group">
           <summary className="login-help-summary flex min-h-[clamp(2.75rem,2.85vw,3.125rem)] cursor-pointer list-none items-center gap-[clamp(0.75rem,1vw,1.125rem)] rounded-md font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
             <CircleHelp

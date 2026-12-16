@@ -9,7 +9,7 @@ import {
 import { cleanName, nameKey } from "./schoolSetupNames.js";
 
 const labelStyle = "grid gap-1.5 text-sm font-semibold";
-const panelStyle = "min-w-0 rounded-xl border border-border bg-card p-4 shadow-[0_1px_2px_rgba(25,39,34,0.05)] sm:p-5";
+const panelStyle = "min-w-0 rounded-xl border border-border bg-card p-4 sm:p-5";
 
 function ClassSubjectEditor({
   schoolClass,
@@ -79,15 +79,24 @@ function ClassSubjectEditor({
 
   return (
     <section className={panelStyle}>
-      <h2 className="text-lg font-bold wrap-break-word">
-        {schoolClass.name} subjects
-      </h2>
-      <p className="mt-1 text-sm text-muted-foreground">
-        {session.name} ·{" "}
-        {sectionNames.length
-          ? "Sections " + sectionNames.join(", ")
-          : "No sections in this session yet"}
-      </p>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h2 className="text-lg font-bold wrap-break-word">
+            {schoolClass.name} subjects
+          </h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {session.name} ·{" "}
+            {sectionNames.length
+              ? "Sections " + sectionNames.join(", ")
+              : "No sections in this session yet"}
+          </p>
+        </div>
+        {hasChanges && (
+          <span className="rounded bg-warning-surface px-2 py-0.5 text-xs font-semibold text-warning">
+            Unsaved changes
+          </span>
+        )}
+      </div>
       {closed && (
         <p className="mt-3 text-sm text-muted-foreground">
           This session’s subject list is read-only.
@@ -335,7 +344,7 @@ export function SubjectsSetup({
     <div className="grid items-start gap-4 sm:grid-cols-[9.5rem_minmax(0,1fr)]">
       <nav
         aria-label="Classes for subject setup"
-        className="min-w-0 rounded-xl border border-border bg-card p-2 shadow-[0_1px_2px_rgba(25,39,34,0.05)]"
+        className="min-w-0 rounded-xl border border-border bg-card p-2"
       >
         <h2 className="px-2 py-1 text-sm font-bold">Classes</h2>
         <ul className="flex gap-1 overflow-x-auto p-1 sm:max-h-96 sm:flex-col sm:overflow-y-auto">

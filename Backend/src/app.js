@@ -1,3 +1,9 @@
+import { progressionRouter } from "./modules/students/progression.routes.js";
+import { studentDashboardRouter } from "./modules/students/student-dashboard.routes.js";
+import { invitationRouter } from "./modules/admin/invitations.routes.js";
+import { academicRouter } from "./modules/students/academic.routes.js";
+import { studentServicesRouter } from "./modules/students/student-services.routes.js";
+import { createStudentsRouter } from "./modules/students/students.routes.js";
 import cors from "cors";
 import express from "express";
 import config from "./config/config.js";
@@ -239,7 +245,12 @@ function registerTestRoutes(app) {
  * Assemble the Express application without binding a network port on import.
  * @param {{ enableTestRoutes?: boolean, enableDevSetupDelete?: boolean, verifyToken?: (token: string) => Promise<Record<string, unknown>> }} [options]
  */
-export function createApp({ enableTestRoutes = false, enableDevSetupDelete = false, verifyToken } = {}) {
+export function createApp({
+  enableTestRoutes = false,
+  enableDevSetupDelete = false,
+  verifyToken,
+  provisionAuthUser,
+} = {}) {
   const app = express();
   const requireAuth = createRequireAuth({ verifyToken });
 
@@ -291,7 +302,10 @@ export function createApp({ enableTestRoutes = false, enableDevSetupDelete = fal
   app.use("/api/v1/auth", createAuthRouter({
     requireAuth: createRequireAuth({ verifyToken, includeSchool: true }),
   }));
-  app.use("/api/v1/admin", createAdminRouter({ requireAuth }));
+  const identityAuth = createRequireAuth({ verifyToken, identityOnly: true });
+  app.use("/api/v1/invitations",invitationRouter({requireAuth,identityAuth}));
+  app.use("/api/v1/student", studentDashboardRouter({identityAuth}));
+  app.use("/api/v1/admin", createAdminRouter({ requireAuth, provisionAuthUser }));
   app.use("/api/v1/admissions", createAdmissionsRouter({ requireAuth }));
   app.use("/api/v1/academics", createAcademicsRouter({ requireAuth }));
   app.use("/api/v1/assessment", createAssessmentRouter({ requireAuth }));
@@ -299,6 +313,10 @@ export function createApp({ enableTestRoutes = false, enableDevSetupDelete = fal
     requireAuth,
     clearSetupEnabled: enableDevSetupDelete && config.NODE_ENV === "development",
   }));
+  app.use("/api/v1/progression",progressionRouter({requireAuth}));
+  app.use("/api/v1/academics",academicRouter({requireAuth}));
+  app.use("/api/v1/student-services", studentServicesRouter({requireAuth}));
+  app.use("/api/v1/students", createStudentsRouter({requireAuth}));
   app.use("/api/v1/teacher", createTeacherRouter({ requireAuth }));
   app.use("/api/v1/attendance", createAttendanceRouter({ requireAuth }));
   app.use("/api/v1/timetable", createTimetableRouter({ requireAuth }));
