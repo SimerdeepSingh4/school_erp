@@ -30,17 +30,36 @@ ALTER TABLE admission_applications
   ADD COLUMN IF NOT EXISTS converted_enrolment_id BIGINT,
   ADD COLUMN IF NOT EXISTS approved_by BIGINT;
 
+CREATE UNIQUE INDEX IF NOT EXISTS uq_admission_applications_school_id_id
+  ON admission_applications (school_id, id);
+
 DO $$
+DECLARE
+  has_first_name BOOLEAN;
+  has_last_name BOOLEAN;
 BEGIN
-  IF EXISTS (
-    SELECT 1
-    FROM information_schema.columns
-    WHERE table_schema = 'public'
-      AND table_name = 'admission_applications'
+  SELECT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'admission_applications'
       AND column_name = 'first_name'
-  ) THEN
+  ) INTO has_first_name;
+  SELECT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'admission_applications'
+      AND column_name = 'last_name'
+  ) INTO has_last_name;
+
+  IF has_first_name AND has_last_name THEN
     UPDATE admission_applications
     SET student_name = TRIM(CONCAT_WS(' ', first_name, last_name))
+    WHERE student_name IS NULL;
+  ELSIF has_first_name THEN
+    UPDATE admission_applications
+    SET student_name = NULLIF(TRIM(first_name), '')
+    WHERE student_name IS NULL;
+  ELSIF has_last_name THEN
+    UPDATE admission_applications
+    SET student_name = NULLIF(TRIM(last_name), '')
     WHERE student_name IS NULL;
   END IF;
 END $$;
@@ -49,8 +68,21 @@ UPDATE admission_applications
 SET student_name = 'Student name unavailable'
 WHERE student_name IS NULL;
 
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'admission_applications'
+      AND column_name = 'previous_class'
+  ) THEN
+    UPDATE admission_applications
+    SET applying_class = COALESCE(NULLIF(TRIM(previous_class), ''), 'Unknown')
+    WHERE applying_class IS NULL;
+  END IF;
+END $$;
+
 UPDATE admission_applications
-SET applying_class = COALESCE(NULLIF(TRIM(previous_class), ''), 'Unknown')
+SET applying_class = 'Unknown'
 WHERE applying_class IS NULL;
 
 UPDATE admission_applications
@@ -111,7 +143,7 @@ BEGIN
       ADD CONSTRAINT admission_applications_approved_by_fkey
       FOREIGN KEY (school_id, approved_by)
       REFERENCES app_users (school_id, id)
-      ON DELETE SET NULL;
+      ON DELETE SET NULL (approved_by);
   END IF;
 END $$;
 
@@ -125,17 +157,25 @@ ALTER TABLE students
   ADD COLUMN IF NOT EXISTS notes TEXT;
 
 DO $$
+DECLARE
+  has_first_name BOOLEAN;
+  has_last_name BOOLEAN;
 BEGIN
-  IF EXISTS (
-    SELECT 1
-    FROM information_schema.columns
-    WHERE table_schema = 'public'
-      AND table_name = 'students'
-      AND column_name = 'first_name'
-  ) THEN
-    UPDATE students
-    SET full_name = TRIM(CONCAT_WS(' ', first_name, last_name))
-    WHERE full_name IS NULL;
+  SELECT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'students' AND column_name = 'first_name'
+  ) INTO has_first_name;
+  SELECT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'students' AND column_name = 'last_name'
+  ) INTO has_last_name;
+
+  IF has_first_name AND has_last_name THEN
+    UPDATE students SET full_name = TRIM(CONCAT_WS(' ', first_name, last_name)) WHERE full_name IS NULL;
+  ELSIF has_first_name THEN
+    UPDATE students SET full_name = NULLIF(TRIM(first_name), '') WHERE full_name IS NULL;
+  ELSIF has_last_name THEN
+    UPDATE students SET full_name = NULLIF(TRIM(last_name), '') WHERE full_name IS NULL;
   END IF;
 END $$;
 
@@ -151,16 +191,27 @@ UPDATE students
 SET guardian_relationship = 'Guardian'
 WHERE guardian_relationship IS NULL;
 
-UPDATE students
-SET guardian_email = email
-WHERE guardian_email IS NULL;
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'students' AND column_name = 'email'
+  ) THEN
+    UPDATE students SET guardian_email = email WHERE guardian_email IS NULL;
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'students' AND column_name = 'phone'
+  ) THEN
+    UPDATE students SET guardian_phone = phone WHERE guardian_phone IS NULL;
+  END IF;
+END $$;
 
 UPDATE students
-SET guardian_phone = phone
+SET guardian_phone = 'Phone unavailable'
 WHERE guardian_phone IS NULL;
 
 ALTER TABLE students
-  ALTER COLUMN application_id SET NOT NULL,
   ALTER COLUMN full_name SET NOT NULL,
   ALTER COLUMN guardian_name SET NOT NULL,
   ALTER COLUMN guardian_relationship SET NOT NULL,
@@ -182,6 +233,9 @@ END $$;
 
 CREATE UNIQUE INDEX IF NOT EXISTS uq_students_school_application
   ON students (school_id, application_id);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_app_users_school_id_id
+  ON app_users (school_id, id);
 
 ALTER TABLE student_enrolments
   ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'active'

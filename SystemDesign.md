@@ -8,7 +8,7 @@ The first deliverable is an assigned teacher register backed by the real roster.
 
 [My classes](Frontend/src/features/school-setup/TeacherClassesPage.jsx) reads [teacher workspace data](Frontend/src/api/setup.api.js). The [teacher router](Backend/src/modules/teacher/teacher.routes.js) exposes workspace, assignment list and access checks. [Setup](Backend/src/modules/setup/setup.service.js) resolves staff identity and current sessions. Existing [integration tests](Backend/test/phase3.integration.test.js) include assigned and unassigned access.
 
-The reviewed checkout does not contain an operational register, homework publisher, exam ledger, student learning portal or Capacitor package. The remaining design describes proposed contracts. The roster is a dependency. A section's planned count cannot supply its actual students.
+Attendance is implemented in `Backend/src/modules/attendance` and the teacher workspace. Homework and academic notices use migration 016 and `Backend/src/modules/academics`; teacher publication writes are checked against active assignments, and student reads resolve the linked account and historical placement on the publication date. The student web list is read-only. PostgreSQL-backed migration and audience integration checks remain required before relying on runtime behaviour. The roster remains the source of student eligibility; a section's planned count cannot supply actual students. Exams, Capacitor packaging and other learning workflows remain proposed.
 
 ## Request and data boundaries
 
@@ -77,7 +77,7 @@ Use one database client through shared service calls. Reject and roll back the f
 
 | Feature | Authoritative rule | Failure to test |
 | --- | --- | --- |
-| Homework and academic notices | Save a draft with owner, section or approved school audience, subject and dates. Authorise the release action. Resolve visibility on list, detail and attachment requests. | A guessed ID from another section yields no content. A failed publication remains a draft. |
+| Homework and academic notices | Save a versioned draft for an assigned class, section or subject. Recheck assignment and audience on publish. Resolve student visibility on list and detail using linked identity and placement on the publication date. | A guessed ID from another section yields no content. A failed publication remains a draft. Verify with PostgreSQL integration tests before release. |
 | Timetable and substitutions | Check overlapping teacher, room and section intervals at commit. Retain the original assignment and authorised substitution period. | Two simultaneous bookings for one room yield one valid schedule. Substitute access ends on time. |
 | Exams and report cards | Keep exam, paper, schedule version, grading version and enrolment. Store absence separately from numeric score. Review before releasing an immutable version. | Revoked publishers cannot release. Students cannot retrieve drafts. Corrections create a new reviewed version. |
 | Progression handoff | Serve authorised released evidence by enrolment and session. Include release version and timestamp. | A new session cannot overwrite the source result. The academic module never executes a promotion. |
@@ -109,3 +109,11 @@ Historical evidence from the 15 December 2026 review of `8c58c99`. Reproduce on 
 | Approval review | 011 makes `students.application_id` mandatory. The [student insert](Backend/src/modules/admissions/admissions.service.js) omits it. The [Phase 4 test file](Backend/test/phase4.integration.test.js) is empty. The signed-in conversion path remains unverified. |
 
 The backend integration suites run migrations and write records or objects. They require an isolated database and storage target. This review did not run them against the configured Neon environment, perform a clean install, exercise a signed-in browser or test Android.
+
+## Results and report cards permission decision
+
+The offline assessment module uses migration `019_assessment_results.sql` for school-scoped result configurations, subject teacher assignments, placement-bound marks, and immutable mark-change history. Teachers can save drafts and submit one subject task. A submitted task is locked. Zero marks, absence, and missing marks have separate stored states. A result remains private; there is no student result read route.
+
+The School Admin role is responsible for results review and publication, but those actions require independent `results.review` and `results.publish` permissions. Neither permission implies the other. The authority that grants and revokes either permission remains undecided. No permission grants are created or inferred from the existing `admin` role. Review, approval, correction return, and publication endpoints and actions remain inactive until that authority is approved. The migration constrains review and publication status to `disabled` while this decision is pending.
+
+Grading configuration is also not present in the existing system. The module stores subject maximum and passing marks, but does not invent letter grades or apply an unapproved grading scale. PostgreSQL integration and live workflow verification require an isolated database and are not established by unit/static tests.

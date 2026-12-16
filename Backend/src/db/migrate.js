@@ -58,7 +58,8 @@ export async function runMigrations() {
         executed.push(file);
       } catch (error) {
         await client.query("ROLLBACK");
-        throw error;
+        const detail = error instanceof Error ? error.message : String(error);
+        throw new Error(`Migration ${file} failed: ${detail}`, { cause: error });
       }
     }
 
@@ -81,7 +82,7 @@ if (isEntrypoint) {
       }
     })
     .catch((error) => {
-      console.error("Migration failed:", error.message);
+      console.error("Migration failed:", error instanceof Error ? error.message : String(error));
       process.exitCode = 1;
     });
 }

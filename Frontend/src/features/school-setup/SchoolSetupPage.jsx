@@ -20,6 +20,12 @@ import { SetupDialog } from "./SetupDialog.jsx";
 import { SubjectsSetup } from "./SubjectsSetup.jsx";
 import { nextLocalDate, useLocalDate } from "./useLocalDate.js";
 import {
+  createSchoolUser,
+  grantSchoolUserRole,
+  revokeSchoolUserRole,
+  updateSchoolUserStatus,
+} from "@/api/admin.api.js";
+import {
   loadSchoolSetup,
   setupCode,
   writeSchoolSetup,
@@ -213,7 +219,36 @@ export function SchoolSetupPage({
         );
       }
     } catch (error) {
-      return error.fields?.[0]?.message || error.message;
+      const message = error.fields?.[0]?.message || error.message;
+      setError(message);
+      return message;
+    } finally {
+      writing.current = false;
+      setBusy(false);
+    }
+  };
+
+  const adminWrite = async (action, message) => {
+    if (writing.current || refreshError)
+      return "Wait for school setup to finish refreshing before saving.";
+    writing.current = true;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await action();
+      setNotice(message);
+      try {
+        setData(await loadSchoolSetup(token, false));
+      } catch {
+        setRefreshError(
+          "Your change was saved. Reload school setup to see it.",
+        );
+      }
+    } catch (error) {
+      const message = error.fields?.[0]?.message || error.message;
+      setError(message);
+      return message;
     } finally {
       writing.current = false;
       setBusy(false);
@@ -693,10 +728,65 @@ export function SchoolSetupPage({
           )}
 
           {tab === "staff" && (
-            <Panel
-              title="Staff identities"
-              description="Link an existing school account and grant additional roles."
-            >
+            <>
+              <Panel
+                title="Create teacher account"
+                description="Provision one Neon Auth login and link it to a staff identity."
+              >
+                <form
+                  className="grid gap-4 sm:grid-cols-2"
+                  onSubmit={(event) =>
+                    submit(event, (values) =>
+                      adminWrite(
+                        () =>
+                          createSchoolUser(token, {
+                            email: values.email,
+                            fullName: values.fullName,
+                            password: values.password,
+                            role: "teacher",
+                            employeeCode: values.employeeCode,
+                            jobTitle: values.jobTitle,
+                            department: values.department,
+                          }),
+                        "Teacher account created and linked.",
+                      ),
+                    )
+                  }
+                >
+                  <Field label="Email">
+                    <input name="email" type="email" className={inputStyle} required />
+                  </Field>
+                  <Field label="Full name">
+                    <input name="fullName" className={inputStyle} required />
+                  </Field>
+                  <Field label="Temporary password">
+                    <input
+                      name="password"
+                      type="password"
+                      minLength={8}
+                      className={inputStyle}
+                      required
+                    />
+                  </Field>
+                  <Field label="Employee code">
+                    <input name="employeeCode" className={inputStyle} required />
+                  </Field>
+                  <Field label="Job title">
+                    <input name="jobTitle" className={inputStyle} />
+                  </Field>
+                  <Field label="Department">
+                    <input name="department" className={inputStyle} />
+                  </Field>
+                  <div>
+                    <AddButton disabled={busy}>Create teacher account</AddButton>
+                  </div>
+                </form>
+              </Panel>
+
+              <Panel
+                title="Staff identities"
+                description="Link an existing school account and manage staff access."
+              >
               {data.staff.length ? (
                 <ul className="mt-4 divide-y divide-border">
                   {data.staff.map((person) => (
@@ -711,6 +801,60 @@ export function SchoolSetupPage({
                           .map(({ label }) => label)
                           .join(", ") || "No roles assigned"}
                       </p>
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={busy}
+                          onClick={() =>
+                            adminWrite(
+                              () =>
+                                updateSchoolUserStatus(
+                                  token,
+                                  person.appUserId,
+                                  !person.isAccountActive,
+                                ),
+                              person.isAccountActive
+                                ? "Teacher account deactivated."
+                                : "Teacher account activated.",
+                            )
+                          }
+                        >
+                          {person.isAccountActive
+                            ? "Deactivate account"
+                            : "Activate account"}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={busy}
+                          onClick={() =>
+                            adminWrite(
+                              () =>
+                                person.roles.includes("teacher")
+                                  ? revokeSchoolUserRole(
+                                      token,
+                                      person.appUserId,
+                                      "teacher",
+                                    )
+                                  : grantSchoolUserRole(
+                                      token,
+                                      person.appUserId,
+                                      "teacher",
+                                    ),
+                              person.roles.includes("teacher")
+                                ? "Teacher role revoked."
+                                : "Teacher role granted.",
+                            )
+                          }
+                        >
+                          {person.roles.includes("teacher")
+                            ? "Remove Teacher role"
+                            : "Grant Teacher role"}
+                        </Button>
+                      </div>
                     </li>
                   ))}
                 </ul>
@@ -808,7 +952,8 @@ export function SchoolSetupPage({
               ) : (
                 <Empty>No unlinked school accounts are available.</Empty>
               )}
-            </Panel>
+              </Panel>
+            </>
           )}
 
           {tab === "assignments" && viewedSession && (

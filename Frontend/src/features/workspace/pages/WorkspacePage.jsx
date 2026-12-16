@@ -7,6 +7,14 @@ import { PageHeader } from "@/components/layout/PageHeader.jsx";
 import { DataState, Panel } from "@/components/ui/workspace.jsx";
 import { AdmissionPortalPage } from "@/features/admissions/AdmissionPortalPage.jsx";
 import { AdmissionsPage } from "@/features/admissions/AdmissionsPage.jsx";
+import { AdminAttendancePage } from "@/features/attendance/AdminAttendancePage.jsx";
+import { AttendanceReportsPage } from "@/features/attendance/AttendanceReportsPage.jsx";
+import { AttendancePage } from "@/features/attendance/AttendancePage.jsx";
+import { AttendancePortalPage } from "@/features/attendance/AttendancePortalPage.jsx";
+import { AttendanceAccountLinksPage } from "@/features/attendance/AttendanceAccountLinksPage.jsx";
+import { AcademicPublicationsPage } from "@/features/academics/AcademicPublicationsPage.jsx";
+import { ResultsPage } from "@/features/assessment/ResultsPage.jsx";
+import { TimetablePage } from "@/features/timetable/TimetablePage.jsx";
 import { TeacherClassesPage } from "@/features/school-setup/TeacherClassesPage.jsx";
 import { AdminOverview, FeeCollections } from "./AdminOverview.jsx";
 import { SchoolSettings } from "./SchoolSettings.jsx";
@@ -21,7 +29,15 @@ const pages = {
   "admin-admissions": { label: "Admissions", group: "people", roles: ["admin"] },
   admissions: { label: "Admission portal", group: "people", roles: ["admissions"] },
   setup: { label: "School setup", group: "academics", roles: ["admin"] },
+  "admin-attendance": { label: "Attendance management", group: "academics", roles: ["admin"] },
+  "attendance-reports": { label: "Attendance reports", group: "academics", roles: ["admin"] },
+  "attendance-links": { label: "Parent access", group: "people", roles: ["admin"] },
   teaching: { label: "My classes", group: "academics", roles: ["teacher"] },
+  attendance: { label: "Attendance", group: "academics", roles: ["teacher"] },
+  "academic-content": { label: "Homework & notices", group: "academics", roles: ["teacher", "student"] },
+  results: { label: "Results & marks", group: "academics", roles: ["admin", "teacher", "student"] },
+  timetable: { label: "Timetable & lessons", group: "academics", roles: ["admin", "teacher", "student"] },
+  "portal-attendance": { label: "Attendance", group: "academics", roles: ["parent", "student"] },
   finance: { label: "Finance", group: "finance", roles: ["accounts"] },
   rooms: { label: "Rooms", group: "campus", roles: ["admin"] },
   settings: { label: "School settings", group: "admin", roles: ["admin"] },
@@ -109,10 +125,11 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
   const [setupBusy, setSetupBusy] = useState(false);
   const [staffFilters, setStaffFilters] = useState({ query: "", status: "all" });
   const [staffId, setStaffId] = useState("");
+  const [attendanceSectionId, setAttendanceSectionId] = useState("");
   const page = location.page;
   const admin = useSetupData(token, isAdmin, false);
-  const teacher = useSetupData(token, isTeacher && (!isAdmin || page === "teaching"), true);
-  const sessionData = page === "teaching" ? teacher.data : admin.data;
+  const teacher = useSetupData(token, isTeacher && (!isAdmin || page === "teaching" || page === "attendance" || page === "timetable" || page === "results"), true);
+  const sessionData = page === "teaching" || page === "attendance" || (page === "timetable" && isTeacher && !isAdmin) || (page === "results" && isTeacher && !isAdmin) ? teacher.data : admin.data;
   const sessions = sessionData?.sessions ?? [];
   const session = sessions.find(({ id }) => id === requestedSession) ?? sessions.find(({ isCurrent }) => isCurrent) ?? sessions[0];
 
@@ -127,7 +144,10 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
 
   const items = sections.flatMap((group) => {
     const groupPages = allowed.filter(([, config]) => config.group === group.id);
-    if (group.id === "people" && isAdmin) {
+    if (
+      (group.id === "people" && isAdmin) ||
+      (group.id === "academics" && (isAdmin || isTeacher || user.roles.includes("student")))
+    ) {
       return groupPages.map(([id, config]) => ({
         id,
         label: config.label,
@@ -145,6 +165,7 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
     if (!allowed.some(([id]) => id === destination.page)) return;
     if (destination.sessionId) setRequestedSession(destination.sessionId);
     if (destination.staffId) setStaffId(destination.staffId);
+    if (destination.sectionId) setAttendanceSectionId(destination.sectionId);
     setLocation((current) => {
       if (current.page === destination.page && !destination.tab && !destination.create && !destination.classId) return current;
       return { ...destination, visit: current.visit + 1 };
@@ -176,9 +197,37 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
     content = admin.data ? <StaffDirectory staff={admin.data.staff} canLinkStaff={admin.data.accounts.length > 0}
       filters={staffFilters} onFilter={setStaffFilters} selectedId={staffId} onSelect={setStaffId} onNavigate={navigate} /> : adminLoading;
   } else if (page === "teaching") {
-    content = teacher.data ? <TeacherClassesPage {...teacher.data} session={session} /> : (
+    content = teacher.data ? <TeacherClassesPage {...teacher.data} session={session} onOpenAttendance={(sectionId) => navigate({ page: "attendance", sectionId })} /> : (
       <Panel>{teacher.error ? <DataState kind="error" onRetry={teacher.retry}>{teacher.error}</DataState> : <DataState kind="loading">Loading assigned classes…</DataState>}</Panel>
     );
+  } else if (page === "attendance") {
+    content = teacher.data ? <AttendancePage token={token} {...teacher.data} session={session} initialSectionId={attendanceSectionId} /> : (
+      <Panel>{teacher.error ? <DataState kind="error" onRetry={teacher.retry}>{teacher.error}</DataState> : <DataState kind="loading">Loading assigned classes…</DataState>}</Panel>
+    );
+  } else if (page === "timetable") {
+    if (isAdmin) content = admin.data ? <TimetablePage token={token} role="admin" data={admin.data} session={session} /> : adminLoading;
+    else if (isTeacher) content = teacher.data ? <TimetablePage token={token} role="teacher" session={session} /> : (
+      <Panel>{teacher.error ? <DataState kind="error" onRetry={teacher.retry}>{teacher.error}</DataState> : <DataState kind="loading">Loading assigned classes…</DataState>}</Panel>
+    );
+    else content = <TimetablePage token={token} role="student" />;
+  } else if (page === "academic-content") {
+    content = user.roles.includes("teacher")
+      ? teacher.data ? <AcademicPublicationsPage key={session?.id ?? ""} token={token} teacher assignments={teacher.data.assignments} session={session} /> : (
+        <Panel>{teacher.error ? <DataState kind="error" onRetry={teacher.retry}>{teacher.error}</DataState> : <DataState kind="loading">Loading assigned classes…</DataState>}</Panel>
+      )
+      : <AcademicPublicationsPage token={token} teacher={false} />;
+  } else if (page === "results") {
+    if (isAdmin) content = admin.data ? <ResultsPage token={token} role="admin" data={admin.data} session={session} /> : adminLoading;
+    else if (isTeacher) content = <ResultsPage token={token} role="teacher" session={session} />;
+    else content = <ResultsPage token={token} role="student" />;
+  } else if (page === "portal-attendance") {
+    content = <AttendancePortalPage token={token} role={user.roles.includes("student") ? "student" : "parent"} />;
+  } else if (page === "admin-attendance") {
+    content = admin.data ? <AdminAttendancePage key={session?.id ?? ""} token={token} data={admin.data} session={session} /> : adminLoading;
+  } else if (page === "attendance-reports") {
+    content = admin.data ? <AttendanceReportsPage key={session?.id ?? ""} token={token} data={admin.data} session={session} /> : adminLoading;
+  } else if (page === "attendance-links") {
+    content = <AttendanceAccountLinksPage token={token} />;
   } else if (page === "settings") {
     content = <SchoolSettings token={token} school={school} error={schoolError} onSave={setSchool} onRetry={() => { setSchoolError(""); setSchoolRetry((value) => value + 1); }} />;
   } else if (page === "finance") {

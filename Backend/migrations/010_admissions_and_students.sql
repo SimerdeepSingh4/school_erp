@@ -50,6 +50,10 @@ CREATE TABLE IF NOT EXISTS admission_applications (
     ON DELETE SET NULL
 );
 
+-- Composite key required by tenant-scoped foreign keys from enrolments.
+CREATE UNIQUE INDEX IF NOT EXISTS uq_admission_applications_school_id_id
+  ON admission_applications (school_id, id);
+
 CREATE INDEX IF NOT EXISTS idx_admission_applications_school_submitted
   ON admission_applications (school_id, submitted_at DESC);
 

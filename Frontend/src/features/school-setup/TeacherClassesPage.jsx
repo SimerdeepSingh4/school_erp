@@ -1,9 +1,10 @@
 import { PageHeader } from "@/components/layout/PageHeader.jsx";
+import { Button } from "@/components/ui/button.jsx";
 import { DataState, Panel, WorkspaceTable } from "@/components/ui/workspace.jsx";
 
-const columns = [{ label: "Class section" }, { label: "Subjects and assignment" }, { label: "Capacity", numeric: true }];
+const columns = [{ label: "Class section" }, { label: "Subjects and assignment" }, { label: "Capacity", numeric: true }, { label: "Actions", numeric: true }];
 
-export function TeacherClassesPage({ assignments, staffLinked, session }) {
+export function TeacherClassesPage({ assignments, staffLinked, session, onOpenAttendance }) {
   const sections = new Map();
   for (const assignment of assignments) {
     if (assignment.academicSessionId !== session?.id) continue;
@@ -13,7 +14,8 @@ export function TeacherClassesPage({ assignments, staffLinked, session }) {
   const records = Array.from(sections, ([id, entries]) => {
     const { className, sectionName, sectionCapacity } = entries[0];
     const subjects = new Set(entries.map((entry) => entry.subjectName || "Section teacher"));
-    return { id, name: `${className} · ${sectionName}`, subjects: Array.from(subjects).join(", "), capacity: sectionCapacity };
+    const isClassTeacher = entries.some((entry) => !entry.subjectId);
+    return { id, name: `${className} · ${sectionName}`, subjects: Array.from(subjects).join(", "), capacity: sectionCapacity, isClassTeacher };
   });
 
   return (
@@ -24,23 +26,39 @@ export function TeacherClassesPage({ assignments, staffLinked, session }) {
           !records.length ? <DataState>You have no class assignments for this session.</DataState> : (
             <>
               <ul className="divide-y divide-border px-4 sm:hidden">
-                {records.map(({ id, name, subjects, capacity }) => (
-                  <li key={id} className="flex min-h-16 flex-wrap items-start justify-between gap-x-4 gap-y-1 py-3">
+                {records.map(({ id, name, subjects, capacity, isClassTeacher }) => (
+                  <li key={id} className="flex min-h-16 flex-wrap items-start justify-between gap-x-4 gap-y-2 py-3">
                     <div className="min-w-0">
                       <p className="font-semibold wrap-break-word">{name}</p>
                       <p className="text-sm text-muted-foreground wrap-break-word">{subjects}</p>
                     </div>
-                    {capacity != null && <p className="text-xs whitespace-nowrap text-muted-foreground tabular-nums">{capacity.toLocaleString()} seats</p>}
+                    <div className="flex items-center gap-2">
+                      {capacity != null && <p className="text-xs whitespace-nowrap text-muted-foreground tabular-nums">{capacity.toLocaleString()} seats</p>}
+                      {onOpenAttendance && isClassTeacher && (
+                        <Button type="button" variant="outline" size="sm" onClick={() => onOpenAttendance(id)}>
+                          Attendance
+                        </Button>
+                      )}
+                    </div>
                   </li>
                 ))}
               </ul>
               <div className="hidden sm:block">
                 <WorkspaceTable caption="Assigned class sections" columns={columns}>
-                  {records.map(({ id, name, subjects, capacity }) => (
+                  {records.map(({ id, name, subjects, capacity, isClassTeacher }) => (
                     <tr key={id}>
                       <td className="font-semibold">{name}</td>
                       <td className="text-muted-foreground">{subjects}</td>
                       <td className="text-right tabular-nums">{capacity?.toLocaleString() ?? "—"}</td>
+                      <td className="text-right">
+                        {onOpenAttendance && isClassTeacher ? (
+                          <Button type="button" variant="outline" size="sm" onClick={() => onOpenAttendance(id)}>
+                            Attendance
+                          </Button>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">—</span>
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </WorkspaceTable>

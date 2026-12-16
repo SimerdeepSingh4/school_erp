@@ -82,6 +82,16 @@ export function errorHandler(err, req, res, _next) {
     });
   }
 
+  if (err && typeof err === "object" && err.type === "entity.too.large") {
+    return res.status(413).json({
+      error: {
+        code: "PAYLOAD_TOO_LARGE",
+        message: "The uploaded document exceeds the 10 MB limit.",
+        requestId,
+      },
+    });
+  }
+
   console.error("Unhandled request error:", {
     requestId,
     method: req.method,

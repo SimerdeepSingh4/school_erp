@@ -18,9 +18,13 @@ import {
 import { createRequireAuth } from "./middleware/auth.js";
 import { createAdminRouter } from "./modules/admin/admin.routes.js";
 import { createAdmissionsRouter } from "./modules/admissions/admissions.routes.js";
+import { createAcademicsRouter } from "./modules/academics/academics.routes.js";
+import { createAssessmentRouter } from "./modules/assessment/assessment.routes.js";
+import { createAttendanceRouter } from "./modules/attendance/attendance.routes.js";
 import { createAuthRouter } from "./modules/auth/auth.routes.js";
 import { createSetupRouter } from "./modules/setup/setup.routes.js";
 import { createTeacherRouter } from "./modules/teacher/teacher.routes.js";
+import { createTimetableRouter } from "./modules/timetable/timetable.routes.js";
 
 /**
  * Register fixture endpoints strictly for isolated integration tests before login ships.
@@ -289,11 +293,15 @@ export function createApp({ enableTestRoutes = false, enableDevSetupDelete = fal
   }));
   app.use("/api/v1/admin", createAdminRouter({ requireAuth }));
   app.use("/api/v1/admissions", createAdmissionsRouter({ requireAuth }));
+  app.use("/api/v1/academics", createAcademicsRouter({ requireAuth }));
+  app.use("/api/v1/assessment", createAssessmentRouter({ requireAuth }));
   app.use("/api/v1/setup", createSetupRouter({
     requireAuth,
     clearSetupEnabled: enableDevSetupDelete && config.NODE_ENV === "development",
   }));
   app.use("/api/v1/teacher", createTeacherRouter({ requireAuth }));
+  app.use("/api/v1/attendance", createAttendanceRouter({ requireAuth }));
+  app.use("/api/v1/timetable", createTimetableRouter({ requireAuth }));
 
   if (enableTestRoutes) {
     registerTestRoutes(app);

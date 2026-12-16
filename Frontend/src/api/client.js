@@ -55,3 +55,18 @@ export async function apiRequest(path, { token, headers, signal, ...init } = {})
     throw error;
   }
 }
+
+export async function apiDownload(path, { token, signal } = {}) {
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    signal,
+  });
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    if (response.status === 401 && token) {
+      window.dispatchEvent(new CustomEvent("school-erp:session-expired", { detail: { token } }));
+    }
+    throw new Error(body?.error?.message || "Unable to download this document.");
+  }
+  return response.blob();
+}

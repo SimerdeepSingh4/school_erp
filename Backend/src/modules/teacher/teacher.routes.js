@@ -6,6 +6,7 @@ import {
   getTeacherWorkspace,
   listAssignmentsForTeacher,
 } from "../setup/setup.service.js";
+import { getTeacherSectionRoster } from "../attendance/attendance.service.js";
 
 function parsePositiveId(raw, field) {
   const value = Number(raw);
@@ -120,6 +121,26 @@ export function createTeacherRouter({ requireAuth }) {
       }
     }
   );
+
+  router.get("/sections/:sectionId/roster", async (req, res, next) => {
+    try {
+      const sectionId = parsePositiveId(req.params.sectionId, "sectionId");
+      const academicSessionId = parseOptionalPositiveId(
+        req.query.academicSessionId,
+        "academicSessionId",
+      );
+      const roster = await getTeacherSectionRoster({
+        schoolId: req.actor.schoolId,
+        appUserId: req.actor.appUserId,
+        sectionId,
+        academicSessionId,
+        date: req.query.date,
+      });
+      return res.status(200).json(roster);
+    } catch (error) {
+      return next(error);
+    }
+  });
 
   return router;
 }
