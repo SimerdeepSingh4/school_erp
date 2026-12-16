@@ -18,6 +18,13 @@ export default defineConfig(({ mode }) => {
     rootEnv.NEON_AUTH_BASE_URL ||
     backendEnv.NEON_AUTH_BASE_URL ||
     "";
+  const backendPort =
+    frontendEnv.VITE_BACKEND_PORT ||
+    rootEnv.PORT ||
+    backendEnv.PORT ||
+    "3000";
+  const apiProxyTarget =
+    frontendEnv.VITE_API_PROXY_TARGET || `http://localhost:${backendPort}`;
 
   return {
     devtools: {
@@ -35,15 +42,15 @@ export default defineConfig(({ mode }) => {
     server: {
       proxy: {
         "/api": {
-          target: "http://127.0.0.1:3000",
+          target: apiProxyTarget,
           changeOrigin: true,
         },
         "/health": {
-          target: "http://127.0.0.1:3000",
+          target: apiProxyTarget,
           changeOrigin: true,
         },
         "/ready": {
-          target: "http://127.0.0.1:3000",
+          target: apiProxyTarget,
           changeOrigin: true,
         },
       },

@@ -15,10 +15,37 @@ export function SubjectChecklist({
   const matches = subjects.filter(({ name }) =>
     nameKey(name).includes(nameKey(query)),
   );
+  const matchIds = matches.map(({ id }) => id);
+  const allMatchesSelected =
+    matchIds.length > 0 && matchIds.every((id) => selectedIds.includes(id));
 
   return (
     <fieldset className="min-w-0">
-      <legend className="mb-2 text-sm font-semibold">Subject catalog</legend>
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <legend className="text-sm font-semibold">Subject catalog ({subjects.length})</legend>
+        {matchIds.length > 0 && (
+          <div className="flex items-center gap-1.5">
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              disabled={allMatchesSelected}
+              onClick={() => onChange([...new Set([...selectedIds, ...matchIds])])}
+            >
+              Select all{query.trim() ? " matching" : ""}
+            </Button>
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost"
+              disabled={!matchIds.some((id) => selectedIds.includes(id))}
+              onClick={() => onChange(selectedIds.filter((id) => !matchIds.includes(id)))}
+            >
+              Clear{query.trim() ? " matching" : ""}
+            </Button>
+          </div>
+        )}
+      </div>
       <input
         ref={searchRef}
         type="search"

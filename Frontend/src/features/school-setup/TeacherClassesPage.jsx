@@ -1,9 +1,12 @@
+import { useRecords } from "@/features/students/records.js";
+import { TeacherRoster } from "./TeacherRoster.jsx";
 import { PageHeader } from "@/components/layout/PageHeader.jsx";
 import { DataState, Panel, WorkspaceTable } from "@/components/ui/workspace.jsx";
 
 const columns = [{ label: "Class section" }, { label: "Subjects and assignment" }, { label: "Capacity", numeric: true }];
 
-export function TeacherClassesPage({ assignments, staffLinked, session }) {
+export function TeacherClassesPage({ token, assignments, staffLinked, session }) {
+  const calendar=useRecords(session&&"/api/v1/academics/calendar?sessionId="+session.id,token);
   const sections = new Map();
   for (const assignment of assignments) {
     if (assignment.academicSessionId !== session?.id) continue;
@@ -19,6 +22,8 @@ export function TeacherClassesPage({ assignments, staffLinked, session }) {
   return (
     <div className="space-y-4">
       <PageHeader title="My classes" context={session?.name} />
+      {calendar.error&&<p role="alert">{calendar.error}</p>}
+      {!!calendar.data?.events.length&&<Panel title="Timetable and school notices">{calendar.data.events.map(e=><p className="p-3" key={e.id}>{e.event_date} {e.starts_at} {e.section} · {e.title} {e.room}</p>)}</Panel>}
       <Panel title="Assigned sections">
         {!staffLinked ? <DataState>Ask an administrator to link your account to a staff record.</DataState> :
           !records.length ? <DataState>You have no class assignments for this session.</DataState> : (
@@ -48,6 +53,7 @@ export function TeacherClassesPage({ assignments, staffLinked, session }) {
             </>
           )}
       </Panel>
+      {session && !!records.length && <TeacherRoster key={session.id} token={token} records={records} session={session}/>}
     </div>
   );
 }

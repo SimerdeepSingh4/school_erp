@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { query } from "../../src/db/client.js";
 
-export const CONTRACT_VERSION = "1.0.0";
+export const CONTRACT_VERSION = "1.1.0";
 
 /**
  * Seed a synthetic, isolated multi-school dataset for Stage 1 contract tests:
@@ -256,6 +256,31 @@ export async function seedSharedContractFixtures() {
     ]
   );
 
+  const [enrAarav1, enrAarav2, enrTransfer, enrWithdrawn] = enrolmentRows.rows;
+
+  const placementRows = await query(
+    `INSERT INTO student_placements (
+       school_id, enrolment_id, session_id, class_id, section_id, starts_on, ends_before, reason, ended_reason, actor_id
+     )
+     VALUES
+       ($1, $2, $6, $7, $8, '2026-04-01', NULL, 'Enrolment', NULL, $9),
+       ($1, $3, $6, $7, $8, '2026-04-01', NULL, 'Enrolment', NULL, $9),
+       ($1, $4, $6, $7, $8, '2026-04-01', NULL, 'Enrolment', NULL, $9),
+       ($1, $5, $6, $7, $8, '2026-04-01', '2026-04-10', 'Enrolment', 'Withdrawn', $9)
+     RETURNING id::text AS id, enrolment_id::text AS "enrolmentId"`,
+    [
+      schoolA.id,
+      enrAarav1.id,
+      enrAarav2.id,
+      enrTransfer.id,
+      enrWithdrawn.id,
+      activeSessionA.id,
+      classA.id,
+      activeSectionAA.id,
+      adminA.id,
+    ]
+  );
+
   return {
     version: CONTRACT_VERSION,
     schools: { schoolA, schoolB },
@@ -277,8 +302,10 @@ export async function seedSharedContractFixtures() {
     },
     students: { stuAarav1, stuAarav2, stuTransfer, stuWithdrawn },
     enrolments: enrolmentRows.rows,
+    placements: placementRows.rows,
     async cleanup() {
       for (const sid of [schoolA.id, schoolB.id]) {
+        await query("DELETE FROM student_placements WHERE school_id = $1", [sid]).catch(() => {});
         await query("DELETE FROM student_enrolments WHERE school_id = $1", [sid]).catch(() => {});
         await query("DELETE FROM students WHERE school_id = $1", [sid]).catch(() => {});
         await query("DELETE FROM admission_applications WHERE school_id = $1", [sid]).catch(() => {});

@@ -163,9 +163,16 @@ Additional admin setup APIs:
 - `GET /api/v1/setup/audit-events/:auditId`
 - `GET /api/v1/setup/audit-events/records/:targetType/:targetId`
 
-Section capacity summaries expose `enrollmentStatus` and return `null` enrollment
-counts until the student-enrollment module provides authoritative counts. The API
-does not invent seat availability from a missing student table.
+Section capacity summaries count open student placements, including future session reservations.
+The available seat count is null when no capacity is set. See the [management feature guide](docs/admin-panel-gaps.md) for the admissions, directory, roster, library and progression workflows.
+
+## Student dashboard
+
+Students open `/student` after activating a registrar-issued student invitation at `/activate`. The staff and student workspaces use separate profile endpoints. The dashboard resolves the signed-in subject to an activated student and a current placement on each read.
+
+`GET /api/v1/student/dashboard` supplies the student's ten latest saved register days, the next seven days of section periods and the ten latest student-visible school notices for the current session. Apply migration 023 before using student notices. In Operations, choose **School notice for students and staff** to publish on the selected school date.
+
+The assessment integration supplies the `results` field. Until the teacher assessment module is merged it is `null`. Once connected, return an array of student-visible releases with string fields `id`, `title` and `summary`, or an empty array when there are no releases. Resolve eligibility and publication on the server.
 
 ## Verification
 

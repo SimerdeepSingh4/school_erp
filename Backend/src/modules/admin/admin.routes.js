@@ -2,11 +2,13 @@ import { Router } from "express";
 import { requireRole } from "../../middleware/auth.js";
 import { AppError } from "../../middleware/requestContext.js";
 import {
+  createSchoolUser,
   getSchoolSettings,
   grantRole,
   listUsersWithRoles,
   revokeRole,
   updateSchoolSettings,
+  updateUserStatus,
 } from "./admin.service.js";
 
 function parsePositiveId(raw, fieldName) {
@@ -23,7 +25,7 @@ function parsePositiveId(raw, fieldName) {
  * Assemble admin-only routes under /api/v1/admin.
  * @param {{ requireAuth: import("express").RequestHandler }} deps
  */
-export function createAdminRouter({ requireAuth }) {
+export function createAdminRouter({ requireAuth, provisionAuthUser } = {}) {
   const router = Router();
   router.use(requireAuth, requireRole("admin"));
 
@@ -59,6 +61,26 @@ export function createAdminRouter({ requireAuth }) {
     }
   });
 
+  router.post("/users", async (req, res, next) => {
+    try {
+      const user = await createSchoolUser({
+        schoolId: req.actor.schoolId,
+        actorUserId: req.actor.appUserId,
+        fullName: req.body?.fullName,
+        email: req.body?.email,
+        password: req.body?.password,
+        roles: req.body?.roles,
+        employeeCode: req.body?.employeeCode,
+        jobTitle: req.body?.jobTitle,
+        department: req.body?.department,
+        provisionAuthUser,
+      });
+      return res.status(201).json({ user });
+    } catch (error) {
+      return next(error);
+    }
+  });
+
   router.post("/users/:userId/roles", async (req, res, next) => {
     try {
       const targetUserId = parsePositiveId(req.params.userId, "userId");
@@ -84,6 +106,21 @@ export function createAdminRouter({ requireAuth }) {
         actorUserId: req.actor.appUserId,
         targetUserId,
         role,
+      });
+      return res.status(200).json({ user });
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  router.patch("/users/:userId/status", async (req, res, next) => {
+    try {
+      const targetUserId = parsePositiveId(req.params.userId, "userId");
+      const user = await updateUserStatus({
+        schoolId: req.actor.schoolId,
+        actorUserId: req.actor.appUserId,
+        targetUserId,
+        isActive: req.body?.isActive,
       });
       return res.status(200).json({ user });
     } catch (error) {

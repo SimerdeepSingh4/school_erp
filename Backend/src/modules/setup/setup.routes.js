@@ -349,7 +349,7 @@ export function createSetupRouter({ requireAuth, clearSetupEnabled = false }) {
       );
       return res.status(200).json({
         sections: summary,
-        enrollmentTrackingAvailable: false,
+        enrollmentTrackingAvailable: true,
       });
     } catch (error) {
       return next(error);

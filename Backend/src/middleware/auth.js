@@ -24,7 +24,7 @@ function readBearerToken(req) {
  * Verify a Neon Auth JWT and load the corresponding school user and roles.
  * Accepts an optional verifier in tests.
  */
-export function createRequireAuth({ verifyToken, includeSchool = false } = {}) {
+export function createRequireAuth({ verifyToken, includeSchool = false, identityOnly = false } = {}) {
   const verify =
     verifyToken ||
     (async (token) => {
@@ -54,6 +54,10 @@ export function createRequireAuth({ verifyToken, includeSchool = false } = {}) {
         throw new AppError(401, "INVALID_SESSION", "Session subject is missing.");
       }
 
+      if (identityOnly) {
+        req.identity={subject:authUserId,email:typeof payload.email==="string"?payload.email.trim().toLowerCase():"",verified:payload.email_verified===true || payload.emailVerified===true};
+        return next();
+      }
       const result = await query(
         `SELECT
            u.id AS app_user_id,
@@ -62,6 +66,7 @@ export function createRequireAuth({ verifyToken, includeSchool = false } = {}) {
            u.email,
            u.full_name,
            u.is_active,
+           ARRAY(SELECT action FROM department_action_limits WHERE school_id=u.school_id AND user_id=u.id) AS limits,
            COALESCE(
              ARRAY_AGG(r.role) FILTER (WHERE r.role IS NOT NULL),
              '{}'
@@ -71,7 +76,7 @@ export function createRequireAuth({ verifyToken, includeSchool = false } = {}) {
            ) AS school` : ""}
          FROM app_users u
          ${includeSchool ? "JOIN schools s ON s.id = u.school_id" : ""}
-         LEFT JOIN role_grants r ON r.app_user_id = u.id
+         LEFT JOIN role_grants r ON r.app_user_id = u.id AND r.school_id=u.school_id
          WHERE u.neon_auth_user_id = $1
          GROUP BY u.id${includeSchool ? ", s.id" : ""}`,
         [authUserId]
@@ -89,6 +94,7 @@ export function createRequireAuth({ verifyToken, includeSchool = false } = {}) {
         email: row.email,
         fullName: row.full_name,
         roles: row.roles,
+        limits: row.limits,
         ...(includeSchool && row.roles.includes("admin") ? { school: row.school } : {}),
       };
 

@@ -43,6 +43,10 @@ export function useAuthSession() {
   }, []);
 
   const handleAuthenticated = (nextSession) => {
+    if (!nextSession?.user?.id || !nextSession?.token) {
+      setSessionMessage("Sign-in did not return a valid school session. Please try again.");
+      return;
+    }
     sessionStorage.removeItem("school-erp:signed-out");
     setSessionMessage("");
     setSession(nextSession);

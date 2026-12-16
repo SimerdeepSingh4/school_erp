@@ -1,21 +1,50 @@
-const inputClassName =
-  "h-11 rounded-md border border-input bg-background px-3 font-normal";
+import { useState } from "react";
+import { apiRequest } from "@/api/client.js";
+const inputClassName = "h-11 rounded-md border border-input bg-background px-3 font-normal";
 
-export function AdmissionFormFields({ disabled = false }) {
+export function AdmissionFormFields({ disabled = false, walkIn = false, intakes = [] }) {
+  const [publicOptions, setOptions] = useState([]);
+  const [choice, setChoice] = useState("");
+  const [error, setError] = useState("");
+  const choices = walkIn ? intakes : publicOptions;
+  const selected = choices.find((row) => JSON.stringify([row.session, row.class]) === choice);
   return (
     <>
-      <label className="grid gap-2 font-semibold">
-        School code
-        <input
-          className={inputClassName}
-          name="schoolCode"
-          placeholder="e.g. SCH001"
-          autoCapitalize="characters"
-          spellCheck={false}
-          required
-          disabled={disabled}
-        />
-      </label>
+      {!walkIn && (
+        <label className="grid gap-2 font-semibold">
+          School code
+          <input
+            className={inputClassName}
+            name="schoolCode"
+            onChange={() => {
+              setOptions([]);
+              setChoice("");
+            }}
+            onBlur={async (e) => {
+              const field = e.currentTarget;
+              const schoolCode = field.value;
+              if (!schoolCode.trim()) return;
+              try {
+                const result = await apiRequest("/api/v1/admissions/public/intakes", {
+                  method: "POST",
+                  body: JSON.stringify({ schoolCode }),
+                });
+                if (field.value === schoolCode) {
+                  setOptions(result.intakes);
+                  setError("");
+                }
+              } catch (err) {
+                setError(err.message);
+              }
+            }}
+            placeholder="e.g. SCH001"
+            autoCapitalize="characters"
+            spellCheck={false}
+            required
+            disabled={disabled}
+          />
+        </label>
+      )}
 
       <label className="grid gap-2 font-semibold">
         Student full name
@@ -43,13 +72,7 @@ export function AdmissionFormFields({ disabled = false }) {
 
         <label className="grid gap-2 font-semibold">
           Gender
-          <select
-            className={inputClassName}
-            name="gender"
-            defaultValue=""
-            required
-            disabled={disabled}
-          >
+          <select className={inputClassName} name="gender" defaultValue="" required disabled={disabled}>
             <option value="" disabled>
               Select gender
             </option>
@@ -61,29 +84,62 @@ export function AdmissionFormFields({ disabled = false }) {
         </label>
       </div>
 
-      <div className="grid gap-5 sm:grid-cols-2">
+      {error && <p role="alert">{error}</p>}
+      {choices.length ? (
         <label className="grid gap-2 font-semibold">
-          Applying for class
-          <input
-            className={inputClassName}
-            name="applyingClass"
-            placeholder="e.g. Class 6"
+          Intake session and class
+          <select
             required
             disabled={disabled}
-          />
+            className={inputClassName}
+            value={choice}
+            onChange={(e) => setChoice(e.target.value)}
+          >
+            <option value="">Choose a session and class</option>
+            {choices.map((row) => (
+              <option
+                key={JSON.stringify([row.session, row.class])}
+                value={JSON.stringify([row.session, row.class])}
+              >
+                {row.session} · {row.class}
+              </option>
+            ))}
+          </select>
+          <input type="hidden" name="applyingClass" value={selected?.class || ""} />
+          <input type="hidden" name="academicSession" value={selected?.session || ""} />
+          {selected && (
+            <span>
+              Documents · {selected.required_documents || "None"} ·{" "}
+              {selected.payment_required ? "Payment required" : "No payment required"} ·{" "}
+              {selected.test_required ? "Test required" : "No test required"}
+            </span>
+          )}
         </label>
+      ) : (
+        <div className="grid gap-5 sm:grid-cols-2">
+          <label className="grid gap-2 font-semibold">
+            Applying for class
+            <input
+              className={inputClassName}
+              name="applyingClass"
+              placeholder="e.g. Class 6"
+              required
+              disabled={disabled}
+            />
+          </label>
 
-        <label className="grid gap-2 font-semibold">
-          Academic session
-          <input
-            className={inputClassName}
-            name="academicSession"
-            placeholder="e.g. 2026-27"
-            required
-            disabled={disabled}
-          />
-        </label>
-      </div>
+          <label className="grid gap-2 font-semibold">
+            Academic session
+            <input
+              className={inputClassName}
+              name="academicSession"
+              placeholder="e.g. 2026-27"
+              required
+              disabled={disabled}
+            />
+          </label>
+        </div>
+      )}
 
       <label className="grid gap-2 font-semibold">
         Guardian full name

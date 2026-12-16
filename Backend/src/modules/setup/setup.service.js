@@ -38,6 +38,7 @@ const SECTION_SELECT = `
   s.code,
   s.sort_order AS "sortOrder",
   s.capacity,
+  COALESCE((SELECT enrolled FROM section_occupancy o WHERE o.school_id=s.school_id AND o.section_id=s.id),0) AS "enrolledCount",
   s.planned_student_count AS "plannedStudentCount",
   s.naming_format AS "namingFormat",
   s.created_at AS "createdAt",
@@ -95,6 +96,7 @@ const ASSIGNMENT_SELECT = `
   s.capacity AS "sectionCapacity",
   ta.subject_id::text AS "subjectId",
   sub.name AS "subjectName",
+  ta.starts_on::text AS "startsOn",ta.ends_on::text AS "endsOn",
   ta.is_active AS "isActive",
   ta.created_at AS "createdAt",
   ta.updated_at AS "updatedAt"
@@ -438,8 +440,11 @@ function assignmentData(body) {
       ? { value: true }
       : parseBoolean(body.isActive, "isActive")
   );
+  const startsOn=body?.startsOn ? collect(fields,"startsOn",parseDate(body.startsOn,"startsOn")) : null;
+  const endsOn=body?.endsOn ? collect(fields,"endsOn",parseDate(body.endsOn,"endsOn")) : null;
+  if(startsOn && endsOn && startsOn>endsOn) fields.push({field:"endsOn",message:"End date precedes start."});
   throwIfFields(fields, "Invalid teacher assignment payload.");
-  return {
+  return { startsOn, endsOn,
     staffIdentityId,
     academicSessionId,
     classId,
@@ -1188,10 +1193,10 @@ export async function getSectionCapacitySummary(
        s.name AS "sectionName",
        s.code AS "sectionCode",
        s.capacity,
-       NULL::integer AS "enrolledCount",
-       NULL::integer AS "availableSeats",
-       'enrollment_tracking_unavailable' AS "enrollmentStatus"
-     FROM sections s
+       coalesce(o.enrolled,0) AS "enrolledCount",
+       s.capacity-coalesce(o.enrolled,0) AS "availableSeats",
+       'available' AS "enrollmentStatus"
+     FROM sections s LEFT JOIN section_occupancy o ON o.school_id=s.school_id AND o.section_id=s.id
      JOIN classes c
        ON c.school_id = s.school_id AND c.id = s.class_id
      WHERE ${clauses.join(" AND ")}
@@ -1207,9 +1212,9 @@ export async function getSectionCapacity(schoolId, sectionId) {
     sectionId: section.id,
     academicSessionId: section.academicSessionId,
     capacity: section.capacity,
-    enrolledCount: null,
-    availableSeats: null,
-    enrollmentStatus: "enrollment_tracking_unavailable",
+    enrolledCount: section.enrolledCount,
+    availableSeats: section.capacity === null ? null : section.capacity - section.enrolledCount,
+    enrollmentStatus: "available",
   };
 }
 
@@ -1228,9 +1233,9 @@ export async function updateSectionCapacity(schoolId, sectionId, body) {
     sectionId: section.id,
     academicSessionId: section.academicSessionId,
     capacity: section.capacity,
-    enrolledCount: null,
-    availableSeats: null,
-    enrollmentStatus: "enrollment_tracking_unavailable",
+    enrolledCount: section.enrolledCount,
+    availableSeats: section.capacity === null ? null : section.capacity - section.enrolledCount,
+    enrollmentStatus: "available",
   };
 }
 
@@ -1293,6 +1298,8 @@ export async function updateSection(schoolId, sectionId, body) {
       const capacity = values.capacity === undefined ? current.capacity : values.capacity;
       const plannedStudentCount = values.plannedStudentCount === undefined
         ? current.plannedStudentCount : values.plannedStudentCount;
+      const occupancy = await client.query("SELECT enrolled FROM section_occupancy WHERE school_id=$1 AND section_id=$2",[schoolId,sectionId]);
+      if (capacity !== null && capacity < (occupancy.rows[0]?.enrolled ?? 0)) throw new AppError(409,"OCCUPIED_SEATS","Capacity must cover all enrolled students.");
       validateSectionPlan(capacity, plannedStudentCount);
       if (values.plannedStudentCount !== undefined) {
         await requireWritableSession(client, schoolId, values.academicSessionId ?? current.academicSessionId);
@@ -1775,6 +1782,9 @@ export async function updateStaffIdentity(schoolId, staffIdentityId, body) {
 }
 
 async function verifyAssignmentReferences(client, schoolId, data) {
+  if(data.startsOn || data.endsOn) await requireReference(client,
+    "SELECT id FROM academic_sessions WHERE school_id=$1 AND id=$2 AND coalesce($3::date,start_date) BETWEEN start_date AND end_date AND coalesce($4::date,end_date) BETWEEN start_date AND end_date",
+    [schoolId,data.academicSessionId,data.startsOn,data.endsOn],"INVALID_DATES","Assignment dates must fall within the session.");
   const staff = await requireReference(
     client,
     `SELECT si.is_active AND u.is_active AS is_active,
@@ -1860,8 +1870,8 @@ export async function createTeacherAssignment(
       await verifyAssignmentReferences(client, schoolId, data);
       const result = await client.query(
         `INSERT INTO teacher_assignments
-           (school_id, staff_identity_id, academic_session_id, class_id, section_id, subject_id, is_active)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)
+           (school_id, staff_identity_id, academic_session_id, class_id, section_id, subject_id, is_active,starts_on,ends_on)
+         VALUES ($1, $2, $3, $4, $5, $6, $7,$8,$9)
          RETURNING id`,
         [
           schoolId,
@@ -1870,7 +1880,7 @@ export async function createTeacherAssignment(
           data.classId,
           data.sectionId,
           data.subjectId,
-          data.isActive,
+          data.isActive,data.startsOn,data.endsOn,
         ]
       );
       await writeAuditEvent(
@@ -1960,8 +1970,8 @@ export async function createTeacherAssignmentsBulk(
         const result = await client.query(
           `INSERT INTO teacher_assignments
              (school_id, staff_identity_id, academic_session_id,
-              class_id, section_id, subject_id, is_active)
-           VALUES ($1, $2, $3, $4, $5, $6, $7)
+              class_id, section_id, subject_id, is_active,starts_on,ends_on)
+           VALUES ($1, $2, $3, $4, $5, $6, $7,$8,$9)
            RETURNING id`,
           [
             schoolId,
@@ -1970,7 +1980,7 @@ export async function createTeacherAssignmentsBulk(
             data.classId,
             data.sectionId,
             data.subjectId,
-            data.isActive,
+            data.isActive,data.startsOn,data.endsOn,
           ]
         );
         const assignmentId = result.rows[0].id;
@@ -2278,7 +2288,8 @@ export async function listAssignmentsForTeacher({
     academicSessionId: session.id,
     isActive: true,
   });
-  return { session, assignments };
+  const today=schoolToday();
+  return { session, assignments:assignments.filter(a=>(!a.startsOn||a.startsOn<=today)&&(!a.endsOn||a.endsOn>=today)) };
 }
 
 export async function checkTeacherAssignment({
@@ -2330,6 +2341,8 @@ export async function checkTeacherAssignment({
        AND ta.class_id = $4
        AND ta.section_id = $5
        AND ta.is_active = TRUE
+       AND (ta.starts_on IS NULL OR ta.starts_on<=(now() AT TIME ZONE 'Asia/Kolkata')::date)
+       AND (ta.ends_on IS NULL OR ta.ends_on>=(now() AT TIME ZONE 'Asia/Kolkata')::date)
        ${subjectClause}
      ORDER BY ta.id ASC
      LIMIT 1`,
@@ -2556,6 +2569,8 @@ export async function getTeacherWorkspace(schoolId, appUserId) {
        ${aggregateRows(SESSIONS_BY_SCHOOL)} AS sessions,
        ${aggregateRows(`${ASSIGNMENT_ROWS}
                         WHERE ta.school_id = $1 AND si.app_user_id = $2 AND si.is_active AND ta.is_active
+                        AND (ta.starts_on IS NULL OR ta.starts_on<=(now() AT TIME ZONE 'Asia/Kolkata')::date)
+                        AND (ta.ends_on IS NULL OR ta.ends_on>=(now() AT TIME ZONE 'Asia/Kolkata')::date)
                         ${ASSIGNMENT_ORDER}`)} AS assignments`,
     [schoolId, appUserId],
   );

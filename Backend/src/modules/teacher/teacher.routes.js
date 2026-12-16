@@ -1,3 +1,4 @@
+import { roster } from "../students/students.routes.js";
 import { Router } from "express";
 import { requireRole } from "../../middleware/auth.js";
 import { AppError } from "../../middleware/requestContext.js";
@@ -41,6 +42,7 @@ export function createTeacherRouter({ requireAuth }) {
   const router = Router();
   router.use(requireAuth, requireRole("teacher"));
 
+  router.get("/sections/:sectionId/roster", roster);
   router.get("/workspace", async (req, res) => {
     res.json(await getTeacherWorkspace(req.actor.schoolId, req.actor.appUserId));
   });

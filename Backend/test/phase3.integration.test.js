@@ -419,16 +419,16 @@ describe("Phase 3 academic setup and teacher assignment access", () => {
       (row) => row.sectionId === sectionOneId
     );
     assert.equal(section.capacity, 40);
-    assert.equal(section.enrolledCount, null);
-    assert.equal(section.availableSeats, null);
-    assert.equal(section.enrollmentStatus, "enrollment_tracking_unavailable");
+    assert.equal(section.enrolledCount, 0);
+    assert.equal(section.availableSeats, 40);
+    assert.equal(section.enrollmentStatus, "available");
 
     const available = await api(
       `/api/v1/setup/sections/available-seats?academicSessionId=${sessionTwoId}`,
       { token: adminToken }
     );
     assert.equal(available.response.status, 200);
-    assert.equal(available.body.enrollmentTrackingAvailable, false);
+    assert.equal(available.body.enrollmentTrackingAvailable, true);
   });
 
   test("creates bulk assignments and reports workload", async () => {

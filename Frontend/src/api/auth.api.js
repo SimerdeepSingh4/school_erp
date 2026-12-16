@@ -4,6 +4,10 @@ import { fetchJwtToken } from "./authToken.js";
 
 let restoreInFlight;
 
+export function isStudentPortal() {
+  return window.location.pathname.replace(/\/+$/, "") === `${import.meta.env.BASE_URL}student`;
+}
+
 /**
  * Fetch the signed-in user's profile and granted school roles from Express.
  * @param {string} token
@@ -14,7 +18,14 @@ export function fetchCurrentUser(token) {
 
 async function loadSchoolSession() {
   const token = await fetchJwtToken(authClient);
-  const profile = await fetchCurrentUser(token);
+  const profile = isStudentPortal()
+    ? await apiRequest("/api/v1/student/me", { token })
+    : await fetchCurrentUser(token);
+  if (!profile?.user?.id) {
+    throw new Error(
+      "Could not load your school profile. Make sure the backend API is running."
+    );
+  }
   return { token, ...profile };
 }
 

@@ -1,137 +1,492 @@
-import { useState } from "react";
-import { ArrowRight, CalendarDays } from "lucide-react";
+import { useRecords } from "@/features/students/records.js";
+import { useEffect, useState } from "react";
+import {
+  ArrowRight,
+  BookOpen,
+  CalendarDays,
+  History,
+  Landmark,
+  LayoutDashboard,
+  ListChecks,
+  Shield,
+  UserCheck,
+  UsersRound,
+} from "lucide-react";
+import { listAdmissionApplications } from "@/api/admissions.api.js";
 import { Button } from "@/components/ui/button.jsx";
-import { DataState, Panel, WorkspaceTable } from "@/components/ui/workspace.jsx";
+import { DataState, Panel, StatusPill, WorkspaceTable } from "@/components/ui/workspace.jsx";
+import { ModuleNavigation } from "@/components/layout/ModuleNavigation.jsx";
 import { PageHeader } from "@/components/layout/PageHeader.jsx";
 import { WorkspaceColumns } from "@/components/layout/WorkspaceColumns.jsx";
 import { cn } from "@/lib/utils.js";
 import { getOverviewData, schoolDateLabel } from "../overviewData.js";
 
-const feeColumns = [{ label: "Receipt" }, { label: "Student" }, { label: "Method" }, { label: "Amount", numeric: true }];
+const overviewTabs = [
+  { id: "overview", label: "Executive overview", icon: LayoutDashboard },
+  { id: "operations", label: "Operations queue", icon: ListChecks },
+];
 
-function SummaryPanel({ title, value, status, footer, prominent }) {
+const feeColumns = [
+  { label: "Receipt" },
+  { label: "Student" },
+  { label: "Method" },
+  { label: "Amount", numeric: true },
+];
+
+const quickDestinations = [
+  { id: "classes", label: "Classes & sections", description: "Grades, sections & seats", icon: BookOpen, destination: { page: "setup", tab: "classes" } },
+  { id: "admissions", label: "Admissions queue", description: "View applications and decisions", icon: UserCheck, destination: { page: "admin-admissions" } },
+  { id: "staff", label: "Staff directory", description: "Profiles & assignments", icon: UsersRound, destination: { page: "staff" } },
+  { id: "users", label: "Users & access", description: "Role grants & status", icon: Shield, destination: { page: "users" } },
+  { id: "audit", label: "Audit history", description: "Tracked admin changes", icon: History, destination: { page: "audit" } },
+];
+
+function KpiCard({ title, value, status, footer, prominent, progress, onAction, actionLabel }) {
   return (
-    <section className={cn("flex min-h-32 min-w-0 flex-col rounded-xl border p-5 shadow-[0_1px_2px_rgba(25,39,34,0.05)]", prominent ? "border-rail bg-rail text-rail-foreground" : "border-border bg-card")}>
+    <section
+      className={cn(
+        "flex min-h-36 min-w-0 flex-col rounded-xl border p-5 shadow-[0_1px_2px_rgba(25,39,34,0.04)]",
+        prominent ? "border-rail bg-rail text-rail-foreground" : "border-border bg-card",
+      )}
+    >
       <div className="flex items-start justify-between gap-2">
-        <h2 className={cn("text-xs font-semibold tracking-wide uppercase", prominent ? "text-lime" : "text-muted-foreground")}>{title}</h2>
-        <span className={cn("text-xs whitespace-nowrap", prominent ? "text-lime" : "text-primary")}>{status}</span>
+        <h2 className={cn("text-xs font-semibold tracking-wide uppercase", prominent ? "text-lime" : "text-muted-foreground")}>
+          {title}
+        </h2>
+        {status && (
+          <span className={cn("text-xs font-semibold whitespace-nowrap", prominent ? "text-lime" : "text-primary")}>
+            {status}
+          </span>
+        )}
       </div>
-      <p className="my-2 text-3xl/9 font-bold tracking-tight tabular-nums">{value}</p>
-      <p className={cn("mt-auto flex items-center gap-2 text-sm", prominent ? "text-rail-foreground" : "text-muted-foreground")}>{footer}</p>
+      <p className="mt-2 text-3xl/9 font-bold tracking-tight tabular-nums">{value}</p>
+      {progress && (
+        <div className="mt-2.5 space-y-1">
+          <div className={cn("h-1.5 w-full overflow-hidden rounded-full", prominent ? "bg-rail-active" : "bg-muted")}>
+            <div
+              className={cn("h-full rounded-full transition-all", prominent ? "bg-lime" : "bg-primary")}
+              style={{ width: `${Math.min(100, Math.max(0, progress.percent))}%` }}
+            />
+          </div>
+          <p className={cn("text-xs tabular-nums", prominent ? "text-rail-foreground/85" : "text-muted-foreground")}>
+            {progress.label}
+          </p>
+        </div>
+      )}
+      <div className={cn("mt-auto flex items-center justify-between gap-2 pt-3 text-xs", prominent ? "text-rail-foreground/90" : "text-muted-foreground")}>
+        <span>{footer}</span>
+        {onAction && (
+          <button
+            type="button"
+            onClick={onAction}
+            className={cn(
+              "inline-flex shrink-0 items-center gap-1 font-semibold hover:underline focus-visible:outline-2 focus-visible:outline-ring",
+              prominent ? "text-lime" : "text-primary",
+            )}
+          >
+            {actionLabel} <ArrowRight size={13} aria-hidden="true" />
+          </button>
+        )}
+      </div>
     </section>
   );
 }
 
 function QueueSummary({ actions, onNavigate }) {
   return (
-    <section className="min-h-32 rounded-xl border border-border bg-warm p-5 shadow-[0_1px_2px_rgba(25,39,34,0.05)] sm:col-span-2 xl:col-span-1">
-      <div className="mb-1 flex items-center justify-between gap-2">
-        <h2 className="text-xs font-semibold tracking-wide uppercase">Pending actions</h2>
-        <Button variant="ghost" size="xs" onClick={() => onNavigate({ page: "operations" })}>Open queue <ArrowRight aria-hidden="true" /></Button>
+    <section className="flex min-h-36 flex-col rounded-xl border border-border bg-warm p-5 shadow-[0_1px_2px_rgba(25,39,34,0.04)]">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <h2 className="text-xs font-semibold tracking-wide uppercase">Pending actions</h2>
+          {actions.length > 0 && (
+            <span className="rounded-full bg-rail px-2 py-0.5 text-[0.6875rem] font-semibold text-rail-foreground tabular-nums">
+              {actions.length}
+            </span>
+          )}
+        </div>
+        <Button variant="ghost" size="xs" onClick={() => onNavigate({ page: "operations" })}>
+          Open queue <ArrowRight aria-hidden="true" />
+        </Button>
       </div>
-      {actions.length ? <ul className="space-y-1">
-        {actions.slice(0, 4).map((item) => (
-          <li key={item.id}>
-            <button type="button" onClick={() => onNavigate(item.destination)} className="flex min-h-7 w-full items-center justify-between gap-2 rounded text-left text-sm hover:text-primary focus-visible:outline-2 focus-visible:outline-ring">
-              <span>{item.title}</span><ArrowRight size={14} className="shrink-0 text-primary" aria-hidden="true" />
-            </button>
-          </li>
-        ))}
-      </ul> : <p className="mt-4 text-sm text-muted-foreground">No pending setup actions.</p>}
+      {actions.length ? (
+        <ul className="space-y-1.5">
+          {actions.slice(0, 4).map((item) => (
+            <li key={item.id}>
+              <button
+                type="button"
+                onClick={() => onNavigate(item.destination)}
+                className="flex min-h-7 w-full items-center justify-between gap-2 rounded px-1.5 py-1 text-left text-sm transition-colors hover:bg-card hover:text-primary focus-visible:outline-2 focus-visible:outline-ring"
+              >
+                <span className="truncate">{item.title}</span>
+                <ArrowRight size={14} className="shrink-0 text-primary" aria-hidden="true" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="my-auto text-sm text-muted-foreground">All academic setup checks are complete.</p>
+      )}
     </section>
   );
 }
 
 function ActionQueue({ actions, onNavigate }) {
   const [filter, setFilter] = useState("all");
-  const filtered = filter === "all" ? actions : actions.filter(({ id }) => filter === "staff" ? id === "staff" || id === "assignments" : id === "sessions" || id === "classes" || id === "sections");
+  const filtered =
+    filter === "all"
+      ? actions
+      : actions.filter(({ id }) =>
+          filter === "staff"
+            ? id === "staff" || id === "assignments"
+            : filter === "admissions"
+              ? id === "admissions"
+              : id === "sessions" || id === "classes" || id === "sections",
+        );
+
   return (
     <section aria-labelledby="action-queue-heading">
       <div className="flex items-center justify-between gap-2">
         <h2 id="action-queue-heading" className="text-lg font-bold">Action queue</h2>
-        {!!actions.length && <span className="rounded-md bg-rail px-2 py-0.5 text-xs font-semibold text-rail-foreground">{actions.length} open</span>}
+        {!!actions.length && (
+          <span className="rounded-full bg-rail px-2.5 py-0.5 text-xs font-semibold text-rail-foreground tabular-nums">
+            {actions.length} open
+          </span>
+        )}
       </div>
-      <div role="group" aria-label="Filter action queue" className="my-3 flex flex-wrap gap-1">
-        {[{ id: "all", label: "All" }, { id: "academic", label: "Academic setup" }, { id: "staff", label: "Staff" }].map(({ id, label }) => (
-          <Button key={id} size="sm" variant={filter === id ? "outline" : "ghost"} aria-pressed={filter === id} onClick={() => setFilter(id)}>{label}</Button>
+      <div role="group" aria-label="Filter action queue" className="my-3 flex flex-wrap gap-1.5">
+        {[
+          { id: "all", label: "All" },
+          { id: "academic", label: "Academic" },
+          { id: "staff", label: "Staff" },
+          { id: "admissions", label: "Admissions" },
+        ].map(({ id, label }) => (
+          <Button
+            key={id}
+            size="sm"
+            variant={filter === id ? "default" : "outline"}
+            aria-pressed={filter === id}
+            onClick={() => setFilter(id)}
+          >
+            {label}
+          </Button>
         ))}
       </div>
-      {filtered.length ? <ul className="space-y-2">
-        {filtered.map((item) => (
-          <li key={item.id} className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card p-3.5 shadow-[0_1px_2px_rgba(25,39,34,0.04)] transition-colors hover:border-primary/30">
-            <div className="min-w-0"><p className="font-semibold">{item.title}</p><p className="text-sm text-muted-foreground">{item.detail}</p></div>
-            <Button size="sm" variant="outline" onClick={() => onNavigate(item.destination)}>{item.action}</Button>
-          </li>
-        ))}
-      </ul> : <p className="rounded-xl border border-border bg-card p-3 text-sm text-muted-foreground">No pending setup actions in this view.</p>}
+      {filtered.length ? (
+        <ul className="space-y-2">
+          {filtered.map((item) => (
+            <li
+              key={item.id}
+              className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card p-3.5 shadow-[0_1px_2px_rgba(25,39,34,0.04)] transition-colors hover:border-primary/35"
+            >
+              <div className="min-w-0">
+                <p className="font-semibold">{item.title}</p>
+                <p className="text-sm text-muted-foreground">{item.detail}</p>
+              </div>
+              <Button size="sm" variant="outline" onClick={() => onNavigate(item.destination)}>
+                {item.action}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-border bg-card p-3.5 text-sm text-muted-foreground">
+          <span>No pending actions in this category.</span>
+          {filter !== "all" && (
+            <Button size="xs" variant="ghost" onClick={() => setFilter("all")}>
+              Show all
+            </Button>
+          )}
+        </div>
+      )}
     </section>
   );
 }
 
-function ScheduleTimeline({ schoolDate }) {
-  return (
-    <Panel title="School-day timeline" action={<time dateTime={schoolDate} className="text-xs font-semibold text-primary">{schoolDateLabel(schoolDate)}</time>}>
-      <div className="flex min-h-14 items-center gap-3 px-4 py-4 text-sm text-muted-foreground">
-        <CalendarDays size={17} aria-hidden="true" /> Timetable data unavailable.
-      </div>
-    </Panel>
-  );
+function ScheduleTimeline({ schoolDate,token,session }) {
+const calendar=useRecords(session&&"/api/v1/academics/calendar?sessionId="+session.id,token);
+const entries=calendar.data?.events.filter(e=>e.event_date===schoolDate)||[];
+return <Panel title="School-day timeline and notices"><div className="p-4">
+{calendar.error||(!entries.length?"No events scheduled today.":entries.map(e=><p key={e.id}><CalendarDays size={16} className="inline"/> {e.starts_at} {e.section} · {e.title}</p>))}
+</div></Panel>;
 }
 
 export function FeeCollections() {
   return (
-    <Panel title="Recent fee collections">
-      <WorkspaceTable caption="Recent fee collections" columns={feeColumns} empty="Fee collection data unavailable." />
+    <Panel
+      title="Recent fee collections"
+      action={<StatusPill tone="muted">On hold</StatusPill>}
+    >
+      <WorkspaceTable
+        caption="Recent fee collections"
+        columns={feeColumns}
+        empty="Fee ledger and receipt collections are paused in the current scope."
+      />
     </Panel>
   );
 }
 
 function UpcomingEvents({ events }) {
   return (
-    <Panel title="School notices & events">
+    <Panel title="Academic calendar boundaries">
       {events.length ? (
         <ul className="divide-y divide-border px-4">
           {events.map((event) => (
             <li key={`${event.title}-${event.date}`} className="flex items-center gap-3 py-3">
-              <time dateTime={event.date} className="w-8 shrink-0 text-center text-2xl/6 font-bold tabular-nums text-rail">{event.day}</time>
-              <div><p className="text-sm font-semibold">{event.title}</p><p className="text-xs text-muted-foreground">{event.month} · Academic session</p></div>
+              <time dateTime={event.date} className="w-8 shrink-0 text-center text-2xl/6 font-bold tabular-nums text-rail">
+                {event.day}
+              </time>
+              <div>
+                <p className="text-sm font-semibold">{event.title}</p>
+                <p className="text-xs text-muted-foreground">{event.month} · Academic session</p>
+              </div>
             </li>
           ))}
         </ul>
-      ) : <DataState>No upcoming academic session dates.</DataState>}
+      ) : (
+        <DataState>No upcoming academic session dates.</DataState>
+      )}
     </Panel>
   );
 }
 
-export function AdminOverview({ data, schoolName, session, operations, onNavigate }) {
+export function AdminOverview({ token, data, schoolName, session, operations, onNavigate }) {
   const { today, staff, sections, actions, events } = getOverviewData(data, session);
-  const summaries = <>
-    <SummaryPanel title="Monthly fee collections" value="₹ —" prominent footer="Fee data unavailable." />
-    <SummaryPanel title="Attendance today" value="—" status={`${staff.length} active staff`} footer="Attendance data unavailable." />
-  </>;
-  const header = <PageHeader title={operations ? "School operations" : "School overview"} context={[
-    schoolName, schoolDateLabel(today), session?.name, session ? `${sections.length} sections` : "",
-  ].filter(Boolean).join(" · ")} actions={<>
-    {operations && <Button variant="outline" onClick={() => onNavigate({ page: "overview" })}>School overview</Button>}
-    <Button onClick={() => onNavigate({ page: "setup", tab: session ? "classes" : "sessions" })}>School setup</Button>
-  </>} />;
+  const report=useRecords(session&&"/api/v1/academics/reports?sessionId="+session.id+"&date="+today,token);
+  const [admissionsState, setAdmissionsState] = useState({
+    loading: Boolean(token),
+    error: "",
+    applications: [],
+  });
+
+  useEffect(() => {
+    if (!token) return;
+    const controller = new AbortController();
+    listAdmissionApplications(token, controller.signal)
+      .then((result) => {
+        if (!controller.signal.aborted) {
+          setAdmissionsState({
+            loading: false,
+            error: "",
+            applications: result.applications ?? [],
+          });
+        }
+      })
+      .catch((failure) => {
+        if (!controller.signal.aborted) {
+          setAdmissionsState({
+            loading: false,
+            error: failure.message || "Unavailable",
+            applications: [],
+          });
+        }
+      });
+    return () => controller.abort();
+  }, [token]);
+
+  const totalSeats = sections.reduce((sum, item) => sum + (item.capacity ?? 0), 0);
+  const sessionSectionIds = new Set(sections.map((item) => item.id));
+  const staffedSectionIds = new Set(
+    data.assignments
+      .filter((item) => sessionSectionIds.has(item.sectionId) && !item.subjectId)
+      .map((item) => item.sectionId),
+  );
+  const staffedCount = sections.filter((item) => staffedSectionIds.has(item.id)).length;
+  const staffCoveragePct = sections.length ? Math.round((staffedCount / sections.length) * 100) : 0;
+
+  const teacherCount = staff.filter((person) => person.roles.includes("teacher")).length;
+  const intakeApplications=admissionsState.applications.filter(item=>!session || (item.intakeSessionId || item.academicSessionId
+    ? (item.intakeSessionId || item.academicSessionId) === session.id : item.academicSession === session.name));
+  const approvedAdmissions=intakeApplications.filter(item=>item.status==="approved").length;
+  const pendingAdmissions = intakeApplications.filter(
+    (item) => ["submitted","under_review","documents_pending","test_scheduled","waitlisted"].includes(item.status),
+  ).length;
+  const enrolledAdmissions = intakeApplications.filter(
+    (item) => item.status === "enrolled",
+  ).length;
+
+  const combinedActions = [
+    ...(approvedAdmissions ? [{id:"admissions-approved",title:`${approvedAdmissions} approved for enrolment`,detail:session?.name||"All intakes",action:"View",destination:{page:"admin-admissions"}}]:[]),
+    ...(pendingAdmissions > 0
+      ? [
+          {
+            id: "admissions",
+            title: `${pendingAdmissions} ${pendingAdmissions === 1 ? "application awaits" : "applications await"} review`,
+            detail: "Admissions queue",
+            action: "Review",
+            destination: { page: "admin-admissions" },
+          },
+        ]
+      : []),
+    ...actions,
+  ];
+
+  const liveMetrics = (
+    <>
+      <KpiCard
+        prominent
+        title={session ? `Session · ${session.name}` : "Academic setup"}
+        value={sections.length}
+        status={`${data.classes.length} ${data.classes.length === 1 ? "class" : "classes"}`}
+        progress={
+          sections.length
+            ? {
+                percent: staffCoveragePct,
+                label: `${staffedCount} of ${sections.length} sections have a section teacher`,
+              }
+            : null
+        }
+        footer={`${totalSeats.toLocaleString()} planned seats`}
+        actionLabel="Manage"
+        onAction={() => onNavigate({ page: "setup", tab: session ? "classes" : "sessions" })}
+      />
+      <KpiCard
+        title="Admissions queue"
+        value={
+          admissionsState.loading
+            ? "…"
+            : admissionsState.error
+              ? "—"
+              : intakeApplications.length
+        }
+        status={
+          !admissionsState.loading && !admissionsState.error
+            ? `${pendingAdmissions} in review · ${approvedAdmissions} awaiting enrolment`
+            : undefined
+        }
+        footer={
+          admissionsState.loading
+            ? "Loading applications…"
+            : admissionsState.error
+              ? admissionsState.error
+              : `${session?.name || "All intakes"} · ${enrolledAdmissions} enrolled`
+        }
+        actionLabel="Open queue"
+        onAction={() => onNavigate({ page: "admin-admissions" })}
+      />
+      <KpiCard
+        title="Active staff & rooms"
+        value={staff.length}
+        status={`${teacherCount} ${teacherCount === 1 ? "teacher" : "teachers"}`}
+        footer={`${data.rooms.length} ${data.rooms.length === 1 ? "room" : "rooms"} configured`}
+        actionLabel="Directory"
+        onAction={() => onNavigate({ page: "staff" })}
+      />
+    </>
+  );
+
+  const reservedStatusCards = (
+    <div className="grid gap-3 sm:grid-cols-2">
+      <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3 text-sm">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <Landmark size={16} className="shrink-0 text-muted-foreground" aria-hidden="true" />
+          <div className="min-w-0">
+            <p className="font-semibold">Monthly fee collections</p>
+            <p className="text-xs text-muted-foreground">Fee module paused in this release</p>
+          </div>
+        </div>
+        <StatusPill tone="muted">₹ —</StatusPill>
+      </div>
+      <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3 text-sm">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <UserCheck size={16} className="shrink-0 text-muted-foreground" aria-hidden="true" />
+          <div className="min-w-0">
+            <p className="font-semibold">Student attendance today</p>
+            <p className="text-xs text-muted-foreground">{report.error|| (report.data?report.data.sections.reduce((n,s)=>n+s.present,0)+" present · "+report.data.sections.reduce((n,s)=>n+s.unmarked,0)+" unmarked":"Awaiting register data")}</p>
+          </div>
+        </div>
+        <StatusPill tone="muted">{report.data?`${report.data.sections.reduce((n,s)=>n+s.absent,0)} absent`:"—"}</StatusPill>
+      </div>
+    </div>
+  );
+
+  const header = (
+    <>
+      <PageHeader
+        title={operations ? "School operations" : "School overview"}
+        context={[
+          schoolName,
+          schoolDateLabel(today),
+          session?.name,
+          session ? `${sections.length} sections` : "",
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+        actions={
+          <>
+            <Button variant="outline" onClick={() => onNavigate({ page: "admin-admissions" })}>
+              Admissions
+            </Button>
+            <Button variant="outline" onClick={() => onNavigate({ page: "users" })}>
+              Users & access
+            </Button>
+            <Button onClick={() => onNavigate({ page: "setup", tab: session ? "classes" : "sessions" })}>
+              School setup
+            </Button>
+          </>
+        }
+      />
+      <ModuleNavigation
+        label="Overview modes"
+        items={overviewTabs}
+        current={operations ? "operations" : "overview"}
+        onSelect={(page) => onNavigate({ page })}
+      />
+    </>
+  );
 
   return (
     <div className="space-y-4">
       {header}
       {operations ? (
-        <WorkspaceColumns label="Action queue and upcoming events" detail={<><ActionQueue actions={actions} onNavigate={onNavigate} /><UpcomingEvents events={events} /></>}>
-          <div className="grid gap-3 sm:grid-cols-2">{summaries}</div>
-          <ScheduleTimeline schoolDate={today} />
+        <WorkspaceColumns
+          label="Action queue and upcoming events"
+          detail={
+            <>
+              <ActionQueue actions={combinedActions} onNavigate={onNavigate} />
+              <UpcomingEvents events={events} />
+            </>
+          }
+        >
+          <div className="grid gap-3 sm:grid-cols-3">{liveMetrics}</div>
+          {reservedStatusCards}
+          <ScheduleTimeline schoolDate={today} token={token} session={session}/>
           <FeeCollections />
         </WorkspaceColumns>
       ) : (
         <>
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)_minmax(0,0.85fr)]">
-            {summaries}<QueueSummary actions={actions} onNavigate={onNavigate} />
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.95fr)]">
+            {liveMetrics}
+            <QueueSummary actions={combinedActions} onNavigate={onNavigate} />
           </div>
-          <ScheduleTimeline schoolDate={today} />
-          <div className="grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]"><FeeCollections /><UpcomingEvents events={events} /></div>
+
+          <section aria-label="Quick admin shortcuts" className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
+            {quickDestinations.map((item) => {
+              const Icon = item.icon;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => onNavigate(item.destination)}
+                  className="flex items-center gap-3 rounded-xl border border-border bg-card p-3 text-left transition-colors hover:border-primary/40 hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-ring"
+                >
+                  <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent text-accent-foreground">
+                    <Icon size={17} aria-hidden="true" />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-semibold text-foreground">{item.label}</span>
+                    <span className="block truncate text-xs text-muted-foreground">{item.description}</span>
+                  </span>
+                </button>
+              );
+            })}
+          </section>
+
+          {reservedStatusCards}
+          <ScheduleTimeline schoolDate={today} token={token} session={session}/>
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+            <FeeCollections />
+            <UpcomingEvents events={events} />
+          </div>
         </>
       )}
     </div>

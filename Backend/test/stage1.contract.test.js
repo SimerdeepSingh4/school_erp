@@ -147,6 +147,34 @@ describe(`Stage 1 shared contracts and access revocation (v${CONTRACT_VERSION})`
       crossSessionSection.body.error.code,
       "TEACHER_ASSIGNMENT_REQUIRED"
     );
+
+    // Reconciled dated roster contract: returns session, section (with academicSessionId & className), revision, and eligible placements only.
+    const rosterRes = await api(
+      `/api/v1/teacher/sections/${activeSectionAA.id}/roster?academicSessionId=${activeSessionA.id}&date=2026-04-15`,
+      { token: tokens.activeTeacherA }
+    );
+    assert.equal(rosterRes.response.status, 200);
+    assert.equal(rosterRes.body.date, "2026-04-15");
+    assert.equal(rosterRes.body.revision, 0);
+    assert.equal(rosterRes.body.section.id, activeSectionAA.id);
+    assert.equal(rosterRes.body.section.academicSessionId, activeSessionA.id);
+    assert.equal(rosterRes.body.section.classId, classA.id);
+    assert.equal(rosterRes.body.section.className, "Class 1");
+    assert.equal(rosterRes.body.students.length, 3);
+    assert.equal(
+      rosterRes.body.students.filter((s) => s.displayName === "Aarav Sharma").length,
+      2
+    );
+    assert.ok(rosterRes.body.students.every((s) => s.placementId && s.enrolmentId && s.studentId && s.admissionNumber));
+    assert.ok(rosterRes.body.students.every((s) => !("guardianPhone" in s) && !("guardianEmail" in s)));
+
+    // Empty eligible section returns 200 with students: [].
+    const emptyRosterRes = await api(
+      `/api/v1/teacher/sections/${emptySectionAB.id}/roster?academicSessionId=${activeSessionA.id}&date=2026-04-15`,
+      { token: tokens.activeTeacherA }
+    );
+    assert.equal(emptyRosterRes.response.status, 200);
+    assert.deepEqual(emptyRosterRes.body.students, []);
   });
 
   test("denies unassigned, cross-school, and revoked teacher reads and blocks teacher settings writes", async () => {

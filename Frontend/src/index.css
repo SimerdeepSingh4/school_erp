@@ -114,3 +114,45 @@
     transition-duration: 0.01ms !important;
   }
 }
+@media print { body:has([data-print]) * { visibility: hidden; } body:has([data-print]) [data-print], body:has([data-print]) [data-print] * { visibility: visible; } [data-print] { position: absolute; inset: 1cm auto auto 1cm; } }
+.management :is(input:not([type=checkbox]), select, textarea), .management + section details input:not([type=checkbox]) {
+  display: block;
+  width: 100%;
+  min-height: 2.75rem;
+  margin-top: .25rem;
+  border: 1px solid var(--input);
+  border-radius: .5rem;
+  padding: .5rem .75rem;
+  background: var(--card);
+  color: var(--foreground);
+}
+.management summary { cursor: pointer; font-weight: 600; padding-block: .5rem; }
+.management h2 { font-size: 1.125rem; font-weight: 700; }
+.management details[open] > summary { margin-bottom: .5rem; color: var(--primary); }
+.management :is(input,select,textarea):focus-visible { outline: 2px solid var(--ring); }
+.management label { min-width: 0; font-size: .925rem; font-weight: 500; }
+.management input[type=checkbox] { margin-inline-end: .5rem; accent-color: var(--primary); }
+.management .workspace-search {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  min-height: 2.75rem;
+  padding: 0 .75rem;
+  border: 1px solid var(--input);
+  border-radius: .5rem;
+  background: var(--card);
+}
+.management .workspace-search:focus-within {
+  border-color: var(--ring);
+  box-shadow: 0 0 0 2px var(--ring);
+}
+.management .workspace-search input[type="search"] {
+  min-height: 2.25rem;
+  margin: 0;
+  border: 0 !important;
+  border-radius: 0;
+  padding: 0;
+  background: transparent;
+  outline: 0 !important;
+  box-shadow: none !important;
+}
