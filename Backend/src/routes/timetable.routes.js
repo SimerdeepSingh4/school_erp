@@ -5,13 +5,15 @@ import {
   downloadSyllabus,
   downloadLessonMaterial,
   getAdminWeeklyTimetable,
+  getTeacherWeeklyTimetable,
+  getTeacherWeeklyTimetableContext,
+  listStudentTimetable,
   listAdminTimetablePeriods,
   listAdminSubstitutions,
   listAdminSyllabi,
   listAdminTimetable,
   listStudentLessonMaterials,
   listStudentSyllabi,
-  listStudentTimetable,
   listTeacherLessonMaterials,
   listTeacherLessonPlanHistory,
   listTeacherLessonPlans,
@@ -24,6 +26,8 @@ import {
   saveAdminTimetablePeriods,
   saveAdminWeeklyTimetableDraft,
   publishAdminWeeklyTimetable,
+  saveTeacherWeeklyTimetableDraft,
+  publishTeacherWeeklyTimetable,
   saveTeacherLessonPlan,
   setAdminSyllabusActive,
   uploadTeacherLessonMaterial,
@@ -61,6 +65,10 @@ export function createMongoTimetableRouter({ requireAuth, identityAuth }) {
   );
 
   router.get("/teacher/entries", requireRole("teacher"), listTeacherTimetable);
+  router.get("/teacher/class-timetable/context", requireRole("teacher"), getTeacherWeeklyTimetableContext);
+  router.get("/teacher/class-timetable", requireRole("teacher"), getTeacherWeeklyTimetable);
+  router.put("/teacher/class-timetable/draft", requireRole("teacher"), saveTeacherWeeklyTimetableDraft);
+  router.post("/teacher/class-timetable/publish", requireRole("teacher"), publishTeacherWeeklyTimetable);
   router.get("/teacher/syllabi", requireRole("teacher"), listTeacherSyllabi);
   router.get("/teacher/syllabi/:teacherAssignmentId/history", requireRole("teacher"), getTeacherSyllabusHistory);
   router.post(

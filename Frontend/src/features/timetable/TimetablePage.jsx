@@ -3,6 +3,7 @@ import { CalendarDays, Pencil } from "lucide-react";
 import {
   downloadAcademicDocument, fetchAdminSubstitutions, fetchAdminSyllabi, fetchAdminTimetable, fetchStudentLessonMaterials, fetchStudentSyllabi, fetchStudentTimetable,
   fetchTeacherSyllabi,
+  fetchTeacherWeeklyTimetableContext,
   fetchTeacherLessonMaterials, fetchTeacherLessonPlanHistory, fetchTeacherLessonPlans, fetchTeacherSyllabusHistory, fetchTeacherTimetable,
   revokeAdminSubstitution, saveAdminSubstitution,
   saveTeacherLessonPlan, setAdminSyllabusActive, uploadLessonMaterial, uploadTeacherSyllabus,
@@ -35,9 +36,9 @@ function EntryTable({ entries, empty, actions }) {
   </WorkspaceTable>;
 }
 
-export function TimetablePage({ token, role, data, session }) {
+export function TimetablePage({ token, role, data, session, initialSectionId }) {
   if (role === "admin") return <AdminTimetable token={token} data={data} session={session} />;
-  if (role === "teacher") return <TeacherTimetable token={token} session={session} />;
+  if (role === "teacher") return <TeacherTimetable token={token} session={session} initialSectionId={initialSectionId} />;
   return <StudentTimetable token={token} />;
 }
 
@@ -113,7 +114,9 @@ function AdminTimetable({ token, data = {}, session }) {
     </Panel>
   </div>;
 }
-function TeacherTimetable({ token, session }) {
+function TeacherTimetable({ token, session, initialSectionId = "" }) {
+  const [classTimetableLoad, setClassTimetableLoad] = useState({ sessionId: "", data: null, error: "" });
+  const [classTimetableAttempt, setClassTimetableAttempt] = useState(0);
   const [date, setDate] = useState(schoolToday());
   const [schedule, setSchedule] = useState(null);
   const [plans, setPlans] = useState([]);
@@ -131,6 +134,16 @@ function TeacherTimetable({ token, session }) {
   const key = `${token}:${session?.id ?? ""}:${date}:${attempt}`;
 
   useEffect(() => {
+    if (!session?.id) return undefined;
+    const controller = new AbortController();
+    fetchTeacherWeeklyTimetableContext(token, session.id, controller.signal)
+      .then((result) => { if (!controller.signal.aborted) setClassTimetableLoad({ sessionId: session.id, data: result, error: "" }); })
+      .catch((failure) => { if (!controller.signal.aborted) setClassTimetableLoad({ sessionId: session.id, data: null, error: failure.message }); });
+    return () => controller.abort();
+  }, [token, session?.id, classTimetableAttempt]);
+
+  useEffect(() => {
+    if (!session?.id) return undefined;
     const controller = new AbortController();
     Promise.all([fetchTeacherTimetable(token, session?.id, date, controller.signal), fetchTeacherLessonPlans(token, date, controller.signal), fetchTeacherSyllabi(token, controller.signal)])
       .then(([result, saved, syllabusData]) => { if (!controller.signal.aborted) { setSchedule(result); setPlans(saved.plans); setSyllabi(syllabusData.syllabi); setLoadedKey(key); setError(""); } })
@@ -139,11 +152,23 @@ function TeacherTimetable({ token, session }) {
   }, [token, session?.id, date, key]);
 
   function editPlan(plan) {
-    setPlanId(plan.id); setForm({ teacherAssignmentId: plan.teacherAssignmentId, lessonDate: plan.lessonDate, title: plan.title, content: plan.content, expectedVersion: plan.version }); setHistory(null);
+    setPlanId(plan.id); setForm({ teacherAssignmentId: plan.teacherAssignmentId, lessonDate: plan.lessonDate, title: plan.title, content: plan.summary ?? plan.content ?? "", expectedVersion: plan.version }); setHistory(null);
   }
   async function savePlan(event) {
     event.preventDefault(); setBusy(true); setError(""); setNotice("");
-    try { await saveTeacherLessonPlan(token, form, planId || undefined); setNotice(planId ? "Lesson plan updated." : "Lesson plan saved."); setPlanId(""); setForm({ teacherAssignmentId: "", lessonDate: date, title: "", content: "", expectedVersion: 0 }); setAttempt((n) => n + 1); }
+    const assignmentEntry = eligibleEntries.find((item) => item.teacherAssignmentId === form.teacherAssignmentId);
+    if (!assignmentEntry) { setBusy(false); setError("Choose one of your assigned class and subject entries."); return; }
+    const payload = {
+      sessionId: assignmentEntry.sessionId ?? assignmentEntry.academicSessionId ?? session?.id,
+      classId: assignmentEntry.classId,
+      sectionId: assignmentEntry.sectionId,
+      subjectId: assignmentEntry.subjectId,
+      lessonDate: form.lessonDate,
+      title: form.title,
+      summary: form.content,
+      expectedVersion: form.expectedVersion,
+    };
+    try { await saveTeacherLessonPlan(token, payload, planId || undefined); setNotice(planId ? "Lesson plan updated." : "Lesson plan saved."); setPlanId(""); setForm({ teacherAssignmentId: "", lessonDate: date, title: "", content: "", expectedVersion: 0 }); setAttempt((n) => n + 1); }
     catch (failure) { setError(failure.message); }
     finally { setBusy(false); }
   }
@@ -177,13 +202,45 @@ function TeacherTimetable({ token, session }) {
     catch (failure) { setError(failure.message); }
   }
   const entries = loadedKey === key ? schedule?.entries ?? [] : [];
+  const substitutionsForDate = new Map((loadedKey === key ? schedule?.substitutions ?? [] : [])
+    .filter((item) => item.substitutionDate === date && item.status === "approved")
+    .map((item) => [item.timetableEntryId, item]));
+  const displayedEntries = entries.map((entry) => {
+    const substitution = substitutionsForDate.get(entry.id);
+    return substitution ? { ...entry, teacherName: substitution.substituteTeacherName, isSubstitution: true } : entry;
+  });
+  const assignedEntryIds = new Set(entries.map((entry) => entry.id));
+  for (const substitution of substitutionsForDate.values()) {
+    if (assignedEntryIds.has(substitution.timetableEntryId)) continue;
+    const substitutionDay = new Date(`${substitution.substitutionDate}T12:00:00+05:30`).getDay() || 7;
+    displayedEntries.push({
+      id: `substitution:${substitution.id}`,
+      dayOfWeek: substitutionDay,
+      startsAt: substitution.startsAt,
+      endsAt: substitution.endsAt,
+      className: substitution.className,
+      sectionName: substitution.sectionName,
+      subjectName: substitution.subjectName,
+      teacherName: substitution.substituteTeacherName,
+      isSubstitution: true,
+    });
+  }
   const eligibleEntries = entries.filter((item) => !item.isSubstitution || item.substitutionDate === date);
+  const classTimetable = classTimetableLoad.sessionId === session?.id ? classTimetableLoad.data : null;
+  const classTimetableError = classTimetableLoad.sessionId === session?.id ? classTimetableLoad.error : "";
 
   return <div className="space-y-4">
     <PageHeader title="Timetable & lessons" context={session?.name} description="View your assigned schedule and prepare lesson plans." />
+    <Panel title="My class timetable" description="Create and publish the weekly timetable for your assigned Class Teacher sections. Your personal subject-teacher schedule stays separate.">
+      {!session?.id ? <DataState kind="error">No academic session is available. Confirm the active session and Class Teacher assignment in MongoDB.</DataState>
+        : classTimetableError ? <DataState kind="error" onRetry={() => setClassTimetableAttempt((value) => value + 1)}>{classTimetableError}</DataState>
+        : !classTimetable ? <DataState kind="loading">Loading Class Teacher assignments…</DataState>
+          : !classTimetable.classTeacherSections?.length ? <DataState>No Class Teacher assignments are available for this session.</DataState>
+            : <AdminWeeklyTimetableBuilder key={`teacher-${session?.id ?? ""}-${initialSectionId}`} token={token} data={classTimetable} session={session} publishedEntries={classTimetable.publishedEntries} workflow="teacher" initialSectionId={initialSectionId} />}
+    </Panel>
     {error && <DataState kind="error" onRetry={() => setAttempt((n) => n + 1)}>{error}</DataState>}{notice && <p role="status" className="rounded-lg bg-success-surface px-4 py-3 text-sm">{notice}</p>}
-    <Panel title="My schedule" description="Substitution entries are available only on their assigned date." action={<div className="flex items-center gap-2 text-sm"><CalendarDays size={16} /><input aria-label="Schedule date" className={`${inputClass} w-auto`} type="date" value={date} onChange={(e) => { setDate(e.target.value); setForm((current) => ({ ...current, lessonDate: e.target.value })); }} /></div>}>
-      {loadedKey !== key ? <DataState kind="loading">Loading your schedule…</DataState> : <EntryTable entries={entries} empty="No assigned timetable entries for this session." />}
+    <Panel title="My teaching schedule" description="Your own subject assignments and substitutions, separate from the class timetable you manage." action={<div className="flex items-center gap-2 text-sm"><CalendarDays size={16} /><input aria-label="Schedule date" className={`${inputClass} w-auto`} type="date" value={date} onChange={(e) => { setDate(e.target.value); setForm((current) => ({ ...current, lessonDate: e.target.value })); }} /></div>}>
+      {!session?.id ? <DataState>No academic session is available.</DataState> : loadedKey !== key ? <DataState kind="loading">Loading your schedule…</DataState> : <EntryTable entries={displayedEntries} empty="No assigned timetable entries for this session." />}
     </Panel>
     <Panel title="My syllabi" description="Upload or replace a private PDF for each active subject assignment.">
       <WorkspaceTable caption="My syllabi" columns={[{ label: "Session" }, { label: "Class / section" }, { label: "Subject" }, { label: "Current document" }, { label: "Uploaded" }, { label: "Upload / replace" }]} empty="No active subject assignments are available.">
@@ -208,6 +265,11 @@ function TeacherTimetable({ token, session }) {
 
 function StudentTimetable({ token }) {
   const [entries, setEntries] = useState([]);
+  const [periods, setPeriods] = useState([]);
+  const [section, setSection] = useState(null);
+  const [view, setView] = useState("week");
+  const weekdayToday = new Date().getDay();
+  const [selectedDay, setSelectedDay] = useState(weekdayToday >= 1 && weekdayToday <= 6 ? weekdayToday : 1);
   const [syllabi, setSyllabi] = useState([]);
   const [materials, setMaterials] = useState([]);
   const [loaded, setLoaded] = useState(false);
@@ -215,13 +277,34 @@ function StudentTimetable({ token }) {
   const [error, setError] = useState("");
   useEffect(() => {
     const controller = new AbortController();
-    Promise.all([fetchStudentTimetable(token, controller.signal), fetchStudentSyllabi(token, controller.signal), fetchStudentLessonMaterials(token, controller.signal)])
-      .then(([result, syllabusData, materialData]) => { if (!controller.signal.aborted) { setEntries(result.entries); setSyllabi(syllabusData.syllabi); setMaterials(materialData.materials); setLoaded(true); setError(""); } })
+    const load = () => Promise.all([fetchStudentTimetable(token, controller.signal), fetchStudentSyllabi(token, controller.signal), fetchStudentLessonMaterials(token, controller.signal)])
+      .then(([result, syllabusData, materialData]) => { if (!controller.signal.aborted) { setEntries(result.entries ?? []); setPeriods(result.periods ?? []); setSection(result.section ?? null); setSyllabi(syllabusData.syllabi); setMaterials(materialData.materials); setLoaded(true); setError(""); } })
       .catch((failure) => { if (!controller.signal.aborted) { setError(failure.message); setLoaded(true); } });
-    return () => controller.abort();
+    load();
+    const refreshOnFocus = () => { if (document.visibilityState === "visible") load(); };
+    const refreshTimer = window.setInterval(load, 60000);
+    window.addEventListener("focus", refreshOnFocus);
+    document.addEventListener("visibilitychange", refreshOnFocus);
+    return () => { controller.abort(); window.clearInterval(refreshTimer); window.removeEventListener("focus", refreshOnFocus); document.removeEventListener("visibilitychange", refreshOnFocus); };
   }, [token, attempt]);
+  const week = weekdays.slice(0, 6);
+  const orderedPeriods = [...periods].sort((left, right) => left.sortOrder - right.sortOrder);
+  const entryFor = (periodId, day) => entries.find((entry) => entry.periodId === periodId && entry.dayOfWeek === day);
   return <div className="space-y-4"><PageHeader title="My timetable" description="Read-only schedule for your current class and section." />
-    {error ? <DataState kind="error" onRetry={() => { setLoaded(false); setAttempt((n) => n + 1); }}>{error}</DataState> : !loaded ? <DataState kind="loading">Loading your timetable…</DataState> : <Panel title="Weekly schedule"><EntryTable entries={entries} empty="No timetable is available for your current placement." /></Panel>}
+    {error ? <DataState kind="error" onRetry={() => { setLoaded(false); setAttempt((n) => n + 1); }}>{error}</DataState> : !loaded ? <DataState kind="loading">Loading your timetable…</DataState> : <Panel title="My published timetable" description={section ? `${section.className} · ${section.name}${section.sessionName ? ` · ${section.sessionName}` : ""}` : "Your timetable follows your active class placement."}>
+      <div className="flex flex-wrap items-end gap-3 border-b border-border p-4">
+        <label className="grid gap-1 text-sm font-semibold">View<SelectField value={view} onChange={(event) => setView(event.target.value)}><option value="week">Weekly</option><option value="day">Daily</option></SelectField></label>
+        {view === "day" && <label className="grid gap-1 text-sm font-semibold">Weekday<SelectField value={selectedDay} onChange={(event) => setSelectedDay(Number(event.target.value))}>{week.map((day, index) => <option key={day} value={index + 1}>{day}</option>)}</SelectField></label>}
+        <p className="text-sm text-muted-foreground">Published changes refresh when you return to this page and every minute while it is open.</p>
+      </div>
+      {!section ? <DataState>No active class placement was found for your account.</DataState>
+        : !orderedPeriods.length ? <DataState>No timetable periods are configured for your class.</DataState>
+          : view === "day" ? <div className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-3">{orderedPeriods.map((period) => {
+            const entry = entryFor(period.id, selectedDay);
+            return <article key={period.id} className="min-h-28 rounded-lg border border-border p-4"><p className="text-xs font-bold uppercase text-muted-foreground">{period.name} · {period.startsAt}–{period.endsAt}</p>{entry ? <><p className="mt-2 font-bold">{entry.subjectName}</p><p className="text-sm">{entry.teacherName}</p><p className="text-sm text-muted-foreground">{entry.roomName || "Room not assigned"}</p></> : <p className="mt-3 font-bold text-muted-foreground">FREE</p>}</article>;
+          })}</div>
+            : <div className="overflow-x-auto p-4"><div className="grid min-w-[54rem] grid-cols-[8rem_repeat(6,minmax(7rem,1fr))] gap-2"><div className="p-2 text-xs font-semibold uppercase text-muted-foreground">Period</div>{week.map((day) => <div key={day} className="p-2 text-sm font-bold">{day}</div>)}{orderedPeriods.map((period) => <div key={period.id} className="contents"><div className="rounded-md bg-muted p-2 text-xs"><p className="font-bold">{period.name}</p><p>{period.startsAt}–{period.endsAt}</p></div>{week.map((day, index) => { const entry = entryFor(period.id, index + 1); return <article key={`${period.id}:${day}`} className="min-h-24 rounded-lg border border-border p-2">{entry ? <><p className="font-bold">{entry.subjectName}</p><p className="mt-1 text-xs">{entry.teacherName}</p>{entry.roomName && <p className="text-xs text-muted-foreground">{entry.roomName}</p>}</> : <p className="mt-5 text-center text-xs font-bold text-muted-foreground">FREE</p>}</article>; })}</div>)}</div></div>}
+    </Panel>}
     {loaded && !error && <>
       <Panel title="My syllabus"><WorkspaceTable caption="My syllabus documents" columns={[{ label: "Session" }, { label: "Class / section" }, { label: "Subject" }, { label: "Document" }, { label: "Uploaded" }, { label: "Actions" }]} empty="No syllabus is available for your placement.">
         {syllabi.map((item) => <tr key={item.id}><td>{item.sessionName}</td><td>{item.className} · {item.sectionName}</td><td>{item.subjectName}</td><td>{item.fileName}</td><td>{new Date(item.uploadedAt).toLocaleDateString()}</td><td><Button type="button" size="sm" variant="outline" onClick={() => downloadAcademicDocument(token, "syllabus", item.id, item.fileName, true)}>Download</Button></td></tr>)}

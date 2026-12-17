@@ -405,7 +405,7 @@ export async function saveAdminTimetablePeriods(req, res) {
   res.json({ periods: saved });
 }
 
-async function validateWeeklySchedule({ session, schoolId, sessionId, classId, sectionId, entries }) {
+async function validateWeeklySchedule({ session, schoolId, sessionId, classId, sectionId, entries, requireSubjectAssignment = false }) {
   const academicSession = await AcademicSession.findOne({ id: sessionId, schoolId }, null, { session }).lean();
   if (!academicSession || academicSession.status === "closed") {
     throw new AppError(409, "SESSION_UNAVAILABLE", "Choose an open academic session.");
@@ -452,8 +452,8 @@ async function validateWeeklySchedule({ session, schoolId, sessionId, classId, s
     if (!teacherRole) throw new AppError(403, "TEACHER_ROLE_REQUIRED", "Selected staff member does not have the active Teacher role.");
     const assignment = await TeacherAssignment.exists({
       schoolId, academicSessionId: sessionId, classId, sectionId, staffIdentityId, isActive: true,
+      ...(requireSubjectAssignment ? { subjectId } : { $or: [{ subjectId }, { subjectId: null }] }),
       $and: [
-        { $or: [{ subjectId }, { subjectId: null }] },
         { $or: [{ startsOn: null }, { startsOn: { $lte: academicSession.endDate } }] },
         { $or: [{ endsOn: null }, { endsOn: { $gte: academicSession.startDate } }] },
       ],
@@ -480,9 +480,17 @@ async function validateWeeklySchedule({ session, schoolId, sessionId, classId, s
     const candidate = validated[index];
     for (const other of [...validated.slice(0, index), ...otherPublished]) {
       if (other.dayOfWeek !== candidate.dayOfWeek || other.startsAt >= candidate.endsAt || other.endsAt <= candidate.startsAt) continue;
-      if (other.sectionId === sectionId) throw new AppError(409, "SECTION_BOOKING_CONFLICT", "Section already has an overlapping period.");
-      if (other.staffIdentityId === candidate.staffIdentityId) throw new AppError(409, "TEACHER_BOOKING_CONFLICT", "Teacher is already booked in another class during this period.");
-      if (candidate.roomId && other.roomId === candidate.roomId) throw new AppError(409, "ROOM_BOOKING_CONFLICT", "Room is already booked during this period.");
+      const conflictSectionId = other.sectionId ?? sectionId;
+      const conflictClassId = other.classId ?? classId;
+      const [conflictClass, conflictSection] = await Promise.all([
+        SchoolClass.findOne({ id: conflictClassId, schoolId }, null, { session }).lean(),
+        Section.findOne({ id: conflictSectionId, schoolId, academicSessionId: sessionId }, null, { session }).lean(),
+      ]);
+      const period = periodById.get(other.periodId ?? candidate.periodId);
+      const place = `${conflictClass?.name ?? "Class"} · ${conflictSection?.name ?? "Section"}, ${period?.name ?? "period"} (${other.startsAt}–${other.endsAt})`;
+      if (other.sectionId === sectionId) throw new AppError(409, "SECTION_BOOKING_CONFLICT", `This section already has an assignment in ${place}.`);
+      if (other.staffIdentityId === candidate.staffIdentityId) throw new AppError(409, "TEACHER_BOOKING_CONFLICT", `Teacher is already booked in ${place}.`);
+      if (candidate.roomId && other.roomId === candidate.roomId) throw new AppError(409, "ROOM_BOOKING_CONFLICT", `Room is already booked in ${place}.`);
     }
   }
   return validated;
@@ -535,6 +543,181 @@ export async function publishAdminWeeklyTimetable(req, res) {
     const auditId = await nextId("audit_events", session);
     await AuditEvent.create([{ id: auditId, schoolId, actorUserId: req.actor.appUserId,
       action: "timetable.week_published", targetType: "timetable_section", targetId: sectionId,
+      metadata: { sessionId, classId, sectionId, entryCount: published.length }, createdAt: now }], { session });
+    return { entries: published, publishedAt: now };
+  });
+  res.json(result);
+}
+
+async function findClassTeacherScope({ schoolId, appUserId, sessionId, classId, sectionId, session = null }) {
+  const options = session ? { session } : undefined;
+  const academicSession = await AcademicSession.findOne({ id: sessionId, schoolId }, null, options).lean();
+  if (!academicSession || academicSession.status === "closed") {
+    throw new AppError(409, "SESSION_UNAVAILABLE", "Choose an open academic session.");
+  }
+  const staff = await StaffIdentity.findOne({ schoolId, appUserId, isActive: true }, null, options).lean();
+  if (!staff) throw new AppError(403, "CLASS_TEACHER_ASSIGNMENT_REQUIRED", "An active teacher identity is required.");
+  const assignment = await TeacherAssignment.findOne({
+    schoolId, staffIdentityId: staff.id, academicSessionId: sessionId, classId, sectionId,
+    subjectId: null, isActive: true,
+    $and: [
+      { $or: [{ startsOn: null }, { startsOn: { $lte: academicSession.endDate } }] },
+      { $or: [{ endsOn: null }, { endsOn: { $gte: academicSession.startDate } }] },
+    ],
+  }, null, options).lean();
+  if (!assignment) throw new AppError(403, "CLASS_TEACHER_ASSIGNMENT_REQUIRED", "Only the assigned Class Teacher can manage this section's timetable.");
+  return { staff, academicSession, assignment };
+}
+
+export async function getTeacherWeeklyTimetableContext(req, res) {
+  const schoolId = req.actor.schoolId;
+  const sessionId = assertNonEmpty(String(req.query?.academicSessionId ?? ""), "academicSessionId");
+  const academicSession = await AcademicSession.findOne({ id: sessionId, schoolId }).lean();
+  if (!academicSession || academicSession.status === "closed") throw new AppError(404, "SESSION_NOT_FOUND", "Open academic session not found.");
+  const ownStaff = await StaffIdentity.findOne({ schoolId, appUserId: req.actor.appUserId, isActive: true }).lean();
+  if (!ownStaff) throw new AppError(403, "CLASS_TEACHER_ASSIGNMENT_REQUIRED", "An active teacher identity is required.");
+  const classTeacherAssignments = await TeacherAssignment.find({
+    schoolId, staffIdentityId: ownStaff.id, academicSessionId: sessionId, subjectId: null, isActive: true,
+    $and: [
+      { $or: [{ startsOn: null }, { startsOn: { $lte: academicSession.endDate } }] },
+      { $or: [{ endsOn: null }, { endsOn: { $gte: academicSession.startDate } }] },
+    ],
+  }).lean();
+  const sectionIds = [...new Set(classTeacherAssignments.map((item) => item.sectionId))];
+  const classIds = [...new Set(classTeacherAssignments.map((item) => item.classId))];
+  if (!sectionIds.length) return res.json({ classes: [], sections: [], classTeacherSections: [], subjects: [], classSubjects: [], staff: [], assignments: [], rooms: [], periods: [], publishedEntries: [] });
+
+  const [classes, sections, allClasses, allSections, classSubjects, rooms, periods, allStaff, grants, allAssignments, publishedEntries] = await Promise.all([
+    SchoolClass.find({ schoolId, id: { $in: classIds } }).lean(),
+    Section.find({ schoolId, academicSessionId: sessionId, id: { $in: sectionIds } }).lean(),
+    SchoolClass.find({ schoolId }).lean(),
+    Section.find({ schoolId, academicSessionId: sessionId }).lean(),
+    ClassSubject.find({ schoolId, academicSessionId: sessionId, classId: { $in: classIds }, isActive: { $ne: false } }).lean(),
+    Room.find({ schoolId }).sort({ name: 1 }).lean(),
+    TimetablePeriod.find({ schoolId, sessionId, isActive: true }).sort({ sortOrder: 1 }).lean(),
+    StaffIdentity.find({ schoolId, isActive: true }).lean(),
+    RoleGrant.find({ schoolId, role: "teacher" }).lean(),
+    TeacherAssignment.find({ schoolId, academicSessionId: sessionId, isActive: true,
+      $and: [
+        { $or: [{ startsOn: null }, { startsOn: { $lte: academicSession.endDate } }] },
+        { $or: [{ endsOn: null }, { endsOn: { $gte: academicSession.startDate } }] },
+      ],
+    }).lean(),
+    TimetableEntry.find({ schoolId, sessionId, isActive: true }).sort({ dayOfWeek: 1, startsAt: 1 }).lean(),
+  ]);
+  const classById = new Map(allClasses.map((item) => [item.id, item]));
+  const sectionById = new Map(allSections.map((item) => [item.id, item]));
+  const roleUserIds = [...new Set(grants.map((item) => item.appUserId))];
+  const users = await AppUser.find({ schoolId, id: { $in: roleUserIds }, isActive: true }).lean();
+  const userById = new Map(users.map((item) => [item.id, item]));
+  const staff = allStaff.filter((item) => userById.has(item.appUserId)).map((item) => ({
+    ...item, fullName: userById.get(item.appUserId)?.fullName ?? "", roles: ["teacher"], isAccountActive: true,
+  }));
+  const teacherIds = new Set(staff.map((item) => item.id));
+  const assignments = allAssignments.filter((item) => teacherIds.has(item.staffIdentityId)).map((item) => ({
+    ...item,
+    className: classById.get(item.classId)?.name ?? "",
+    sectionName: sectionById.get(item.sectionId)?.name ?? "",
+  }));
+  const subjectIds = [...new Set(classSubjects.map((item) => item.subjectId))];
+  const [subjects, publishedSubjects, publishedStaff, publishedRooms] = await Promise.all([
+    Subject.find({ schoolId, id: { $in: subjectIds } }).lean(),
+    Subject.find({ schoolId, id: { $in: [...new Set(publishedEntries.map((item) => item.subjectId))] } }).lean(),
+    StaffIdentity.find({ schoolId, id: { $in: [...new Set(publishedEntries.map((item) => item.staffIdentityId))] } }).lean(),
+    Room.find({ schoolId, id: { $in: [...new Set(publishedEntries.map((item) => item.roomId).filter(Boolean))] } }).lean(),
+  ]);
+  const publishedUserIds = [...new Set(publishedStaff.map((item) => item.appUserId))];
+  const publishedUsers = await AppUser.find({ schoolId, id: { $in: publishedUserIds } }).lean();
+  const subjectById = new Map([...subjects, ...publishedSubjects].map((item) => [item.id, item]));
+  const staffById = new Map(publishedStaff.map((item) => [item.id, item]));
+  const publishedUserById = new Map(publishedUsers.map((item) => [item.id, item]));
+  const roomById = new Map(publishedRooms.map((item) => [item.id, item]));
+  res.json({
+    classes,
+    sections: sections.map((section) => ({ ...section, sessionId: section.academicSessionId, className: classById.get(section.classId)?.name ?? "" })),
+    classTeacherSections: classTeacherAssignments.map((item) => ({ ...item, id: item.sectionId, sessionId: item.academicSessionId,
+      className: classById.get(item.classId)?.name ?? "", name: sectionById.get(item.sectionId)?.name ?? "" })),
+    subjects,
+    classSubjects: classIds.map((classId) => ({ academicSessionId: sessionId, classId,
+      subjectIds: classSubjects.filter((item) => item.classId === classId).map((item) => item.subjectId) })),
+    staff,
+    assignments,
+    rooms,
+    periods,
+    publishedEntries: publishedEntries.map((entry) => ({ ...entry,
+      className: classById.get(entry.classId)?.name ?? "",
+      sectionName: sectionById.get(entry.sectionId)?.name ?? "",
+      subjectName: subjectById.get(entry.subjectId)?.name ?? "",
+      teacherName: publishedUserById.get(staffById.get(entry.staffIdentityId)?.appUserId)?.fullName ?? "",
+      roomName: roomById.get(entry.roomId)?.name ?? "",
+    })),
+  });
+}
+
+export async function getTeacherWeeklyTimetable(req, res) {
+  const schoolId = req.actor.schoolId;
+  const sessionId = assertNonEmpty(String(req.query?.academicSessionId ?? ""), "academicSessionId");
+  const sectionId = assertNonEmpty(String(req.query?.sectionId ?? ""), "sectionId");
+  const section = await Section.findOne({ id: sectionId, schoolId, academicSessionId: sessionId }).lean();
+  if (!section) throw new AppError(404, "SECTION_NOT_FOUND", "Section not found in this academic session.");
+  await findClassTeacherScope({ schoolId, appUserId: req.actor.appUserId, sessionId, classId: section.classId, sectionId });
+  const [entries, draft, periods] = await Promise.all([
+    TimetableEntry.find({ schoolId, sessionId, sectionId, isActive: true }).sort({ dayOfWeek: 1, startsAt: 1 }).lean(),
+    TimetableDraft.findOne({ schoolId, sessionId, sectionId }).lean(),
+    TimetablePeriod.find({ schoolId, sessionId, isActive: true }).sort({ sortOrder: 1 }).lean(),
+  ]);
+  res.json({ section, entries, periods, draft: draft?.status === "draft" ? draft : null });
+}
+
+export async function saveTeacherWeeklyTimetableDraft(req, res) {
+  const schoolId = req.actor.schoolId;
+  const sessionId = assertNonEmpty(String(req.body?.academicSessionId ?? ""), "academicSessionId");
+  const classId = assertNonEmpty(String(req.body?.classId ?? ""), "classId");
+  const sectionId = assertNonEmpty(String(req.body?.sectionId ?? ""), "sectionId");
+  if (!Array.isArray(req.body?.entries)) throw new AppError(400, "VALIDATION_ERROR", "entries must be an array.");
+  const draft = await withMongoTransaction(async (session) => {
+    await findClassTeacherScope({ schoolId, appUserId: req.actor.appUserId, sessionId, classId, sectionId, session });
+    const entries = await validateWeeklySchedule({ session, schoolId, sessionId, classId, sectionId, entries: req.body.entries, requireSubjectAssignment: true });
+    const now = new Date();
+    const current = await TimetableDraft.findOne({ schoolId, sessionId, sectionId }, null, { session }).lean();
+    const id = current?.id ?? await nextId("timetable_drafts", session);
+    const saved = await TimetableDraft.findOneAndUpdate(
+      { schoolId, sessionId, sectionId },
+      { $set: { id, classId, entries, status: "draft", updatedBy: req.actor.appUserId, updatedAt: now },
+        $setOnInsert: { createdAt: now, publishedAt: null } },
+      { session, upsert: true, returnDocument: "after", runValidators: true },
+    ).lean();
+    const auditId = await nextId("audit_events", session);
+    await AuditEvent.create([{ id: auditId, schoolId, actorUserId: req.actor.appUserId,
+      action: "timetable.class_teacher_draft_saved", targetType: "timetable_draft", targetId: id,
+      metadata: { sessionId, classId, sectionId, entryCount: entries.length }, createdAt: now }], { session });
+    return saved;
+  });
+  res.json({ draft });
+}
+
+export async function publishTeacherWeeklyTimetable(req, res) {
+  const schoolId = req.actor.schoolId;
+  const sessionId = assertNonEmpty(String(req.body?.academicSessionId ?? ""), "academicSessionId");
+  const classId = assertNonEmpty(String(req.body?.classId ?? ""), "classId");
+  const sectionId = assertNonEmpty(String(req.body?.sectionId ?? ""), "sectionId");
+  const result = await withMongoTransaction(async (session) => {
+    await findClassTeacherScope({ schoolId, appUserId: req.actor.appUserId, sessionId, classId, sectionId, session });
+    const draft = await TimetableDraft.findOne({ schoolId, sessionId, classId, sectionId, status: "draft" }, null, { session }).lean();
+    if (!draft) throw new AppError(404, "TIMETABLE_DRAFT_NOT_FOUND", "Save a timetable draft before publishing.");
+    const entries = await validateWeeklySchedule({ session, schoolId, sessionId, classId, sectionId, entries: draft.entries, requireSubjectAssignment: true });
+    const now = new Date();
+    await TimetableEntry.updateMany({ schoolId, sessionId, sectionId, isActive: true }, { $set: { isActive: false, updatedAt: now } }, { session });
+    const published = [];
+    for (const entry of entries) {
+      const id = await nextId("timetable_entries", session);
+      const [saved] = await TimetableEntry.create([{ id, schoolId, sessionId, classId, sectionId, ...entry, isActive: true, createdAt: now, updatedAt: now }], { session });
+      published.push(saved.toObject());
+    }
+    await TimetableDraft.updateOne({ id: draft.id, schoolId }, { $set: { status: "published", publishedAt: now, updatedAt: now, updatedBy: req.actor.appUserId } }, { session });
+    const auditId = await nextId("audit_events", session);
+    await AuditEvent.create([{ id: auditId, schoolId, actorUserId: req.actor.appUserId,
+      action: "timetable.class_teacher_week_published", targetType: "timetable_section", targetId: sectionId,
       metadata: { sessionId, classId, sectionId, entryCount: published.length }, createdAt: now }], { session });
     return { entries: published, publishedAt: now };
   });
@@ -880,13 +1063,81 @@ export async function listTeacherTimetable(req, res) {
   if (req.query?.academicSessionId) filter.sessionId = String(req.query.academicSessionId).trim();
   const entries = await TimetableEntry.find(filter).sort({ dayOfWeek: 1, startsAt: 1 }).lean();
 
-  const subFilter = { schoolId, substituteStaffIdentityId: staff.id, revokedAt: null };
+  const subFilter = {
+    schoolId,
+    revokedAt: null,
+    $or: [
+      { substituteStaffIdentityId: staff.id },
+      { timetableEntryId: { $in: entries.map((item) => item.id) } },
+    ],
+  };
   if (req.query?.date) subFilter.substitutionDate = assertDate(req.query.date, "date");
   const substitutions = await TimetableSubstitution.find(subFilter)
     .sort({ substitutionDate: 1 })
     .lean();
-
-  res.json({ entries, substitutions });
+  const substitutedEntries = await TimetableEntry.find({
+    schoolId,
+    id: { $in: substitutions.map((item) => item.timetableEntryId) },
+  }).lean();
+  const relatedEntries = [...entries, ...substitutedEntries];
+  const sessionIds = [...new Set([...relatedEntries.map((item) => item.sessionId), ...substitutions.map((item) => item.sessionId)])];
+  const classIds = [...new Set(relatedEntries.map((item) => item.classId))];
+  const sectionIds = [...new Set(relatedEntries.map((item) => item.sectionId))];
+  const subjectIds = [...new Set(relatedEntries.map((item) => item.subjectId))];
+  const staffIds = [...new Set([...entries.map((item) => item.staffIdentityId), ...substitutions.flatMap((item) => [item.originalStaffIdentityId, item.substituteStaffIdentityId])])];
+  const roomIds = [...new Set(entries.map((item) => item.roomId).filter(Boolean))];
+  const [sessions, classes, sections, subjects, staffRows, rooms, teacherAssignments] = await Promise.all([
+    AcademicSession.find({ schoolId, id: { $in: sessionIds } }).lean(),
+    SchoolClass.find({ schoolId, id: { $in: classIds } }).lean(),
+    Section.find({ schoolId, id: { $in: sectionIds } }).lean(),
+    Subject.find({ schoolId, id: { $in: subjectIds } }).lean(),
+    StaffIdentity.find({ schoolId, id: { $in: staffIds } }).lean(),
+    Room.find({ schoolId, id: { $in: roomIds } }).lean(),
+    TeacherAssignment.find({ schoolId, staffIdentityId: staff.id, isActive: true, academicSessionId: { $in: sessionIds } }).lean(),
+  ]);
+  const userIds = [...new Set(staffRows.map((item) => item.appUserId))];
+  const users = await AppUser.find({ schoolId, id: { $in: userIds } }).lean();
+  const byId = (rows) => new Map(rows.map((item) => [item.id, item]));
+  const sessionById = byId(sessions);
+  const classById = byId(classes);
+  const sectionById = byId(sections);
+  const subjectById = byId(subjects);
+  const staffById = byId(staffRows);
+  const roomById = byId(rooms);
+  const assignmentBySchedule = new Map(teacherAssignments.map((item) => [`${item.academicSessionId}:${item.classId}:${item.sectionId}:${item.subjectId}`, item]));
+  const userById = byId(users);
+  const displayTeacher = (staffIdentityId) => userById.get(staffById.get(staffIdentityId)?.appUserId)?.fullName ?? "";
+  const decorate = (item) => ({
+    ...item,
+    academicSessionId: item.sessionId,
+    sessionName: sessionById.get(item.sessionId)?.name ?? "",
+    className: classById.get(item.classId)?.name ?? "",
+    sectionName: sectionById.get(item.sectionId)?.name ?? "",
+    subjectName: subjectById.get(item.subjectId)?.name ?? "",
+    teacherName: displayTeacher(item.staffIdentityId),
+    roomName: roomById.get(item.roomId)?.name ?? "",
+    teacherAssignmentId: assignmentBySchedule.get(`${item.sessionId}:${item.classId}:${item.sectionId}:${item.subjectId}`)?.id ?? null,
+  });
+  const entryById = new Map(relatedEntries.map((item) => [item.id, item]));
+  res.json({
+    entries: entries.map(decorate),
+    substitutions: substitutions.map((item) => {
+      const entry = entryById.get(item.timetableEntryId) ?? {};
+      return {
+        ...item,
+        sessionId: item.sessionId,
+        classId: entry.classId ?? "",
+        sectionId: entry.sectionId ?? "",
+        subjectId: entry.subjectId ?? "",
+        className: classById.get(entry.classId)?.name ?? "",
+        sectionName: sectionById.get(entry.sectionId)?.name ?? "",
+        subjectName: subjectById.get(entry.subjectId)?.name ?? "",
+        originalTeacherName: displayTeacher(item.originalStaffIdentityId),
+        substituteTeacherName: displayTeacher(item.substituteStaffIdentityId),
+        status: item.revokedAt ? "revoked" : "approved",
+      };
+    }),
+  });
 }
 
 export async function listTeacherLessonPlans(req, res) {
@@ -901,7 +1152,30 @@ export async function listTeacherLessonPlans(req, res) {
   const filter = { schoolId, staffIdentityId: staff.id };
   if (req.query?.date) filter.lessonDate = assertDate(req.query.date, "date");
   const plans = await LessonPlan.find(filter).sort({ lessonDate: -1, id: -1 }).lean();
-  res.json({ plans });
+  const [sessions, classes, sections, subjects, assignments] = await Promise.all([
+    AcademicSession.find({ schoolId, id: { $in: [...new Set(plans.map((item) => item.sessionId))] } }).lean(),
+    SchoolClass.find({ schoolId, id: { $in: [...new Set(plans.map((item) => item.classId))] } }).lean(),
+    Section.find({ schoolId, id: { $in: [...new Set(plans.map((item) => item.sectionId))] } }).lean(),
+    Subject.find({ schoolId, id: { $in: [...new Set(plans.map((item) => item.subjectId))] } }).lean(),
+    TeacherAssignment.find({ schoolId, staffIdentityId: staff.id, isActive: true, academicSessionId: { $in: [...new Set(plans.map((item) => item.sessionId))] } }).lean(),
+  ]);
+  const byId = (rows) => new Map(rows.map((item) => [item.id, item]));
+  const sessionById = byId(sessions);
+  const classById = byId(classes);
+  const sectionById = byId(sections);
+  const subjectById = byId(subjects);
+  const assignmentBySchedule = new Map(assignments.map((item) => [`${item.academicSessionId}:${item.classId}:${item.sectionId}:${item.subjectId}`, item]));
+  res.json({ plans: plans.map((plan) => ({
+    ...plan,
+    academicSessionId: plan.sessionId,
+    sessionName: sessionById.get(plan.sessionId)?.name ?? "",
+    className: classById.get(plan.classId)?.name ?? "",
+    sectionName: sectionById.get(plan.sectionId)?.name ?? "",
+    subjectName: subjectById.get(plan.subjectId)?.name ?? "",
+    teacherAssignmentId: assignmentBySchedule.get(`${plan.sessionId}:${plan.classId}:${plan.sectionId}:${plan.subjectId}`)?.id ?? null,
+    content: plan.summary ?? "",
+    canEdit: true,
+  })) });
 }
 
 export async function saveTeacherLessonPlan(req, res) {
@@ -1081,6 +1355,61 @@ async function resolveStudentPlacementForIdentity(subject) {
   if (!placement) return null;
 
   return { access, enrolment, placement };
+}
+
+export async function listStudentTimetable(req, res) {
+  const resolved = await resolveStudentPlacementForIdentity(req.identity?.subject);
+  const today = schoolDay();
+  if (!resolved || resolved.placement.startsOn > today ||
+      resolved.enrolment.academicSessionId !== resolved.placement.sessionId ||
+      resolved.enrolment.classId !== resolved.placement.classId ||
+      resolved.enrolment.sectionId !== resolved.placement.sectionId) {
+    return res.json({ entries: [], periods: [], section: null });
+  }
+  const { access, placement } = resolved;
+  const academicSession = await AcademicSession.findOne({
+    id: placement.sessionId,
+    schoolId: access.schoolId,
+    status: { $ne: "closed" },
+    startDate: { $lte: today },
+    endDate: { $gte: today },
+  }).lean();
+  if (!academicSession) return res.json({ entries: [], periods: [], section: null });
+
+  const [section, periods, records] = await Promise.all([
+    Section.findOne({ id: placement.sectionId, schoolId: access.schoolId, classId: placement.classId, academicSessionId: placement.sessionId }).lean(),
+    TimetablePeriod.find({ schoolId: access.schoolId, sessionId: placement.sessionId, isActive: true }).sort({ sortOrder: 1 }).lean(),
+    TimetableEntry.find({ schoolId: access.schoolId, sessionId: placement.sessionId, classId: placement.classId, sectionId: placement.sectionId, isActive: true }).sort({ dayOfWeek: 1, startsAt: 1 }).lean(),
+  ]);
+  if (!section) return res.json({ entries: [], periods, section: null });
+  const [schoolClass, subjects, staff, rooms] = await Promise.all([
+    SchoolClass.findOne({ id: placement.classId, schoolId: access.schoolId }).lean(),
+    Subject.find({ schoolId: access.schoolId, id: { $in: [...new Set(records.map((entry) => entry.subjectId))] } }).lean(),
+    StaffIdentity.find({ schoolId: access.schoolId, id: { $in: [...new Set(records.map((entry) => entry.staffIdentityId))] } }).lean(),
+    Room.find({ schoolId: access.schoolId, id: { $in: [...new Set(records.map((entry) => entry.roomId).filter(Boolean))] } }).lean(),
+  ]);
+  const users = await AppUser.find({ schoolId: access.schoolId, id: { $in: staff.map((item) => item.appUserId) } }).lean();
+  const nameMap = (items) => new Map(items.map((item) => [item.id, item]));
+  const subjectById = nameMap(subjects);
+  const staffById = nameMap(staff);
+  const roomById = nameMap(rooms);
+  const userById = nameMap(users);
+  const periodById = nameMap(periods);
+  res.json({
+    section: { id: section.id, name: section.name, classId: placement.classId, className: schoolClass?.name ?? "", academicSessionId: academicSession.id, sessionName: academicSession.name },
+    periods,
+    entries: records.map((entry) => ({
+      id: entry.id,
+      periodId: entry.periodId,
+      periodName: periodById.get(entry.periodId)?.name ?? "",
+      dayOfWeek: entry.dayOfWeek,
+      startsAt: entry.startsAt,
+      endsAt: entry.endsAt,
+      subjectName: subjectById.get(entry.subjectId)?.name ?? "",
+      teacherName: userById.get(staffById.get(entry.staffIdentityId)?.appUserId)?.fullName ?? "",
+      roomName: roomById.get(entry.roomId)?.name ?? "",
+    })),
+  });
 }
 
 export async function listStudentLessonMaterials(req, res) {

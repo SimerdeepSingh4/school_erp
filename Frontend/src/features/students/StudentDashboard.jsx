@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Bell, BookOpen, CalendarDays, ClipboardCheck, LogOut, RefreshCw } from "lucide-react";
 import { apiRequest } from "@/api/client.js";
+import { TimetablePage } from "@/features/timetable/TimetablePage.jsx";
 import { SchoolBrandMark } from "@/components/common/SchoolBrandMark.jsx";
 import { Button } from "@/components/ui/button.jsx";
 import { DataState, Panel, StatusPill } from "@/components/ui/workspace.jsx";
@@ -22,6 +23,7 @@ export default function StudentDashboard({ token, onSignOut }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   const [refresh, setRefresh] = useState(0);
+  const [showTimetable, setShowTimetable] = useState(false);
   function reload() {
     setData(null);
     setError("");
@@ -52,13 +54,15 @@ export default function StudentDashboard({ token, onSignOut }) {
       </header>
       <main className="mx-auto grid max-w-6xl gap-5 px-4 py-6 sm:px-8 sm:py-9">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-2xl font-bold tracking-tight">Student dashboard</h1>
+          <h1 className="text-2xl font-bold tracking-tight">{showTimetable ? "My timetable" : "Student dashboard"}</h1>
+          {showTimetable && <Button type="button" variant="outline" onClick={() => setShowTimetable(false)}>Back to dashboard</Button>}
           <Button type="button" variant="outline" onClick={reload} disabled={!data && !error}>
             <RefreshCw size={16} /> Refresh
           </Button>
         </div>
+        {showTimetable && <TimetablePage token={token} role="student" />}
         {error ? <DataState kind="error" onRetry={reload}>{error}</DataState> :
-          !data ? <DataState kind="loading">Loading your school records…</DataState> : (
+          showTimetable ? null : !data ? <DataState kind="loading">Loading your school records…</DataState> : (
           <>
             <section aria-label="Current enrolment" className="flex flex-wrap items-end justify-between gap-4 rounded-xl bg-rail px-5 py-6 text-rail-foreground sm:px-7">
               <div>
@@ -70,6 +74,7 @@ export default function StudentDashboard({ token, onSignOut }) {
             </section>
             <div className="grid items-start gap-5 md:grid-cols-2">
               <DashboardPanel title="Timetable" icon={CalendarDays} detail="Today and the next six days">
+                <div className="px-5 pt-4"><Button type="button" variant="outline" onClick={() => setShowTimetable(true)}>View full timetable</Button></div>
                 {data.timetable.length ? <ul className="divide-y divide-border">
                   {data.timetable.map((period) => <li key={period.id} className="px-5 py-3">
                     <p className="text-xs font-semibold text-muted-foreground">{formatDay(period.date)} · {period.startsAt}–{period.endsAt}</p>
