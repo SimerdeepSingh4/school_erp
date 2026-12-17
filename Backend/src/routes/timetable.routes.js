@@ -11,8 +11,12 @@ import {
   listAdminTimetable,
   listStudentLessonMaterials,
   listStudentSyllabi,
-  listTeacherSyllabi,
+  listStudentTimetable,
+  listTeacherLessonMaterials,
+  listTeacherLessonPlanHistory,
   listTeacherLessonPlans,
+  listTeacherSyllabi,
+  getTeacherSyllabusHistory,
   listTeacherTimetable,
   removeAdminTimetableEntry,
   revokeAdminSubstitution,
@@ -22,17 +26,18 @@ import {
   publishAdminWeeklyTimetable,
   saveTeacherLessonPlan,
   setAdminSyllabusActive,
-  getTeacherSyllabusHistory,
-  uploadTeacherSyllabus,
   uploadTeacherLessonMaterial,
+  uploadTeacherSyllabus,
 } from "../controllers/timetable.controller.js";
 
 export function createMongoTimetableRouter({ requireAuth, identityAuth }) {
   const router = Router();
 
-  router.get("/student/materials", identityAuth, listStudentLessonMaterials);
-  router.get("/student/materials/:materialId/download", identityAuth, downloadLessonMaterial);
+  router.get("/student/entries", identityAuth, listStudentTimetable);
   router.get("/student/syllabi", identityAuth, listStudentSyllabi);
+  router.get("/student/syllabi/:syllabusId/download", identityAuth, downloadSyllabus);
+  router.get(["/student/materials", "/student/lesson-materials"], identityAuth, listStudentLessonMaterials);
+  router.get("/student/lesson-materials/:materialId/download", identityAuth, downloadLessonMaterial);
 
   router.use(requireAuth);
   router.get("/admin/periods", requireRole("admin", "principal"), listAdminTimetablePeriods);
@@ -58,13 +63,21 @@ export function createMongoTimetableRouter({ requireAuth, identityAuth }) {
   router.get("/teacher/entries", requireRole("teacher"), listTeacherTimetable);
   router.get("/teacher/syllabi", requireRole("teacher"), listTeacherSyllabi);
   router.get("/teacher/syllabi/:teacherAssignmentId/history", requireRole("teacher"), getTeacherSyllabusHistory);
-  router.post("/teacher/syllabi/:teacherAssignmentId", requireRole("teacher"), express.raw({ type: "application/pdf", limit: "10mb" }), uploadTeacherSyllabus);
+  router.post(
+    "/teacher/syllabi/:teacherAssignmentId",
+    requireRole("teacher"),
+    express.raw({ type: "application/pdf", limit: "10mb" }),
+    uploadTeacherSyllabus,
+  );
   router.get("/teacher/lesson-plans", requireRole("teacher"), listTeacherLessonPlans);
   router.post("/teacher/lesson-plans", requireRole("teacher"), saveTeacherLessonPlan);
   router.put("/teacher/lesson-plans/:planId", requireRole("teacher"), saveTeacherLessonPlan);
+  router.get("/teacher/lesson-plans/:planId/history", requireRole("teacher"), listTeacherLessonPlanHistory);
+  router.get("/teacher/lesson-plans/:planId/materials", requireRole("teacher"), listTeacherLessonMaterials);
+  router.post("/teacher/lesson-plans/:planId/materials", requireRole("teacher"), uploadTeacherLessonMaterial);
   router.post("/teacher/materials", requireRole("teacher"), uploadTeacherLessonMaterial);
   router.get("/syllabi/:syllabusId/download", downloadSyllabus);
-  router.get("/materials/:materialId/download", downloadLessonMaterial);
+  router.get(["/materials/:materialId/download", "/lesson-materials/:materialId/download"], downloadLessonMaterial);
 
   return router;
 }

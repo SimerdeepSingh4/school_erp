@@ -263,25 +263,51 @@ export async function listStudentSyllabi(req, res) {
 
 export async function downloadSyllabus(req, res) {
   const syllabusId = assertNonEmpty(String(req.params?.syllabusId ?? ""), "syllabusId");
-  const syllabus = await TeacherSyllabus.findOne({ id: syllabusId, schoolId: req.actor.schoolId }).lean();
+  const identityResolved = req.identity?.subject
+    ? await resolveStudentPlacementForIdentity(req.identity.subject)
+    : null;
+  if (req.identity && !identityResolved) {
+    throw new AppError(403, "SYLLABUS_FORBIDDEN", "An active student placement is required.");
+  }
+  const schoolId = req.actor?.schoolId ?? identityResolved?.access.schoolId;
+  const syllabus = await TeacherSyllabus.findOne({ id: syllabusId, schoolId }).lean();
   if (!syllabus) throw new AppError(404, "SYLLABUS_NOT_FOUND", "Syllabus not found.");
-  const roles = req.actor.roles ?? [];
-  if (roles.includes("admin") || roles.includes("principal")) {
-    // School administrators are scoped by the school-bound lookup above.
-  } else if (roles.includes("teacher")) {
-    const staff = await StaffIdentity.findOne({ schoolId: req.actor.schoolId, appUserId: req.actor.appUserId, id: syllabus.staffIdentityId, isActive: true }).lean();
-    const { assignment } = await findCurrentTeacherAssignment({ schoolId: req.actor.schoolId, appUserId: req.actor.appUserId, teacherAssignmentId: syllabus.teacherAssignmentId });
-    if (!staff || assignment.id !== syllabus.teacherAssignmentId) throw new AppError(403, "SYLLABUS_FORBIDDEN", "You are not currently assigned to this syllabus.");
-  } else if (roles.includes("student")) {
-    const resolved = await resolveStudentPlacementForIdentity(req.actor.authUserId);
+  if (req.identity) {
     const today = schoolDay();
-    const academicSession = resolved && await AcademicSession.findOne({ id: syllabus.academicSessionId, schoolId: syllabus.schoolId, status: { $ne: "closed" }, startDate: { $lte: today }, endDate: { $gte: today } }).lean();
-    const eligible = resolved && syllabus.isActive && academicSession && resolved.access.schoolId === syllabus.schoolId &&
-      resolved.placement.startsOn <= today && resolved.placement.sessionId === syllabus.academicSessionId &&
-      resolved.placement.classId === syllabus.classId && resolved.placement.sectionId === syllabus.sectionId && syllabus.uploadedAt <= new Date();
+    const academicSession = await AcademicSession.findOne({
+      id: syllabus.academicSessionId,
+      schoolId,
+      status: { $ne: "closed" },
+      startDate: { $lte: today },
+      endDate: { $gte: today },
+    }).lean();
+    const eligible = syllabus.isActive && academicSession &&
+      identityResolved.placement.startsOn <= today &&
+      identityResolved.placement.sessionId === syllabus.academicSessionId &&
+      identityResolved.placement.classId === syllabus.classId &&
+      identityResolved.placement.sectionId === syllabus.sectionId &&
+      syllabus.uploadedAt <= new Date();
     if (!eligible) throw new AppError(403, "SYLLABUS_FORBIDDEN", "You are not eligible to access this syllabus.");
-  } else {
-    throw new AppError(403, "SYLLABUS_FORBIDDEN", "Your role cannot access this syllabus.");
+  }
+  if (!req.identity) {
+    const roles = req.actor.roles ?? [];
+    if (roles.includes("admin") || roles.includes("principal")) {
+      // School administrators are scoped by the school-bound lookup above.
+    } else if (roles.includes("teacher")) {
+      const staff = await StaffIdentity.findOne({ schoolId: req.actor.schoolId, appUserId: req.actor.appUserId, id: syllabus.staffIdentityId, isActive: true }).lean();
+      const { assignment } = await findCurrentTeacherAssignment({ schoolId: req.actor.schoolId, appUserId: req.actor.appUserId, teacherAssignmentId: syllabus.teacherAssignmentId });
+      if (!staff || assignment.id !== syllabus.teacherAssignmentId) throw new AppError(403, "SYLLABUS_FORBIDDEN", "You are not currently assigned to this syllabus.");
+    } else if (roles.includes("student")) {
+      const resolved = await resolveStudentPlacementForIdentity(req.actor.authUserId);
+      const today = schoolDay();
+      const academicSession = resolved && await AcademicSession.findOne({ id: syllabus.academicSessionId, schoolId: syllabus.schoolId, status: { $ne: "closed" }, startDate: { $lte: today }, endDate: { $gte: today } }).lean();
+      const eligible = resolved && syllabus.isActive && academicSession && resolved.access.schoolId === syllabus.schoolId &&
+        resolved.placement.startsOn <= today && resolved.placement.sessionId === syllabus.academicSessionId &&
+        resolved.placement.classId === syllabus.classId && resolved.placement.sectionId === syllabus.sectionId && syllabus.uploadedAt <= new Date();
+      if (!eligible) throw new AppError(403, "SYLLABUS_FORBIDDEN", "You are not eligible to access this syllabus.");
+    } else {
+      throw new AppError(403, "SYLLABUS_FORBIDDEN", "Your role cannot access this syllabus.");
+    }
   }
   const { bytes } = await downloadObject(syllabus.objectKey);
   const safeName = syllabus.fileName.replace(/[\r\n"\\]/g, "_");
@@ -1109,4 +1135,32 @@ export async function downloadLessonMaterial(req, res) {
   res.setHeader("Content-Disposition", `attachment; filename="${material.fileName}"`);
   res.setHeader("Cache-Control", "private, no-store");
   res.status(200).send(bytes);
+}
+
+export async function listStudentTimetable(req, res) {
+  const subject = req.identity?.subject ?? req.actor?.authSubject;
+  const resolved = await resolveStudentPlacementForIdentity(subject);
+  if (!resolved) return res.json({ entries: [] });
+  const entries = await TimetableEntry.find({
+    schoolId: resolved.access.schoolId,
+    sessionId: resolved.placement.sessionId,
+    sectionId: resolved.placement.sectionId,
+    isActive: true,
+  })
+    .sort({ dayOfWeek: 1, startsAt: 1 })
+    .lean();
+  res.json({ entries });
+}
+
+export async function listTeacherLessonPlanHistory(req, res) {
+  const planId = assertNonEmpty(String(req.params?.planId ?? ""), "planId");
+  const plan = await LessonPlan.findOne({ id: planId, schoolId: req.actor.schoolId }).lean();
+  res.json({ history: plan ? [plan] : [] });
+}
+
+export async function listTeacherLessonMaterials(req, res) {
+  const filter = { schoolId: req.actor.schoolId };
+  if (req.params?.planId) filter.lessonPlanId = String(req.params.planId).trim();
+  const materials = await LessonMaterial.find(filter).sort({ createdAt: -1 }).lean();
+  res.json({ materials });
 }

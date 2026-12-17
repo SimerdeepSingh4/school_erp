@@ -1,6 +1,13 @@
 import { Router } from "express";
 import { requireRole } from "../middleware/requireRole.js";
 import { requireAction } from "../middleware/departmentAccess.js";
+import { submitAdminAttendance, submitTeacherAttendance } from "../controllers/attendance.controller.js";
+import {
+  createGuardianLink,
+  createStudentAccess,
+  revokeGuardianLink,
+  revokeStudentAccess,
+} from "../controllers/students.controller.js";
 import {
   createCalendarEvent,
   createLibraryCopy,
@@ -9,6 +16,8 @@ import {
   issueCertificate,
   issueLibraryLoan,
   listCalendarEvents,
+  sectionReport,
+  removeCalendarEvent,
   listLibraryCopies,
   listStudentCertificates,
   returnLibraryLoan,
@@ -44,10 +53,53 @@ export function createMongoServicesRouter({ requireAuth }) {
     listStudentCertificates,
   );
 
+  router.get("/reports", requireRole("admin", "principal"), sectionReport);
+  router.delete("/calendar/:id", requireRole("admin"), removeCalendarEvent);
   router.get("/calendar", requireRole("admin", "principal", "teacher"), listCalendarEvents);
   router.post("/calendar", requireRole("admin"), createCalendarEvent);
 
   router.get("/dashboard", requireRole("admin", "principal"), getManagementDashboard);
+
+  router.post("/register", requireRole("teacher", "admin", "principal"), (req, res, next) => {
+    const b = req.body ?? {};
+    req.body = {
+      academicSessionId: b.sessionId ?? b.academicSessionId,
+      sectionId: b.sectionId,
+      date: b.date,
+      expectedRevision: b.revision ?? b.expectedRevision,
+      operationKey: b.operationId ?? b.operationKey,
+      records: b.marks ?? b.records,
+      reason: b.reason,
+    };
+    return req.actor.roles.includes("teacher")
+      ? submitTeacherAttendance(req, res, next)
+      : submitAdminAttendance(req, res, next);
+  });
+
+  router.post(
+    "/students/:studentId/access",
+    requireRole("admin", "principal", "admissions", "registrar"),
+    requireAction("students.access"),
+    createStudentAccess,
+  );
+  router.delete(
+    "/students/:studentId/access",
+    requireRole("admin", "principal", "admissions", "registrar"),
+    requireAction("students.access"),
+    revokeStudentAccess,
+  );
+  router.post(
+    "/students/:studentId/guardians",
+    requireRole("admin", "principal", "admissions", "registrar"),
+    requireAction("students.access"),
+    createGuardianLink,
+  );
+  router.post(
+    "/guardian-links/:linkId/revoke",
+    requireRole("admin", "principal", "admissions", "registrar"),
+    requireAction("students.access"),
+    revokeGuardianLink,
+  );
 
   return router;
 }

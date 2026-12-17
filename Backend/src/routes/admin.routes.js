@@ -1,3 +1,4 @@
+import { attendanceAccounts, changeAttendanceLink } from "../controllers/attendanceAccounts.controller.js";
 import { Router } from "express";
 import {
   createSchoolUser,
@@ -58,7 +59,10 @@ export function createMongoAdminRouter({ requireAuth, provisionAuthUser } = {}) 
     }
   });
 
-  router.get("/users/recovery", async (req, res, next) => {
+  router.get("/attendance-account-links", attendanceAccounts);
+  router.put(["/attendance-account-links","/attendance-student-account-links"], changeAttendanceLink);
+  router.delete("/attendance-student-account-links/:accountId/:studentId", changeAttendanceLink);
+  router.get(["/users/recovery", "/users/provisioning-recovery"], async (req, res, next) => {
     try {
       const attempts = await listProvisioningAttempts(req.actor.schoolId);
       return res.status(200).json({ attempts });

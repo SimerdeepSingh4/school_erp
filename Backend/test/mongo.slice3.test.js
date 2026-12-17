@@ -360,6 +360,54 @@ describe("MongoDB Phase 3 Slice 3 · Register, drafts, replay, stale edit, corre
     const leakedMarks = await AttendanceMark.countDocuments({ schoolId, schoolDate: nextDate });
     assert.equal(leakedMarks, 0);
 
+    // 5b. Frontend format sync: register is null before submit, status field works for admin submit/correct & map draft
+    const adminDate = "2026-09-12";
+    const emptyAdminReg = await api(
+      `/api/v1/attendance/admin/register?sectionId=${secA.id}&academicSessionId=${sessionId}&date=${adminDate}`,
+      { token: adminToken },
+    );
+    assert.equal(emptyAdminReg.status, 200);
+    assert.equal(emptyAdminReg.body.register, null);
+    assert.deepEqual(emptyAdminReg.body.records, []);
+
+    const mapDraftRes = await api("/api/v1/attendance/drafts", {
+      token: teacherToken,
+      method: "PUT",
+      body: {
+        sectionId: secA.id,
+        academicSessionId: sessionId,
+        date: adminDate,
+        entries: { [stuA.enrolment.id]: true },
+      },
+    });
+    assert.equal(mapDraftRes.status, 200);
+
+    const adminSubmitStatus = await api("/api/v1/attendance/admin/registers/submit", {
+      token: adminToken,
+      method: "POST",
+      body: {
+        sectionId: secA.id,
+        academicSessionId: sessionId,
+        date: adminDate,
+        records: [{ enrolmentId: stuA.enrolment.id, status: "present" }],
+      },
+    });
+    assert.equal(adminSubmitStatus.status, 201);
+
+    const adminCorrectStatus = await api(
+      `/api/v1/attendance/admin/registers/${adminSubmitStatus.body.register.id}/correct`,
+      {
+        token: adminToken,
+        method: "PATCH",
+        body: {
+          reason: "Frontend status field sync",
+          updates: [{ enrolmentId: stuA.enrolment.id, status: "absent" }],
+        },
+      },
+    );
+    assert.equal(adminCorrectStatus.status, 200);
+    assert.equal(adminCorrectStatus.body.marks[0].mark, "absent");
+
     // 6. Correction retains original mark and author in AttendanceMarkHistory
     const correctRes = await api(`/api/v1/attendance/admin/registers/${registerId}/correct`, {
       token: adminToken,
@@ -396,7 +444,8 @@ describe("MongoDB Phase 3 Slice 3 · Register, drafts, replay, stale edit, corre
     assert.equal(monthlyRes.status, 200);
     assert.equal(monthlyRes.body.students.length, 1);
     assert.equal(monthlyRes.body.students[0].excused, 1);
-    assert.equal(monthlyRes.body.students[0].totalMarked, 1);
+    assert.equal(monthlyRes.body.students[0].absent, 1);
+    assert.equal(monthlyRes.body.students[0].totalMarked, 2);
 
     const emptySectionReport = await api(
       `/api/v1/attendance/reports/monthly?academicSessionId=${sessionId}&sectionId=${secB.id}&month=2026-09`,
@@ -431,12 +480,12 @@ describe("MongoDB Phase 3 Slice 3 · Register, drafts, replay, stale edit, corre
 
     const dashRes = await api("/api/v1/student/dashboard", { token: stuJwt });
     assert.equal(dashRes.status, 200);
-    assert.equal(dashRes.body.attendance.length, 1);
-    assert.equal(dashRes.body.attendance[0].mark, "excused");
+    assert.equal(dashRes.body.attendance.length, 2);
+    assert.equal(dashRes.body.attendance[0].mark, "absent");
 
     const portalRes = await api("/api/v1/attendance/portal", { token: stuJwt });
     assert.equal(portalRes.status, 200);
-    assert.equal(portalRes.body.items.length, 1);
+    assert.equal(portalRes.body.items.length, 2);
 
     // Revoke student access -> 403
     await api(`/api/v1/students/${stuA.student.id}/access`, {

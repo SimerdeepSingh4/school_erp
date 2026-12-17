@@ -70,15 +70,44 @@ function resolveSchoolId(req) {
 
 export async function listOptions(req, res) {
   const schoolId = resolveSchoolId(req);
-  const [sessions, classes, intakes] = await Promise.all([
+  const [sessions, classes, intakes, sections] = await Promise.all([
     AcademicSession.find({ schoolId, status: { $ne: "closed" } })
       .sort({ startDate: -1 })
       .lean(),
     SchoolClass.find({ schoolId }).sort({ sortOrder: 1, id: 1 }).lean(),
     AdmissionIntake.find({ schoolId, isOpen: true }).lean(),
+    Section.find({schoolId}, "id academicSessionId classId name -_id").sort({sortOrder:1,name:1}).lean(),
   ]);
 
-  res.json({ sessions, classes, intakes });
+  res.json({ sessions, classes, intakes, sections });
+}
+
+export async function listIntakes(req, res) {
+  const schoolId = req.actor.schoolId;
+  const [intakes, sessions, classes] = await Promise.all([
+    AdmissionIntake.find({ schoolId }).lean(),
+    AcademicSession.find({ schoolId }).lean(),
+    SchoolClass.find({ schoolId }).lean(),
+  ]);
+  const sessionMap = new Map(sessions.map((s) => [s.id, s]));
+  const classMap = new Map(classes.map((c) => [c.id, c]));
+
+  res.json({
+    intakes: intakes.map((row) => ({
+      ...row,
+      session_id: row.sessionId,
+      class_id: row.classId,
+      session: sessionMap.get(row.sessionId)?.name ?? row.sessionId,
+      class: classMap.get(row.classId)?.name ?? row.classId,
+      opens_on: row.opensOn,
+      closes_on: row.closesOn,
+      is_open: row.isOpen,
+      required_documents: row.requiredDocuments,
+      payment_required: row.paymentRequired,
+      principal_required: row.principalRequired,
+      test_required: row.testRequired,
+    })),
+  });
 }
 
 export async function upsertIntake(req, res) {
@@ -87,6 +116,21 @@ export async function upsertIntake(req, res) {
   const classId = assertNonEmpty(String(req.body?.classId ?? ""), "classId");
   const opensOn = assertDate(req.body?.opensOn, "opensOn");
   const closesOn = assertDate(req.body?.closesOn, "closesOn");
+  const isOpen =
+    req.body?.isOpen !== undefined
+      ? Boolean(req.body.isOpen)
+      : req.body?.open !== undefined
+        ? Boolean(req.body.open)
+        : true;
+  const requiredDocuments =
+    typeof req.body?.requiredDocuments === "string"
+      ? req.body.requiredDocuments
+      : typeof req.body?.documents === "string"
+        ? req.body.documents
+        : "";
+  const paymentRequired = Boolean(req.body?.paymentRequired ?? req.body?.payment);
+  const principalRequired = Boolean(req.body?.principalRequired ?? req.body?.principal);
+  const testRequired = Boolean(req.body?.testRequired ?? req.body?.test);
 
   const intake = await AdmissionIntake.findOneAndUpdate(
     { schoolId, sessionId, classId },
@@ -94,15 +138,14 @@ export async function upsertIntake(req, res) {
       $set: {
         opensOn,
         closesOn,
-        isOpen: req.body?.isOpen !== false,
-        requiredDocuments:
-          typeof req.body?.requiredDocuments === "string" ? req.body.requiredDocuments : "",
-        paymentRequired: Boolean(req.body?.paymentRequired),
-        principalRequired: Boolean(req.body?.principalRequired),
-        testRequired: Boolean(req.body?.testRequired),
+        isOpen,
+        requiredDocuments,
+        paymentRequired,
+        principalRequired,
+        testRequired,
       },
     },
-    { upsert: true, new: true, runValidators: true },
+    { upsert: true, returnDocument: "after", runValidators: true },
   ).lean();
 
   res.json(intake);

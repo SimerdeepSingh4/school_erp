@@ -9,6 +9,7 @@ import {
   enrolApplication,
   getApplication,
   listApplications,
+  listIntakes,
   listOptions,
   submitApplication,
   updateApplicationStatus,
@@ -22,11 +23,12 @@ export function createMongoAdmissionsRouter({ requireAuth }) {
   router.post("/public/intakes", publicIntakes);
   router.post("/public/applications", submitApplication);
   router.post("/public/status", lookupPublicStatus);
-  router.get("/options", listOptions);
+  router.get("/options", requireAuth, requireRole("admin", "principal", "admissions", "registrar"), listOptions);
   router.post("/applications", submitApplication);
 
   router.use(requireAuth);
   router.post("/applications/:id/status-access", requireRole("admin", "principal", "admissions", "registrar"), requireAction("admissions.status_code"), issueStatusAccess);
+  router.get("/intakes", requireRole("admin", "principal", "admissions", "registrar"), listIntakes);
   router.put("/intakes", requireRole("admin", "principal"), upsertIntake);
   router.post(
     "/walk-in",
@@ -51,6 +53,15 @@ export function createMongoAdmissionsRouter({ requireAuth }) {
     requireRole("admin", "principal", "admissions", "registrar"),
     requireAction("admissions.review"),
     updateApplicationStatus,
+  );
+  router.post(
+    "/applications/:applicationId/approve",
+    requireRole("admin", "principal", "admissions", "registrar"),
+    requireAction("admissions.review"),
+    (req, res, next) => {
+      req.body = { ...(req.body ?? {}), status: "approved" };
+      return updateApplicationStatus(req, res, next);
+    },
   );
   router.post(
     "/applications/:applicationId/enrol",

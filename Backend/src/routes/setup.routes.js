@@ -5,36 +5,62 @@ import {
   checkTeacherAssignment,
   closeAcademicSession,
   createAcademicSession,
+  createClass,
   createClassSetup,
   createRoom,
+  createRoomsBulk,
   createSection,
+  createStarterSubjectPreset,
   createSubject,
   createTeacherAssignment,
+  deleteClass,
+  deleteSection,
   getSchoolWorkspace,
+  assignmentOverview,
+  sessionHistory,
   listAcademicSessions,
+  listAuditEvents,
   listClasses,
   listTeacherAssignments,
+  saveSubjectPreset,
+  setClassSubjects,
+  updateClass,
   updateSection,
 } from "../controllers/setup.controller.js";
 
 export function createMongoSetupRouter({ requireAuth }) {
   const router = Router();
   router.use(requireAuth);
+  router.get("/sessions/:id/history", requireRole("admin"), sessionHistory);
+  router.get(["/teacher-assignments/workload", "/teacher-assignments/history"], requireRole("admin"), assignmentOverview);
   router.get("/workspace", requireRole("admin"), getSchoolWorkspace);
 
-  router.get("/academic-sessions", requireRole("admin", "principal", "admissions", "registrar", "teacher"), listAcademicSessions);
-  router.post("/academic-sessions", requireRole("admin", "principal"), createAcademicSession);
-  router.post("/academic-sessions/:sessionId/activate", requireRole("admin", "principal"), activateAcademicSession);
-  router.post("/academic-sessions/:sessionId/close", requireRole("admin", "principal"), closeAcademicSession);
+  router.get("/audit-events", requireRole("admin", "principal"), listAuditEvents);
+
+  router.get(["/academic-sessions", "/sessions"], requireRole("admin", "principal", "admissions", "registrar", "teacher"), listAcademicSessions);
+  router.post(["/academic-sessions", "/sessions"], requireRole("admin", "principal"), createAcademicSession);
+  router.post(["/academic-sessions/:sessionId/activate", "/sessions/:sessionId/activate"], requireRole("admin", "principal"), activateAcademicSession);
+  router.patch(["/academic-sessions/:sessionId/activate", "/sessions/:sessionId/activate"], requireRole("admin", "principal"), activateAcademicSession);
+  router.post(["/academic-sessions/:sessionId/close", "/sessions/:sessionId/close"], requireRole("admin", "principal"), closeAcademicSession);
+  router.patch(["/academic-sessions/:sessionId/close", "/sessions/:sessionId/close"], requireRole("admin", "principal"), closeAcademicSession);
 
   router.get("/classes", requireRole("admin", "principal", "admissions", "registrar", "teacher"), listClasses);
-  router.post("/classes/setup", requireRole("admin", "principal"), createClassSetup);
+  router.post("/classes", requireRole("admin", "principal"), createClass);
+  router.patch("/classes/:classId", requireRole("admin", "principal"), updateClass);
+  router.delete("/classes/:classId", requireRole("admin", "principal"), deleteClass);
+  router.put("/classes/:classId/subjects", requireRole("admin", "principal"), setClassSubjects);
+  router.post(["/classes/setup", "/class-setup"], requireRole("admin", "principal"), createClassSetup);
 
   router.post("/sections", requireRole("admin", "principal"), createSection);
   router.patch("/sections/:sectionId", requireRole("admin", "principal"), updateSection);
+  router.delete("/sections/:sectionId", requireRole("admin", "principal"), deleteSection);
 
   router.post("/subjects", requireRole("admin", "principal"), createSubject);
+  router.post("/subject-presets", requireRole("admin", "principal"), saveSubjectPreset);
+  router.patch("/subject-presets/:id", requireRole("admin", "principal"), saveSubjectPreset);
+  router.post("/subject-presets/starter", requireRole("admin", "principal"), createStarterSubjectPreset);
   router.post("/rooms", requireRole("admin", "principal"), createRoom);
+  router.post("/rooms/bulk", requireRole("admin", "principal"), createRoomsBulk);
 
   router.get("/teacher-assignments", requireRole("admin", "principal", "admissions", "registrar", "teacher"), listTeacherAssignments);
   router.post("/teacher-assignments", requireRole("admin", "principal"), createTeacherAssignment);

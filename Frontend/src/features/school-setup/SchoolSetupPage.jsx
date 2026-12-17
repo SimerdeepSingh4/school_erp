@@ -455,11 +455,6 @@ export function SchoolSetupPage({
                   <Trash2 size={14} aria-hidden="true" /> Clear setup data
                 </Button>
               )}
-              {import.meta.env.DEV && data.clearSetupEnabled !== true && (
-                <p className="text-xs text-muted-foreground">
-                  Start API with <code>npm run dev:backend</code> to enable dev clear.
-                </p>
-              )}
             </>
           )
         }

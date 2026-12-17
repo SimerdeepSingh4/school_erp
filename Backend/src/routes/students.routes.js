@@ -6,6 +6,7 @@ import {
   createStudentAccess,
   getDatedRoster,
   getPlacementHistory,
+  previewStudentImport,
   revokeGuardianLink,
   revokeStudentAccess,
   searchDirectory,
@@ -20,6 +21,12 @@ export function createMongoStudentsRouter({ requireAuth }) {
     "/",
     requireRole("admin", "principal", "admissions", "registrar"),
     searchDirectory,
+  );
+  router.post(
+    "/import-preview",
+    requireRole("admin", "principal", "admissions", "registrar"),
+    requireAction("students.import_preview"),
+    previewStudentImport,
   );
   router.get("/roster", requireRole("admin", "principal", "admissions", "registrar", "teacher"), getDatedRoster);
   router.get("/sections/:sectionId/roster", requireRole("admin", "principal", "admissions", "registrar", "teacher"), getDatedRoster);

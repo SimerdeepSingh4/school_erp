@@ -8,6 +8,8 @@ import {
   AuditEvent,
   ClassRegister,
   GuardianLink,
+  AppUser,
+  RoleGrant,
   School,
   StaffIdentity,
   Student,
@@ -19,7 +21,7 @@ import {
   TeacherAssignment,
   TeacherAttendancePermission,
 } from "../models/index.js";
-import { nextId, withMongoTransaction } from "../config/db.js";
+import { connectMongo, nextId, withMongoTransaction } from "../config/db.js";
 import { AppError } from "../middleware/requestContext.js";
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -61,7 +63,8 @@ function normalizeRecords(records) {
     throw new AppError(400, "VALIDATION_ERROR", "records must be a non-empty array.");
   }
   return records.map((r, index) => {
-    const mark = typeof r?.mark === "string" ? r.mark.trim() : "";
+    const rawMark = r?.mark ?? r?.status;
+    const mark = typeof rawMark === "string" ? rawMark.trim() : "";
     if (!VALID_MARKS.has(mark)) {
       throw new AppError(400, "VALIDATION_ERROR", `Invalid mark at records[${index}].`, [
         { field: `records[${index}].mark`, message: "Must be present, absent, late, or excused." },
@@ -230,19 +233,14 @@ async function buildRegisterPayload({ schoolId, section, schoolDate, authorUserI
   return {
     section,
     schoolDate,
-    register: register ?? {
-      id: null,
-      revision: 0,
-      schoolDate,
-      sectionId: section.id,
-      classId: section.classId,
-      sessionId: section.academicSessionId,
-    },
+    register: register ?? null,
+    records: marks.map((m) => ({ ...m, status: m.mark })),
     students: roster.map((r) => {
       const m = markByPlacement.get(r.placementId);
       return {
         ...r,
         mark: m?.mark ?? null,
+        status: m?.mark ?? null,
         note: m?.note ?? "",
         markId: m?.id ?? null,
         markedBy: m?.markedBy ?? null,
@@ -272,7 +270,7 @@ export async function getTeacherAttendanceRegister(req, res) {
     schoolDate,
     authorUserId: req.actor.appUserId,
   });
-  res.json(payload);
+  res.json({ ...payload, canEdit: true });
 }
 
 export async function saveTeacherDraft(req, res) {
@@ -284,7 +282,17 @@ export async function saveTeacherDraft(req, res) {
   const schoolDate = req.body?.date
     ? assertDate(req.body.date, "date")
     : new Date().toISOString().slice(0, 10);
-  const entries = normalizeRecords(req.body?.entries);
+  const rawEntries = req.body?.entries;
+  const isMapInput =
+    rawEntries && typeof rawEntries === "object" && !Array.isArray(rawEntries);
+  const entries = normalizeRecords(
+    isMapInput
+      ? Object.entries(rawEntries).map(([enrolmentId, val]) => ({
+          enrolmentId,
+          mark: typeof val === "string" ? val : val ? "present" : "absent",
+        }))
+      : rawEntries,
+  );
 
   const section = await resolveSectionContext({ schoolId, sectionId, academicSessionId });
   await assertTeacherAssigned({ schoolId, appUserId: req.actor.appUserId, section, schoolDate });
@@ -665,13 +673,13 @@ export async function getAdminAttendanceRegister(req, res) {
 
   const section = await resolveSectionContext({ schoolId, sectionId, academicSessionId });
   const payload = await buildRegisterPayload({ schoolId, section, schoolDate });
-  const history = payload.register.id
+  const history = payload.register?.id
     ? await AttendanceMarkHistory.find({ schoolId, registerId: payload.register.id })
         .sort({ createdAt: 1, id: 1 })
         .lean()
     : [];
 
-  res.json({ ...payload, history });
+  res.json({ ...payload, history, corrections: history });
 }
 
 export async function submitAdminAttendance(req, res) {
@@ -1127,46 +1135,44 @@ export async function getStudentDashboard(req, res) {
 }
 
 export async function getOwnAttendance(req, res) {
-  const subject = req.identity?.subject ?? req.actor?.authSubject;
-  const role = req.actor?.roles?.includes("student")
-    ? "student"
-    : req.actor?.roles?.includes("parent")
-      ? "parent"
-      : null;
-
-  if (role === "parent") {
-    const today = new Date().toISOString().slice(0, 10);
-    const links = await GuardianLink.find({
-      schoolId: req.actor.schoolId,
-      authSubject: subject,
-      activatedAt: { $ne: null },
-      revokedAt: null,
-      expiresOn: { $gte: today },
-    }).lean();
-    const studentIds = links.map((l) => l.studentId);
-    const marks = studentIds.length
-      ? await AttendanceMark.find({
-          schoolId: req.actor.schoolId,
-          studentId: { $in: studentIds },
-        })
-          .sort({ schoolDate: -1 })
-          .limit(31)
-          .lean()
-      : [];
-    return res.json({ items: marks });
+  const subject = req.identity.subject;
+  const account = await AppUser.findOne({neonAuthUserId:subject}).lean();
+  if(account && !account.isActive) throw new AppError(403,"ACCOUNT_DISABLED","Account is disabled.");
+  let schoolId = account?.schoolId;
+  const studentIds = new Set();
+  if(account) {
+    const grants = await RoleGrant.find({schoolId,appUserId:account.id,role:{$in:["student","parent"]}}).lean();
+    const roles = grants.map(g=>g.role);
+    if(!roles.length) throw new AppError(403,"ATTENDANCE_ACCESS_REQUIRED","Student or parent access required.");
+    const db = await connectMongo();
+    const links = await db.collection("attendance_account_links").find({schoolId,accountId:account.id,role:{$in:roles},isVerified:true}).toArray();
+    for(const l of links) studentIds.add(l.studentId);
+    if(roles.includes("parent")) {
+      const today = new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata"}).format(new Date());
+      const guardianLinks = await GuardianLink.find({schoolId,authSubject:subject,activatedAt:{$ne:null},revokedAt:null,expiresOn:{$gte:today}}).lean();
+      for(const l of guardianLinks) studentIds.add(l.studentId);
+    }
+    if(roles.includes("student")) {
+      const access = await resolveCurrentStudentForSubject(subject);
+      if(access?.access.schoolId === schoolId) studentIds.add(access.student.id);
+    }
+  } else {
+    const access = await resolveCurrentStudentForSubject(subject);
+    if(!access) throw new AppError(403,"STUDENT_ACCESS_REQUIRED","Activated student access is required.");
+    schoolId = access.access.schoolId;
+    studentIds.add(access.student.id);
   }
-
-  const resolved = await resolveCurrentStudentForSubject(subject);
-  if (!resolved) {
-    throw new AppError(403, "STUDENT_ACCESS_REQUIRED", "Activated student access is required.");
+  const filter = {schoolId,studentId:{$in:[...studentIds]}};
+  if(req.query.date) filter.schoolDate = assertDate(req.query.date,"date");
+  else if(req.query.month) {
+    if(typeof req.query.month !== "string" || !/^\d{4}-(0[1-9]|1[0-2])$/.test(req.query.month)) throw new AppError(400,"INVALID_MONTH","Choose a valid month.");
+    filter.schoolDate = {$gte:req.query.month+"-01",$lte:req.query.month+"-31"};
   }
-  const marks = await AttendanceMark.find({
-    schoolId: resolved.access.schoolId,
-    studentId: resolved.student.id,
-  })
-    .sort({ schoolDate: -1 })
-    .limit(31)
-    .lean();
-
-  res.json({ items: marks });
+  const marks = await AttendanceMark.find(filter).sort({schoolDate:-1}).lean();
+  const names = async (model,ids,field) => new Map((await model.find({schoolId,id:{$in:[...new Set(ids)]}}, "id "+field).lean()).map(row=>[row.id,row[field]]));
+  const [students,classes,sections] = await Promise.all([
+    names(Student,marks.map(m=>m.studentId),"fullName"), names(SchoolClass,marks.map(m=>m.classId),"name"), names(Section,marks.map(m=>m.sectionId),"name"),
+  ]);
+  const records = marks.map(m=>({studentId:m.studentId,date:m.schoolDate,displayName:students.get(m.studentId),class:classes.get(m.classId),section:sections.get(m.sectionId),status:m.mark}));
+  res.json({items:marks,records,hasVerifiedLinks:studentIds.size>0});
 }

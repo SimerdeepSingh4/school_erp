@@ -129,10 +129,10 @@ export function fetchStudentLessonMaterials(token, signal) {
   return apiRequest(`${root}/student/lesson-materials`, { token, signal });
 }
 
-export async function downloadAcademicDocument(token, kind, documentId, fileName) {
+export async function downloadAcademicDocument(token, kind, documentId, fileName, asStudent = false) {
   const path = kind === "syllabus"
-    ? `${root}/syllabi/${encodeURIComponent(documentId)}/download`
-    : `${root}/lesson-materials/${encodeURIComponent(documentId)}/download`;
+    ? `${root}/${asStudent ? "student/" : ""}syllabi/${encodeURIComponent(documentId)}/download`
+    : `${root}/${asStudent ? "student/" : ""}lesson-materials/${encodeURIComponent(documentId)}/download`;
   const objectUrl = URL.createObjectURL(await apiDownload(path, { token }));
   const link = document.createElement("a");
   link.href = objectUrl;
