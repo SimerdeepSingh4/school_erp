@@ -25,7 +25,13 @@ function parsePositiveId(raw, fieldName) {
 
 export function createMongoAdminRouter({ requireAuth, provisionAuthUser } = {}) {
   const router = Router();
-  router.use(requireAuth, requireRole("admin"));
+  router.use(requireAuth);
+
+  router.get("/attendance-account-links", requireRole("principal"), attendanceAccounts);
+  router.put(["/attendance-account-links","/attendance-student-account-links"], requireRole("principal"), changeAttendanceLink);
+  router.delete("/attendance-student-account-links/:accountId/:studentId", requireRole("principal"), changeAttendanceLink);
+
+  router.use(requireRole("admin"));
 
   router.get("/settings", async (req, res, next) => {
     try {
@@ -59,9 +65,7 @@ export function createMongoAdminRouter({ requireAuth, provisionAuthUser } = {}) 
     }
   });
 
-  router.get("/attendance-account-links", attendanceAccounts);
-  router.put(["/attendance-account-links","/attendance-student-account-links"], changeAttendanceLink);
-  router.delete("/attendance-student-account-links/:accountId/:studentId", changeAttendanceLink);
+
   router.get(["/users/recovery", "/users/provisioning-recovery"], async (req, res, next) => {
     try {
       const attempts = await listProvisioningAttempts(req.actor.schoolId);
@@ -84,6 +88,12 @@ export function createMongoAdminRouter({ requireAuth, provisionAuthUser } = {}) 
         employeeCode: req.body?.employeeCode,
         jobTitle: req.body?.jobTitle,
         department: req.body?.department,
+        phone: req.body?.phone,
+        joiningDate: req.body?.joiningDate,
+        employmentType: req.body?.employmentType,
+        qualification: req.body?.qualification,
+        address: req.body?.address,
+        notes: req.body?.notes,
         provisionAuthUser,
       });
       return res.status(201).json({ user });

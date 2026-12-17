@@ -37,3 +37,10 @@ export function approveAdmissionApplication(token, applicationId, body) {
     body: JSON.stringify(body),
   });
 }
+
+export function deleteAdmissionApplication(token, applicationId) {
+  return apiRequest(`/api/v1/admissions/applications/${applicationId}`, {
+    token,
+    method: "DELETE",
+  });
+}

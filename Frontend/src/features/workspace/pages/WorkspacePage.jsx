@@ -27,22 +27,22 @@ const SchoolSetupPage = lazy(async () => ({ default: (await import("@/features/s
 const pages = {
   overview: { label: "School overview", breadcrumb: "Overview", group: "overview", roles: ["admin"] },
   operations: { label: "School operations", breadcrumb: "Operations", group: "overview", roles: ["admin"] },
-  staff: { label: "Staff directory", group: "people", roles: ["admin"] },
-  "admin-admissions": { label: "Admissions", group: "people", roles: ["admin","admissions","registrar","principal"] },
+  staff: { label: "Staff directory", group: "people", roles: ["admin", "principal"] },
+  "admin-admissions": { label: "Admissions", group: "people", roles: ["principal", "admissions", "registrar"] },
   admissions: { label: "Admission portal", group: "people", roles: ["admissions"] },
   management:{label:"Academic operations",group:"management",roles:["admin","principal"]},
-  students: { label:"Student directory", group:"students", roles:["admin","registrar","principal"] },
+  students: { label:"Student directory", group:"students", roles:["principal","registrar"] },
   library: { label:"Library", group:"library", roles:["librarian"] },
   setup: { label: "School setup", group: "academics", roles: ["admin"] },
-  "admin-attendance": { label: "Attendance management", group: "academics", roles: ["admin"] },
-  "attendance-reports": { label: "Attendance reports", group: "academics", roles: ["admin"] },
-  "attendance-links": { label: "Parent access", group: "people", roles: ["admin"] },
+  "admin-attendance": { label: "Attendance management", group: "academics", roles: ["principal"] },
+  "attendance-reports": { label: "Attendance reports", group: "academics", roles: ["admin", "principal"] },
+  "attendance-links": { label: "Parent access", group: "people", roles: ["principal"] },
   teaching: { label: "My classes", group: "academics", roles: ["teacher"] },
   attendance: { label: "Attendance", group: "academics", roles: ["teacher"] },
   "academic-content": { label: "Homework & notices", group: "academics", roles: ["teacher", "student"] },
-  results: { label: "Results & marks", group: "academics", roles: ["admin", "teacher", "student"] },
+  results: { label: "Results & marks", group: "academics", roles: ["admin", "principal", "teacher", "student"] },
   timetable: { label: "My timetable", group: "academics", roles: ["teacher", "student"] },
-  "admin-timetable": { label: "Timetable & lessons", group: "academics", roles: ["admin"] },
+  "admin-timetable": { label: "Timetable & lessons", group: "academics", roles: ["admin", "principal"] },
   "portal-attendance": { label: "Attendance", group: "academics", roles: ["parent", "student"] },
   finance: { label: "Finance", group: "finance", roles: ["accounts"] },
   rooms: { label: "Rooms", group: "campus", roles: ["admin"] },
@@ -125,9 +125,11 @@ function getSearchEntries(allowed, adminData, teacherData) {
 
 export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
   const isAdmin = user.roles.includes("admin");
+  const isPrincipal = user.roles.includes("principal");
+  const isManager = isAdmin || isPrincipal;
   const isTeacher = user.roles.includes("teacher");
   const allowed = Object.entries(pages).filter(([, page]) => page.roles.some((role) => user.roles.includes(role)));
-  const defaultPage = isAdmin ? "overview" : isTeacher ? "teaching" : user.roles.includes("accounts") ? "finance" : allowed[0]?.[0];
+  const defaultPage = isAdmin ? "overview" : isPrincipal ? "staff" : isTeacher ? "teaching" : user.roles.includes("accounts") ? "finance" : allowed[0]?.[0];
   const [location, setLocation] = useState({ page: defaultPage, visit: 0 });
   const [requestedSession, setRequestedSession] = useState("");
   const [school, setSchool] = useState(initialSchool ?? null);
@@ -139,9 +141,9 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
   const [attendanceSectionId, setAttendanceSectionId] = useState("");
   const [teacherTimetableSectionId, setTeacherTimetableSectionId] = useState("");
   const page = location.page;
-  const admin = useSetupData(token, isAdmin, false);
-  const teacher = useSetupData(token, isTeacher && (!isAdmin || page === "teaching" || page === "attendance" || page === "timetable" || page === "results"), true);
-  const sessionData = page === "teaching" || page === "attendance" || (page === "timetable" && isTeacher && !isAdmin) || (page === "results" && isTeacher && !isAdmin) ? teacher.data : admin.data;
+  const admin = useSetupData(token, isManager, false);
+  const teacher = useSetupData(token, isTeacher && (!isManager || page === "teaching" || page === "attendance" || page === "timetable" || page === "results"), true);
+  const sessionData = page === "teaching" || page === "attendance" || (page === "timetable" && isTeacher && !isPrincipal) || (page === "results" && isTeacher && !isPrincipal) ? teacher.data : admin.data;
   const sessions = sessionData?.sessions ?? [];
   const session = sessions.find(({ id }) => id === requestedSession) ?? sessions.find(({ isCurrent }) => isCurrent) ?? sessions[0];
 
@@ -157,8 +159,8 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
   const items = sections.flatMap((group) => {
     const groupPages = allowed.filter(([, config]) => config.group === group.id);
     if (
-      (group.id === "people" && isAdmin) ||
-      (group.id === "academics" && (isAdmin || isTeacher || user.roles.includes("student")))
+      (group.id === "people" && isManager) ||
+      (group.id === "academics" && (isManager || isTeacher || user.roles.includes("student")))
     ) {
       return groupPages.map(([id, config]) => ({
         id,
@@ -169,7 +171,7 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
     }
     const item = groupPages[0];
     if (!item) return [];
-    const home = group.id === "people" && isAdmin ? "staff" : item[0];
+    const home = group.id === "people" && isManager ? "staff" : item[0];
     return [{ ...group, destination: { page: home } }];
   });
 
@@ -192,7 +194,12 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
     ...(admin.data?.accounts.length
       ? [{ id: "staff", label: "Link existing account", destination: { page: "setup", tab: "staff", create: true } }] : []),
     { id: "users", label: "Manage user roles", destination: { page: "users" } },
+  ] : isPrincipal ? [
     { id: "admissions", label: "Admissions queue", destination: { page: "admin-admissions" } },
+    { id: "attendance", label: "Attendance management", destination: { page: "admin-attendance" } },
+    { id: "parent-access", label: "Parent access", destination: { page: "attendance-links" } },
+    { id: "results", label: "Results & marks", destination: { page: "results" } },
+    { id: "timetable", label: "Timetable & lessons", destination: { page: "timetable" } },
   ] : [];
   const schoolName = !school?.name || school.name === "School ERP Demo" ? "School ERP" : school.name;
   const adminLoading = <Panel>{admin.error ? <DataState kind="error" onRetry={admin.retry}>{admin.error}</DataState> : <DataState kind="loading">Loading school records…</DataState>}</Panel>;
@@ -210,9 +217,10 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
     ) : adminLoading;
   } else if (page === "staff") {
     content = admin.data ? <StaffDirectory key={location.visit} token={token} staff={admin.data.staff} assignments={admin.data.assignments}
-      unlinkedCount={admin.data.accounts.length} canLinkStaff={admin.data.accounts.length > 0}
+      unlinkedCount={admin.data.accounts.length} canLinkStaff={isAdmin && admin.data.accounts.length > 0}
+      canCreateStaff={isAdmin} showAdmissionsTab={isPrincipal || user.roles.includes("admissions") || user.roles.includes("registrar")}
       filters={staffFilters} onFilter={setStaffFilters} selectedId={staffId} onSelect={setStaffId} onNavigate={navigate}
-      openCreate={Boolean(location.create)}
+      openCreate={Boolean(isAdmin && location.create)}
       onStaffCreated={(created) => {
         if (created?.staff_id) setStaffId(String(created.staff_id));
         admin.retry();
@@ -221,7 +229,7 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
   } else if (page === "management") {
     content=<Management key={session?.id} token={token} user={user} data={admin.data} session={session} refresh={admin.retry}/>;
   } else if (page === "students") {
-    content=<StudentsPage token={token} roles={user.roles} limits={user.limits ?? []} initialStudent={location.student} onChanged={isAdmin?admin.retry:undefined}/>;
+    content=<StudentsPage token={token} roles={user.roles} limits={user.limits ?? []} initialStudent={location.student} onChanged={isManager?admin.retry:undefined}/>;
   } else if (page === "library") {
     content=<LibraryPage token={token} isAdmin={isAdmin} limits={user.limits ?? []}/>;
   } else if (page === "teaching") {
@@ -233,7 +241,7 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
       <Panel>{teacher.error ? <DataState kind="error" onRetry={teacher.retry}>{teacher.error}</DataState> : <DataState kind="loading">Loading assigned classes…</DataState>}</Panel>
     );
   } else if (page === "timetable" || page === "admin-timetable") {
-    if (isAdmin) content = admin.data ? <TimetablePage token={token} role="admin" data={admin.data} session={session} /> : adminLoading;
+    if (isManager) content = admin.data ? <TimetablePage token={token} role={isPrincipal && !isAdmin ? "principal" : "admin"} data={admin.data} session={session} /> : adminLoading;
     else if (isTeacher) content = teacher.data ? <TimetablePage key={`${session?.id ?? ""}-${teacherTimetableSectionId}`} token={token} role="teacher" session={session} initialSectionId={teacherTimetableSectionId} /> : (
       <Panel>{teacher.error ? <DataState kind="error" onRetry={teacher.retry}>{teacher.error}</DataState> : <DataState kind="loading">Loading assigned classes…</DataState>}</Panel>
     );
@@ -245,7 +253,7 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
       )
       : <AcademicPublicationsPage token={token} teacher={false} />;
   } else if (page === "results") {
-    if (isAdmin) content = admin.data ? <ResultsPage token={token} role="admin" data={admin.data} session={session} /> : adminLoading;
+    if (isPrincipal) content = admin.data ? <ResultsPage token={token} role="principal" data={admin.data} session={session} /> : adminLoading;
     else if (isTeacher) content = <ResultsPage token={token} role="teacher" session={session} />;
     else content = <ResultsPage token={token} role="student" />;
   } else if (page === "portal-attendance") {
@@ -262,7 +270,7 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
   } else if (page === "finance") {
     content = <div className="space-y-4"><PageHeader title="Finance" /><FeeCollections /></div>;
   } else if (page === "admin-admissions") {
-    content = <AdmissionsPage roles={user.roles} limits={user.limits} token={token} onEnrolled={isAdmin?admin.retry:undefined} isAdmin={isAdmin} onNavigate={navigate}
+    content = <AdmissionsPage roles={user.roles} limits={user.limits} token={token} onEnrolled={isManager?admin.retry:undefined} isAdmin={isPrincipal} onNavigate={navigate}
       onOpenStudent={allowed.some(([id]) => id === "students") ? (student) => navigate({ page: "students", student }) : undefined} />;
   } else if (page === "admissions") {
     content = <AdmissionPortalPage />;
@@ -272,7 +280,7 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
 
   return (
     <AppShell schoolName={schoolName} user={user} items={items} group={pages[page]?.group} title={pages[page]?.breadcrumb ?? pages[page]?.label ?? "Workspace"}
-      searchEntries={getSearchEntries(allowed, admin.data, teacher.data)} sessions={isAdmin || isTeacher ? sessions : null}
+      searchEntries={getSearchEntries(allowed, admin.data, teacher.data)} sessions={isManager || isTeacher ? sessions : null}
       sessionId={session?.id ?? ""} onSessionChange={setRequestedSession} quickActions={quickActions} busy={setupBusy} onNavigate={navigate} onSignOut={onSignOut}>
       {content}
     </AppShell>

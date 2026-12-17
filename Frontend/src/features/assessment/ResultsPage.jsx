@@ -138,7 +138,7 @@ function TeacherResults({ token, session }) {
 }
 
 export function ResultsPage({ token, role, data, session }) {
-  if (role === "admin") return data ? <AdminResults key={session?.id} token={token} data={data} session={session} /> : <DataState kind="loading">Loading setup data…</DataState>;
+  if (role === "admin" || role === "principal") return data ? <AdminResults key={session?.id} token={token} data={data} session={session} /> : <DataState kind="loading">Loading setup data…</DataState>;
   if (role === "student") return <div className="space-y-4"><PageHeader title="Results" context="Report cards" /><Panel title="Results are not available yet"><DataState>Results remain private until the school’s review and publication permissions are configured.</DataState></Panel></div>;
   return <TeacherResults token={token} session={session} />;
 }

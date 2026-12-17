@@ -19,10 +19,10 @@ export function createMongoAssessmentRouter({ requireAuth, identityAuth }) {
 
   router.use(requireAuth);
   router.get("/admin/results", requireRole("admin", "principal"), listAdminResults);
-  router.post("/admin/results", requireRole("admin", "principal"), createResult);
+  router.post("/admin/results", requireRole("principal"), createResult);
   router.post(
     "/admin/results/:resultId/release",
-    requireRole("admin", "principal"),
+    requireRole("principal"),
     requireAction("assessment.release"),
     releaseExamResult,
   );

@@ -44,23 +44,23 @@ export function createMongoTimetableRouter({ requireAuth, identityAuth }) {
   router.get("/student/lesson-materials/:materialId/download", identityAuth, downloadLessonMaterial);
 
   router.use(requireAuth);
-  router.get("/admin/periods", requireRole("admin", "principal"), listAdminTimetablePeriods);
-  router.put("/admin/periods", requireRole("admin", "principal"), saveAdminTimetablePeriods);
-  router.get("/admin/weekly", requireRole("admin", "principal"), getAdminWeeklyTimetable);
-  router.put("/admin/weekly/draft", requireRole("admin", "principal"), saveAdminWeeklyTimetableDraft);
-  router.post("/admin/weekly/publish", requireRole("admin", "principal"), publishAdminWeeklyTimetable);
-  router.get("/admin/entries", requireRole("admin", "principal"), listAdminTimetable);
-  router.get("/admin/syllabi", requireRole("admin", "principal"), listAdminSyllabi);
-  router.patch("/admin/syllabi/:syllabusId/status", requireRole("admin", "principal"), setAdminSyllabusActive);
-  router.post("/admin/entries", requireRole("admin", "principal"), saveAdminTimetableEntry);
-  router.put("/admin/entries/:entryId", requireRole("admin", "principal"), saveAdminTimetableEntry);
-  router.delete("/admin/entries/:entryId", requireRole("admin", "principal"), removeAdminTimetableEntry);
+  router.get("/admin/periods", requireRole("principal"), listAdminTimetablePeriods);
+  router.put("/admin/periods", requireRole("principal"), saveAdminTimetablePeriods);
+  router.get("/admin/weekly", requireRole("principal"), getAdminWeeklyTimetable);
+  router.put("/admin/weekly/draft", requireRole("principal"), saveAdminWeeklyTimetableDraft);
+  router.post("/admin/weekly/publish", requireRole("principal"), publishAdminWeeklyTimetable);
+  router.get("/admin/entries", requireRole("principal"), listAdminTimetable);
+  router.get("/admin/syllabi", requireRole("principal"), listAdminSyllabi);
+  router.patch("/admin/syllabi/:syllabusId/status", requireRole("principal"), setAdminSyllabusActive);
+  router.post("/admin/entries", requireRole("principal"), saveAdminTimetableEntry);
+  router.put("/admin/entries/:entryId", requireRole("principal"), saveAdminTimetableEntry);
+  router.delete("/admin/entries/:entryId", requireRole("principal"), removeAdminTimetableEntry);
 
-  router.get("/admin/substitutions", requireRole("admin", "principal"), listAdminSubstitutions);
-  router.post("/admin/substitutions", requireRole("admin", "principal"), createAdminSubstitution);
+  router.get("/admin/substitutions", requireRole("principal"), listAdminSubstitutions);
+  router.post("/admin/substitutions", requireRole("principal"), createAdminSubstitution);
   router.delete(
     "/admin/substitutions/:substitutionId",
-    requireRole("admin", "principal"),
+    requireRole("principal"),
     revokeAdminSubstitution,
   );
 

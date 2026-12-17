@@ -24,7 +24,7 @@ export function createMongoStudentsRouter({ requireAuth }) {
   );
   router.post(
     "/import-preview",
-    requireRole("admin", "principal", "admissions", "registrar"),
+    requireRole("principal", "admissions"),
     requireAction("students.import_preview"),
     previewStudentImport,
   );
@@ -32,10 +32,10 @@ export function createMongoStudentsRouter({ requireAuth }) {
   router.get("/sections/:sectionId/roster", requireRole("admin", "principal", "admissions", "registrar", "teacher"), getDatedRoster);
   router.get("/:studentId/placements", requireRole("admin", "principal", "admissions", "registrar"), getPlacementHistory);
 
-  router.patch("/:studentId/placement", requireRole("admin", "principal", "admissions", "registrar"), updatePlacement);
+  router.patch("/:studentId/placement", requireRole("principal"), updatePlacement);
   router.post(
     "/:studentId/transfer",
-    requireRole("admin", "principal", "admissions", "registrar"),
+    requireRole("principal"),
     requireAction("students.transfer"),
     (req, res, next) => {
       req.body = { ...(req.body ?? {}), action: "transfer" };
@@ -44,7 +44,7 @@ export function createMongoStudentsRouter({ requireAuth }) {
   );
   router.post(
     "/:studentId/withdraw",
-    requireRole("admin", "principal", "admissions", "registrar"),
+    requireRole("principal"),
     requireAction("students.withdraw"),
     (req, res, next) => {
       req.body = { ...(req.body ?? {}), action: "withdraw" };
@@ -54,25 +54,25 @@ export function createMongoStudentsRouter({ requireAuth }) {
 
   router.post(
     "/:studentId/access",
-    requireRole("admin", "principal", "admissions", "registrar"),
+    requireRole("principal", "admissions"),
     requireAction("students.access"),
     createStudentAccess,
   );
   router.delete(
     "/:studentId/access",
-    requireRole("admin", "principal", "admissions", "registrar"),
+    requireRole("principal", "admissions"),
     requireAction("students.access"),
     revokeStudentAccess,
   );
   router.post(
     "/:studentId/guardian-links",
-    requireRole("admin", "principal", "admissions", "registrar"),
+    requireRole("principal", "admissions"),
     requireAction("students.access"),
     createGuardianLink,
   );
   router.delete(
     "/guardian-links/:linkId",
-    requireRole("admin", "principal", "admissions", "registrar"),
+    requireRole("principal", "admissions"),
     requireAction("students.access"),
     revokeGuardianLink,
   );

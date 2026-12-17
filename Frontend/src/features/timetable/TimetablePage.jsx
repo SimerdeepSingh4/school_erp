@@ -37,7 +37,7 @@ function EntryTable({ entries, empty, actions }) {
 }
 
 export function TimetablePage({ token, role, data, session, initialSectionId }) {
-  if (role === "admin") return <AdminTimetable token={token} data={data} session={session} />;
+  if (role === "admin" || role === "principal") return <AdminTimetable token={token} data={data} session={session} />;
   if (role === "teacher") return <TeacherTimetable token={token} session={session} initialSectionId={initialSectionId} />;
   return <StudentTimetable token={token} />;
 }

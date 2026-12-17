@@ -510,6 +510,16 @@ export async function getManagementDashboard(req, res) {
   });
 }
 
+function classOrderRank(name, sortOrder) {
+  const normalized = String(name ?? "").trim().toLowerCase();
+  if (normalized === "nursery" || normalized === "pre-nursery" || normalized === "prenursery") return 0;
+  if (normalized === "lkg") return 1;
+  if (normalized === "ukg") return 2;
+  const match = normalized.match(/^(?:class|grade|std)?\s*(\d{1,2})$/);
+  if (match) return 10 + Number(match[1]);
+  return 1000 + (Number.isFinite(sortOrder) ? sortOrder : 9999);
+}
+
 export async function sectionReport(req,res) {
   const schoolId = req.actor.schoolId;
   const sessionId = assertNonEmpty(req.query.sessionId,"sessionId");
@@ -517,11 +527,24 @@ export async function sectionReport(req,res) {
   if(typeof date !== "string" || !ISO_DATE_RE.test(date)) throw new AppError(400,"INVALID_DATE","Choose a report date.");
   const [sections,classes,registers,marks,placements] = await Promise.all([
     Section.find({schoolId,academicSessionId:sessionId}).sort({sortOrder:1,name:1}).lean(),
-    SchoolClass.find({schoolId},"id name").lean(), ClassRegister.find({schoolId,sessionId,schoolDate:date}).lean(),
+    SchoolClass.find({schoolId},"id name sortOrder").lean(), ClassRegister.find({schoolId,sessionId,schoolDate:date}).lean(),
     AttendanceMark.find({schoolId,sessionId,schoolDate:date},"registerId placementId mark").lean(),
     StudentPlacement.find({schoolId,sessionId,startsOn:{$lte:date},$or:[{endsBefore:null},{endsBefore:{$gt:date}}]},"id sectionId").lean(),
   ]);
-  const names = new Map(classes.map(c=>[c.id,c.name]));
+  const classById = new Map(classes.map(c=>[c.id,c]));
+  const sortedSections = [...sections].sort((a, b) => {
+    const classA = classById.get(a.classId);
+    const classB = classById.get(b.classId);
+    const rankA = classOrderRank(classA?.name, classA?.sortOrder);
+    const rankB = classOrderRank(classB?.name, classB?.sortOrder);
+    if (rankA !== rankB) return rankA - rankB;
+    const classCmp = String(classA?.name ?? "").localeCompare(String(classB?.name ?? ""), undefined, { numeric: true, sensitivity: "base" });
+    if (classCmp !== 0) return classCmp;
+    const secOrderA = a.sortOrder ?? Number.MAX_SAFE_INTEGER;
+    const secOrderB = b.sortOrder ?? Number.MAX_SAFE_INTEGER;
+    if (secOrderA !== secOrderB) return secOrderA - secOrderB;
+    return String(a.name ?? "").localeCompare(String(b.name ?? ""), undefined, { numeric: true, sensitivity: "base" });
+  });
   const registerBySection = new Map(registers.map(r=>[r.sectionId,r]));
   const byPlacement = new Map(marks.map(m=>[m.placementId,m]));
   const totals = new Map();
@@ -531,7 +554,7 @@ export async function sectionReport(req,res) {
     total[mark && mark.registerId===registerBySection.get(p.sectionId)?.id ? mark.mark : "unmarked"]++;
     totals.set(p.sectionId,total);
   }
-  res.json({sections:sections.map(s=>({id:s.id,section_id:s.id,class:names.get(s.classId),section:s.name,
+  res.json({sections:sortedSections.map(s=>({id:s.id,section_id:s.id,classId:s.classId,class:classById.get(s.classId)?.name,section:s.name,
     revision:registerBySection.get(s.id)?.revision ?? null,present:0,absent:0,unmarked:0,...totals.get(s.id)}))});
 }
 
