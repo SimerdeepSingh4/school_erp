@@ -765,7 +765,7 @@ export async function getTeacherWorkspace(req, res) {
   }).lean();
 
   if (!staff) {
-    return res.json({ staffIdentity: null, assignments: [] });
+    return res.json({ staffIdentity: null, staffLinked: false, today: schoolToday(), sessions: [], classes: [], sections: [], subjects: [], rooms: [], staff: [], assignments: [] });
   }
 
   const assignments = await TeacherAssignment.find({
@@ -776,11 +776,16 @@ export async function getTeacherWorkspace(req, res) {
     .sort({ academicSessionId: -1, classId: 1, sectionId: 1 })
     .lean();
 
-  const [sessions, classes, sections, subjects] = await Promise.all([
+  const [sessions, classes, sections, subjects, teacherUser, classSubjects, rooms] = await Promise.all([
     AcademicSession.find({
       schoolId,
-      id: { $in: [...new Set(assignments.map((a) => a.academicSessionId))] },
-    }).lean(),
+      $or: [
+        { id: { $in: [...new Set(assignments.map((a) => a.academicSessionId))] } },
+        { status: { $ne: "closed" } },
+      ],
+    })
+      .sort({ startDate: -1 })
+      .lean(),
     SchoolClass.find({
       schoolId,
       id: { $in: [...new Set(assignments.map((a) => a.classId))] },
@@ -793,22 +798,54 @@ export async function getTeacherWorkspace(req, res) {
       schoolId,
       id: { $in: [...new Set(assignments.map((a) => a.subjectId).filter(Boolean))] },
     }).lean(),
+    AppUser.findOne({ schoolId, id: req.actor.appUserId, isActive: true }).lean(),
+    ClassSubject.find({ schoolId, academicSessionId: { $in: [...new Set(assignments.map((a) => a.academicSessionId))] }, isActive: { $ne: false } }).lean(),
+    Room.find({ schoolId }).sort({ name: 1 }).lean(),
   ]);
 
   const sessionMap = new Map(sessions.map((s) => [s.id, s]));
   const classMap = new Map(classes.map((c) => [c.id, c]));
   const sectionMap = new Map(sections.map((s) => [s.id, s]));
   const subjectMap = new Map(subjects.map((s) => [s.id, s]));
+  const today = schoolToday();
+  const todaySessions = resolveAcademicSessions(sessions, today);
+  const openSessions = todaySessions.filter((item) => item.status !== "closed");
+  const openSessionById = new Map(openSessions.map((item) => [item.id, item]));
+  const sessionAssignments = assignments.filter((assignment) => {
+    const academicSession = openSessionById.get(assignment.academicSessionId);
+    return academicSession &&
+      (!assignment.startsOn || assignment.startsOn <= academicSession.endDate) &&
+      (!assignment.endsOn || assignment.endsOn >= academicSession.startDate);
+  });
+  const decoratedAssignments = sessionAssignments.map((a) => ({
+    ...a,
+    staffId: a.staffIdentityId,
+    subjectId: a.subjectId ?? "",
+    sessionName: sessionMap.get(a.academicSessionId)?.name ?? "",
+    className: classMap.get(a.classId)?.name ?? "",
+    sectionName: sectionMap.get(a.sectionId)?.name ?? "",
+    sectionCapacity: sectionMap.get(a.sectionId)?.capacity ?? null,
+    subjectName: subjectMap.get(a.subjectId)?.name ?? null,
+  }));
 
   res.json({
     staffIdentity: staff,
-    assignments: assignments.map((a) => ({
-      ...a,
-      session: sessionMap.get(a.academicSessionId) ?? null,
-      class: classMap.get(a.classId) ?? null,
-      section: sectionMap.get(a.sectionId) ?? null,
-      subject: a.subjectId ? (subjectMap.get(a.subjectId) ?? null) : null,
+    staffLinked: true,
+    today,
+    sessions: todaySessions.filter((item) => item.status !== "closed"),
+    classes: classes.filter((item) => sessionAssignments.some((assignment) => assignment.classId === item.id)),
+    sections: sections.filter((item) => sessionAssignments.some((assignment) => assignment.sectionId === item.id))
+      .map((section) => ({ ...section, sessionId: section.academicSessionId, className: classMap.get(section.classId)?.name ?? "" })),
+    subjects: subjects.filter((item) => sessionAssignments.some((assignment) => assignment.subjectId === item.id)),
+    rooms,
+    staff: [{ ...staff, fullName: teacherUser?.fullName ?? "", name: teacherUser?.fullName ?? "", isAccountActive: Boolean(teacherUser?.isActive), roles: ["teacher"] }],
+    classSubjects: [...new Map(classSubjects.filter((item) => sessionAssignments.some((assignment) => assignment.academicSessionId === item.academicSessionId && assignment.classId === item.classId)).map((item) => [`${item.academicSessionId}:${item.classId}`, item])).values()].map((item) => ({
+      sessionId: item.academicSessionId,
+      academicSessionId: item.academicSessionId,
+      classId: item.classId,
+      subjectIds: classSubjects.filter((row) => row.academicSessionId === item.academicSessionId && row.classId === item.classId).map((row) => row.subjectId),
     })),
+    assignments: decoratedAssignments,
   });
 }
 

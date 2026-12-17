@@ -40,8 +40,9 @@ const pages = {
   teaching: { label: "My classes", group: "academics", roles: ["teacher"] },
   attendance: { label: "Attendance", group: "academics", roles: ["teacher"] },
   "academic-content": { label: "Homework & notices", group: "academics", roles: ["teacher", "student"] },
-  results: { label: "Results & marks", group: "academics", roles: ["principal", "teacher", "student"] },
-  timetable: { label: "Timetable & lessons", group: "academics", roles: ["principal", "teacher", "student"] },
+  results: { label: "Results & marks", group: "academics", roles: ["admin", "principal", "teacher", "student"] },
+  timetable: { label: "My timetable", group: "academics", roles: ["teacher", "student"] },
+  "admin-timetable": { label: "Timetable & lessons", group: "academics", roles: ["admin", "principal"] },
   "portal-attendance": { label: "Attendance", group: "academics", roles: ["parent", "student"] },
   finance: { label: "Finance", group: "finance", roles: ["accounts"] },
   rooms: { label: "Labs & rooms", group: "campus", roles: ["admin"] },
@@ -138,6 +139,7 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
   const [staffFilters, setStaffFilters] = useState({ query: "", status: "all", role: "all" });
   const [staffId, setStaffId] = useState("");
   const [attendanceSectionId, setAttendanceSectionId] = useState("");
+  const [teacherTimetableSectionId, setTeacherTimetableSectionId] = useState("");
   const page = location.page;
   const admin = useSetupData(token, isManager, false);
   const teacher = useSetupData(token, isTeacher && (!isManager || page === "teaching" || page === "attendance" || page === "timetable" || page === "results"), true);
@@ -231,16 +233,16 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
   } else if (page === "library") {
     content=<LibraryPage token={token} isAdmin={isAdmin} limits={user.limits ?? []}/>;
   } else if (page === "teaching") {
-    content = teacher.data ? <TeacherClassesPage token={token} {...teacher.data} session={session} onOpenAttendance={(sectionId) => navigate({ page: "attendance", sectionId })} /> : (
+    content = teacher.data ? <TeacherClassesPage token={token} {...teacher.data} session={session} onOpenAttendance={(sectionId) => navigate({ page: "attendance", sectionId })} onOpenTimetable={(sectionId) => { setTeacherTimetableSectionId(sectionId); navigate({ page: "timetable" }); }} /> : (
       <Panel>{teacher.error ? <DataState kind="error" onRetry={teacher.retry}>{teacher.error}</DataState> : <DataState kind="loading">Loading assigned classes…</DataState>}</Panel>
     );
   } else if (page === "attendance") {
     content = teacher.data ? <AttendancePage token={token} {...teacher.data} session={session} initialSectionId={attendanceSectionId} /> : (
       <Panel>{teacher.error ? <DataState kind="error" onRetry={teacher.retry}>{teacher.error}</DataState> : <DataState kind="loading">Loading assigned classes…</DataState>}</Panel>
     );
-  } else if (page === "timetable") {
-    if (isPrincipal) content = admin.data ? <TimetablePage token={token} role="principal" data={admin.data} session={session} /> : adminLoading;
-    else if (isTeacher) content = teacher.data ? <TimetablePage token={token} role="teacher" session={session} /> : (
+  } else if (page === "timetable" || page === "admin-timetable") {
+    if (isManager) content = admin.data ? <TimetablePage token={token} role={isPrincipal && !isAdmin ? "principal" : "admin"} data={admin.data} session={session} /> : adminLoading;
+    else if (isTeacher) content = teacher.data ? <TimetablePage key={`${session?.id ?? ""}-${teacherTimetableSectionId}`} token={token} role="teacher" session={session} initialSectionId={teacherTimetableSectionId} /> : (
       <Panel>{teacher.error ? <DataState kind="error" onRetry={teacher.retry}>{teacher.error}</DataState> : <DataState kind="loading">Loading assigned classes…</DataState>}</Panel>
     );
     else content = <TimetablePage token={token} role="student" />;

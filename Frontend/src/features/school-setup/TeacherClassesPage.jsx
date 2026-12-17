@@ -6,7 +6,7 @@ import { DataState, Panel, WorkspaceTable } from "@/components/ui/workspace.jsx"
 
 const columns = [{ label: "Class section" }, { label: "Subjects and assignment" }, { label: "Capacity", numeric: true }, { label: "Actions", numeric: true }];
 
-export function TeacherClassesPage({ token, assignments, staffLinked, session, onOpenAttendance }) {
+export function TeacherClassesPage({ token, assignments, staffLinked, session, onOpenAttendance, onOpenTimetable }) {
   const calendar = useRecords(session && `/api/v1/academics/calendar?sessionId=${encodeURIComponent(session.id)}`, token);
   const sections = new Map();
   for (const assignment of assignments) {
@@ -44,6 +44,7 @@ export function TeacherClassesPage({ token, assignments, staffLinked, session, o
                           Attendance
                         </Button>
                       )}
+                      {onOpenTimetable && isClassTeacher && <Button type="button" variant="outline" size="sm" onClick={() => onOpenTimetable(id)}>Timetable</Button>}
                     </div>
                   </li>
                 ))}
@@ -56,13 +57,11 @@ export function TeacherClassesPage({ token, assignments, staffLinked, session, o
                       <td className="text-muted-foreground">{subjects}</td>
                       <td className="text-right tabular-nums">{capacity?.toLocaleString() ?? "—"}</td>
                       <td className="text-right">
-                        {onOpenAttendance && isClassTeacher ? (
-                          <Button type="button" variant="outline" size="sm" onClick={() => onOpenAttendance(id)}>
-                            Attendance
-                          </Button>
-                        ) : (
-                          <span className="text-xs text-muted-foreground">—</span>
-                        )}
+                        <div className="flex justify-end gap-2">
+                          {onOpenAttendance && isClassTeacher && <Button type="button" variant="outline" size="sm" onClick={() => onOpenAttendance(id)}>Attendance</Button>}
+                          {onOpenTimetable && isClassTeacher && <Button type="button" variant="outline" size="sm" onClick={() => onOpenTimetable(id)}>Timetable</Button>}
+                          {!isClassTeacher && <span className="text-xs text-muted-foreground">—</span>}
+                        </div>
                       </td>
                     </tr>
                   ))}
