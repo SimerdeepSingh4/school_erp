@@ -339,7 +339,7 @@ export async function listApplications(req, res) {
   }
 
   const items = await AdmissionApplication.find(filter).sort({ submittedAt: -1, id: -1 }).lean();
-  res.json({ items });
+  res.json({ applications: items, items });
 }
 
 export async function getApplication(req, res) {
@@ -351,7 +351,52 @@ export async function getApplication(req, res) {
   if (!app) {
     throw new AppError(404, "APPLICATION_NOT_FOUND", "Admission application not found.");
   }
-  res.json(app);
+  res.json({ ...app, application: app });
+}
+
+export async function deleteApplication(req, res) {
+  const schoolId = req.actor.schoolId;
+  const applicationId = assertNonEmpty(String(req.params.applicationId ?? ""), "applicationId");
+
+  await withMongoTransaction(async (session) => {
+    const app = await AdmissionApplication.findOne({ id: applicationId, schoolId }, null, {
+      session,
+    }).lean();
+    if (!app) {
+      throw new AppError(404, "APPLICATION_NOT_FOUND", "Admission application not found.");
+    }
+    if (app.status === "enrolled" || app.convertedStudentId) {
+      throw new AppError(
+        409,
+        "ALREADY_ENROLLED",
+        "Enrolled applications cannot be deleted.",
+      );
+    }
+
+    await AdmissionApplication.deleteOne({ id: applicationId, schoolId }, { session });
+
+    const auditId = await nextId("audit_events", session);
+    await AuditEvent.create(
+      [
+        {
+          id: auditId,
+          schoolId,
+          actorUserId: req.actor.appUserId,
+          action: "admission_application.deleted",
+          targetType: "admission_application",
+          targetId: applicationId,
+          metadata: {
+            applicationReference: app.applicationReference,
+            studentName: app.studentName,
+          },
+          createdAt: new Date(),
+        },
+      ],
+      { session },
+    );
+  });
+
+  res.json({ deleted: true, id: applicationId });
 }
 
 export async function updateApplicationStatus(req, res) {
@@ -441,7 +486,7 @@ export async function updateApplicationStatus(req, res) {
     return app.toObject();
   });
 
-  res.json(updated);
+  res.json({ ...updated, application: updated });
 }
 
 export async function enrolApplication(req, res) {

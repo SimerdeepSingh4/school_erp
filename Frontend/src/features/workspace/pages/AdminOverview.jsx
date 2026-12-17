@@ -2,6 +2,7 @@ import { useRecords } from "@/features/students/records.js";
 import { useEffect, useState } from "react";
 import {
   ArrowRight,
+  BarChart3,
   BookOpen,
   CalendarDays,
   History,
@@ -12,7 +13,7 @@ import {
   UserCheck,
   UsersRound,
 } from "lucide-react";
-import { listAdmissionApplications } from "@/api/admissions.api.js";
+import { fetchAdminResults } from "@/api/assessment.api.js";
 import { Button } from "@/components/ui/button.jsx";
 import { DataState, Panel, StatusPill, WorkspaceTable } from "@/components/ui/workspace.jsx";
 import { ModuleNavigation } from "@/components/layout/ModuleNavigation.jsx";
@@ -35,7 +36,7 @@ const feeColumns = [
 
 const quickDestinations = [
   { id: "classes", label: "Classes & sections", description: "Grades, sections & seats", icon: BookOpen, destination: { page: "setup", tab: "classes" } },
-  { id: "admissions", label: "Admissions queue", description: "View applications and decisions", icon: UserCheck, destination: { page: "admin-admissions" } },
+  { id: "attendance-reports", label: "Attendance reports", description: "Daily & monthly registers", icon: BarChart3, destination: { page: "attendance-reports" } },
   { id: "staff", label: "Staff directory", description: "Profiles & assignments", icon: UsersRound, destination: { page: "staff" } },
   { id: "users", label: "Users & access", description: "Role grants & status", icon: Shield, destination: { page: "users" } },
   { id: "audit", label: "Audit history", description: "Tracked admin changes", icon: History, destination: { page: "audit" } },
@@ -249,39 +250,171 @@ function UpcomingEvents({ events }) {
   );
 }
 
+function WholeSchoolAnalytics({ report, resultsState, session }) {
+  const reportSections = report.data?.sections ?? [];
+  const totalPresent = reportSections.reduce((sum, item) => sum + Number(item.present || 0), 0);
+  const totalAbsent = reportSections.reduce((sum, item) => sum + Number(item.absent || 0), 0);
+  const totalUnmarked = reportSections.reduce((sum, item) => sum + Number(item.unmarked || 0), 0);
+  const totalStudents = totalPresent + totalAbsent + totalUnmarked;
+  const markedStudents = totalPresent + totalAbsent;
+  const attendancePct = markedStudents ? Math.round((totalPresent / markedStudents) * 100) : 0;
+
+  const results = resultsState.results ?? [];
+  const releasedCount = results.filter((item) => item.status === "released").length;
+  const pendingResultsCount = results.length - releasedCount;
+  const releasePct = results.length ? Math.round((releasedCount / results.length) * 100) : 0;
+
+  return (
+    <div className="grid gap-4 lg:grid-cols-2">
+      <Panel
+        title="Whole-school attendance graph"
+        subtitle={
+          totalStudents
+            ? `${attendancePct}% present across ${reportSections.length} sections (${totalPresent} present · ${totalAbsent} absent · ${totalUnmarked} unmarked)`
+            : "Section-by-section daily attendance distribution"
+        }
+      >
+        {report.error ? (
+          <DataState kind="error">{report.error}</DataState>
+        ) : !report.data ? (
+          <DataState kind="loading">Loading attendance graph…</DataState>
+        ) : reportSections.length === 0 ? (
+          <DataState>No section attendance records for {session?.name || "this session"} yet.</DataState>
+        ) : (
+          <div className="space-y-3 p-4">
+            <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="size-2.5 rounded-full bg-primary" /> Present ({totalPresent})
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="size-2.5 rounded-full bg-destructive" /> Absent ({totalAbsent})
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="size-2.5 rounded-full bg-muted-foreground/30" /> Unmarked ({totalUnmarked})
+              </span>
+            </div>
+            <div className="space-y-2.5">
+              {reportSections.slice(0, 8).map((row) => {
+                const count = Number(row.present || 0) + Number(row.absent || 0) + Number(row.unmarked || 0);
+                const pPct = count ? (Number(row.present || 0) / count) * 100 : 0;
+                const aPct = count ? (Number(row.absent || 0) / count) * 100 : 0;
+                const uPct = count ? Math.max(0, 100 - pPct - aPct) : 0;
+                const label = [row.className, row.sectionName].filter(Boolean).join(" · ") || `Section ${row.sectionId}`;
+                return (
+                  <div key={row.sectionId} className="space-y-1">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="truncate font-medium text-foreground">{label}</span>
+                      <span className="shrink-0 text-muted-foreground">
+                        {row.present}/{count || 0} present
+                      </span>
+                    </div>
+                    <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-muted" role="img" aria-label={`${label}: ${row.present} present, ${row.absent} absent, ${row.unmarked} unmarked`}>
+                      {pPct > 0 && <div className="bg-primary transition-all" style={{ width: `${pPct}%` }} />}
+                      {aPct > 0 && <div className="bg-destructive transition-all" style={{ width: `${aPct}%` }} />}
+                      {uPct > 0 && <div className="bg-muted-foreground/25 transition-all" style={{ width: `${uPct}%` }} />}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </Panel>
+
+      <Panel
+        title="Whole-school results graph"
+        subtitle={
+          results.length
+            ? `${releasePct}% released across ${results.length} ${results.length === 1 ? "exam" : "exams"} (${releasedCount} released · ${pendingResultsCount} pending)`
+            : "School-wide assessment & result publication progress"
+        }
+      >
+        {resultsState.error ? (
+          <DataState kind="error">{resultsState.error}</DataState>
+        ) : resultsState.loading ? (
+          <DataState kind="loading">Loading results graph…</DataState>
+        ) : results.length === 0 ? (
+          <DataState>No exam results created for {session?.name || "this session"} yet.</DataState>
+        ) : (
+          <div className="space-y-3 p-4">
+            <div className="grid grid-cols-3 gap-2 rounded-lg border border-border bg-muted/30 p-3 text-center">
+              <div>
+                <p className="text-lg font-bold text-foreground">{results.length}</p>
+                <p className="text-[11px] text-muted-foreground">Total exams</p>
+              </div>
+              <div>
+                <p className="text-lg font-bold text-primary">{releasedCount}</p>
+                <p className="text-[11px] text-muted-foreground">Released</p>
+              </div>
+              <div>
+                <p className="text-lg font-bold text-foreground">{pendingResultsCount}</p>
+                <p className="text-[11px] text-muted-foreground">In progress</p>
+              </div>
+            </div>
+            <div className="space-y-2.5">
+              {results.slice(0, 6).map((item) => {
+                const subjects = item.subjects ?? [];
+                const submitted = subjects.filter((subject) => subject.status === "submitted" || item.status === "released").length;
+                const pct = item.status === "released" ? 100 : subjects.length ? Math.round((submitted / subjects.length) * 100) : 0;
+                const title = [item.title || item.examName, item.className, item.sectionName].filter(Boolean).join(" · ");
+                return (
+                  <div key={item.id} className="space-y-1">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="truncate font-medium text-foreground">{title || `Exam ${item.id}`}</span>
+                      <span className="shrink-0 text-muted-foreground">
+                        {item.status === "released" ? "Released" : `${submitted}/${subjects.length || 0} subjects`}
+                      </span>
+                    </div>
+                    <div className="h-2.5 w-full overflow-hidden rounded-full bg-muted" role="img" aria-label={`${title}: ${pct}% complete`}>
+                      <div
+                        className={cn("h-full transition-all", item.status === "released" ? "bg-primary" : "bg-primary/60")}
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </Panel>
+    </div>
+  );
+}
+
 export function AdminOverview({ token, data, schoolName, session, operations, onNavigate }) {
   const { today, staff, sections, actions, events } = getOverviewData(data, session);
   const report=useRecords(session&&"/api/v1/academics/reports?sessionId="+session.id+"&date="+today,token);
-  const [admissionsState, setAdmissionsState] = useState({
+  const [resultsState, setResultsState] = useState({
     loading: Boolean(token),
     error: "",
-    applications: [],
+    results: [],
   });
 
   useEffect(() => {
     if (!token) return;
     const controller = new AbortController();
-    listAdmissionApplications(token, controller.signal)
+    fetchAdminResults(token, session?.id, controller.signal)
       .then((result) => {
         if (!controller.signal.aborted) {
-          setAdmissionsState({
+          setResultsState({
             loading: false,
             error: "",
-            applications: result.applications ?? [],
+            results: result.results ?? [],
           });
         }
       })
       .catch((failure) => {
         if (!controller.signal.aborted) {
-          setAdmissionsState({
+          setResultsState({
             loading: false,
             error: failure.message || "Unavailable",
-            applications: [],
+            results: [],
           });
         }
       });
     return () => controller.abort();
-  }, [token]);
+  }, [token, session?.id]);
 
   const totalSeats = sections.reduce((sum, item) => sum + (item.capacity ?? 0), 0);
   const sessionSectionIds = new Set(sections.map((item) => item.id));
@@ -294,31 +427,14 @@ export function AdminOverview({ token, data, schoolName, session, operations, on
   const staffCoveragePct = sections.length ? Math.round((staffedCount / sections.length) * 100) : 0;
 
   const teacherCount = staff.filter((person) => person.roles.includes("teacher")).length;
-  const intakeApplications=admissionsState.applications.filter(item=>!session || (item.intakeSessionId || item.academicSessionId
-    ? (item.intakeSessionId || item.academicSessionId) === session.id : item.academicSession === session.name));
-  const approvedAdmissions=intakeApplications.filter(item=>item.status==="approved").length;
-  const pendingAdmissions = intakeApplications.filter(
-    (item) => ["submitted","under_review","documents_pending","test_scheduled","waitlisted"].includes(item.status),
-  ).length;
-  const enrolledAdmissions = intakeApplications.filter(
-    (item) => item.status === "enrolled",
-  ).length;
+  const reportSections = report.data?.sections ?? [];
+  const presentToday = reportSections.reduce((sum, item) => sum + Number(item.present || 0), 0);
+  const absentToday = reportSections.reduce((sum, item) => sum + Number(item.absent || 0), 0);
+  const unmarkedToday = reportSections.reduce((sum, item) => sum + Number(item.unmarked || 0), 0);
+  const markedToday = presentToday + absentToday;
+  const attendancePctToday = markedToday ? Math.round((presentToday / markedToday) * 100) : 0;
 
-  const combinedActions = [
-    ...(approvedAdmissions ? [{id:"admissions-approved",title:`${approvedAdmissions} approved for enrolment`,detail:session?.name||"All intakes",action:"View",destination:{page:"admin-admissions"}}]:[]),
-    ...(pendingAdmissions > 0
-      ? [
-          {
-            id: "admissions",
-            title: `${pendingAdmissions} ${pendingAdmissions === 1 ? "application awaits" : "applications await"} review`,
-            detail: "Admissions queue",
-            action: "Review",
-            destination: { page: "admin-admissions" },
-          },
-        ]
-      : []),
-    ...actions,
-  ];
+  const combinedActions = [...actions];
 
   const liveMetrics = (
     <>
@@ -340,28 +456,18 @@ export function AdminOverview({ token, data, schoolName, session, operations, on
         onAction={() => onNavigate({ page: "setup", tab: session ? "classes" : "sessions" })}
       />
       <KpiCard
-        title="Admissions queue"
-        value={
-          admissionsState.loading
-            ? "…"
-            : admissionsState.error
-              ? "—"
-              : intakeApplications.length
-        }
-        status={
-          !admissionsState.loading && !admissionsState.error
-            ? `${pendingAdmissions} in review · ${approvedAdmissions} awaiting enrolment`
-            : undefined
-        }
+        title="School attendance today"
+        value={report.data ? `${attendancePctToday}%` : "—"}
+        status={report.data ? `${presentToday} present · ${absentToday} absent` : undefined}
         footer={
-          admissionsState.loading
-            ? "Loading applications…"
-            : admissionsState.error
-              ? admissionsState.error
-              : `${session?.name || "All intakes"} · ${enrolledAdmissions} enrolled`
+          report.error
+            ? report.error
+            : report.data
+              ? `${unmarkedToday} unmarked across ${reportSections.length} sections`
+              : "Awaiting register data"
         }
-        actionLabel="Open queue"
-        onAction={() => onNavigate({ page: "admin-admissions" })}
+        actionLabel="Reports"
+        onAction={() => onNavigate({ page: "attendance-reports" })}
       />
       <KpiCard
         title="Active staff & rooms"
@@ -413,9 +519,6 @@ export function AdminOverview({ token, data, schoolName, session, operations, on
           .join(" · ")}
         actions={
           <>
-            <Button variant="outline" onClick={() => onNavigate({ page: "admin-admissions" })}>
-              Admissions
-            </Button>
             <Button variant="outline" onClick={() => onNavigate({ page: "users" })}>
               Users & access
             </Button>
@@ -449,6 +552,7 @@ export function AdminOverview({ token, data, schoolName, session, operations, on
         >
           <div className="grid gap-3 sm:grid-cols-3">{liveMetrics}</div>
           {reservedStatusCards}
+          <WholeSchoolAnalytics report={report} resultsState={resultsState} session={session} />
           <ScheduleTimeline schoolDate={today} token={token} session={session}/>
           <FeeCollections />
         </WorkspaceColumns>
@@ -482,6 +586,7 @@ export function AdminOverview({ token, data, schoolName, session, operations, on
           </section>
 
           {reservedStatusCards}
+          <WholeSchoolAnalytics report={report} resultsState={resultsState} session={session} />
           <ScheduleTimeline schoolDate={today} token={token} session={session}/>
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
             <FeeCollections />

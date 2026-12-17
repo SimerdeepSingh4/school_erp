@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+  ArrowLeft,
   ArrowRight,
   Building2,
   GraduationCap,
@@ -17,7 +18,7 @@ import { ModuleNavigation } from "@/components/layout/ModuleNavigation.jsx";
 import { PageHeader } from "@/components/layout/PageHeader.jsx";
 import { WorkspaceColumns } from "@/components/layout/WorkspaceColumns.jsx";
 import { cn } from "@/lib/utils.js";
-import { AddStaffDialog } from "../components/AddStaffDialog.jsx";
+import { AddStaffForm } from "../components/AddStaffDialog.jsx";
 
 const peopleTabs = [
   { id: "staff", label: "Staff directory", icon: UsersRound },
@@ -356,6 +357,8 @@ export function StaffDirectory({
   onStaffCreated,
   onStaffUpdated,
   openCreate = false,
+  canCreateStaff = true,
+  showAdmissionsTab = false,
 }) {
   const [addOpen, setAddOpen] = useState(openCreate);
   const search = filters.query.trim().toLowerCase();
@@ -407,31 +410,64 @@ export function StaffDirectory({
     ...(roleCounts.unassigned > 0 ? [{ id: "unassigned", label: "Unassigned" }] : []),
   ];
 
+  if (addOpen) {
+    return (
+      <div className="space-y-4">
+        <PageHeader
+          title="Add staff member"
+          context="Create a sign-in account, complete staff profile, and assign initial role grants."
+          actions={
+            <Button variant="outline" onClick={() => setAddOpen(false)}>
+              <ArrowLeft size={16} aria-hidden="true" /> Back to staff directory
+            </Button>
+          }
+        />
+        <Panel>
+          <AddStaffForm
+            token={token}
+            fullPage
+            onCancel={() => setAddOpen(false)}
+            onCreated={(user) => {
+              setAddOpen(false);
+              onStaffCreated?.(user);
+            }}
+          />
+        </Panel>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-4">
       <PageHeader
         title="Staff directory"
         context={`${staff.length} ${staff.length === 1 ? "staff record" : "staff records"} · ${activeStaffCount} active`}
         actions={
-          <>
-            <Button onClick={() => setAddOpen(true)}>
-              <UserPlus size={16} aria-hidden="true" /> Add staff member
-            </Button>
-            {canLinkStaff && (
-              <Button variant="outline" onClick={() => onNavigate({ page: "setup", tab: "staff", create: true })}>
-                Link existing account
-              </Button>
-            )}
-          </>
+          canCreateStaff || canLinkStaff ? (
+            <>
+              {canCreateStaff && (
+                <Button onClick={() => setAddOpen(true)}>
+                  <UserPlus size={16} aria-hidden="true" /> Add staff member
+                </Button>
+              )}
+              {canLinkStaff && (
+                <Button variant="outline" onClick={() => onNavigate({ page: "setup", tab: "staff", create: true })}>
+                  Link existing account
+                </Button>
+              )}
+            </>
+          ) : null
         }
       />
 
-      <ModuleNavigation
-        label="People directory sections"
-        items={peopleTabs}
-        current="staff"
-        onSelect={(page) => onNavigate({ page })}
-      />
+      {showAdmissionsTab && (
+        <ModuleNavigation
+          label="People directory sections"
+          items={peopleTabs}
+          current="staff"
+          onSelect={(page) => onNavigate({ page })}
+        />
+      )}
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)]">
         <KpiCard
@@ -662,14 +698,6 @@ export function StaffDirectory({
           </WorkspaceTable>
         </Panel>
       </WorkspaceColumns>
-      <AddStaffDialog
-        open={addOpen}
-        onClose={() => setAddOpen(false)}
-        token={token}
-        onCreated={(user) => {
-          onStaffCreated?.(user);
-        }}
-      />
     </div>
   );
 }

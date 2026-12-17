@@ -226,9 +226,10 @@ function StudentDetails({ student, token, options, changed, revision, roles = []
   const records = useRecords(base + "/students/" + student.studentId + "/records", token, revision);
   const recordsPath = base + "/students/" + student.studentId;
   const isRegistrar = roles.includes("registrar");
-  const canTransfer = (roles.includes("admin") || isRegistrar) && !limits.includes("students.transfer");
-  const canWithdraw = isRegistrar && !limits.includes("students.withdraw");
-  const canAccess = isRegistrar && !limits.includes("students.access");
+  const isPrincipal = roles.includes("principal");
+  const canTransfer = isPrincipal && !limits.includes("students.transfer");
+  const canWithdraw = isPrincipal && !limits.includes("students.withdraw");
+  const canAccess = isPrincipal && !limits.includes("students.access");
   const canIssueCertificate = isRegistrar && !limits.includes("students.certificates");
   return (
     <div className="space-y-4">
@@ -425,7 +426,7 @@ export function StudentsPage({ token, onChanged, roles = [], limits = [], initia
   const rows = list.data?.students || [];
   const student = rows.find((s) => s.studentId === id) || rows[0];
   const activeCount = rows.filter((record) => record.status === "active").length;
-  const canImportPreview = roles.includes("registrar") && !limits.includes("students.import_preview");
+  const canImportPreview = roles.includes("principal") && !limits.includes("students.import_preview");
   return (
     <main className="management space-y-5">
       <PageHeader title="Student directory" />

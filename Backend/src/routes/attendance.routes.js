@@ -25,19 +25,19 @@ export function createMongoAttendanceRouter({ requireAuth, identityAuth }) {
   router.put("/drafts", requireRole("teacher"), saveTeacherDraft);
   router.post("/registers/submit", requireRole("teacher"), submitTeacherAttendance);
 
-  router.get("/admin/register", requireRole("admin", "principal"), getAdminAttendanceRegister);
-  router.post("/admin/registers/submit", requireRole("admin", "principal"), submitAdminAttendance);
+  router.get("/admin/register", requireRole("principal"), getAdminAttendanceRegister);
+  router.post("/admin/registers/submit", requireRole("principal"), submitAdminAttendance);
   router.patch(
     "/admin/registers/:registerId/correct",
-    requireRole("admin", "principal"),
+    requireRole("principal"),
     correctAdminAttendance,
   );
 
-  router.get("/admin/permissions", requireRole("admin", "principal"), listTeacherPermissions);
-  router.post("/admin/permissions", requireRole("admin", "principal"), grantTeacherPermission);
+  router.get("/admin/permissions", requireRole("principal"), listTeacherPermissions);
+  router.post("/admin/permissions", requireRole("principal"), grantTeacherPermission);
   router.delete(
     "/admin/permissions/:permissionId",
-    requireRole("admin", "principal"),
+    requireRole("principal"),
     revokeTeacherPermission,
   );
 

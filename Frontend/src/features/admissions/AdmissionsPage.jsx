@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { CheckCircle2, ExternalLink, Search, UserCheck, UsersRound } from "lucide-react";
 import {
   approveAdmissionApplication,
+  deleteAdmissionApplication,
   getAdmissionApplication,
   listAdmissionApplications,
   listAdmissionOptions,
@@ -63,6 +64,7 @@ function StatusBadge({ status }) {
 }
 
 function ApplicantDetails({
+  isAdmin,
   canReview,
   canDecide,
   canEnrol,
@@ -78,6 +80,7 @@ function ApplicantDetails({
   feedback,
   onStatusChange,
   onConfirmReject,
+  onConfirmDelete,
   onEnrol,
   onOpenStudent,
 }) {
@@ -483,14 +486,28 @@ function ApplicantDetails({
           This account does not have admission enrolment permission.
         </p>
       )}
+
+      {isAdmin && !isEnrolled && (
+        <section className="border-t border-border pt-3">
+          <Button
+            type="button"
+            size="sm"
+            variant="destructive"
+            disabled={Boolean(busyAction)}
+            onClick={() => onConfirmDelete(application)}
+          >
+            Delete application
+          </Button>
+        </section>
+      )}
     </div>
   );
 }
 
 export function AdmissionsPage({ token, onEnrolled, isAdmin = false, roles = [], limits = [], onNavigate, onOpenStudent }) {
-  const officer = roles.includes("admissions");
+  const officer = roles.includes("admissions") || roles.includes("principal");
   const canDecide =
-    roles.some((role) => ["admin", "admissions", "principal", "registrar"].includes(role)) &&
+    roles.some((role) => ["admissions", "principal", "registrar"].includes(role)) &&
     !limits.includes("admissions.review");
   const canReview = officer && canDecide;
   const canIntake = officer && !limits.includes("admissions.intake");
@@ -511,6 +528,7 @@ export function AdmissionsPage({ token, onEnrolled, isAdmin = false, roles = [],
   const [busyAction, setBusyAction] = useState("");
   const [feedback, setFeedback] = useState(null);
   const [rejectTarget, setRejectTarget] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -626,6 +644,29 @@ export function AdmissionsPage({ token, onEnrolled, isAdmin = false, roles = [],
     }
   }
 
+  async function handleDelete(applicationId) {
+    setBusyAction("delete");
+    setFeedback(null);
+    try {
+      await deleteAdmissionApplication(token, applicationId);
+      setApplications((current) => current.filter((item) => item.id !== applicationId));
+      setSelectedApplication((current) => (current?.id === applicationId ? null : current));
+      setDeleteTarget(null);
+      setFeedback({
+        kind: "success",
+        message: "Application deleted.",
+      });
+    } catch (requestError) {
+      setDeleteTarget(null);
+      setFeedback({
+        kind: "error",
+        message: requestError.message || "Could not delete application.",
+      });
+    } finally {
+      setBusyAction("");
+    }
+  }
+
   const search = query.trim().toLowerCase();
   const visible = applications.filter((item) => {
     const matchesSearch =
@@ -696,10 +737,11 @@ export function AdmissionsPage({ token, onEnrolled, isAdmin = false, roles = [],
         label="Applicant details and actions"
         detail={
           <ApplicantDetails
+            isAdmin={isAdmin}
             canReview={canReview}
             canDecide={canDecide}
             canEnrol={officer && !limits.includes("admissions.enrol")}
-            canIssueCode={!limits.includes("admissions.status_code")}
+            canIssueCode={officer && !limits.includes("admissions.status_code")}
             refresh={() => setAttempt((v) => v + 1)}
             key={selectedApplication?.id}
             token={token}
@@ -712,6 +754,7 @@ export function AdmissionsPage({ token, onEnrolled, isAdmin = false, roles = [],
             feedback={feedback}
             onStatusChange={handleStatusChange}
             onConfirmReject={(app) => setRejectTarget(app)}
+            onConfirmDelete={(app) => setDeleteTarget(app)}
             onEnrol={handleEnrol}
             onOpenStudent={onOpenStudent}
           />
@@ -878,6 +921,37 @@ export function AdmissionsPage({ token, onEnrolled, isAdmin = false, roles = [],
               onClick={() => handleStatusChange(rejectTarget.id, "rejected", { reason: rejectTarget.reason })}
             >
               {busyAction === "status:rejected" ? "Rejecting…" : "Reject application"}
+            </Button>
+          </div>
+        </ModalDialog>
+      )}
+
+      {deleteTarget && (
+        <ModalDialog
+          title="Delete admission application"
+          description={`${deleteTarget.studentName} (${deleteTarget.applicationReference})`}
+          onClose={() => !busyAction && setDeleteTarget(null)}
+        >
+          <p className="text-sm text-muted-foreground">
+            This permanently removes the application record and cannot be undone.
+          </p>
+          <div className="mt-5 flex flex-wrap justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              data-initial-focus
+              disabled={Boolean(busyAction)}
+              onClick={() => setDeleteTarget(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={Boolean(busyAction)}
+              onClick={() => handleDelete(deleteTarget.id)}
+            >
+              {busyAction === "delete" ? "Deleting…" : "Delete application"}
             </Button>
           </div>
         </ModalDialog>

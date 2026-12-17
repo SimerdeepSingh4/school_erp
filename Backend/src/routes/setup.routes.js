@@ -10,6 +10,7 @@ import {
   createRoom,
   createRoomsBulk,
   createSection,
+  createStaffIdentity,
   createStarterSubjectPreset,
   createSubject,
   createTeacherAssignment,
@@ -21,19 +22,21 @@ import {
   listAcademicSessions,
   listAuditEvents,
   listClasses,
+  listStaffIdentities,
   listTeacherAssignments,
   saveSubjectPreset,
   setClassSubjects,
   updateClass,
   updateSection,
+  updateStaffIdentity,
 } from "../controllers/setup.controller.js";
 
 export function createMongoSetupRouter({ requireAuth }) {
   const router = Router();
   router.use(requireAuth);
-  router.get("/sessions/:id/history", requireRole("admin"), sessionHistory);
-  router.get(["/teacher-assignments/workload", "/teacher-assignments/history"], requireRole("admin"), assignmentOverview);
-  router.get("/workspace", requireRole("admin"), getSchoolWorkspace);
+  router.get("/sessions/:id/history", requireRole("admin", "principal"), sessionHistory);
+  router.get(["/teacher-assignments/workload", "/teacher-assignments/history"], requireRole("admin", "principal"), assignmentOverview);
+  router.get("/workspace", requireRole("admin", "principal"), getSchoolWorkspace);
 
   router.get("/audit-events", requireRole("admin", "principal"), listAuditEvents);
 
@@ -61,6 +64,10 @@ export function createMongoSetupRouter({ requireAuth }) {
   router.post("/subject-presets/starter", requireRole("admin", "principal"), createStarterSubjectPreset);
   router.post("/rooms", requireRole("admin", "principal"), createRoom);
   router.post("/rooms/bulk", requireRole("admin", "principal"), createRoomsBulk);
+
+  router.get("/staff-identities", requireRole("admin", "principal"), listStaffIdentities);
+  router.post("/staff-identities", requireRole("admin", "principal"), createStaffIdentity);
+  router.patch("/staff-identities/:staffIdentityId", requireRole("admin", "principal"), updateStaffIdentity);
 
   router.get("/teacher-assignments", requireRole("admin", "principal", "admissions", "registrar", "teacher"), listTeacherAssignments);
   router.post("/teacher-assignments", requireRole("admin", "principal"), createTeacherAssignment);

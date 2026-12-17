@@ -6,6 +6,7 @@ import {
   issueStatusAccess,
   lookupPublicStatus,
   publicIntakes,
+  deleteApplication,
   enrolApplication,
   getApplication,
   listApplications,
@@ -23,49 +24,51 @@ export function createMongoAdmissionsRouter({ requireAuth }) {
   router.post("/public/intakes", publicIntakes);
   router.post("/public/applications", submitApplication);
   router.post("/public/status", lookupPublicStatus);
-  router.get("/options", requireAuth, requireRole("admin", "principal", "admissions", "registrar"), listOptions);
+  router.get("/options", requireAuth, requireRole("principal", "admissions", "registrar"), listOptions);
   router.post("/applications", submitApplication);
 
   router.use(requireAuth);
-  router.post("/applications/:id/status-access", requireRole("admin", "principal", "admissions", "registrar"), requireAction("admissions.status_code"), issueStatusAccess);
-  router.get("/intakes", requireRole("admin", "principal", "admissions", "registrar"), listIntakes);
-  router.put("/intakes", requireRole("admin", "principal"), upsertIntake);
+  router.post("/applications/:id/status-access", requireRole("principal", "admissions"), requireAction("admissions.status_code"), issueStatusAccess);
+  router.get("/intakes", requireRole("principal", "admissions", "registrar"), listIntakes);
+  router.put("/intakes", requireRole("principal"), upsertIntake);
   router.post(
     "/walk-in",
-    requireRole("admin", "principal", "admissions", "registrar"),
+    requireRole("principal", "admissions"),
     requireAction("admissions.intake"),
     submitApplication,
   );
   router.get(
     "/applications",
-    requireRole("admin", "principal", "admissions", "registrar"),
+    requireRole("principal", "admissions", "registrar"),
     requireAction("admissions.review"),
     listApplications,
   );
   router.get(
     "/applications/:applicationId",
-    requireRole("admin", "principal", "admissions", "registrar"),
+    requireRole("principal", "admissions", "registrar"),
     requireAction("admissions.review"),
     getApplication,
   );
+  router.delete(
+    "/applications/:applicationId",
+    requireRole("principal"),
+    deleteApplication,
+  );
   router.patch(
     "/applications/:applicationId/status",
-    requireRole("admin", "principal", "admissions", "registrar"),
+    requireRole("principal", "admissions", "registrar"),
     requireAction("admissions.review"),
     updateApplicationStatus,
   );
   router.post(
     "/applications/:applicationId/approve",
-    requireRole("admin", "principal", "admissions", "registrar"),
-    requireAction("admissions.review"),
-    (req, res, next) => {
-      req.body = { ...(req.body ?? {}), status: "approved" };
-      return updateApplicationStatus(req, res, next);
-    },
+    requireRole("principal", "admissions"),
+    requireAction("admissions.enrol"),
+    enrolApplication,
   );
   router.post(
     "/applications/:applicationId/enrol",
-    requireRole("admin", "principal", "admissions", "registrar"),
+    requireRole("principal", "admissions"),
     requireAction("admissions.enrol"),
     enrolApplication,
   );

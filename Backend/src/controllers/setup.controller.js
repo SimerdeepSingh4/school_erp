@@ -1089,3 +1089,132 @@ export async function listAuditEvents(req, res) {
   const events = await AuditEvent.find(filter).sort({ createdAt: -1, id: -1 }).limit(limit).lean();
   res.json({ events });
 }
+
+export async function listStaffIdentities(req, res) {
+  const staff = await StaffIdentity.find({ schoolId: req.actor.schoolId })
+    .sort({ employeeCode: 1, id: 1 })
+    .lean();
+  res.json({ staff });
+}
+
+export async function createStaffIdentity(req, res) {
+  const schoolId = req.actor.schoolId;
+  const appUserId = assertId(req.body?.appUserId, "appUserId");
+  const employeeCode = assertNonEmpty(req.body?.employeeCode, "employeeCode");
+  const jobTitle = req.body?.jobTitle ? String(req.body.jobTitle).trim() : null;
+  const department = req.body?.department ? String(req.body.department).trim() : null;
+  const roles = Array.isArray(req.body?.roles) ? req.body.roles : [];
+
+  try {
+    const created = await withMongoTransaction(async (session) => {
+      const user = await AppUser.findOne({ id: appUserId, schoolId }, null, { session }).lean();
+      if (!user) {
+        throw new AppError(404, "USER_NOT_FOUND", "School account not found.");
+      }
+
+      const id = await nextId("staff_identities", session);
+      const now = new Date();
+      const [staff] = await StaffIdentity.create(
+        [
+          {
+            id,
+            schoolId,
+            appUserId,
+            employeeCode,
+            jobTitle,
+            department,
+            isActive: req.body?.isActive !== false,
+            createdAt: now,
+            updatedAt: now,
+          },
+        ],
+        { session },
+      );
+
+      for (const role of roles) {
+        if (typeof role !== "string" || !role.trim()) continue;
+        const exists = await RoleGrant.exists({ schoolId, appUserId, role: role.trim() }).session(
+          session,
+        );
+        if (!exists) {
+          const grantId = await nextId("role_grants", session);
+          await RoleGrant.create(
+            [
+              {
+                id: grantId,
+                schoolId,
+                appUserId,
+                role: role.trim(),
+                grantedBy: req.actor.appUserId,
+                createdAt: now,
+              },
+            ],
+            { session },
+          );
+        }
+      }
+
+      await writeAudit(session, {
+        schoolId,
+        actorId: req.actor.appUserId,
+        action: "staff_identity.created",
+        entityType: "staff_identity",
+        entityId: id,
+        details: { appUserId, employeeCode },
+      });
+
+      return staff.toObject();
+    });
+
+    res.status(201).json({ staff: created });
+  } catch (err) {
+    mapMongoConflict(err, "STAFF_CONFLICT", "Staff identity or employee code already exists.");
+  }
+}
+
+export async function updateStaffIdentity(req, res) {
+  const schoolId = req.actor.schoolId;
+  const staffIdentityId = assertId(req.params.staffIdentityId, "staffIdentityId");
+  const update = { updatedAt: new Date() };
+
+  if (req.body?.employeeCode !== undefined) {
+    update.employeeCode = assertNonEmpty(req.body.employeeCode, "employeeCode");
+  }
+  if (req.body?.jobTitle !== undefined) {
+    update.jobTitle = req.body.jobTitle ? String(req.body.jobTitle).trim() : null;
+  }
+  if (req.body?.department !== undefined) {
+    update.department = req.body.department ? String(req.body.department).trim() : null;
+  }
+  if (req.body?.isActive !== undefined) {
+    update.isActive = Boolean(req.body.isActive);
+  }
+
+  try {
+    const updated = await withMongoTransaction(async (session) => {
+      const staff = await StaffIdentity.findOneAndUpdate(
+        { id: staffIdentityId, schoolId },
+        { $set: update },
+        { session, returnDocument: "after" },
+      ).lean();
+      if (!staff) {
+        throw new AppError(404, "STAFF_NOT_FOUND", "Staff profile not found.");
+      }
+
+      await writeAudit(session, {
+        schoolId,
+        actorId: req.actor.appUserId,
+        action: "staff_identity.updated",
+        entityType: "staff_identity",
+        entityId: staffIdentityId,
+        details: update,
+      });
+
+      return staff;
+    });
+
+    res.json({ staff: updated });
+  } catch (err) {
+    mapMongoConflict(err, "STAFF_CONFLICT", "Employee code already exists.");
+  }
+}

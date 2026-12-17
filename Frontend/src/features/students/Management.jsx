@@ -10,8 +10,17 @@ import { useRecords, write } from "./records.js";
 export function Management({ token, user, data, session, refresh }) {
   const [revision, setRevision] = useState(0);
   const [chosen, setChosen] = useState("");
-  const options = useRecords("/api/v1/admissions/options", token, revision);
-  const sessions = options.data?.sessions || [];
+  const optionsData = data
+    ? {
+        sessions: data.sessions ?? [],
+        classes: data.classes ?? [],
+        sections: (data.sections ?? []).map((s) => ({
+          ...s,
+          academicSessionId: s.academicSessionId ?? s.sessionId,
+        })),
+      }
+    : null;
+  const sessions = optionsData?.sessions || [];
   const id = session?.id || chosen || sessions[0]?.id;
   const [reportDate, setDate] = useState(() =>
     new Intl.DateTimeFormat("en-CA", {
@@ -40,7 +49,7 @@ export function Management({ token, user, data, session, refresh }) {
     token,
     revision,
   );
-  const sections = options.data?.sections.filter((s) => s.academicSessionId === id) || [];
+  const sections = optionsData?.sections.filter((s) => s.academicSessionId === id) || [];
   const [selected, setSelected] = useState([]);
   const changed = () => {
     setRevision((v) => v + 1);
@@ -79,7 +88,7 @@ export function Management({ token, user, data, session, refresh }) {
           </div>
         </Panel>
       )}
-      {[options, calendar, reports, workload, history, assignments].map(
+      {[calendar, reports, workload, history, assignments].map(
         (r, i) =>
           r.error && (
             <DataState key={i} kind="error">{r.error}</DataState>
@@ -134,7 +143,7 @@ export function Management({ token, user, data, session, refresh }) {
                     <label>Type<select name="kind"><option value="event">Event</option><option value="notice">Staff notice</option><option value="student_notice">School notice for students and staff</option><option value="period">Period</option></select></label>
                     <label>Title <input name="title" required maxLength={160} /></label>
                     <label>Date <input type="date" name="date" required /></label>
-                    <label>Period section<select name="sectionId"><option value="">Choose for periods</option>{sections.map((s)=><option key={s.id} value={s.id}>{options.data.classes.find((c)=>c.id===s.classId)?.name} {s.name}</option>)}</select></label>
+                    <label>Period section<select name="sectionId"><option value="">Choose for periods</option>{sections.map((s)=><option key={s.id} value={s.id}>{optionsData?.classes.find((c)=>c.id===s.classId)?.name} {s.name}</option>)}</select></label>
                     <label>Period teacher or substitute<select name="teacherId"><option value="">Unassigned</option>{data?.staff.filter((s)=>s.isActive&&s.roles.includes("teacher")).map((s)=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
                     <label>Room<select name="roomId"><option value="">Unassigned</option>{data?.rooms.map((r)=><option key={r.id} value={r.id}>{r.name}</option>)}</select></label>
                     <label>Starts <input type="time" name="startsAt" /></label>
@@ -152,7 +161,7 @@ export function Management({ token, user, data, session, refresh }) {
                     }}
                   >
                     <label>Teacher<select name="teacher" required>{data?.staff.filter((t)=>t.roles.includes("teacher")&&t.isActive).map((t)=><option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
-                    {sections.map((s)=><label key={s.id}><input type="checkbox" checked={selected.includes(s.id)} onChange={(e)=>setSelected(e.target.checked?[...selected,s.id]:selected.filter((x)=>x!==s.id))}/>{options.data.classes.find((c)=>c.id===s.classId)?.name} {s.name}</label>)}
+                    {sections.map((s)=><label key={s.id}><input type="checkbox" checked={selected.includes(s.id)} onChange={(e)=>setSelected(e.target.checked?[...selected,s.id]:selected.filter((x)=>x!==s.id))}/>{optionsData?.classes.find((c)=>c.id===s.classId)?.name} {s.name}</label>)}
                   </ActionForm>
                 )}
                 {admin && <ServicePolicyForm token={token} onSaved={changed} />}
@@ -215,7 +224,7 @@ export function Management({ token, user, data, session, refresh }) {
               key={id}
               token={token}
               source={id}
-              options={options.data}
+              options={optionsData}
               principal={user.roles.includes("principal")}
               changed={changed}
             />

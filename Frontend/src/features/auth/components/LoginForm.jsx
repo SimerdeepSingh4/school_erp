@@ -217,7 +217,6 @@ export function LoginForm({ onAuthenticated, message, initialRecovery = false })
           </div>
         </form>
 
-        <a href="/activate" className="text-sm font-semibold underline">Activate an invitation</a>
         <details className="login-form-help group">
           <summary className="login-help-summary flex min-h-[clamp(2.75rem,2.85vw,3.125rem)] cursor-pointer list-none items-center gap-[clamp(0.75rem,1vw,1.125rem)] rounded-md font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
             <CircleHelp

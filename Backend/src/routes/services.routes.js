@@ -78,25 +78,25 @@ export function createMongoServicesRouter({ requireAuth }) {
 
   router.post(
     "/students/:studentId/access",
-    requireRole("admin", "principal", "admissions", "registrar"),
+    requireRole("principal", "admissions"),
     requireAction("students.access"),
     createStudentAccess,
   );
   router.delete(
     "/students/:studentId/access",
-    requireRole("admin", "principal", "admissions", "registrar"),
+    requireRole("principal", "admissions"),
     requireAction("students.access"),
     revokeStudentAccess,
   );
   router.post(
     "/students/:studentId/guardians",
-    requireRole("admin", "principal", "admissions", "registrar"),
+    requireRole("principal", "admissions"),
     requireAction("students.access"),
     createGuardianLink,
   );
   router.post(
     "/guardian-links/:linkId/revoke",
-    requireRole("admin", "principal", "admissions", "registrar"),
+    requireRole("principal", "admissions"),
     requireAction("students.access"),
     revokeGuardianLink,
   );
