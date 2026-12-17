@@ -1466,21 +1466,6 @@ export async function downloadLessonMaterial(req, res) {
   res.status(200).send(bytes);
 }
 
-export async function listStudentTimetable(req, res) {
-  const subject = req.identity?.subject ?? req.actor?.authSubject;
-  const resolved = await resolveStudentPlacementForIdentity(subject);
-  if (!resolved) return res.json({ entries: [] });
-  const entries = await TimetableEntry.find({
-    schoolId: resolved.access.schoolId,
-    sessionId: resolved.placement.sessionId,
-    sectionId: resolved.placement.sectionId,
-    isActive: true,
-  })
-    .sort({ dayOfWeek: 1, startsAt: 1 })
-    .lean();
-  res.json({ entries });
-}
-
 export async function listTeacherLessonPlanHistory(req, res) {
   const planId = assertNonEmpty(String(req.params?.planId ?? ""), "planId");
   const plan = await LessonPlan.findOne({ id: planId, schoolId: req.actor.schoolId }).lean();
