@@ -8,6 +8,7 @@ const roomSchema = new mongoose.Schema(
     code: { type: String, required: true, trim: true },
     capacity: { type: Number, default: null },
     location: { type: String, default: null },
+    bookingLockVersion: { type: Number, default: 0 },
     createdAt: { type: Date, required: true, default: () => new Date() },
   },
   { collection: "rooms", versionKey: false },

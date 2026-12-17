@@ -1,10 +1,14 @@
 import crypto from "node:crypto";
 import {
   AcademicSession,
+  AppUser,
   AuditEvent,
+  ClassSubject,
   LessonMaterial,
   LessonPlan,
   Room,
+  RoleGrant,
+  SchoolClass,
   Section,
   StaffIdentity,
   StudentAccess,
@@ -12,15 +16,21 @@ import {
   StudentPlacement,
   Subject,
   TeacherAssignment,
+  TimetableDraft,
   TimetableEntry,
+  TimetablePeriod,
   TimetableSubstitution,
+  TeacherSyllabus,
+  TeacherSyllabusVersion,
 } from "../models/index.js";
 import { nextId, withMongoTransaction } from "../config/db.js";
-import { downloadObject, uploadObject } from "../integrations/storage.js";
+import { deleteObject, downloadObject, uploadObject } from "../integrations/storage.js";
 import { AppError } from "../middleware/requestContext.js";
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const MAX_SYLLABUS_BYTES = 10 * 1024 * 1024;
+const schoolDay = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
 
 function assertNonEmpty(raw, field) {
   const value = typeof raw === "string" ? raw.trim() : "";
@@ -62,6 +72,447 @@ export async function listAdminTimetable(req, res) {
     .sort({ dayOfWeek: 1, startsAt: 1, id: 1 })
     .lean();
   res.json({ entries });
+}
+
+async function decorateSyllabusRows(rows) {
+  if (!rows.length) return [];
+  const schoolId = rows[0].schoolId;
+  const ids = (field) => [...new Set(rows.map((row) => row[field]).filter(Boolean))];
+  const [sessions, classes, sections, subjects, staff] = await Promise.all([
+    AcademicSession.find({ schoolId, id: { $in: ids("academicSessionId") } }).lean(),
+    SchoolClass.find({ schoolId, id: { $in: ids("classId") } }).lean(),
+    Section.find({ schoolId, id: { $in: ids("sectionId") } }).lean(),
+    Subject.find({ schoolId, id: { $in: ids("subjectId") } }).lean(),
+    StaffIdentity.find({ schoolId, id: { $in: ids("staffIdentityId") } }).lean(),
+  ]);
+  const users = await AppUser.find({ schoolId, id: { $in: staff.map((item) => item.appUserId) } }).lean();
+  const byId = (items) => new Map(items.map((item) => [item.id, item]));
+  const sessionById = byId(sessions);
+  const classById = byId(classes);
+  const sectionById = byId(sections);
+  const subjectById = byId(subjects);
+  const userById = byId(users);
+  return rows.map((row) => {
+    const privateSafe = { ...row };
+    delete privateSafe.objectKey;
+    delete privateSafe.uploadedBy;
+    const teacher = staff.find((item) => item.id === row.staffIdentityId);
+    const section = sectionById.get(row.sectionId);
+    return {
+      ...privateSafe,
+      sessionName: sessionById.get(row.academicSessionId)?.name ?? "",
+      className: classById.get(row.classId)?.name ?? "",
+      sectionName: section?.name ?? "",
+      subjectName: subjectById.get(row.subjectId)?.name ?? "",
+      teacherName: userById.get(teacher?.appUserId)?.fullName ?? "",
+    };
+  });
+}
+
+async function findCurrentTeacherAssignment({ schoolId, appUserId, teacherAssignmentId, session = null }) {
+  const options = session ? { session } : undefined;
+  const staff = await StaffIdentity.findOne({ schoolId, appUserId, isActive: true }, null, options).lean();
+  if (!staff) throw new AppError(403, "TEACHER_ASSIGNMENT_REQUIRED", "An active teacher identity is required.");
+  const today = schoolDay();
+  const assignment = await TeacherAssignment.findOne({
+    ...(teacherAssignmentId ? { id: teacherAssignmentId } : {}),
+    schoolId, staffIdentityId: staff.id, isActive: true, subjectId: { $type: "string", $ne: "" },
+    $and: [
+      { $or: [{ startsOn: null }, { startsOn: { $lte: today } }] },
+      { $or: [{ endsOn: null }, { endsOn: { $gte: today } }] },
+    ],
+  }, null, options).lean();
+  if (!assignment) throw new AppError(403, "TEACHER_ASSIGNMENT_REQUIRED", "No current subject assignment grants access to this syllabus.");
+  const [academicSession, section, configuredSubject] = await Promise.all([
+    AcademicSession.findOne({ id: assignment.academicSessionId, schoolId, status: { $ne: "closed" } }, null, options).lean(),
+    Section.findOne({ id: assignment.sectionId, schoolId, classId: assignment.classId, academicSessionId: assignment.academicSessionId }, null, options).lean(),
+    (() => { const query = ClassSubject.exists({ schoolId, academicSessionId: assignment.academicSessionId, classId: assignment.classId, subjectId: assignment.subjectId, isActive: { $ne: false } }); return session ? query.session(session) : query; })(),
+  ]);
+  if (!academicSession || !section || !configuredSubject) throw new AppError(403, "TEACHER_ASSIGNMENT_REQUIRED", "This assignment is no longer eligible for syllabus access.");
+  return { staff, assignment, academicSession, section };
+}
+
+export async function listAdminSyllabi(req, res) {
+  const filter = { schoolId: req.actor.schoolId };
+  if (req.query?.academicSessionId) filter.academicSessionId = String(req.query.academicSessionId).trim();
+  const records = await TeacherSyllabus.find(filter).sort({ academicSessionId: -1, classId: 1, sectionId: 1, subjectId: 1 }).lean();
+  const rows = await decorateSyllabusRows(records);
+  res.json({ syllabi: rows.map(({ id, sessionName, className, sectionName, subjectName, teacherName, fileName, version, isActive, uploadedAt }) => ({
+    id, sessionName, className, sectionName, subjectName, teacherName, fileName, version, isActive, uploadedAt,
+  })) });
+}
+
+export async function setAdminSyllabusActive(req, res) {
+  const syllabusId = assertNonEmpty(String(req.params?.syllabusId ?? ""), "syllabusId");
+  if (typeof req.body?.isActive !== "boolean") throw new AppError(400, "VALIDATION_ERROR", "isActive must be true or false.");
+  const result = await withMongoTransaction(async (session) => {
+    const syllabus = await TeacherSyllabus.findOneAndUpdate(
+      { id: syllabusId, schoolId: req.actor.schoolId },
+      { $set: { isActive: req.body.isActive, updatedAt: new Date() } },
+      { session, returnDocument: "after" },
+    ).lean();
+    if (!syllabus) throw new AppError(404, "SYLLABUS_NOT_FOUND", "Syllabus not found.");
+    const auditId = await nextId("audit_events", session);
+    await AuditEvent.create([{ id: auditId, schoolId: req.actor.schoolId, actorUserId: req.actor.appUserId,
+      action: req.body.isActive ? "timetable.syllabus_enabled" : "timetable.syllabus_disabled",
+      targetType: "teacher_syllabus", targetId: syllabusId, metadata: { isActive: req.body.isActive }, createdAt: new Date() }], { session });
+    return syllabus;
+  });
+  const [syllabus] = await decorateSyllabusRows([result]);
+  res.json({ syllabus });
+}
+
+export async function listTeacherSyllabi(req, res) {
+  const today = schoolDay();
+  const staff = await StaffIdentity.findOne({ schoolId: req.actor.schoolId, appUserId: req.actor.appUserId, isActive: true }).lean();
+  if (!staff) return res.json({ syllabi: [] });
+  const assignments = await TeacherAssignment.find({
+    schoolId: req.actor.schoolId, staffIdentityId: staff.id, isActive: true, subjectId: { $type: "string", $ne: "" },
+    $and: [
+      { $or: [{ startsOn: null }, { startsOn: { $lte: today } }] },
+      { $or: [{ endsOn: null }, { endsOn: { $gte: today } }] },
+    ],
+  }).lean();
+  const sessions = await AcademicSession.find({ id: { $in: assignments.map((item) => item.academicSessionId) }, schoolId: req.actor.schoolId, status: { $ne: "closed" } }).lean();
+  const currentAssignments = assignments.filter((item) => sessions.some((academicSession) => academicSession.id === item.academicSessionId));
+  const records = await TeacherSyllabus.find({ schoolId: req.actor.schoolId, teacherAssignmentId: { $in: currentAssignments.map((item) => item.id) } }).lean();
+  const recordByAssignment = new Map(records.map((item) => [item.teacherAssignmentId, item]));
+  const rows = currentAssignments.map((assignment) => ({
+    academicSessionId: assignment.academicSessionId, classId: assignment.classId, sectionId: assignment.sectionId,
+    subjectId: assignment.subjectId, staffIdentityId: staff.id, teacherAssignmentId: assignment.id,
+    ...(recordByAssignment.get(assignment.id) ? { ...recordByAssignment.get(assignment.id), teacherAssignmentId: assignment.id } : {}),
+  }));
+  res.json({ syllabi: await decorateSyllabusRows(rows) });
+}
+
+export async function uploadTeacherSyllabus(req, res) {
+  const teacherAssignmentId = assertNonEmpty(String(req.params?.teacherAssignmentId ?? ""), "teacherAssignmentId");
+  const contentType = String(req.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
+  const bytes = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+  let fileName;
+  try { fileName = decodeURIComponent(String(req.get("x-file-name") ?? "")).replace(/[\\/\r\n\0]/g, "").trim(); }
+  catch { throw new AppError(400, "INVALID_FILE_NAME", "File name is invalid."); }
+  if (contentType !== "application/pdf" || !fileName.toLowerCase().endsWith(".pdf") || bytes.length < 5 || bytes.length > MAX_SYLLABUS_BYTES || bytes.subarray(0, 5).toString("ascii") !== "%PDF-") {
+    throw new AppError(400, "INVALID_SYLLABUS_FILE", "Upload a valid PDF file no larger than 10 MB.");
+  }
+  if (fileName.length > 200 || !fileName) throw new AppError(400, "INVALID_FILE_NAME", "File name must be between 1 and 200 characters.");
+
+  await findCurrentTeacherAssignment({ schoolId: req.actor.schoolId, appUserId: req.actor.appUserId, teacherAssignmentId });
+  const uploadKey = `schools/${req.actor.schoolId}/syllabi/${crypto.randomUUID()}.pdf`;
+  await uploadObject(uploadKey, bytes, { contentType: "application/pdf" });
+  try {
+    const syllabus = await withMongoTransaction(async (session) => {
+      const currentScope = await findCurrentTeacherAssignment({ schoolId: req.actor.schoolId, appUserId: req.actor.appUserId, teacherAssignmentId, session });
+      const current = await TeacherSyllabus.findOne({ schoolId: req.actor.schoolId, teacherAssignmentId }, null, { session }).lean();
+      const now = new Date();
+      const version = (current?.version ?? 0) + 1;
+      const id = current?.id ?? await nextId("teacher_syllabi", session);
+      const uploaded = await TeacherSyllabus.findOneAndUpdate(
+        { schoolId: req.actor.schoolId, teacherAssignmentId },
+        { $set: {
+          id, academicSessionId: currentScope.assignment.academicSessionId, classId: currentScope.assignment.classId,
+          sectionId: currentScope.assignment.sectionId, subjectId: currentScope.assignment.subjectId,
+          staffIdentityId: currentScope.staff.id, teacherAssignmentId, objectKey: uploadKey, fileName,
+          contentType: "application/pdf", sizeBytes: bytes.length, version, isActive: true,
+          uploadedBy: req.actor.appUserId, uploadedAt: now, updatedAt: now,
+        } },
+        { session, upsert: true, returnDocument: "after", runValidators: true },
+      ).lean();
+      const versionId = await nextId("teacher_syllabus_versions", session);
+      await TeacherSyllabusVersion.create([{ id: versionId, schoolId: req.actor.schoolId, syllabusId: id, version,
+        objectKey: uploadKey, fileName, contentType: "application/pdf", sizeBytes: bytes.length,
+        uploadedBy: req.actor.appUserId, uploadedAt: now }], { session });
+      const auditId = await nextId("audit_events", session);
+      await AuditEvent.create([{ id: auditId, schoolId: req.actor.schoolId, actorUserId: req.actor.appUserId,
+        action: current ? "timetable.syllabus_replaced" : "timetable.syllabus_uploaded", targetType: "teacher_syllabus", targetId: id,
+        metadata: { teacherAssignmentId, version }, createdAt: now }], { session });
+      return uploaded;
+    });
+    const [safeSyllabus] = await decorateSyllabusRows([syllabus]);
+    res.status(201).json({ syllabus: safeSyllabus });
+  } catch (error) {
+    await deleteObject(uploadKey).catch(() => {});
+    throw error;
+  }
+}
+
+export async function getTeacherSyllabusHistory(req, res) {
+  const teacherAssignmentId = assertNonEmpty(String(req.params?.teacherAssignmentId ?? ""), "teacherAssignmentId");
+  const { assignment } = await findCurrentTeacherAssignment({ schoolId: req.actor.schoolId, appUserId: req.actor.appUserId, teacherAssignmentId });
+  const syllabus = await TeacherSyllabus.findOne({ schoolId: req.actor.schoolId, teacherAssignmentId: assignment.id }).lean();
+  if (!syllabus) return res.json({ history: [] });
+  const history = await TeacherSyllabusVersion.find({ schoolId: req.actor.schoolId, syllabusId: syllabus.id })
+    .sort({ version: -1 }).select("id version fileName uploadedAt -_id").lean();
+  res.json({ history: history.map((item) => ({ ...item, versionId: item.id })) });
+}
+
+export async function listStudentSyllabi(req, res) {
+  const resolved = await resolveStudentPlacementForIdentity(req.identity?.subject);
+  const today = schoolDay();
+  if (!resolved || resolved.placement.startsOn > today) return res.json({ syllabi: [] });
+  const academicSession = await AcademicSession.findOne({ id: resolved.placement.sessionId, schoolId: resolved.access.schoolId, status: { $ne: "closed" }, startDate: { $lte: today }, endDate: { $gte: today } }).lean();
+  if (!academicSession) return res.json({ syllabi: [] });
+  const records = await TeacherSyllabus.find({ schoolId: resolved.access.schoolId, academicSessionId: academicSession.id,
+    classId: resolved.placement.classId, sectionId: resolved.placement.sectionId, isActive: true, uploadedAt: { $lte: new Date() } })
+    .sort({ subjectId: 1 }).lean();
+  const rows = await decorateSyllabusRows(records);
+  res.json({ syllabi: rows.map(({ id, sessionName, className, sectionName, subjectName, fileName, version, uploadedAt }) => ({
+    id, sessionName, className, sectionName, subjectName, fileName, version, uploadedAt,
+  })) });
+}
+
+export async function downloadSyllabus(req, res) {
+  const syllabusId = assertNonEmpty(String(req.params?.syllabusId ?? ""), "syllabusId");
+  const syllabus = await TeacherSyllabus.findOne({ id: syllabusId, schoolId: req.actor.schoolId }).lean();
+  if (!syllabus) throw new AppError(404, "SYLLABUS_NOT_FOUND", "Syllabus not found.");
+  const roles = req.actor.roles ?? [];
+  if (roles.includes("admin") || roles.includes("principal")) {
+    // School administrators are scoped by the school-bound lookup above.
+  } else if (roles.includes("teacher")) {
+    const staff = await StaffIdentity.findOne({ schoolId: req.actor.schoolId, appUserId: req.actor.appUserId, id: syllabus.staffIdentityId, isActive: true }).lean();
+    const { assignment } = await findCurrentTeacherAssignment({ schoolId: req.actor.schoolId, appUserId: req.actor.appUserId, teacherAssignmentId: syllabus.teacherAssignmentId });
+    if (!staff || assignment.id !== syllabus.teacherAssignmentId) throw new AppError(403, "SYLLABUS_FORBIDDEN", "You are not currently assigned to this syllabus.");
+  } else if (roles.includes("student")) {
+    const resolved = await resolveStudentPlacementForIdentity(req.actor.authUserId);
+    const today = schoolDay();
+    const academicSession = resolved && await AcademicSession.findOne({ id: syllabus.academicSessionId, schoolId: syllabus.schoolId, status: { $ne: "closed" }, startDate: { $lte: today }, endDate: { $gte: today } }).lean();
+    const eligible = resolved && syllabus.isActive && academicSession && resolved.access.schoolId === syllabus.schoolId &&
+      resolved.placement.startsOn <= today && resolved.placement.sessionId === syllabus.academicSessionId &&
+      resolved.placement.classId === syllabus.classId && resolved.placement.sectionId === syllabus.sectionId && syllabus.uploadedAt <= new Date();
+    if (!eligible) throw new AppError(403, "SYLLABUS_FORBIDDEN", "You are not eligible to access this syllabus.");
+  } else {
+    throw new AppError(403, "SYLLABUS_FORBIDDEN", "Your role cannot access this syllabus.");
+  }
+  const { bytes } = await downloadObject(syllabus.objectKey);
+  const safeName = syllabus.fileName.replace(/[\r\n"\\]/g, "_");
+  const encodedName = encodeURIComponent(syllabus.fileName).replace(/['()*]/g, (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`);
+  res.set({ "Content-Type": "application/pdf", "Content-Disposition": `attachment; filename="${safeName}"; filename*=UTF-8''${encodedName}`, "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" }).status(200).send(bytes);
+}
+
+export async function getAdminWeeklyTimetable(req, res) {
+  const schoolId = req.actor.schoolId;
+  const sessionId = assertNonEmpty(String(req.query?.academicSessionId ?? ""), "academicSessionId");
+  const sectionId = assertNonEmpty(String(req.query?.sectionId ?? ""), "sectionId");
+  const section = await Section.findOne({ id: sectionId, schoolId, academicSessionId: sessionId }).lean();
+  if (!section) throw new AppError(404, "SECTION_NOT_FOUND", "Section not found in this academic session.");
+  const [entries, draft] = await Promise.all([
+    TimetableEntry.find({ schoolId, sessionId, sectionId, isActive: true }).sort({ dayOfWeek: 1, startsAt: 1 }).lean(),
+    TimetableDraft.findOne({ schoolId, sessionId, sectionId }).lean(),
+  ]);
+  res.json({ section, entries, draft: draft?.status === "draft" ? draft : null });
+}
+
+export async function listAdminTimetablePeriods(req, res) {
+  const sessionId = assertNonEmpty(String(req.query?.academicSessionId ?? ""), "academicSessionId");
+  const session = await AcademicSession.findOne({ id: sessionId, schoolId: req.actor.schoolId }).lean();
+  if (!session) throw new AppError(404, "SESSION_NOT_FOUND", "Academic session not found.");
+  const periods = await TimetablePeriod.find({ schoolId: req.actor.schoolId, sessionId, isActive: true })
+    .sort({ sortOrder: 1, startsAt: 1 })
+    .lean();
+  res.json({ periods });
+}
+
+export async function saveAdminTimetablePeriods(req, res) {
+  const schoolId = req.actor.schoolId;
+  const sessionId = assertNonEmpty(String(req.body?.academicSessionId ?? ""), "academicSessionId");
+  const periods = req.body?.periods;
+  if (!Array.isArray(periods) || periods.length > 16) {
+    throw new AppError(400, "VALIDATION_ERROR", "Provide up to 16 configured periods.");
+  }
+  const cleaned = periods.map((period, index) => ({
+    id: period?.id ? String(period.id).trim() : null,
+    name: assertNonEmpty(period?.name, `periods[${index}].name`),
+    sortOrder: Number(period?.sortOrder ?? index + 1),
+    startsAt: assertTime(period?.startsAt, `periods[${index}].startsAt`),
+    endsAt: assertTime(period?.endsAt, `periods[${index}].endsAt`),
+  }));
+  if (cleaned.some((period) => period.endsAt <= period.startsAt)) {
+    throw new AppError(400, "INVALID_PERIOD", "Every period must end after it starts.");
+  }
+  if (new Set(cleaned.map((period) => period.name.toLowerCase())).size !== cleaned.length ||
+      new Set(cleaned.map((period) => period.sortOrder)).size !== cleaned.length) {
+    throw new AppError(400, "DUPLICATE_PERIOD", "Period names and order numbers must be unique.");
+  }
+  const ordered = [...cleaned].sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+  if (ordered.some((period, index) => index > 0 && ordered[index - 1].endsAt > period.startsAt)) {
+    throw new AppError(400, "PERIOD_OVERLAP", "Configured period times cannot overlap.");
+  }
+
+  const saved = await withMongoTransaction(async (session) => {
+    const academicSession = await AcademicSession.findOne({ id: sessionId, schoolId }, null, { session }).lean();
+    if (!academicSession) throw new AppError(404, "SESSION_NOT_FOUND", "Academic session not found.");
+    const existing = await TimetablePeriod.find({ schoolId, sessionId, isActive: true }, null, { session }).lean();
+    const existingIds = new Set(existing.map((period) => period.id));
+    if (cleaned.some((period) => period.id && !existingIds.has(period.id))) {
+      throw new AppError(404, "PERIOD_NOT_FOUND", "A timetable period does not belong to this school and session.");
+    }
+    const keepIds = new Set(cleaned.map((period) => period.id).filter(Boolean));
+    const removedIds = existing.filter((period) => !keepIds.has(period.id)).map((period) => period.id);
+    const proposedById = new Map(cleaned.filter((period) => period.id).map((period) => [period.id, period]));
+    const periodsInUse = existing.filter((period) => {
+      const next = proposedById.get(period.id);
+      return !next || next.startsAt !== period.startsAt || next.endsAt !== period.endsAt;
+    });
+    const usedIds = periodsInUse.map((period) => period.id);
+    if (usedIds.length && (await TimetableEntry.exists({ schoolId, sessionId, periodId: { $in: usedIds }, isActive: true }).session(session) ||
+      await TimetableDraft.exists({ schoolId, sessionId, status: "draft", entries: { $elemMatch: { periodId: { $in: usedIds } } } }).session(session))) {
+      throw new AppError(409, "PERIOD_IN_USE", "A period used by a saved timetable or draft cannot be removed or have its bell times changed.");
+    }
+    if (existing.length) {
+      await TimetablePeriod.updateMany({ schoolId, sessionId, isActive: true }, { $set: { isActive: false, updatedAt: new Date() } }, { session });
+    }
+    const now = new Date();
+    const result = [];
+    for (const period of cleaned) {
+      const id = period.id ?? await nextId("timetable_periods", session);
+      const document = {
+        id, schoolId, sessionId, name: period.name, sortOrder: period.sortOrder,
+        startsAt: period.startsAt, endsAt: period.endsAt, isActive: true,
+        createdAt: existing.find((item) => item.id === id)?.createdAt ?? now, updatedAt: now,
+      };
+      await TimetablePeriod.replaceOne({ schoolId, sessionId, id }, document, { upsert: true, session });
+      result.push(document);
+    }
+    if (removedIds.length) await TimetablePeriod.updateMany({ schoolId, sessionId, id: { $in: removedIds } }, { $set: { isActive: false, updatedAt: now } }, { session });
+    return result.sort((a, b) => a.sortOrder - b.sortOrder);
+  });
+  res.json({ periods: saved });
+}
+
+async function validateWeeklySchedule({ session, schoolId, sessionId, classId, sectionId, entries }) {
+  const academicSession = await AcademicSession.findOne({ id: sessionId, schoolId }, null, { session }).lean();
+  if (!academicSession || academicSession.status === "closed") {
+    throw new AppError(409, "SESSION_UNAVAILABLE", "Choose an open academic session.");
+  }
+  const section = await Section.findOneAndUpdate(
+    { id: sectionId, schoolId, academicSessionId: sessionId, classId },
+    { $inc: { bookingLockVersion: 1 } },
+    { session, returnDocument: "after" },
+  ).lean();
+  if (!section) throw new AppError(404, "SECTION_NOT_FOUND", "Section does not belong to the selected class and session.");
+  const periods = await TimetablePeriod.find({ schoolId, sessionId, isActive: true }, null, { session }).lean();
+  if (!periods.length) throw new AppError(409, "PERIODS_NOT_CONFIGURED", "Configure school period timings before saving or publishing a weekly timetable.");
+  const periodById = new Map(periods.map((period) => [period.id, period]));
+  const seenSlots = new Set();
+  const validated = [];
+
+  for (const [index, raw] of entries.entries()) {
+    const periodId = assertNonEmpty(String(raw?.periodId ?? ""), `entries[${index}].periodId`);
+    const period = periodById.get(periodId);
+    if (!period) throw new AppError(409, "PERIOD_UNAVAILABLE", "A selected period is not configured for this session.");
+    const dayOfWeek = Number(raw?.dayOfWeek);
+    if (!Number.isInteger(dayOfWeek) || dayOfWeek < 1 || dayOfWeek > 6) {
+      throw new AppError(400, "INVALID_WEEKDAY", "Weekly timetable days must be Monday through Saturday.");
+    }
+    const subjectId = assertNonEmpty(String(raw?.subjectId ?? ""), `entries[${index}].subjectId`);
+    const staffIdentityId = assertNonEmpty(String(raw?.staffIdentityId ?? ""), `entries[${index}].staffIdentityId`);
+    const roomId = raw?.roomId ? String(raw.roomId).trim() : null;
+    const slotKey = `${dayOfWeek}:${periodId}`;
+    if (seenSlots.has(slotKey)) throw new AppError(409, "SECTION_BOOKING_CONFLICT", "This section already has an assignment in that period.");
+    seenSlots.add(slotKey);
+
+    const configuredSubject = await ClassSubject.exists({ schoolId, academicSessionId: sessionId, classId, subjectId, isActive: { $ne: false } }).session(session);
+    if (!configuredSubject || !await Subject.exists({ schoolId, id: subjectId }).session(session)) {
+      throw new AppError(409, "SUBJECT_NOT_CONFIGURED", "Subject is not configured for this class and session.");
+    }
+    const staff = await StaffIdentity.findOneAndUpdate(
+      { id: staffIdentityId, schoolId, isActive: true },
+      { $inc: { bookingLockVersion: 1 } },
+      { session, returnDocument: "after" },
+    ).lean();
+    if (!staff) throw new AppError(404, "STAFF_NOT_FOUND", "Active teacher not found in this school.");
+    const account = await AppUser.findOne({ id: staff.appUserId, schoolId, isActive: true }, null, { session }).lean();
+    const teacherRole = account && await RoleGrant.exists({ schoolId, appUserId: staff.appUserId, role: "teacher" }).session(session);
+    if (!teacherRole) throw new AppError(403, "TEACHER_ROLE_REQUIRED", "Selected staff member does not have the active Teacher role.");
+    const assignment = await TeacherAssignment.exists({
+      schoolId, academicSessionId: sessionId, classId, sectionId, staffIdentityId, isActive: true,
+      $and: [
+        { $or: [{ subjectId }, { subjectId: null }] },
+        { $or: [{ startsOn: null }, { startsOn: { $lte: academicSession.endDate } }] },
+        { $or: [{ endsOn: null }, { endsOn: { $gte: academicSession.startDate } }] },
+      ],
+    }).session(session);
+    if (!assignment) throw new AppError(409, "TEACHER_SUBJECT_ASSIGNMENT_REQUIRED", "Assign this teacher to the selected class, section and subject before scheduling them.");
+    if (roomId) {
+      const room = await Room.findOneAndUpdate(
+        { id: roomId, schoolId },
+        { $inc: { bookingLockVersion: 1 } },
+        { session, returnDocument: "after" },
+      ).lean();
+      if (!room) throw new AppError(404, "ROOM_NOT_FOUND", "Room not found in this school.");
+    }
+    validated.push({
+      periodId, dayOfWeek, startsAt: period.startsAt, endsAt: period.endsAt,
+      subjectId, staffIdentityId, roomId,
+    });
+  }
+
+  const otherPublished = await TimetableEntry.find({
+    schoolId, sessionId, isActive: true, sectionId: { $ne: sectionId },
+  }, null, { session }).lean();
+  for (let index = 0; index < validated.length; index += 1) {
+    const candidate = validated[index];
+    for (const other of [...validated.slice(0, index), ...otherPublished]) {
+      if (other.dayOfWeek !== candidate.dayOfWeek || other.startsAt >= candidate.endsAt || other.endsAt <= candidate.startsAt) continue;
+      if (other.sectionId === sectionId) throw new AppError(409, "SECTION_BOOKING_CONFLICT", "Section already has an overlapping period.");
+      if (other.staffIdentityId === candidate.staffIdentityId) throw new AppError(409, "TEACHER_BOOKING_CONFLICT", "Teacher is already booked in another class during this period.");
+      if (candidate.roomId && other.roomId === candidate.roomId) throw new AppError(409, "ROOM_BOOKING_CONFLICT", "Room is already booked during this period.");
+    }
+  }
+  return validated;
+}
+
+export async function saveAdminWeeklyTimetableDraft(req, res) {
+  const schoolId = req.actor.schoolId;
+  const sessionId = assertNonEmpty(String(req.body?.academicSessionId ?? ""), "academicSessionId");
+  const classId = assertNonEmpty(String(req.body?.classId ?? ""), "classId");
+  const sectionId = assertNonEmpty(String(req.body?.sectionId ?? ""), "sectionId");
+  if (!Array.isArray(req.body?.entries)) throw new AppError(400, "VALIDATION_ERROR", "entries must be an array.");
+  const draft = await withMongoTransaction(async (session) => {
+    const entries = await validateWeeklySchedule({ session, schoolId, sessionId, classId, sectionId, entries: req.body.entries });
+    const now = new Date();
+    const current = await TimetableDraft.findOne({ schoolId, sessionId, sectionId }, null, { session }).lean();
+    const id = current?.id ?? await nextId("timetable_drafts", session);
+    const saved = await TimetableDraft.findOneAndUpdate(
+      { schoolId, sessionId, sectionId },
+      { $set: { id, classId, entries, status: "draft", updatedBy: req.actor.appUserId, updatedAt: now },
+        $setOnInsert: { createdAt: now, publishedAt: null } },
+      { session, upsert: true, returnDocument: "after", runValidators: true },
+    ).lean();
+    const auditId = await nextId("audit_events", session);
+    await AuditEvent.create([{ id: auditId, schoolId, actorUserId: req.actor.appUserId,
+      action: "timetable.week_draft_saved", targetType: "timetable_draft", targetId: id,
+      metadata: { sessionId, classId, sectionId, entryCount: entries.length }, createdAt: now }], { session });
+    return saved;
+  });
+  res.json({ draft });
+}
+
+export async function publishAdminWeeklyTimetable(req, res) {
+  const schoolId = req.actor.schoolId;
+  const sessionId = assertNonEmpty(String(req.body?.academicSessionId ?? ""), "academicSessionId");
+  const classId = assertNonEmpty(String(req.body?.classId ?? ""), "classId");
+  const sectionId = assertNonEmpty(String(req.body?.sectionId ?? ""), "sectionId");
+  const result = await withMongoTransaction(async (session) => {
+    const draft = await TimetableDraft.findOne({ schoolId, sessionId, classId, sectionId, status: "draft" }, null, { session }).lean();
+    if (!draft) throw new AppError(404, "TIMETABLE_DRAFT_NOT_FOUND", "Save a timetable draft before publishing.");
+    const entries = await validateWeeklySchedule({ session, schoolId, sessionId, classId, sectionId, entries: draft.entries });
+    const now = new Date();
+    await TimetableEntry.updateMany({ schoolId, sessionId, sectionId, isActive: true }, { $set: { isActive: false, updatedAt: now } }, { session });
+    const published = [];
+    for (const entry of entries) {
+      const id = await nextId("timetable_entries", session);
+      const [saved] = await TimetableEntry.create([{ id, schoolId, sessionId, classId, sectionId, ...entry, isActive: true, createdAt: now, updatedAt: now }], { session });
+      published.push(saved.toObject());
+    }
+    await TimetableDraft.updateOne({ id: draft.id, schoolId }, { $set: { status: "published", publishedAt: now, updatedAt: now, updatedBy: req.actor.appUserId } }, { session });
+    const auditId = await nextId("audit_events", session);
+    await AuditEvent.create([{ id: auditId, schoolId, actorUserId: req.actor.appUserId,
+      action: "timetable.week_published", targetType: "timetable_section", targetId: sectionId,
+      metadata: { sessionId, classId, sectionId, entryCount: published.length }, createdAt: now }], { session });
+    return { entries: published, publishedAt: now };
+  });
+  res.json(result);
 }
 
 export async function saveAdminTimetableEntry(req, res) {

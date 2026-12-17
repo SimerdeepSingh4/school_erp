@@ -9,6 +9,7 @@ const staffIdentitySchema = new mongoose.Schema(
     jobTitle: { type: String, default: null },
     department: { type: String, default: null },
     isActive: { type: Boolean, required: true, default: true },
+    bookingLockVersion: { type: Number, default: 0 },
     createdAt: { type: Date, required: true, default: () => new Date() },
     updatedAt: { type: Date, required: true, default: () => new Date() },
   },

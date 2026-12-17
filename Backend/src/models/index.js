@@ -22,6 +22,8 @@ export { ClassRegister, AttendanceDraft, AttendanceOperation } from "./ClassRegi
 export { AttendanceMark, AttendanceMarkHistory } from "./AttendanceMark.js";
 export { TeacherAttendancePermission } from "./TeacherAttendancePermission.js";
 export { TimetableEntry, TimetableSubstitution } from "./TimetableEntry.js";
+export { TimetablePeriod, TimetableDraft } from "./TimetablePeriod.js";
+export { TeacherSyllabus, TeacherSyllabusVersion } from "./TeacherSyllabus.js";
 export { LessonPlan, LessonMaterial } from "./LessonPlan.js";
 export { ExamResult, ExamResultSubject, ExamMark } from "./ExamResult.js";
 export { SchoolServicePolicy } from "./SchoolServicePolicy.js";

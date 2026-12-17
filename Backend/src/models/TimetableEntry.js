@@ -9,6 +9,7 @@ const timetableEntrySchema = new mongoose.Schema(
     sectionId: { type: String, required: true },
     subjectId: { type: String, required: true },
     staffIdentityId: { type: String, required: true },
+    periodId: { type: String, default: null },
     roomId: { type: String, default: null },
     dayOfWeek: { type: Number, required: true, min: 1, max: 7 },
     startsAt: { type: String, required: true },

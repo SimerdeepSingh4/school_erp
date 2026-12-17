@@ -1,12 +1,13 @@
-import { useEffect, useMemo, useState } from "react";
-import { CalendarDays, Pencil, Plus, Trash2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import { CalendarDays, Pencil } from "lucide-react";
 import {
   downloadAcademicDocument, fetchAdminSubstitutions, fetchAdminSyllabi, fetchAdminTimetable, fetchStudentLessonMaterials, fetchStudentSyllabi, fetchStudentTimetable,
   fetchTeacherSyllabi,
   fetchTeacherLessonMaterials, fetchTeacherLessonPlanHistory, fetchTeacherLessonPlans, fetchTeacherSyllabusHistory, fetchTeacherTimetable,
-  removeAdminTimetableEntry, revokeAdminSubstitution, saveAdminSubstitution,
-  saveAdminTimetableEntry, saveTeacherLessonPlan, setAdminSyllabusActive, uploadLessonMaterial, uploadTeacherSyllabus,
+  revokeAdminSubstitution, saveAdminSubstitution,
+  saveTeacherLessonPlan, setAdminSyllabusActive, uploadLessonMaterial, uploadTeacherSyllabus,
 } from "@/api/timetable.api.js";
+import { AdminWeeklyTimetableBuilder } from "@/features/timetable/AdminWeeklyTimetableBuilder.jsx";
 import { PageHeader } from "@/components/layout/PageHeader.jsx";
 import { Button } from "@/components/ui/button.jsx";
 import { SelectField } from "@/components/ui/SelectField.jsx";
@@ -49,66 +50,22 @@ function AdminTimetable({ token, data = {}, session }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
-  const [editing, setEditing] = useState(null);
-  const [entryForm, setEntryForm] = useState({ classId: "", sectionId: "", subjectId: "", staffIdentityId: "", roomId: "", dayOfWeek: "1", startsAt: "09:00", endsAt: "09:45" });
   const [subForm, setSubForm] = useState({ timetableEntryId: "", substituteStaffIdentityId: "", date: schoolToday(), startsAt: "09:00", endsAt: "09:45" });
-  const [filters, setFilters] = useState({ classId: "", sectionId: "", staffIdentityId: "" });
   const sessionId = session?.id ?? "";
-  const requestKey = `${token}:${sessionId}:${filters.classId}:${filters.sectionId}:${filters.staffIdentityId}:${attempt}`;
-  const assignments = useMemo(() => (data.assignments ?? []).filter((item) => item.isActive && item.academicSessionId === sessionId && item.subjectId), [data.assignments, sessionId]);
-  const scopedSections = (data.sections ?? []).filter((item) => !sessionId || item.academicSessionId === sessionId);
-  const entrySections = scopedSections;
-  const entryClasses = data.classes ?? [];
-  const entryAssignments = assignments.filter((item) => (!entryForm.classId || item.classId === entryForm.classId) && (!entryForm.sectionId || item.sectionId === entryForm.sectionId));
-  const activeEntryForm = {
-    ...entryForm,
-    academicSessionId: sessionId,
-  };
-  const classSubjectIds = (data.classSubjects ?? [])
-    .filter((item) => item.sessionId === sessionId && item.classId === entryForm.classId)
-    .flatMap((item) => item.subjectIds ?? []);
-  const entrySubjects = Array.from(new Set([...classSubjectIds, ...entryAssignments.map((item) => item.subjectId)]))
-    .map((id) => [id, data.subjects?.find((subject) => subject.id === id)?.name ?? entryAssignments.find((item) => item.subjectId === id)?.subjectName ?? `Subject ${id}`]);
-  const entryTeachers = entryAssignments.filter((item) => item.subjectId === entryForm.subjectId);
-  const teacherOptions = (data.staff ?? [])
-    .filter((person) => person.isActive && person.isAccountActive !== false && person.roles?.includes("teacher"))
-    .map((person) => ({
-      ...person,
-    }));
-  const visibleEntries = loadedKey === requestKey ? entries : [];
+  const requestKey = token + ":" + sessionId + ":" + attempt;
 
   useEffect(() => {
     const controller = new AbortController();
     Promise.all([
-      fetchAdminTimetable(token, { academicSessionId: sessionId, ...filters }, controller.signal),
+      fetchAdminTimetable(token, { academicSessionId: sessionId }, controller.signal),
       fetchAdminSubstitutions(token, sessionId, controller.signal),
       fetchAdminSyllabi(token, controller.signal),
     ]).then(([schedule, replacements, syllabusData]) => {
       if (!controller.signal.aborted) { setEntries(schedule.entries); setSubstitutions(replacements.substitutions); setSyllabi(syllabusData.syllabi); setError(""); setLoadedKey(requestKey); }
     }).catch((failure) => { if (!controller.signal.aborted) { setError(failure.message); setLoadedKey(requestKey); } });
     return () => controller.abort();
-  }, [token, requestKey, sessionId, filters]);
+  }, [token, requestKey, sessionId]);
 
-  function startEdit(entry) {
-    setEditing(entry.id);
-    setEntryForm({ classId: entry.classId, sectionId: entry.sectionId, subjectId: entry.subjectId, staffIdentityId: entry.staffIdentityId, roomId: entry.roomId ?? "", dayOfWeek: String(entry.dayOfWeek), startsAt: entry.startsAt, endsAt: entry.endsAt });
-  }
-  function resetEntryForm() {
-    setEditing(null);
-    setEntryForm({ classId: "", sectionId: "", subjectId: "", staffIdentityId: "", roomId: "", dayOfWeek: "1", startsAt: "09:00", endsAt: "09:45" });
-  }
-  async function submitEntry(event) {
-    event.preventDefault(); setBusy(true); setError(""); setNotice("");
-    try { await saveAdminTimetableEntry(token, { ...activeEntryForm, dayOfWeek: Number(entryForm.dayOfWeek) }, editing); setNotice(editing ? "Timetable entry updated." : "Timetable entry saved."); resetEntryForm(); setAttempt((n) => n + 1); }
-    catch (failure) { setError(failure.message); }
-    finally { setBusy(false); }
-  }
-  async function removeEntry(entry) {
-    setBusy(true); setError(""); setNotice("");
-    try { await removeAdminTimetableEntry(token, entry.id); setNotice("Timetable entry removed."); setAttempt((n) => n + 1); }
-    catch (failure) { setError(failure.message); }
-    finally { setBusy(false); }
-  }
   async function submitSubstitution(event) {
     event.preventDefault(); setBusy(true); setError(""); setNotice("");
     try { await saveAdminSubstitution(token, subForm); setNotice("Teacher substitution saved."); setAttempt((n) => n + 1); }
@@ -132,35 +89,10 @@ function AdminTimetable({ token, data = {}, session }) {
   }
 
   return <div className="space-y-4">
-    <PageHeader title="Timetable" context={session?.name} description="Manage weekly class schedules and date-specific teacher substitutions." />
+    <PageHeader title="Timetable" context={session?.name} description="Build the weekly class schedule and manage date-specific teacher substitutions." />
     {error && <DataState kind="error" onRetry={() => setAttempt((n) => n + 1)}>{error}</DataState>}
     {notice && <p role="status" className="rounded-lg bg-success-surface px-4 py-3 text-sm text-success-foreground">{notice}</p>}
-    <Panel title={editing ? "Edit timetable entry" : "Add timetable entry"} description="Choose the class, section, subject and teacher assignment, then set the weekday and period time. The academic session is selected in the top bar.">
-      <form className="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-6" onSubmit={submitEntry}>
-        <FormField label="Class"><SelectField required value={entryForm.classId} onChange={(e) => setEntryForm({ ...entryForm, classId: e.target.value, sectionId: "", subjectId: "", staffIdentityId: "" })}><option value="">Choose a class</option>{entryClasses.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</SelectField></FormField>
-        <FormField label="Section"><SelectField required value={entryForm.sectionId} onChange={(e) => setEntryForm({ ...entryForm, sectionId: e.target.value, subjectId: "", staffIdentityId: "" })}><option value="">Choose a section</option>{entrySections.filter((item) => !entryForm.classId || item.classId === entryForm.classId).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</SelectField></FormField>
-        <FormField label="Subject"><SelectField required disabled={!entryForm.sectionId} value={entryForm.subjectId} onChange={(e) => setEntryForm({ ...entryForm, subjectId: e.target.value, staffIdentityId: "" })}><option value="">{entryForm.sectionId && !entrySubjects.length ? "No subjects configured" : "Choose a subject"}</option>{entrySubjects.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</SelectField></FormField>
-        <FormField label="Teacher"><SelectField required disabled={!entryForm.subjectId} value={entryForm.staffIdentityId} onChange={(e) => setEntryForm({ ...entryForm, staffIdentityId: e.target.value })}><option value="">{entryForm.subjectId && !teacherOptions.length ? "No teachers created" : "Choose a teacher"}</option>{teacherOptions.map((person) => <option key={person.id} value={person.id}>{person.fullName}</option>)}</SelectField></FormField>
-        <FormField label="Weekday"><SelectField value={entryForm.dayOfWeek} onChange={(e) => setEntryForm({ ...entryForm, dayOfWeek: e.target.value })}>{weekdays.map((day, index) => <option key={day} value={index + 1}>{day}</option>)}</SelectField></FormField>
-        <FormField label="Starts"><input className={inputClass} type="time" required value={entryForm.startsAt} onChange={(e) => setEntryForm({ ...entryForm, startsAt: e.target.value })} /></FormField>
-        <FormField label="Ends"><input className={inputClass} type="time" required value={entryForm.endsAt} onChange={(e) => setEntryForm({ ...entryForm, endsAt: e.target.value })} /></FormField>
-        <FormField label="Room (optional)"><SelectField value={entryForm.roomId} onChange={(e) => setEntryForm({ ...entryForm, roomId: e.target.value })}><option value="">No room</option>{(data.rooms ?? []).map((room) => <option key={room.id} value={room.id}>{room.name}</option>)}</SelectField></FormField>
-        <div className="flex items-end gap-2"><Button type="submit" disabled={busy || !activeEntryForm.classId || !activeEntryForm.sectionId || !activeEntryForm.subjectId || !activeEntryForm.staffIdentityId}><Plus size={16} />{editing ? "Save" : "Add"}</Button>{editing && <Button type="button" variant="outline" onClick={resetEntryForm}>Cancel</Button>}</div>
-      </form>
-      {!entryClasses.length && <p className="px-4 pb-4 text-sm text-muted-foreground">No classes are set up for this school. Create them under School setup → Classes &amp; sections first.</p>}
-      {!!entryClasses.length && !assignments.length && <p className="px-4 pb-4 text-sm text-muted-foreground">Classes and sections are available, but no active teacher subject assignments were found for this academic session. Add them under School setup → Teacher assignments first, then return here to allocate periods.</p>}
-      {!!entryForm.sectionId && !entrySubjects.length && <p className="px-4 pb-4 text-sm text-muted-foreground">No subjects are configured for this class in the selected session. Add them under School setup → Subjects first.</p>}
-      {!!entryForm.subjectId && !teacherOptions.length && <p className="px-4 pb-4 text-sm text-muted-foreground">No active staff with the Teacher role are set up yet. Add or activate a teacher under School setup → Staff.</p>}
-      {!!entryForm.subjectId && !!teacherOptions.length && !entryTeachers.length && <p className="px-4 pb-4 text-sm text-muted-foreground">Choose a teacher and save the timetable entry. The system will create the class, section and subject assignment along with the period.</p>}
-    </Panel>
-    <Panel title="Weekly schedule" description="Filter by the current academic session.">
-      <div className="grid gap-3 p-4 sm:grid-cols-3">
-        <FormField label="Class"><SelectField value={filters.classId} onChange={(e) => setFilters({ classId: e.target.value, sectionId: "", staffIdentityId: filters.staffIdentityId })}><option value="">All classes</option>{(data.classes ?? []).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</SelectField></FormField>
-        <FormField label="Section"><SelectField value={filters.sectionId} onChange={(e) => setFilters({ ...filters, sectionId: e.target.value })}><option value="">All sections</option>{scopedSections.filter((item) => !filters.classId || item.classId === filters.classId).map((item) => <option key={item.id} value={item.id}>{item.className} · {item.name}</option>)}</SelectField></FormField>
-        <FormField label="Teacher"><SelectField value={filters.staffIdentityId} onChange={(e) => setFilters({ ...filters, staffIdentityId: e.target.value })}><option value="">All teachers</option>{(data.staff ?? []).filter((item) => item.isActive && item.roles?.includes("teacher")).map((item) => <option key={item.id} value={item.id}>{item.fullName}</option>)}</SelectField></FormField>
-      </div>
-      {loadedKey !== requestKey ? <DataState kind="loading">Loading timetable…</DataState> : <EntryTable entries={visibleEntries} empty="No timetable entries match these filters." actions={(entry) => <><Button type="button" size="sm" variant="outline" onClick={() => startEdit(entry)}><Pencil size={14} />Edit</Button><Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => removeEntry(entry)}><Trash2 size={14} />Remove</Button></>} />}
-    </Panel>
+    <AdminWeeklyTimetableBuilder token={token} data={data} session={session} publishedEntries={loadedKey === requestKey ? entries : []} onPublished={() => setAttempt((n) => n + 1)} />
     <Panel title="Teacher syllabi" description="Private syllabus files for this school.">
       <WorkspaceTable caption="Teacher syllabi" columns={[{ label: "Session" }, { label: "Class / section" }, { label: "Subject" }, { label: "Teacher" }, { label: "Document" }, { label: "Uploaded" }, { label: "Actions" }]} empty="No syllabi have been uploaded.">
         {syllabi.map((item) => <tr key={item.id}><td>{item.sessionName}</td><td>{item.className} · {item.sectionName}</td><td>{item.subjectName}</td><td>{item.teacherName}</td><td>{item.fileName} · v{item.version} {item.isActive ? "" : "(disabled)"}</td><td>{new Date(item.uploadedAt).toLocaleDateString()}</td><td><div className="flex gap-2"><Button type="button" size="sm" variant="outline" onClick={() => downloadAcademicDocument(token, "syllabus", item.id, item.fileName)}>Download</Button><Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => setSyllabusStatus(item)}>{item.isActive ? "Disable" : "Restore"}</Button></div></td></tr>)}
@@ -181,7 +113,6 @@ function AdminTimetable({ token, data = {}, session }) {
     </Panel>
   </div>;
 }
-
 function TeacherTimetable({ token, session }) {
   const [date, setDate] = useState(schoolToday());
   const [schedule, setSchedule] = useState(null);

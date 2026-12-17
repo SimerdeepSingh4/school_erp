@@ -30,7 +30,11 @@ import {
   Subject,
   TeacherAssignment,
   TimetableEntry,
+  TimetableDraft,
+  TimetablePeriod,
   TimetableSubstitution,
+  TeacherSyllabus,
+  TeacherSyllabusVersion,
 } from "../src/models/index.js";
 import { createMongoApp } from "../src/routes/mongoSlice1.js";
 
@@ -56,14 +60,14 @@ describe("MongoDB Phase 3 Slice 4 · Timetable, substitutions, lesson materials,
       .sign(privateKey);
   }
 
-  async function api(path, { token, method = "GET", body } = {}) {
-    const headers = {};
+  async function api(path, { token, method = "GET", body, raw = false, extraHeaders = {} } = {}) {
+    const headers = { ...extraHeaders };
     if (token) headers.authorization = `Bearer ${token}`;
-    if (body !== undefined) headers["content-type"] = "application/json";
+    if (body !== undefined) headers["content-type"] = raw ? "application/pdf" : "application/json";
     const response = await fetch(`${baseUrl}${path}`, {
       method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
     });
     const contentType = response.headers.get("content-type") ?? "";
     if (contentType.includes("application/json")) {
@@ -181,6 +185,10 @@ describe("MongoDB Phase 3 Slice 4 · Timetable, substitutions, lesson materials,
       }
     }
     if (schoolId) {
+      const syllabusObjects = await TeacherSyllabusVersion.find({ schoolId }).select("objectKey").lean();
+      for (const item of syllabusObjects) {
+        try { await deleteObject(item.objectKey); } catch { /* Ignore cleanup of missing files. */ }
+      }
       await Promise.all([
         AcademicSession.deleteMany({ schoolId }),
         AcademicSessionHistory.deleteMany({ schoolId }),
@@ -196,7 +204,11 @@ describe("MongoDB Phase 3 Slice 4 · Timetable, substitutions, lesson materials,
         StudentPlacement.deleteMany({ schoolId }),
         StudentAccess.deleteMany({ schoolId }),
         TimetableEntry.deleteMany({ schoolId }),
+        TimetableDraft.deleteMany({ schoolId }),
+        TimetablePeriod.deleteMany({ schoolId }),
         TimetableSubstitution.deleteMany({ schoolId }),
+        TeacherSyllabus.deleteMany({ schoolId }),
+        TeacherSyllabusVersion.deleteMany({ schoolId }),
         LessonPlan.deleteMany({ schoolId }),
         LessonMaterial.deleteMany({ schoolId }),
         ExamResult.deleteMany({ schoolId }),
@@ -272,6 +284,45 @@ describe("MongoDB Phase 3 Slice 4 · Timetable, substitutions, lesson materials,
         subjectId,
       },
     });
+
+    const teacherSyllabusRows = await api("/api/v1/timetable/teacher/syllabi", { token: teacherAToken });
+    assert.equal(teacherSyllabusRows.status, 200);
+    const sectionASyllabusAssignment = teacherSyllabusRows.body.syllabi.find((item) => item.sectionId === secA.id);
+    assert.ok(sectionASyllabusAssignment?.teacherAssignmentId);
+    const firstSyllabusUpload = await api(`/api/v1/timetable/teacher/syllabi/${sectionASyllabusAssignment.teacherAssignmentId}`, {
+      token: teacherAToken,
+      method: "POST",
+      raw: true,
+      body: Buffer.from("%PDF-1.4\nfirst private syllabus"),
+      extraHeaders: { "x-file-name": "Physics%20Syllabus.pdf" },
+    });
+    assert.equal(firstSyllabusUpload.status, 201);
+    assert.equal(firstSyllabusUpload.body.syllabus.version, 1);
+    assert.equal("objectKey" in firstSyllabusUpload.body.syllabus, false);
+    const replacementUpload = await api(`/api/v1/timetable/teacher/syllabi/${sectionASyllabusAssignment.teacherAssignmentId}`, {
+      token: teacherAToken,
+      method: "POST",
+      raw: true,
+      body: Buffer.from("%PDF-1.4\nreplacement private syllabus"),
+      extraHeaders: { "x-file-name": "Physics%20Syllabus%20Revised.pdf" },
+    });
+    assert.equal(replacementUpload.status, 201);
+    assert.equal(replacementUpload.body.syllabus.version, 2);
+
+    const syllabusHistory = await api(`/api/v1/timetable/teacher/syllabi/${sectionASyllabusAssignment.teacherAssignmentId}/history`, { token: teacherAToken });
+    assert.equal(syllabusHistory.status, 200);
+    assert.deepEqual(syllabusHistory.body.history.map((item) => item.version), [2, 1]);
+    const adminSyllabi = await api("/api/v1/timetable/admin/syllabi", { token: adminToken });
+    assert.equal(adminSyllabi.status, 200);
+    assert.equal(adminSyllabi.body.syllabi.length, 1);
+    assert.equal("objectKey" in adminSyllabi.body.syllabi[0], false);
+    const teacherSyllabusDownload = await api(`/api/v1/timetable/syllabi/${replacementUpload.body.syllabus.id}/download`, { token: teacherAToken });
+    assert.equal(teacherSyllabusDownload.status, 200);
+    assert.match(teacherSyllabusDownload.body, /replacement private syllabus/);
+    const invalidSyllabusUpload = await api(`/api/v1/timetable/teacher/syllabi/${sectionASyllabusAssignment.teacherAssignmentId}`, {
+      token: teacherAToken, method: "POST", raw: true, body: Buffer.from("not a PDF"), extraHeaders: { "x-file-name": "bad.pdf" },
+    });
+    assert.equal(invalidSyllabusUpload.status, 400);
     await api("/api/v1/setup/teacher-assignments", {
       token: adminToken,
       method: "POST",
@@ -320,6 +371,67 @@ describe("MongoDB Phase 3 Slice 4 · Timetable, substitutions, lesson materials,
     assert.deepEqual(bookingStatuses, [201, 409]);
 
     const winningEntryId = book1.status === 201 ? book1.body.entry.id : book2.body.entry.id;
+
+    // 2a. Weekly builder periods, private draft, validation and publish
+    const periodResponse = await api("/api/v1/timetable/admin/periods", {
+      token: adminToken,
+      method: "PUT",
+      body: { academicSessionId: sessionId, periods: [
+        { name: "Period 1", sortOrder: 1, startsAt: "11:00", endsAt: "12:00" },
+        { name: "Period 2", sortOrder: 2, startsAt: "12:00", endsAt: "13:00" },
+      ] },
+    });
+    assert.equal(periodResponse.status, 200);
+    const periodOne = periodResponse.body.periods[0];
+    const draftPayload = {
+      academicSessionId: sessionId,
+      classId,
+      sectionId: secA.id,
+      entries: [{ periodId: periodOne.id, dayOfWeek: 1, subjectId, staffIdentityId: teacherAStaffId, roomId }],
+    };
+    const savedWeekDraft = await api("/api/v1/timetable/admin/weekly/draft", {
+      token: adminToken, method: "PUT", body: draftPayload,
+    });
+    assert.equal(savedWeekDraft.status, 200);
+    assert.equal(savedWeekDraft.body.draft.status, "draft");
+
+    const teacherBeforePublish = await api(`/api/v1/timetable/teacher/entries?academicSessionId=${sessionId}`, { token: teacherAToken });
+    assert.equal(teacherBeforePublish.status, 200);
+    assert.equal(teacherBeforePublish.body.entries.some((entry) => entry.periodId === periodOne.id), false);
+
+    const invalidAssignment = await api("/api/v1/timetable/admin/weekly/draft", {
+      token: adminToken,
+      method: "PUT",
+      body: { ...draftPayload, entries: [{ ...draftPayload.entries[0], periodId: periodResponse.body.periods[1].id, staffIdentityId: teacherBStaffId }] },
+    });
+    assert.equal(invalidAssignment.status, 409);
+
+    const publishedWeek = await api("/api/v1/timetable/admin/weekly/publish", {
+      token: adminToken, method: "POST", body: { academicSessionId: sessionId, classId, sectionId: secA.id },
+    });
+    assert.equal(publishedWeek.status, 200);
+    assert.equal(publishedWeek.body.entries.length, 1);
+    assert.equal(publishedWeek.body.entries[0].periodId, periodOne.id);
+
+    const teacherAfterPublish = await api(`/api/v1/timetable/teacher/entries?academicSessionId=${sessionId}`, { token: teacherAToken });
+    assert.equal(teacherAfterPublish.body.entries.some((entry) => entry.id === publishedWeek.body.entries[0].id), true);
+
+    const crossSectionConflict = await api("/api/v1/timetable/admin/weekly/draft", {
+      token: adminToken,
+      method: "PUT",
+      body: { ...draftPayload, sectionId: secB.id },
+    });
+    assert.equal(crossSectionConflict.status, 409);
+
+    const overlappingPeriods = await api("/api/v1/timetable/admin/periods", {
+      token: adminToken,
+      method: "PUT",
+      body: { academicSessionId: sessionId, periods: [
+        { name: "Overlap A", sortOrder: 1, startsAt: "09:00", endsAt: "10:15" },
+        { name: "Overlap B", sortOrder: 2, startsAt: "10:00", endsAt: "11:00" },
+      ] },
+    });
+    assert.equal(overlappingPeriods.status, 400);
 
     // 3. Substitution + conflict check
     const subRes = await api("/api/v1/timetable/admin/substitutions", {
@@ -380,6 +492,26 @@ describe("MongoDB Phase 3 Slice 4 · Timetable, substitutions, lesson materials,
 
     const studentA = await enrolStudent("Rohan Das", secA.id, "rohan.s4@example.com");
     const studentB = await enrolStudent("Mira Nair", secB.id, "mira.s4@example.com");
+
+    // Students see and download only the syllabus for their current section placement.
+    const studentASyllabi = await api("/api/v1/timetable/student/syllabi", { token: studentA.jwt });
+    assert.equal(studentASyllabi.status, 200);
+    assert.equal(studentASyllabi.body.syllabi.length, 1);
+    assert.equal(studentASyllabi.body.syllabi[0].id, replacementUpload.body.syllabus.id);
+    const studentBSyllabi = await api("/api/v1/timetable/student/syllabi", { token: studentB.jwt });
+    assert.equal(studentBSyllabi.status, 200);
+    assert.equal(studentBSyllabi.body.syllabi.length, 0);
+    const studentSyllabusDownload = await api(`/api/v1/timetable/syllabi/${replacementUpload.body.syllabus.id}/download`, { token: studentA.jwt });
+    assert.equal(studentSyllabusDownload.status, 200);
+    const wrongStudentDownload = await api(`/api/v1/timetable/syllabi/${replacementUpload.body.syllabus.id}/download`, { token: studentB.jwt });
+    assert.equal(wrongStudentDownload.status, 403);
+    const disabledSyllabus = await api(`/api/v1/timetable/admin/syllabi/${replacementUpload.body.syllabus.id}/status`, {
+      token: adminToken, method: "PATCH", body: { isActive: false },
+    });
+    assert.equal(disabledSyllabus.status, 200);
+    assert.equal(disabledSyllabus.body.syllabus.isActive, false);
+    const studentAfterDisable = await api("/api/v1/timetable/student/syllabi", { token: studentA.jwt });
+    assert.equal(studentAfterDisable.body.syllabi.length, 0);
 
     // 5. Lesson materials: upload Section A published PDF and Section B published PDF
     const matARes = await api("/api/v1/timetable/teacher/materials", {

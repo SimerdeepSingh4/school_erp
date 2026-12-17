@@ -398,6 +398,14 @@ describe("MongoDB Phase 3 Slice 3 · Register, drafts, replay, stale edit, corre
     assert.equal(monthlyRes.body.students[0].excused, 1);
     assert.equal(monthlyRes.body.students[0].totalMarked, 1);
 
+    const emptySectionReport = await api(
+      `/api/v1/attendance/reports/monthly?academicSessionId=${sessionId}&sectionId=${secB.id}&month=2026-09`,
+      { token: adminToken },
+    );
+    assert.equal(emptySectionReport.status, 200);
+    assert.equal(emptySectionReport.body.students.length, 1);
+    assert.equal(emptySectionReport.body.students[0].totalMarked, 0);
+
     // 8. Student portal reads (/student/me, /student/dashboard, /attendance/portal) & revocation
     const accessRes = await api(`/api/v1/students/${stuA.student.id}/access`, {
       token: adminToken,

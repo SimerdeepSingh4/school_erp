@@ -9,6 +9,30 @@ export function fetchAdminTimetable(token, filters = {}, signal) {
   return apiRequest(`${root}/admin/entries${query ? `?${query}` : ""}`, { token, signal });
 }
 
+export function fetchAdminWeeklyTimetable(token, academicSessionId, sectionId, signal) {
+  const params = new URLSearchParams({ academicSessionId, sectionId });
+  return apiRequest(`${root}/admin/weekly?${params}`, { token, signal });
+}
+
+export function fetchAdminTimetablePeriods(token, academicSessionId, signal) {
+  const params = new URLSearchParams({ academicSessionId });
+  return apiRequest(`${root}/admin/periods?${params}`, { token, signal });
+}
+
+export function saveAdminTimetablePeriods(token, academicSessionId, periods) {
+  return apiRequest(`${root}/admin/periods`, {
+    token, method: "PUT", body: JSON.stringify({ academicSessionId, periods }),
+  });
+}
+
+export function saveAdminWeeklyDraft(token, payload) {
+  return apiRequest(`${root}/admin/weekly/draft`, { token, method: "PUT", body: JSON.stringify(payload) });
+}
+
+export function publishAdminWeeklyTimetable(token, payload) {
+  return apiRequest(`${root}/admin/weekly/publish`, { token, method: "POST", body: JSON.stringify(payload) });
+}
+
 export function saveAdminTimetableEntry(token, payload, entryId) {
   return apiRequest(`${root}/admin/entries${entryId ? `/${encodeURIComponent(entryId)}` : ""}`, {
     token, method: entryId ? "PUT" : "POST", body: JSON.stringify(payload),

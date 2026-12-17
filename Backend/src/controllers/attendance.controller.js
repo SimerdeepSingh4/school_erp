@@ -9,12 +9,12 @@ import {
   ClassRegister,
   GuardianLink,
   School,
-  SchoolClass,
-  Section,
   StaffIdentity,
   Student,
   StudentAccess,
   StudentEnrolment,
+  SchoolClass,
+  Section,
   StudentPlacement,
   TeacherAssignment,
   TeacherAttendancePermission,
@@ -906,22 +906,33 @@ export async function getDailyAttendanceReport(req, res) {
     countsByRegister.set(m.registerId, bucket);
   }
 
+  const [classes, sections] = await Promise.all([
+    SchoolClass.find({ schoolId, id: { $in: [...new Set(registers.map((r) => r.classId))] } }).lean(),
+    Section.find({ schoolId, id: { $in: [...new Set(registers.map((r) => r.sectionId))] } }).lean(),
+  ]);
+  const classNames = new Map(classes.map((row) => [row.id, row.name]));
+  const sectionNames = new Map(sections.map((row) => [row.id, row.name]));
+
   res.json({
-    rows: registers.map((r) => ({
+    rows: registers.map((r) => {
+      const counts = countsByRegister.get(r.id) ?? {
+        present: 0, absent: 0, late: 0, excused: 0, total: 0,
+      };
+      return {
       registerId: r.id,
       sessionId: r.sessionId,
       classId: r.classId,
+      className: classNames.get(r.classId) ?? "",
       sectionId: r.sectionId,
+      sectionName: sectionNames.get(r.sectionId) ?? "",
       schoolDate: r.schoolDate,
+      attendanceDate: r.schoolDate,
       revision: r.revision,
-      ...(countsByRegister.get(r.id) ?? {
-        present: 0,
-        absent: 0,
-        late: 0,
-        excused: 0,
-        total: 0,
-      }),
-    })),
+      ...counts,
+      presentRatio: counts.present,
+      absentRatio: counts.absent,
+      totalCount: counts.total,
+    };}),
   });
 }
 
@@ -935,7 +946,7 @@ export async function getMonthlyStudentReport(req, res) {
   const month = assertMonth(req.query?.month, "month");
 
   const start = `${month}-01`;
-  const end = `${month}-31`;
+  const end = `${month}-${String(new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0).getDate()).padStart(2, "0")}`;
 
   const marks = await AttendanceMark.find({
     schoolId,
@@ -943,6 +954,25 @@ export async function getMonthlyStudentReport(req, res) {
     sectionId,
     schoolDate: { $gte: start, $lte: end },
   }).lean();
+
+  const session = await AcademicSession.findOne({ id: academicSessionId, schoolId }).lean();
+  if (!session) throw new AppError(404, "SESSION_NOT_FOUND", "Academic session not found.");
+  const section = await resolveSectionContext({ schoolId, sectionId, academicSessionId });
+  const placements = await StudentPlacement.find({
+    schoolId,
+    sessionId: academicSessionId,
+    classId: section.classId,
+    sectionId,
+    startsOn: { $lte: end },
+    $or: [{ endsBefore: null }, { endsBefore: { $gt: start } }],
+  }).lean();
+  const enrolments = placements.length
+    ? await StudentEnrolment.find({ schoolId, id: { $in: placements.map((p) => p.enrolmentId) } }).lean()
+    : [];
+  const studentIdsInSection = [...new Set(enrolments.filter((e) => e.status === "active").map((e) => e.studentId))];
+  const rosterStudents = studentIdsInSection.length
+    ? await Student.find({ schoolId, id: { $in: studentIdsInSection } }).select({ _id: 0, id: 1, fullName: 1, admissionNumber: 1 }).lean()
+    : [];
 
   const byStudent = new Map();
   for (const m of marks) {
@@ -959,20 +989,25 @@ export async function getMonthlyStudentReport(req, res) {
     byStudent.set(m.studentId, entry);
   }
 
-  const studentIds = [...byStudent.keys()];
-  const students = studentIds.length
-    ? await Student.find({ schoolId, id: { $in: studentIds } })
-        .select({ _id: 0, id: 1, fullName: 1, admissionNumber: 1 })
-        .lean()
-    : [];
-  const studentMap = new Map(students.map((s) => [s.id, s]));
+  const studentMap = new Map(rosterStudents.map((s) => [s.id, s]));
+  const rosterIds = new Set(studentIdsInSection);
 
   res.json({
-    students: [...byStudent.values()].map((row) => ({
-      ...row,
-      fullName: studentMap.get(row.studentId)?.fullName ?? null,
-      admissionNumber: studentMap.get(row.studentId)?.admissionNumber ?? null,
-    })),
+    students: [...rosterIds].map((studentId) => {
+      const student = studentMap.get(studentId);
+      const row = byStudent.get(studentId) ?? { studentId, present: 0, absent: 0, late: 0, excused: 0, totalMarked: 0 };
+      return {
+        ...row,
+        displayName: student?.fullName ?? "",
+        fullName: student?.fullName ?? "",
+        admissionNumber: student?.admissionNumber ?? "",
+        rollNumber: null,
+        presentRatio: row.present,
+        absentRatio: row.absent,
+        totalDays: row.totalMarked,
+      days: Object.fromEntries(marks.filter((mark) => mark.studentId === studentId).map((mark) => [mark.schoolDate, mark.mark === "present" || mark.mark === "late" ? "P" : "A"])),
+      };
+    }).sort((a, b) => a.displayName.localeCompare(b.displayName)),
   });
 }
 

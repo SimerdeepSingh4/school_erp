@@ -28,6 +28,7 @@ const sectionSchema = new mongoose.Schema(
     sortOrder: { type: Number, required: true, default: 1 },
     capacity: { type: Number, default: null },
     plannedStudentCount: { type: Number, default: null },
+    bookingLockVersion: { type: Number, default: 0 },
     createdAt: { type: Date, required: true, default: () => new Date() },
   },
   { collection: "sections", versionKey: false },
@@ -45,6 +46,7 @@ const classSubjectSchema = new mongoose.Schema(
     academicSessionId: { type: String, required: true },
     classId: { type: String, required: true },
     subjectId: { type: String, required: true },
+    isActive: { type: Boolean, default: true },
   },
   { collection: "class_subjects", versionKey: false },
 );
