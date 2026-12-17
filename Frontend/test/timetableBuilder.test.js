@@ -7,7 +7,14 @@ import {
   timetableCompletion,
   timetableConflict,
 } from "../src/features/timetable/timetableBuilder.js";
-import { publishAdminWeeklyTimetable, saveAdminWeeklyDraft } from "../src/api/timetable.api.js";
+import {
+  fetchTeacherWeeklyTimetable,
+  fetchTeacherWeeklyTimetableContext,
+  publishAdminWeeklyTimetable,
+  publishTeacherWeeklyTimetable,
+  saveAdminWeeklyDraft,
+  saveTeacherWeeklyDraft,
+} from "../src/api/timetable.api.js";
 
 const originalFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = originalFetch; });
@@ -58,4 +65,23 @@ test("draft save and publish call their separate API actions", async () => {
   assert.equal(JSON.parse(calls[0].options.body).sectionId, "A");
   assert.equal(calls[1].url, "/api/v1/timetable/admin/weekly/publish");
   assert.equal(calls[1].options.method, "POST");
+});
+
+test("Class Teacher timetable uses the scoped Mongo-backed timetable API routes", async () => {
+  const calls = [];
+  globalThis.fetch = async (url, options) => {
+    calls.push({ url, options });
+    return { status: 200, ok: true, headers: { get: () => "application/json" }, json: async () => ({ ok: true }) };
+  };
+  const payload = { academicSessionId: "98", classId: "7", sectionId: "A", entries: [] };
+  await fetchTeacherWeeklyTimetableContext("token", "98");
+  await fetchTeacherWeeklyTimetable("token", "98", "A");
+  await saveTeacherWeeklyDraft("token", payload);
+  await publishTeacherWeeklyTimetable("token", payload);
+  assert.equal(calls[0].url, "/api/v1/timetable/teacher/class-timetable/context?academicSessionId=98");
+  assert.equal(calls[1].url, "/api/v1/timetable/teacher/class-timetable?academicSessionId=98&sectionId=A");
+  assert.equal(calls[2].url, "/api/v1/timetable/teacher/class-timetable/draft");
+  assert.equal(calls[2].options.method, "PUT");
+  assert.equal(calls[3].url, "/api/v1/timetable/teacher/class-timetable/publish");
+  assert.equal(calls[3].options.method, "POST");
 });

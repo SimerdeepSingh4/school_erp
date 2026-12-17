@@ -33,6 +33,24 @@ export function publishAdminWeeklyTimetable(token, payload) {
   return apiRequest(`${root}/admin/weekly/publish`, { token, method: "POST", body: JSON.stringify(payload) });
 }
 
+export function fetchTeacherWeeklyTimetableContext(token, academicSessionId, signal) {
+  const query = new URLSearchParams({ academicSessionId });
+  return apiRequest(`${root}/teacher/class-timetable/context?${query}`, { token, signal });
+}
+
+export function fetchTeacherWeeklyTimetable(token, academicSessionId, sectionId, signal) {
+  const query = new URLSearchParams({ academicSessionId, sectionId });
+  return apiRequest(`${root}/teacher/class-timetable?${query}`, { token, signal });
+}
+
+export function saveTeacherWeeklyDraft(token, payload) {
+  return apiRequest(`${root}/teacher/class-timetable/draft`, { token, method: "PUT", body: JSON.stringify(payload) });
+}
+
+export function publishTeacherWeeklyTimetable(token, payload) {
+  return apiRequest(`${root}/teacher/class-timetable/publish`, { token, method: "POST", body: JSON.stringify(payload) });
+}
+
 export function saveAdminTimetableEntry(token, payload, entryId) {
   return apiRequest(`${root}/admin/entries${entryId ? `/${encodeURIComponent(entryId)}` : ""}`, {
     token, method: entryId ? "PUT" : "POST", body: JSON.stringify(payload),

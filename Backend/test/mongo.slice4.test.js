@@ -46,6 +46,7 @@ describe("MongoDB Phase 3 Slice 4 · Timetable, substitutions, lesson materials,
   let schoolId;
   let adminToken;
   let teacherAToken;
+  let teacherBToken;
   let teacherAStaffId;
   let teacherBStaffId;
   const uploadedObjectKeys = [];
@@ -169,6 +170,7 @@ describe("MongoDB Phase 3 Slice 4 · Timetable, substitutions, lesson materials,
 
     adminToken = admin.token;
     teacherAToken = teacherA.token;
+    teacherBToken = teacherB.token;
     teacherAStaffId = teacherA.staffId;
     teacherBStaffId = teacherB.staffId;
   });
@@ -423,6 +425,44 @@ describe("MongoDB Phase 3 Slice 4 · Timetable, substitutions, lesson materials,
     });
     assert.equal(crossSectionConflict.status, 409);
 
+    // 2b. A Class Teacher can manage only their own section using the shared weekly models.
+    await TeacherAssignment.create({
+      id: await nextId("teacher_assignments"), schoolId, staffIdentityId: teacherAStaffId,
+      academicSessionId: sessionId, classId, sectionId: secA.id, subjectId: null,
+      startsOn: "2026-04-01", endsOn: null, isActive: true, createdAt: new Date(), updatedAt: new Date(),
+    });
+    await TeacherAssignment.create({
+      id: await nextId("teacher_assignments"), schoolId, staffIdentityId: teacherBStaffId,
+      academicSessionId: sessionId, classId, sectionId: secA.id, subjectId,
+      startsOn: "2026-04-01", endsOn: null, isActive: true, createdAt: new Date(), updatedAt: new Date(),
+    });
+    const teacherContext = await api(`/api/v1/timetable/teacher/class-timetable/context?academicSessionId=${sessionId}`, { token: teacherAToken });
+    assert.equal(teacherContext.status, 200);
+    assert.equal(teacherContext.body.classTeacherSections.length, 1);
+    assert.equal(teacherContext.body.classTeacherSections[0].id, secA.id);
+    const teacherOwnWeek = await api(`/api/v1/timetable/teacher/class-timetable?academicSessionId=${sessionId}&sectionId=${secA.id}`, { token: teacherAToken });
+    assert.equal(teacherOwnWeek.status, 200);
+    const deniedOtherSection = await api(`/api/v1/timetable/teacher/class-timetable?academicSessionId=${sessionId}&sectionId=${secB.id}`, { token: teacherAToken });
+    assert.equal(deniedOtherSection.status, 403);
+    const teacherDraftPayload = {
+      academicSessionId: sessionId, classId, sectionId: secA.id,
+      entries: [{ periodId: periodResponse.body.periods[1].id, dayOfWeek: 2, subjectId, staffIdentityId: teacherBStaffId, roomId: null }],
+    };
+    const subjectTeacherDenied = await api("/api/v1/timetable/teacher/class-timetable/draft", {
+      token: teacherBToken, method: "PUT", body: teacherDraftPayload,
+    });
+    assert.equal(subjectTeacherDenied.status, 403);
+    const teacherWeekDraft = await api("/api/v1/timetable/teacher/class-timetable/draft", {
+      token: teacherAToken, method: "PUT", body: teacherDraftPayload,
+    });
+    assert.equal(teacherWeekDraft.status, 200);
+    assert.equal(teacherWeekDraft.body.draft.status, "draft");
+    const teacherCannotScheduleUnconfiguredSubject = await api("/api/v1/timetable/teacher/class-timetable/draft", {
+      token: teacherAToken, method: "PUT",
+      body: { ...teacherDraftPayload, entries: [{ ...teacherDraftPayload.entries[0], subjectId: "999999" }] },
+    });
+    assert.equal(teacherCannotScheduleUnconfiguredSubject.status, 409);
+
     const overlappingPeriods = await api("/api/v1/timetable/admin/periods", {
       token: adminToken,
       method: "PUT",
@@ -492,6 +532,47 @@ describe("MongoDB Phase 3 Slice 4 · Timetable, substitutions, lesson materials,
 
     const studentA = await enrolStudent("Rohan Das", secA.id, "rohan.s4@example.com");
     const studentB = await enrolStudent("Mira Nair", secB.id, "mira.s4@example.com");
+
+    const studentAOwnTimetableBeforePublish = await api("/api/v1/timetable/student/entries", { token: studentA.jwt });
+    assert.equal(studentAOwnTimetableBeforePublish.status, 200);
+    assert.equal(studentAOwnTimetableBeforePublish.body.section.id, secA.id);
+    assert.equal(studentAOwnTimetableBeforePublish.body.entries.some((entry) => entry.periodId === periodResponse.body.periods[1].id), false);
+    const studentBOwnTimetableBeforePublish = await api(`/api/v1/timetable/student/entries?sectionId=${secA.id}`, { token: studentB.jwt });
+    assert.equal(studentBOwnTimetableBeforePublish.status, 200);
+    assert.equal(studentBOwnTimetableBeforePublish.body.section.id, secB.id);
+    assert.equal(studentBOwnTimetableBeforePublish.body.entries.some((entry) => entry.sectionId === secA.id), false);
+
+    const teacherWeekPublished = await api("/api/v1/timetable/teacher/class-timetable/publish", {
+      token: teacherAToken, method: "POST", body: { academicSessionId: sessionId, classId, sectionId: secA.id },
+    });
+    assert.equal(teacherWeekPublished.status, 200);
+    assert.equal(teacherWeekPublished.body.entries.length, 1);
+    const studentAAfterPublish = await api("/api/v1/timetable/student/entries", { token: studentA.jwt });
+    assert.equal(studentAAfterPublish.body.entries.length, 1);
+    assert.equal(studentAAfterPublish.body.entries[0].periodId, periodResponse.body.periods[1].id);
+    const studentBAfterPublish = await api("/api/v1/timetable/student/entries", { token: studentB.jwt });
+    assert.equal(studentBAfterPublish.body.entries.some((entry) => entry.periodId === periodResponse.body.periods[1].id && entry.sectionId === secA.id), false);
+
+    const updatedTeacherDraft = await api("/api/v1/timetable/teacher/class-timetable/draft", {
+      token: teacherAToken, method: "PUT", body: { ...teacherDraftPayload,
+        entries: [{ periodId: periodOne.id, dayOfWeek: 3, subjectId, staffIdentityId: teacherAStaffId, roomId: null }],
+      },
+    });
+    assert.equal(updatedTeacherDraft.status, 200);
+    const studentDuringUpdatedDraft = await api("/api/v1/timetable/student/entries", { token: studentA.jwt });
+    assert.equal(studentDuringUpdatedDraft.body.entries[0].periodId, periodResponse.body.periods[1].id);
+    const republishedTeacherWeek = await api("/api/v1/timetable/teacher/class-timetable/publish", {
+      token: teacherAToken, method: "POST", body: { academicSessionId: sessionId, classId, sectionId: secA.id },
+    });
+    assert.equal(republishedTeacherWeek.status, 200);
+    const studentAfterRepublish = await api("/api/v1/timetable/student/entries", { token: studentA.jwt });
+    assert.equal(studentAfterRepublish.body.entries.length, 1);
+    assert.equal(studentAfterRepublish.body.entries[0].periodId, periodOne.id);
+    assert.equal(studentAfterRepublish.body.entries[0].dayOfWeek, 3);
+    const studentCannotSaveTimetable = await api("/api/v1/timetable/teacher/class-timetable/draft", {
+      token: studentA.jwt, method: "PUT", body: teacherDraftPayload,
+    });
+    assert.equal(studentCannotSaveTimetable.status, 403);
 
     // Students see and download only the syllabus for their current section placement.
     const studentASyllabi = await api("/api/v1/timetable/student/syllabi", { token: studentA.jwt });

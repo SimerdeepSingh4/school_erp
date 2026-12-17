@@ -5,6 +5,9 @@ import {
   downloadSyllabus,
   downloadLessonMaterial,
   getAdminWeeklyTimetable,
+  getTeacherWeeklyTimetable,
+  getTeacherWeeklyTimetableContext,
+  listStudentTimetable,
   listAdminTimetablePeriods,
   listAdminSubstitutions,
   listAdminSyllabi,
@@ -20,6 +23,8 @@ import {
   saveAdminTimetablePeriods,
   saveAdminWeeklyTimetableDraft,
   publishAdminWeeklyTimetable,
+  saveTeacherWeeklyTimetableDraft,
+  publishTeacherWeeklyTimetable,
   saveTeacherLessonPlan,
   setAdminSyllabusActive,
   getTeacherSyllabusHistory,
@@ -33,6 +38,7 @@ export function createMongoTimetableRouter({ requireAuth, identityAuth }) {
   router.get("/student/materials", identityAuth, listStudentLessonMaterials);
   router.get("/student/materials/:materialId/download", identityAuth, downloadLessonMaterial);
   router.get("/student/syllabi", identityAuth, listStudentSyllabi);
+  router.get("/student/entries", identityAuth, listStudentTimetable);
 
   router.use(requireAuth);
   router.get("/admin/periods", requireRole("admin", "principal"), listAdminTimetablePeriods);
@@ -56,6 +62,10 @@ export function createMongoTimetableRouter({ requireAuth, identityAuth }) {
   );
 
   router.get("/teacher/entries", requireRole("teacher"), listTeacherTimetable);
+  router.get("/teacher/class-timetable/context", requireRole("teacher"), getTeacherWeeklyTimetableContext);
+  router.get("/teacher/class-timetable", requireRole("teacher"), getTeacherWeeklyTimetable);
+  router.put("/teacher/class-timetable/draft", requireRole("teacher"), saveTeacherWeeklyTimetableDraft);
+  router.post("/teacher/class-timetable/publish", requireRole("teacher"), publishTeacherWeeklyTimetable);
   router.get("/teacher/syllabi", requireRole("teacher"), listTeacherSyllabi);
   router.get("/teacher/syllabi/:teacherAssignmentId/history", requireRole("teacher"), getTeacherSyllabusHistory);
   router.post("/teacher/syllabi/:teacherAssignmentId", requireRole("teacher"), express.raw({ type: "application/pdf", limit: "10mb" }), uploadTeacherSyllabus);

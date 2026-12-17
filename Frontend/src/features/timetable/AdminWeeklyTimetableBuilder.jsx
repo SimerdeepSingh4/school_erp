@@ -3,9 +3,12 @@ import { Check, Copy, Eye, GripVertical, Plus, Save, Search, Trash2, X } from "l
 import {
   fetchAdminTimetablePeriods,
   fetchAdminWeeklyTimetable,
+  fetchTeacherWeeklyTimetable,
   publishAdminWeeklyTimetable,
+  publishTeacherWeeklyTimetable,
   saveAdminTimetablePeriods,
   saveAdminWeeklyDraft,
+  saveTeacherWeeklyDraft,
 } from "@/api/timetable.api.js";
 import { Button } from "@/components/ui/button.jsx";
 import { SelectField } from "@/components/ui/SelectField.jsx";
@@ -52,11 +55,12 @@ function moveErrorForTarget(entries, entryId, dayOfWeek, periodId, periods, sect
   return timetableConflict(entries, { ...moving, dayOfWeek, periodId, startsAt: period.startsAt, endsAt: period.endsAt }, { ignoreId: entryId, sectionId })?.message ?? "";
 }
 
-export function AdminWeeklyTimetableBuilder({ token, data, session, publishedEntries = [], onPublished }) {
+export function AdminWeeklyTimetableBuilder({ token, data, session, publishedEntries = [], onPublished, workflow = "admin", initialSectionId = "" }) {
   const sessionId = session?.id ?? "";
-  const availableSections = (data.sections ?? []).filter((section) => section.academicSessionId === sessionId || section.sessionId === sessionId);
+  const availableSections = (workflow === "teacher" ? data.classTeacherSections ?? [] : data.sections ?? [])
+    .filter((section) => (section.academicSessionId ?? section.sessionId) === sessionId);
   const [classId, setClassId] = useState(availableSections[0]?.classId ?? "");
-  const [sectionId, setSectionId] = useState(availableSections[0]?.id ?? "");
+  const [sectionId, setSectionId] = useState(initialSectionId && availableSections.some((section) => section.id === initialSectionId) ? initialSectionId : availableSections[0]?.id ?? "");
   const [periods, setPeriods] = useState([]);
   const [periodDrafts, setPeriodDrafts] = useState([]);
   const [entries, setEntries] = useState([]);
@@ -81,12 +85,19 @@ export function AdminWeeklyTimetableBuilder({ token, data, session, publishedEnt
     .filter((item) => (item.sessionId ?? item.academicSessionId) === sessionId && item.classId === classId)
     .flatMap((item) => item.subjectIds ?? []);
   const subjects = (data.subjects ?? []).filter((subject) => classSubjectIds.includes(subject.id));
+  const classNameById = new Map((data.classes ?? []).map((item) => [item.id, item.name]));
+  const sectionNameById = new Map((data.sections ?? []).map((item) => [item.id, item.name]));
+  const selectedClassName = selectedSection?.className ?? classNameById.get(classId) ?? "";
+  const selectedSectionName = selectedSection?.name ?? sectionNameById.get(sectionId) ?? "";
   const activeTeachers = (data.staff ?? []).filter((person) => person.isActive && person.isAccountActive !== false && person.roles?.includes("teacher"));
   const assignmentRows = (data.assignments ?? []).filter((assignment) => assignment.isActive && assignment.academicSessionId === sessionId);
   const rooms = data.rooms ?? [];
   const externalEntries = publishedEntries
     .filter((entry) => entry.sessionId === sessionId && entry.sectionId !== sectionId && entry.isActive !== false)
-    .map((entry) => normalizeScheduleEntry(entry, periods, entry.sectionId));
+    .map((entry) => ({ ...normalizeScheduleEntry(entry, periods, entry.sectionId),
+      className: entry.className ?? classNameById.get(entry.classId) ?? "",
+      sectionName: entry.sectionName ?? sectionNameById.get(entry.sectionId) ?? "",
+    }));
   const completion = timetableCompletion(periods, entries.filter((entry) => entry.isActive !== false));
 
   useEffect(() => {
@@ -96,10 +107,13 @@ export function AdminWeeklyTimetableBuilder({ token, data, session, publishedEnt
       if (controller.signal.aborted) return null;
       setLoading(true);
       setError("");
-      return Promise.all([
-      fetchAdminTimetablePeriods(token, sessionId, controller.signal),
-      fetchAdminWeeklyTimetable(token, sessionId, sectionId, controller.signal),
-      ]);
+      const periodsRequest = workflow === "teacher"
+        ? Promise.resolve({ periods: data.periods ?? [] })
+        : fetchAdminTimetablePeriods(token, sessionId, controller.signal);
+      const weeklyRequest = workflow === "teacher"
+        ? fetchTeacherWeeklyTimetable(token, sessionId, sectionId, controller.signal)
+        : fetchAdminWeeklyTimetable(token, sessionId, sectionId, controller.signal);
+      return Promise.all([periodsRequest, weeklyRequest]);
     }).then((result) => {
       if (!result) return;
       const [periodResult, weekly] = result;
@@ -108,7 +122,9 @@ export function AdminWeeklyTimetableBuilder({ token, data, session, publishedEnt
       setPeriods(nextPeriods);
       setPeriodDrafts(nextPeriods.map((period) => ({ ...period })));
       const initial = weekly.draft?.status === "draft" ? weekly.draft.entries : weekly.entries;
-      setEntries((initial ?? []).map((entry) => normalizeScheduleEntry(entry, nextPeriods, sectionId)));
+      setEntries((initial ?? []).map((entry) => ({ ...normalizeScheduleEntry(entry, nextPeriods, sectionId),
+        className: selectedClassName, sectionName: selectedSectionName,
+      })));
       setDraftSaved(weekly.draft?.status === "draft");
       setDirty(false);
       setTargetSlot((current) => ({ dayOfWeek: current.dayOfWeek, periodId: nextPeriods.some((period) => period.id === current.periodId) ? current.periodId : nextPeriods[0]?.id ?? "" }));
@@ -117,7 +133,7 @@ export function AdminWeeklyTimetableBuilder({ token, data, session, publishedEnt
       if (!controller.signal.aborted) { setError(failure.message); setLoading(false); }
     });
     return () => controller.abort();
-  }, [token, sessionId, sectionId, attempt]);
+  }, [token, sessionId, sectionId, attempt, workflow, data.periods, selectedClassName, selectedSectionName]);
 
   const searchResults = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -137,23 +153,24 @@ export function AdminWeeklyTimetableBuilder({ token, data, session, publishedEnt
   function isTeacherEligible(teacherId, subjectId) {
     return assignmentRows.some((assignment) => assignment.staffIdentityId === teacherId &&
       assignment.classId === classId && assignment.sectionId === sectionId &&
-      (!assignment.subjectId || assignment.subjectId === subjectId));
+      (workflow === "teacher" ? assignment.subjectId === subjectId : (!assignment.subjectId || assignment.subjectId === subjectId)));
   }
 
   function isTeacherAssignedToSection(teacherId) {
     return assignmentRows.some((assignment) => assignment.staffIdentityId === teacherId &&
-      assignment.classId === classId && assignment.sectionId === sectionId);
+      assignment.classId === classId && assignment.sectionId === sectionId &&
+      (workflow !== "teacher" || (assignment.subjectId && classSubjectIds.includes(assignment.subjectId))));
   }
 
   function availabilityFor(teacherId, dayOfWeek, periodId) {
     const period = periods.find((item) => item.id === periodId);
-    if (!period) return false;
-    return [...externalEntries, ...entries.filter((entry) => entry.isActive !== false)].some((entry) =>
+    if (!period) return null;
+    return [...externalEntries, ...entries.filter((entry) => entry.isActive !== false)].find((entry) =>
       entry.staffIdentityId === teacherId && entry.dayOfWeek === dayOfWeek &&
       entry.startsAt < period.endsAt && entry.endsAt > period.startsAt);
   }
 
-  function openAssignment({ teacherId, dayOfWeek, periodId, entryId = null }) {
+  function openAssignment({ teacherId, dayOfWeek, periodId, entryId = null, replacing = false }) {
     const period = periods.find((item) => item.id === periodId);
     if (!period) { setError("Configure school period timings before assigning teachers."); return; }
     const existing = entryId ? entries.find((entry) => entry.id === entryId) : null;
@@ -163,7 +180,7 @@ export function AdminWeeklyTimetableBuilder({ token, data, session, publishedEnt
       ? existing.subjectId
       : teacherSubjects[0]?.id ?? "";
     setDialog({
-      entryId, teacherId: teacherIdForDialog, dayOfWeek, periodId,
+      entryId, replacing, teacherId: teacherIdForDialog, dayOfWeek, periodId,
       subjectId: nextSubject, roomId: existing?.roomId ?? "",
     });
     setError("");
@@ -178,8 +195,10 @@ export function AdminWeeklyTimetableBuilder({ token, data, session, publishedEnt
     catch { setError("Could not read the dragged timetable item. Use the Assign or Move button instead."); return; }
     if (payload.type === "teacher") {
       const conflict = availabilityFor(payload.id, dayOfWeek, periodId);
-      if (conflict) { setError("This teacher is already booked during the selected period."); return; }
-      openAssignment({ teacherId: payload.id, dayOfWeek, periodId });
+      if (conflict) { setError(`Teacher is busy in ${conflict.className ?? "another class"} · ${conflict.sectionName ?? "another section"}, ${conflict.startsAt}–${conflict.endsAt}.`); return; }
+      const occupied = entries.find((entry) => entry.dayOfWeek === dayOfWeek && periodForEntry(entry, periods)?.id === periodId && entry.isActive !== false);
+      if (occupied && !window.confirm("Replace the current period assignment? The change will remain a draft until saved and published.")) return;
+      openAssignment({ teacherId: payload.id, dayOfWeek, periodId, entryId: occupied?.id ?? null, replacing: Boolean(occupied) });
     } else if (payload.type === "entry") {
       const message = moveErrorForTarget([...entries, ...externalEntries], payload.id, dayOfWeek, periodId, periods, sectionId);
       if (message) { setError(message); return; }
@@ -211,6 +230,7 @@ export function AdminWeeklyTimetableBuilder({ token, data, session, publishedEnt
       startsAt: dialogPeriod.startsAt, endsAt: dialogPeriod.endsAt,
       staffIdentityId: dialog.teacherId, subjectId: dialog.subjectId,
       roomId: dialog.roomId || null, isActive: true, isDraft: true,
+      className: selectedClassName, sectionName: selectedSectionName,
     };
     setEntries((current) => dialog.entryId
       ? current.map((entry) => entry.id === dialog.entryId ? candidate : entry)
@@ -248,7 +268,9 @@ export function AdminWeeklyTimetableBuilder({ token, data, session, publishedEnt
   async function saveDraft() {
     setSaving(true); setError(""); setNotice("");
     try {
-      const result = await saveAdminWeeklyDraft(token, payloadForDraft());
+      const result = workflow === "teacher"
+        ? await saveTeacherWeeklyDraft(token, payloadForDraft())
+        : await saveAdminWeeklyDraft(token, payloadForDraft());
       const saved = (result.draft?.entries ?? []).map((entry) => normalizeScheduleEntry(entry, periods, sectionId));
       setEntries(saved); setDirty(false); setDraftSaved(true);
       setNotice("Timetable draft saved. Teachers and students still see the last published timetable.");
@@ -259,8 +281,12 @@ export function AdminWeeklyTimetableBuilder({ token, data, session, publishedEnt
   async function publishWeek() {
     setSaving(true); setError(""); setNotice("");
     try {
-      if (dirty || !draftSaved) await saveAdminWeeklyDraft(token, payloadForDraft());
-      const result = await publishAdminWeeklyTimetable(token, { academicSessionId: sessionId, classId, sectionId });
+      if (dirty || !draftSaved) {
+        if (workflow === "teacher") await saveTeacherWeeklyDraft(token, payloadForDraft());
+        else await saveAdminWeeklyDraft(token, payloadForDraft());
+      }
+      const publish = workflow === "teacher" ? publishTeacherWeeklyTimetable : publishAdminWeeklyTimetable;
+      const result = await publish(token, { academicSessionId: sessionId, classId, sectionId });
       setEntries((result.entries ?? []).map((entry) => normalizeScheduleEntry(entry, periods, sectionId)));
       setDirty(false); setDraftSaved(false);
       setNotice("Weekly timetable published.");
@@ -271,16 +297,20 @@ export function AdminWeeklyTimetableBuilder({ token, data, session, publishedEnt
   }
 
   function removeEntry(id) {
+    if (!window.confirm("Remove this assignment from the timetable draft? Students will keep seeing the published timetable until you publish the change.")) return;
     setEntries((current) => current.filter((entry) => entry.id !== id));
     setDirty(true); setDraftSaved(false); setNotice("Assignment removed from the draft. Save Draft to persist this change.");
   }
 
   function copyDay() {
+    if (entries.some((entry) => entry.dayOfWeek === copyTargetDay) &&
+        !window.confirm(`Replace the existing ${timetableWeekdays[copyTargetDay - 1].name} assignments in this draft?`)) return;
     setEntries((current) => copyTimetableDay(current, copySourceDay, copyTargetDay, makeLocalId));
     setDirty(true); setDraftSaved(false); setNotice(`${timetableWeekdays[copySourceDay - 1].name} copied to ${timetableWeekdays[copyTargetDay - 1].name}. Save Draft to persist.`);
   }
 
   function copyWeekToCurrentSection() {
+    if (entries.length && !window.confirm("Replace the full current weekly draft with the selected section's published timetable?")) return;
     const source = publishedEntries.filter((entry) => entry.sessionId === sessionId && entry.sectionId === copySourceSection && entry.isActive !== false)
       .map((entry) => normalizeScheduleEntry(entry, periods, copySourceSection));
     const copies = copyTimetableWeek(source, sectionId, makeLocalId).map((entry) => {
@@ -347,19 +377,26 @@ export function AdminWeeklyTimetableBuilder({ token, data, session, publishedEnt
           </div>
           <ul className="max-h-[34rem] space-y-2 overflow-auto">
             {searchResults.map((teacher) => {
-              const isBusy = availabilityFor(teacher.id, targetSlot.dayOfWeek, targetSlot.periodId);
+              const conflict = availabilityFor(teacher.id, targetSlot.dayOfWeek, targetSlot.periodId);
+              const isBusy = Boolean(conflict);
+              const isEligible = isTeacherAssignedToSection(teacher.id);
               const expertise = expertiseFor(teacher);
+              const assignedSections = [...new Set(assignmentRows.filter((item) => item.staffIdentityId === teacher.id && item.className && item.sectionName)
+                .map((item) => `${item.className} · ${item.sectionName}`))];
               return <li key={teacher.id}>
-                <article draggable={!isBusy && Boolean(targetSlot.periodId)} onDragStart={(event) => {
+                <article draggable={!isBusy && isEligible && Boolean(targetSlot.periodId)} onDragStart={(event) => {
                   event.dataTransfer.setData(dragType, JSON.stringify({ type: "teacher", id: teacher.id }));
                   event.dataTransfer.effectAllowed = "copy";
-                }} className={`rounded-lg border p-3 ${isBusy ? "border-warning/40 bg-warning-surface" : "border-border bg-card"}`}>
+                }} className={`rounded-lg border p-3 ${isBusy ? "border-warning/40 bg-warning-surface" : "border-border bg-card"} ${!isEligible ? "opacity-70" : ""}`}>
                   <div className="flex items-start gap-2"><GripVertical size={16} className="mt-0.5 shrink-0 text-muted-foreground" aria-hidden="true" /><div className="min-w-0 flex-1">
                     <p className="truncate font-semibold">{teacher.fullName}</p>
                     <p className="mt-0.5 text-xs text-muted-foreground">{expertise.length ? expertise.join(", ") : teacher.jobTitle || "Subject expertise not assigned"}</p>
-                    <p className={`mt-1 text-xs font-bold ${isBusy ? "text-warning-foreground" : "text-success-foreground"}`} aria-live="polite">{isBusy ? "BUSY" : "AVAILABLE"} · {timetableWeekdays[targetSlot.dayOfWeek - 1]?.name} {periods.find((item) => item.id === targetSlot.periodId)?.name ?? "period"}</p>
+                    {assignedSections.length > 0 && <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">Assigned: {assignedSections.join(", ")}</p>}
+                    <p className={`mt-1 text-xs font-bold ${isBusy ? "text-warning-foreground" : "text-success-foreground"}`} aria-live="polite">{isBusy ? "BUSY" : "FREE"} · {timetableWeekdays[targetSlot.dayOfWeek - 1]?.name} {periods.find((item) => item.id === targetSlot.periodId)?.name ?? "period"}</p>
+                    {isBusy && <p className="mt-1 text-xs text-warning-foreground">{conflict.className ?? "Class"} · {conflict.sectionName ?? "Section"} · {conflict.startsAt}–{conflict.endsAt}</p>}
+                    {!isEligible && workflow === "teacher" && <p className="mt-1 text-xs text-muted-foreground">No subject assignment for this class and section.</p>}
                   </div></div>
-                  <Button type="button" size="sm" variant="outline" className="mt-2 w-full" disabled={!targetSlot.periodId || isBusy} onClick={() => openAssignment({ teacherId: teacher.id, ...targetSlot })}>Assign to selected period</Button>
+                  <Button type="button" size="sm" variant="outline" className="mt-2 w-full" disabled={!targetSlot.periodId || isBusy || !isEligible} onClick={() => openAssignment({ teacherId: teacher.id, ...targetSlot })}>Assign to selected period</Button>
                 </article>
               </li>;
             })}
@@ -430,7 +467,7 @@ export function AdminWeeklyTimetableBuilder({ token, data, session, publishedEnt
       </div>
     </Panel>
 
-    <Panel title="Configure school periods" description={`Set the actual bell times for ${session?.name ?? "this session"}. Period times are shared across its weekly grid.`}>
+    {workflow === "admin" && <Panel title="Configure school periods" description={`Set the actual bell times for ${session?.name ?? "this session"}. Period times are shared across its weekly grid.`}>
       <form className="space-y-2 p-4" onSubmit={savePeriodConfiguration}>
         {periodDrafts.map((period, index) => <div className="grid grid-cols-[minmax(7rem,1fr)_minmax(7rem,1fr)_minmax(7rem,1fr)_2.5rem] items-end gap-2" key={period.id ?? period.clientId}>
           <label className="grid gap-1 text-xs font-semibold">Period name<input className={fieldClass} required maxLength={40} value={period.name} onChange={(event) => setPeriodDrafts((current) => current.map((item, row) => row === index ? { ...item, name: event.target.value } : item))} /></label>
@@ -440,11 +477,11 @@ export function AdminWeeklyTimetableBuilder({ token, data, session, publishedEnt
         </div>)}
         <div className="flex flex-wrap gap-2 pt-2"><Button type="button" variant="outline" disabled={periodDrafts.length >= 16} onClick={() => setPeriodDrafts((current) => [...current, { clientId: makeLocalId(), name: `Period ${current.length + 1}`, sortOrder: current.length + 1, startsAt: "", endsAt: "" }])}><Plus size={15} />Add period</Button><Button type="submit" disabled={saving || dirty}>{saving ? "Saving…" : "Save period timings"}</Button>{dirty && <span className="self-center text-xs text-muted-foreground">Save or publish the timetable draft first.</span>}</div>
       </form>
-    </Panel>
+    </Panel>}
 
     {dialog && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) setDialog(null); }}>
       <section role="dialog" aria-modal="true" aria-labelledby="timetable-assignment-title" className="w-full max-w-lg space-y-4 rounded-xl border border-border bg-background p-5 shadow-xl">
-        <div><div className="flex items-start justify-between gap-3"><div><h2 id="timetable-assignment-title" className="text-lg font-bold">{dialog.entryId ? "Move timetable assignment" : "Assign teacher to period"}</h2><p className="text-sm text-muted-foreground">{selectedSection?.className} · {selectedSection?.name} · {timetableWeekdays[dialog.dayOfWeek - 1]?.name} · {dialogPeriod?.name} {dialogPeriod && `(${dialogPeriod.startsAt}–${dialogPeriod.endsAt})`}</p></div><Button type="button" size="icon" variant="ghost" aria-label="Close assignment dialog" onClick={() => setDialog(null)}><X size={17} /></Button></div></div>
+        <div><div className="flex items-start justify-between gap-3"><div><h2 id="timetable-assignment-title" className="text-lg font-bold">{dialog.replacing ? "Replace period assignment" : dialog.entryId ? "Move timetable assignment" : "Assign teacher to period"}</h2><p className="text-sm text-muted-foreground">{selectedSection?.className} · {selectedSection?.name} · {timetableWeekdays[dialog.dayOfWeek - 1]?.name} · {dialogPeriod?.name} {dialogPeriod && `(${dialogPeriod.startsAt}–${dialogPeriod.endsAt})`}</p></div><Button type="button" size="icon" variant="ghost" aria-label="Close assignment dialog" onClick={() => setDialog(null)}><X size={17} /></Button></div></div>
         <form className="space-y-3" onSubmit={saveDialog}>
           <label className="grid gap-1 text-sm font-semibold">Day<SelectField value={dialog.dayOfWeek} onChange={(event) => setDialog({ ...dialog, dayOfWeek: Number(event.target.value) })}>{timetableWeekdays.map((day) => <option key={day.id} value={day.id}>{day.name}</option>)}</SelectField></label>
           <label className="grid gap-1 text-sm font-semibold">Period<SelectField value={dialog.periodId} onChange={(event) => setDialog({ ...dialog, periodId: event.target.value })}>{periods.map((period) => <option key={period.id} value={period.id}>{period.name} · {period.startsAt}–{period.endsAt}</option>)}</SelectField></label>
