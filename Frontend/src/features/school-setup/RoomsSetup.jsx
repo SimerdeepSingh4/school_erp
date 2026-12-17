@@ -4,14 +4,12 @@ import {
   Building,
   DoorOpen,
   LayoutGrid,
-  MapPin,
   Pencil,
   Plus,
   Search,
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button.jsx";
-import { SelectField } from "@/components/ui/SelectField.jsx";
 import { DataState, Panel, StatusPill, WorkspaceTable } from "@/components/ui/workspace.jsx";
 import { WorkspaceColumns } from "@/components/layout/WorkspaceColumns.jsx";
 import { cn } from "@/lib/utils.js";
@@ -21,16 +19,19 @@ import { cleanName, nameKey, splitNames } from "./schoolSetupNames.js";
 const roomSuggestions = [
   "Science Lab",
   "Computer Lab",
+  "Physics Lab",
+  "Chemistry Lab",
+  "Biology Lab",
   "Library",
   "Art Room",
   "Music Room",
+  "Auditorium",
   "Staff Room",
 ];
 
 const labelStyle = "grid gap-1.5 text-sm font-semibold";
 const tableColumns = [
   { label: "Room" },
-  { label: "Location" },
   { label: "Capacity", numeric: true },
   { label: "Status" },
 ];
@@ -92,7 +93,6 @@ function KpiCard({ title, value, status, footer, prominent, progress, icon: Icon
 
 function RoomEditForm({ room, busy, onSave, onCancel }) {
   const [name, setName] = useState(room.name || "");
-  const [location, setLocation] = useState(room.location || "");
   const [capacity, setCapacity] = useState(room.capacity != null ? String(room.capacity) : "");
   const [error, setError] = useState("");
 
@@ -118,7 +118,6 @@ function RoomEditForm({ room, busy, onSave, onCancel }) {
     }
     const err = await onSave(room.id, {
       name: trimmedName,
-      location: location.trim() || null,
       capacity: parsedCapacity,
     });
     if (err) setError(err);
@@ -136,16 +135,6 @@ function RoomEditForm({ room, busy, onSave, onCancel }) {
           onChange={(event) => setName(event.target.value)}
           maxLength={120}
           required
-          className={fieldClass}
-        />
-      </label>
-      <label className="grid gap-1 text-xs font-semibold">
-        Location / wing
-        <input
-          value={location}
-          onChange={(event) => setLocation(event.target.value)}
-          maxLength={200}
-          placeholder="e.g. Block A · Ground Floor"
           className={fieldClass}
         />
       </label>
@@ -189,7 +178,7 @@ function RoomInspector({ room, busy, onUpdateRoom }) {
   }
 
   if (!room) {
-    return <DataState>Select a room to inspect its location, capacity, or edit details.</DataState>;
+    return <DataState>Select a room to inspect its capacity or edit details.</DataState>;
   }
 
   const hasCapacity = room.capacity != null;
@@ -203,7 +192,9 @@ function RoomInspector({ room, busy, onUpdateRoom }) {
           </span>
           <div className="min-w-0">
             <h2 className="text-lg font-bold wrap-break-word">{room.name}</h2>
-            <p className="text-xs text-muted-foreground">{room.location || "No location assigned"}</p>
+            <p className="text-xs text-muted-foreground">
+              {room.capacity != null ? `${room.capacity.toLocaleString()} seats` : "Seat capacity unset"}
+            </p>
           </div>
         </div>
         <StatusPill tone={hasCapacity ? "success" : "warning"}>
@@ -235,8 +226,6 @@ function RoomInspector({ room, busy, onUpdateRoom }) {
             )}
           </div>
           <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 rounded-lg border border-border bg-card p-3 text-sm">
-            <dt className="text-muted-foreground">Location</dt>
-            <dd className="font-semibold wrap-break-word">{room.location || "—"}</dd>
             <dt className="text-muted-foreground">Seat capacity</dt>
             <dd className="font-semibold tabular-nums">
               {room.capacity != null ? `${room.capacity.toLocaleString()} seats` : "Unset"}
@@ -250,6 +239,15 @@ function RoomInspector({ room, busy, onUpdateRoom }) {
   );
 }
 
+function nextSuggestedRoomName(baseName, listedNames) {
+  if (!listedNames.has(nameKey(baseName))) return baseName;
+  let index = 2;
+  while (listedNames.has(nameKey(`${baseName} ${index}`))) {
+    index += 1;
+  }
+  return `${baseName} ${index}`;
+}
+
 export function RoomsSetup({
   rooms,
   sectionsCount = 0,
@@ -260,16 +258,13 @@ export function RoomsSetup({
   busy,
 }) {
   const [builderOpen, setBuilderOpen] = useState(rooms.length === 0);
-  const [mode, setMode] = useState("numbered");
-  const [prefix, setPrefix] = useState("Room");
-  const [startNumber, setStartNumber] = useState("101");
-  const [count, setCount] = useState("6");
+  const [prefix, setPrefix] = useState("Science Lab");
+  const [startNumber, setStartNumber] = useState("1");
+  const [count, setCount] = useState("2");
   const [defaultCapacity, setDefaultCapacity] = useState("");
-  const [defaultLocation, setDefaultLocation] = useState("");
   const [draft, setDraft] = useState([]);
   const [selectedRoomId, setSelectedRoomId] = useState("");
   const [directoryQuery, setDirectoryQuery] = useState("");
-  const [locationFilter, setLocationFilter] = useState("all");
   const [entryError, setEntryError] = useState("");
   const [reviewError, setReviewError] = useState(null);
 
@@ -288,12 +283,10 @@ export function RoomsSetup({
       setEntryError(capCheck.error);
       return false;
     }
-    const loc = defaultLocation.trim();
     const newRows = names.map((name) => ({
       id: crypto.randomUUID(),
       name,
       capacity: capCheck.value != null ? String(capCheck.value) : "",
-      location: loc,
     }));
     setDraft((previous) => [...previous, ...newRows]);
     setEntryError("");
@@ -368,7 +361,6 @@ export function RoomsSetup({
       items.push({
         name: cleaned,
         capacity,
-        location: String(row.location || "").trim() || null,
       });
     }
     const error = await onSave(items);
@@ -387,21 +379,10 @@ export function RoomsSetup({
   const sizedRooms = rooms.filter((item) => item.capacity != null);
   const totalSeats = sizedRooms.reduce((sum, item) => sum + item.capacity, 0);
   const capacityPct = rooms.length ? Math.round((sizedRooms.length / rooms.length) * 100) : 0;
-  const distinctLocations = Array.from(
-    new Set(rooms.map((item) => (item.location || "").trim()).filter(Boolean)),
-  ).sort((a, b) => a.localeCompare(b));
 
   const search = directoryQuery.trim().toLowerCase();
   const filteredRooms = rooms.filter((room) => {
-    const matchesSearch =
-      !search ||
-      `${room.name} ${room.code} ${room.location ?? ""}`.toLowerCase().includes(search);
-    const matchesLocation =
-      locationFilter === "all" ||
-      (locationFilter === "unset"
-        ? !room.location
-        : (room.location || "").trim() === locationFilter);
-    return matchesSearch && matchesLocation;
+    return !search || `${room.name} ${room.code}`.toLowerCase().includes(search);
   });
 
   const selectedRoom =
@@ -409,10 +390,10 @@ export function RoomsSetup({
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)]">
+      <div className="grid gap-3 sm:grid-cols-3">
         <KpiCard
           prominent
-          title="Campus spaces"
+          title="Labs & special rooms"
           value={rooms.length}
           status={`${sizedRooms.length} sized`}
           icon={DoorOpen}
@@ -427,23 +408,13 @@ export function RoomsSetup({
           footer={`${totalSeats.toLocaleString()} total room seats`}
         />
         <KpiCard
-          title="Locations & blocks"
-          value={distinctLocations.length}
-          icon={MapPin}
-          footer={
-            distinctLocations.length
-              ? distinctLocations.slice(0, 3).join(", ")
-              : "Add floor or wing locations on rooms"
-          }
-        />
-        <KpiCard
           title="Section coverage"
           value={sectionsCount}
           status={sectionsCount > 0 ? (rooms.length >= sectionsCount ? "Covered" : "Shortage") : undefined}
           icon={Building}
           footer={
             sectionsCount
-              ? `${rooms.length} rooms for ${sectionsCount} active sections`
+              ? `${rooms.length} spaces for ${sectionsCount} active sections`
               : "No active sections in selected session"
           }
         />
@@ -453,23 +424,17 @@ export function RoomsSetup({
             <li>
               <button
                 type="button"
-                onClick={() => {
-                  setMode("numbered");
-                  setBuilderOpen(true);
-                }}
+                onClick={() => setBuilderOpen(true)}
                 className="flex w-full items-center justify-between gap-2 rounded px-1.5 py-1 text-left font-medium hover:bg-card hover:text-primary focus-visible:outline-2 focus-visible:outline-ring"
               >
-                <span>Generate numbered rooms</span>
+                <span>Add labs &amp; special rooms</span>
                 <ArrowRight size={14} className="shrink-0 text-primary" aria-hidden="true" />
               </button>
             </li>
             <li>
               <button
                 type="button"
-                onClick={() => {
-                  setMode("named");
-                  setBuilderOpen(true);
-                }}
+                onClick={() => setBuilderOpen(true)}
                 className="flex w-full items-center justify-between gap-2 rounded px-1.5 py-1 text-left font-medium hover:bg-card hover:text-primary focus-visible:outline-2 focus-visible:outline-ring"
               >
                 <span>Add labs, library & halls</span>
@@ -504,8 +469,8 @@ export function RoomsSetup({
       >
         {builderOpen && (
           <Panel
-            title="Add campus rooms"
-            description="Generate numbered classrooms or add named spaces with optional location and seat capacity."
+            title="Add labs & special rooms"
+            description="Regular class rooms stay fixed by section. Add shared labs, library, auditorium, or numbered exam halls."
             action={
               rooms.length > 0 && (
                 <Button type="button" variant="ghost" size="sm" onClick={() => setBuilderOpen(false)}>
@@ -515,43 +480,8 @@ export function RoomsSetup({
             }
           >
             <div className="space-y-4 p-4 sm:p-5">
-              <div
-                role="group"
-                aria-label="Room entry method"
-                className="flex flex-wrap gap-2"
-              >
-                {[
-                  { id: "numbered", label: "Numbered rooms" },
-                  { id: "named", label: "Named spaces" },
-                ].map(({ id, label }) => (
-                  <Button
-                    key={id}
-                    type="button"
-                    variant={mode === id ? "default" : "outline"}
-                    size="sm"
-                    aria-pressed={mode === id}
-                    onClick={() => {
-                      setMode(id);
-                      setEntryError("");
-                    }}
-                  >
-                    {label}
-                  </Button>
-                ))}
-              </div>
-
-              <div className="grid gap-3 rounded-lg border border-border bg-muted/40 p-3 sm:grid-cols-2">
-                <label className="grid gap-1 text-xs font-semibold">
-                  Default location / wing (optional)
-                  <input
-                    value={defaultLocation}
-                    onChange={(event) => setDefaultLocation(event.target.value)}
-                    placeholder="e.g. Block A · 1st Floor"
-                    maxLength={200}
-                    className="h-9 w-full rounded-lg border border-input bg-card px-2.5 text-sm font-normal focus-visible:outline-2 focus-visible:outline-ring"
-                  />
-                </label>
-                <label className="grid gap-1 text-xs font-semibold">
+              <div className="rounded-lg border border-border bg-muted/40 p-3">
+                <label className="grid max-w-xs gap-1 text-xs font-semibold">
                   Default seat capacity (optional)
                   <input
                     type="number"
@@ -566,86 +496,92 @@ export function RoomsSetup({
                 </label>
               </div>
 
-              {mode === "numbered" ? (
-                <form
-                  className="grid gap-4 sm:grid-cols-2"
-                  onSubmit={generateRooms}
+              <div className="space-y-4">
+                <div
+                  role="group"
+                  aria-label="Suggested rooms"
+                  className="flex flex-wrap gap-1.5"
                 >
-                  <label className={labelStyle}>
-                    Room prefix
-                    <input
-                      name="prefix"
-                      value={prefix}
-                      onChange={(event) => setPrefix(event.target.value)}
-                      className={inputStyle}
-                      required
-                    />
-                  </label>
-                  <label className={labelStyle}>
-                    Starting number
-                    <input
-                      name="startNumber"
-                      type="number"
-                      min={1}
-                      max={Number.MAX_SAFE_INTEGER}
-                      step={1}
-                      value={startNumber}
-                      onChange={(event) => setStartNumber(event.target.value)}
-                      className={inputStyle}
-                      required
-                    />
-                  </label>
-                  <CountStepper
-                    label="Number of rooms"
-                    value={count}
-                    onChange={setCount}
-                    max={100}
-                  />
-                  <div className="flex items-end">
-                    <Button type="submit" variant="outline" size="lg">
-                      <Plus size={16} aria-hidden="true" /> Generate room names
-                    </Button>
-                  </div>
-                </form>
-              ) : (
-                <div className="space-y-4">
-                  <div
-                    role="group"
-                    aria-label="Suggested rooms"
-                    className="flex flex-wrap gap-1.5"
-                  >
-                    {roomSuggestions.map((name) => (
+                  {roomSuggestions.map((baseName) => {
+                    const nextName = nextSuggestedRoomName(baseName, listedNames);
+                    return (
                       <Button
-                        key={name}
+                        key={baseName}
                         type="button"
                         variant="outline"
                         size="sm"
-                        disabled={listedNames.has(nameKey(name))}
-                        onClick={() => appendEntries([name])}
+                        onClick={() => appendEntries([nextName])}
                       >
-                        <Plus size={14} aria-hidden="true" /> {name}
+                        <Plus size={14} aria-hidden="true" /> {nextName}
                       </Button>
-                    ))}
-                  </div>
-                  <form className="space-y-3" onSubmit={addNames}>
+                    );
+                  })}
+                </div>
+                <form className="space-y-3" onSubmit={addNames}>
+                  <label className={labelStyle}>
+                    Custom room names
+                    <span className="text-xs font-normal text-muted-foreground">
+                      Enter names on separate lines or separate them with commas.
+                    </span>
+                    <textarea
+                      name="names"
+                      rows={3}
+                      className="w-full rounded-md border border-input bg-card px-3 py-2 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                      placeholder={"Biology Lab\nAuditorium"}
+                    />
+                  </label>
+                  <Button type="submit" variant="outline" size="sm">
+                    <Plus size={14} aria-hidden="true" /> Add names to review
+                  </Button>
+                </form>
+
+                <details className="rounded-lg border border-border bg-muted/25 p-3">
+                  <summary className="cursor-pointer text-sm font-semibold text-foreground">
+                    Add multiple numbered labs or spaces at once
+                  </summary>
+                  <form
+                    className="mt-3 grid gap-4 sm:grid-cols-2"
+                    onSubmit={generateRooms}
+                  >
                     <label className={labelStyle}>
-                      Custom room names
-                      <span className="text-xs font-normal text-muted-foreground">
-                        Enter names on separate lines or separate them with commas.
-                      </span>
-                      <textarea
-                        name="names"
-                        rows={3}
-                        className="w-full rounded-md border border-input bg-card px-3 py-2 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                        placeholder={"Biology Lab\nAuditorium"}
+                      Space / lab prefix
+                      <input
+                        name="prefix"
+                        value={prefix}
+                        placeholder="e.g. Science Lab, Computer Lab, Exam Hall"
+                        onChange={(event) => setPrefix(event.target.value)}
+                        className={inputStyle}
+                        required
                       />
                     </label>
-                    <Button type="submit" variant="outline" size="sm">
-                      <Plus size={14} aria-hidden="true" /> Add names to review
-                    </Button>
+                    <label className={labelStyle}>
+                      Starting number
+                      <input
+                        name="startNumber"
+                        type="number"
+                        min={1}
+                        max={Number.MAX_SAFE_INTEGER}
+                        step={1}
+                        value={startNumber}
+                        onChange={(event) => setStartNumber(event.target.value)}
+                        className={inputStyle}
+                        required
+                      />
+                    </label>
+                    <CountStepper
+                      label="Number of spaces"
+                      value={count}
+                      onChange={setCount}
+                      max={100}
+                    />
+                    <div className="flex items-end">
+                      <Button type="submit" variant="outline" size="lg">
+                        <Plus size={16} aria-hidden="true" /> Generate numbered spaces
+                      </Button>
+                    </div>
                   </form>
-                </div>
-              )}
+                </details>
+              </div>
 
               {entryError && (
                 <p role="alert" className="text-sm text-destructive">
@@ -674,7 +610,7 @@ export function RoomsSetup({
                     {draft.map((row, index) => (
                       <div
                         key={row.id}
-                        className="grid items-end gap-2 rounded-lg border border-border bg-muted/30 p-2.5 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_5.5rem_auto]"
+                        className="grid items-end gap-2 rounded-lg border border-border bg-muted/30 p-2.5 sm:grid-cols-[minmax(0,1fr)_6rem_auto]"
                       >
                         <label className="grid gap-1 text-xs font-semibold">
                           Name
@@ -690,22 +626,6 @@ export function RoomsSetup({
                                 ),
                               );
                               setReviewError(null);
-                            }}
-                            className="h-9 w-full rounded-md border border-input bg-card px-2.5 text-sm font-normal"
-                          />
-                        </label>
-                        <label className="grid gap-1 text-xs font-semibold">
-                          Location
-                          <input
-                            value={row.location}
-                            placeholder="Optional"
-                            onChange={(event) => {
-                              const next = event.target.value;
-                              setDraft((current) =>
-                                current.map((item) =>
-                                  item.id === row.id ? { ...item, location: next } : item,
-                                ),
-                              );
                             }}
                             className="h-9 w-full rounded-md border border-input bg-card px-2.5 text-sm font-normal"
                           />
@@ -780,45 +700,37 @@ export function RoomsSetup({
               <input
                 type="search"
                 aria-label="Filter rooms"
-                placeholder="Search room name, code, or location"
+                placeholder="Search room name or code (e.g. Lab 1, Lab 2)"
                 value={directoryQuery}
                 onChange={(event) => setDirectoryQuery(event.target.value)}
                 className="h-11 min-w-0 w-full outline-none md:h-9"
               />
+              {directoryQuery && (
+                <button
+                  type="button"
+                  aria-label="Clear room search"
+                  onClick={() => setDirectoryQuery("")}
+                  className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+                >
+                  <X size={14} aria-hidden="true" />
+                </button>
+              )}
             </label>
-            <SelectField
-              size="compact"
-              aria-label="Filter by location"
-              value={locationFilter}
-              onChange={(event) => setLocationFilter(event.target.value)}
-              wrapperClassName="w-full sm:w-44"
-            >
-              <option value="all">All locations</option>
-              {distinctLocations.map((loc) => (
-                <option key={loc} value={loc}>
-                  {loc}
-                </option>
-              ))}
-              <option value="unset">No location set</option>
-            </SelectField>
           </div>
 
           <WorkspaceTable
-            caption="Campus room directory"
+            caption="Labs & special rooms directory"
             columns={tableColumns}
             empty={rooms.length ? "No rooms match these filters." : "No rooms added yet."}
             emptyAction={
-              rooms.length > 0 && (directoryQuery || locationFilter !== "all") ? (
+              rooms.length > 0 && directoryQuery ? (
                 <Button
                   type="button"
                   size="sm"
                   variant="outline"
-                  onClick={() => {
-                    setDirectoryQuery("");
-                    setLocationFilter("all");
-                  }}
+                  onClick={() => setDirectoryQuery("")}
                 >
-                  Clear filters
+                  Clear search
                 </Button>
               ) : !builderOpen ? (
                 <Button type="button" size="sm" variant="outline" onClick={() => setBuilderOpen(true)}>
@@ -843,9 +755,6 @@ export function RoomsSetup({
                         >
                           {room.name}
                         </button>
-                      </td>
-                      <td className="text-xs text-muted-foreground">
-                        {room.location || "—"}
                       </td>
                       <td className="text-right font-semibold tabular-nums">
                         {hasCapacity ? room.capacity.toLocaleString() : <span className="text-muted-foreground">—</span>}

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AlertCircle, Plus, Search, Trash2, Users } from "lucide-react";
+import { AlertCircle, Plus, Search, Trash2, Users, X } from "lucide-react";
 import { Button } from "@/components/ui/button.jsx";
 import { SelectField } from "@/components/ui/SelectField.jsx";
 import { Panel, WorkspaceTable } from "@/components/ui/workspace.jsx";
@@ -50,11 +50,14 @@ export function AssignmentsSetup({
 
   const effectiveSectionId = sectionMap.has(selectedSectionId) ? selectedSectionId : "";
   const activeSection = sectionMap.get(effectiveSectionId);
-  const sectionSubjectIds =
+  const allottedSubjectIds =
     classSubjects.find(
       (entry) =>
-        entry.sessionId === session.id && entry.classId === activeSection?.classId,
+        (entry.sessionId ?? entry.academicSessionId) === session.id &&
+        entry.classId === activeSection?.classId,
     )?.subjectIds ?? [];
+  const sectionSubjectIds =
+    allottedSubjectIds.length > 0 ? allottedSubjectIds : subjects.map((item) => item.id);
 
   const search = query.trim().toLowerCase();
   const visibleAssignments = sessionAssignments.filter((item) => {
@@ -201,6 +204,28 @@ export function AssignmentsSetup({
         </div>
       }
     >
+      <div className="grid gap-3 sm:grid-cols-3">
+        <div className="rounded-xl border border-border bg-card px-4 py-3">
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Section coverage</p>
+          <p className="mt-1 text-2xl font-bold tabular-nums">
+            {sections.length - unassignedSections.length} / {sections.length}
+          </p>
+          <p className="text-xs text-muted-foreground">
+            {unassignedSections.length > 0 ? `${unassignedSections.length} need a section teacher` : "All sections covered"}
+          </p>
+        </div>
+        <div className="rounded-xl border border-border bg-card px-4 py-3">
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Total assignments</p>
+          <p className="mt-1 text-2xl font-bold tabular-nums">{sessionAssignments.length}</p>
+          <p className="text-xs text-muted-foreground">Section &amp; subject roles</p>
+        </div>
+        <div className="rounded-xl border border-border bg-card px-4 py-3">
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Available teachers</p>
+          <p className="mt-1 text-2xl font-bold tabular-nums">{teachers.length}</p>
+          <p className="text-xs text-muted-foreground">Active teaching staff</p>
+        </div>
+      </div>
+
       {unassignedSections.length > 0 && !closed && (
         <section className="rounded-xl border border-warning/30 bg-warning-surface p-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -241,6 +266,16 @@ export function AssignmentsSetup({
               onChange={(event) => setQuery(event.target.value)}
               className="h-11 min-w-0 w-full outline-none md:h-9"
             />
+            {query && (
+              <button
+                type="button"
+                aria-label="Clear assignment search"
+                onClick={() => setQuery("")}
+                className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+              >
+                <X size={14} aria-hidden="true" />
+              </button>
+            )}
           </label>
           <SelectField
             size="compact"

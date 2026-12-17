@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { CalendarDays, CheckCircle2, Lock, Plus } from "lucide-react";
+import { CalendarDays, CheckCircle2, Lock, Plus, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button.jsx";
 import { Panel } from "@/components/ui/workspace.jsx";
 import { WorkspaceColumns } from "@/components/layout/WorkspaceColumns.jsx";
@@ -39,6 +39,22 @@ export function SessionsSetup({
   const [endDate, setEndDate] = useState("");
   const [formError, setFormError] = useState("");
   const [closeTarget, setCloseTarget] = useState(null);
+  const [sessionQuery, setSessionQuery] = useState("");
+  const [sessionFilter, setSessionFilter] = useState("all");
+
+  const filteredSessions = sessions.filter((session) => {
+    const isClosed = session.status === "closed";
+    const isCurrent = session.id === currentSession?.id;
+    const isUpcoming = !isClosed && today < session.startDate;
+    if (sessionFilter === "current" && !isCurrent) return false;
+    if (sessionFilter === "upcoming" && !isUpcoming) return false;
+    if (sessionFilter === "closed" && !isClosed) return false;
+    const q = sessionQuery.trim().toLowerCase();
+    if (!q) return true;
+    return `${session.name} ${session.startDate} ${session.endDate}`
+      .toLowerCase()
+      .includes(q);
+  });
 
   function fillSuggested() {
     const suggested = getSuggestedSession(sessions, today);
@@ -207,9 +223,53 @@ export function SessionsSetup({
             No current active session for today ({today}). Create or activate a session.
           </div>
         )}
-        {sessions.length ? (
+        <div className="space-y-2.5 border-b border-border p-3">
+          <div className="flex items-center gap-2 rounded-lg border border-input bg-card px-3 focus-within:outline-2 focus-within:outline-ring">
+            <Search size={15} aria-hidden="true" className="shrink-0 text-muted-foreground" />
+            <input
+              type="search"
+              aria-label="Filter academic sessions"
+              placeholder="Search sessions by year or date…"
+              value={sessionQuery}
+              onChange={(event) => setSessionQuery(event.target.value)}
+              className="h-9 min-w-0 w-full text-sm outline-none"
+            />
+            {sessionQuery && (
+              <button
+                type="button"
+                aria-label="Clear session search"
+                onClick={() => setSessionQuery("")}
+                className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+              >
+                <X size={14} aria-hidden="true" />
+              </button>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter sessions by status">
+            {[
+              { id: "all", label: `All (${sessions.length})` },
+              { id: "current", label: "Current" },
+              { id: "upcoming", label: "Upcoming" },
+              { id: "closed", label: "Closed" },
+            ].map((pill) => (
+              <button
+                key={pill.id}
+                type="button"
+                onClick={() => setSessionFilter(pill.id)}
+                className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors ${
+                  sessionFilter === pill.id
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : "border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground"
+                }`}
+              >
+                {pill.label}
+              </button>
+            ))}
+          </div>
+        </div>
+        {filteredSessions.length ? (
           <ul className="divide-y divide-border">
-            {sessions.map((session) => {
+            {filteredSessions.map((session) => {
               const isCurrent = session.id === currentSession?.id;
               const isViewed = session.id === viewedSessionId;
               const isClosed = session.status === "closed";

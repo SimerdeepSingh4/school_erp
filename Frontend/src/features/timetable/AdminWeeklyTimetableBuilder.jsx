@@ -80,7 +80,10 @@ export function AdminWeeklyTimetableBuilder({ token, data, session, publishedEnt
   const classSubjectIds = (data.classSubjects ?? [])
     .filter((item) => (item.sessionId ?? item.academicSessionId) === sessionId && item.classId === classId)
     .flatMap((item) => item.subjectIds ?? []);
-  const subjects = (data.subjects ?? []).filter((subject) => classSubjectIds.includes(subject.id));
+  const subjects =
+    classSubjectIds.length > 0
+      ? (data.subjects ?? []).filter((subject) => classSubjectIds.includes(subject.id))
+      : (data.subjects ?? []);
   const activeTeachers = (data.staff ?? []).filter((person) => person.isActive && person.isAccountActive !== false && person.roles?.includes("teacher"));
   const assignmentRows = (data.assignments ?? []).filter((assignment) => assignment.isActive && assignment.academicSessionId === sessionId);
   const rooms = data.rooms ?? [];
@@ -454,7 +457,7 @@ export function AdminWeeklyTimetableBuilder({ token, data, session, publishedEnt
             setDialog({ ...dialog, teacherId, subjectId: firstSubject?.id ?? "" });
           }}><option value="">Choose an eligible teacher</option>{activeTeachers.filter((teacher) => isTeacherAssignedToSection(teacher.id)).map((teacher) => <option key={teacher.id} value={teacher.id}>{teacher.fullName}</option>)}</SelectField></label>
           <label className="grid gap-1 text-sm font-semibold">Subject<SelectField required value={dialog.subjectId} onChange={(event) => setDialog({ ...dialog, subjectId: event.target.value })}><option value="">Choose eligible subject</option>{dialogSubjectOptions.map((subject) => <option key={subject.id} value={subject.id}>{subject.name}</option>)}</SelectField></label>
-          <label className="grid gap-1 text-sm font-semibold">Room (optional)<SelectField value={dialog.roomId} onChange={(event) => setDialog({ ...dialog, roomId: event.target.value })}><option value="">No room</option>{rooms.map((room) => <option key={room.id} value={room.id}>{room.name}</option>)}</SelectField></label>
+          <label className="grid gap-1 text-sm font-semibold">Special room / lab (optional)<SelectField value={dialog.roomId} onChange={(event) => setDialog({ ...dialog, roomId: event.target.value })}><option value="">Homeroom (default)</option>{rooms.map((room) => <option key={room.id} value={room.id}>{room.name}</option>)}</SelectField></label>
           {!dialogSubjectOptions.length && <p role="alert" className="rounded-md bg-warning-surface p-3 text-sm">This teacher has no active assignment for the selected class and section. Assign the teacher in School Setup before scheduling.</p>}
           {dialogConflict && <p role="alert" className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">{dialogConflict.message}</p>}
           <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={() => setDialog(null)}>Cancel</Button><Button type="submit" disabled={!dialogSubjectOptions.length || Boolean(dialogConflict)}>{dialog.entryId ? "Move assignment" : "Add assignment"}</Button></div>

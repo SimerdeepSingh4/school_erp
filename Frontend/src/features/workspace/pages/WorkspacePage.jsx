@@ -44,7 +44,7 @@ const pages = {
   timetable: { label: "Timetable & lessons", group: "academics", roles: ["principal", "teacher", "student"] },
   "portal-attendance": { label: "Attendance", group: "academics", roles: ["parent", "student"] },
   finance: { label: "Finance", group: "finance", roles: ["accounts"] },
-  rooms: { label: "Rooms", group: "campus", roles: ["admin"] },
+  rooms: { label: "Labs & rooms", group: "campus", roles: ["admin"] },
   settings: { label: "School profile", breadcrumb: "School profile", group: "admin", roles: ["admin"] },
   users: { label: "Users & access", breadcrumb: "Users & access", group: "admin", roles: ["admin"] },
   audit: { label: "Audit history", breadcrumb: "Audit history", group: "admin", roles: ["admin"] },

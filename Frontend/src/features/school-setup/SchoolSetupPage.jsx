@@ -1,20 +1,15 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import {
-  BookOpen,
-  CalendarDays,
-  DoorOpen,
-  GraduationCap,
-  LayoutGrid,
+  CheckCircle2,
   Lock,
   Plus,
   Search,
   Trash2,
-  Users,
+  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button.jsx";
 import { SelectField } from "@/components/ui/SelectField.jsx";
 import { Panel as WorkspacePanel } from "@/components/ui/workspace.jsx";
-import { ModuleNavigation } from "@/components/layout/ModuleNavigation.jsx";
 import { PageHeader } from "@/components/layout/PageHeader.jsx";
 import { WorkspaceColumns } from "@/components/layout/WorkspaceColumns.jsx";
 import { AssignmentsSetup } from "./AssignmentsSetup.jsx";
@@ -36,9 +31,12 @@ const StaffRolesSelect = lazy(() => import("./StaffRolesSelect.jsx"));
 
 const staffRoles = [
   { value: "admin", label: "Administrator" },
+  { value: "principal", label: "Principal" },
   { value: "teacher", label: "Teacher" },
   { value: "admissions", label: "Admissions" },
+  { value: "registrar", label: "Registrar" },
   { value: "accounts", label: "Accounts" },
+  { value: "librarian", label: "Librarian" },
 ];
 
 const inputStyle =
@@ -86,6 +84,7 @@ export function SchoolSetupPage({
   const writing = useRef(false);
   const [staffAccountId, setStaffAccountId] = useState("");
   const [staffQuery, setStaffQuery] = useState("");
+  const [staffRoleFilter, setStaffRoleFilter] = useState("all");
   const [tab, setTab] = useState(initialTab);
   const [classCreationRequested, setClassCreationRequested] = useState(
     create && initialTab === "classes",
@@ -118,9 +117,6 @@ export function SchoolSetupPage({
   const selectedSubjects = subjectDrafts[subjectScope] ?? savedSubjects;
 
   const sessionSectionIds = new Set(sections.map((section) => section.id));
-  const sessionAssignmentCount = data.assignments.filter((item) =>
-    sessionSectionIds.has(item.sectionId),
-  ).length;
   const assignedSectionTeacherIds = new Set(
     data.assignments
       .filter((item) => sessionSectionIds.has(item.sectionId) && !item.subjectId)
@@ -129,15 +125,6 @@ export function SchoolSetupPage({
   const unassignedCount = sections.filter(
     (section) => !assignedSectionTeacherIds.has(section.id),
   ).length;
-
-  const tabs = [
-    { id: "classes", label: `Classes & sections (${data.classes.length})`, icon: LayoutGrid },
-    { id: "sessions", label: `Sessions (${data.sessions.length})`, icon: CalendarDays },
-    { id: "subjects", label: `Subjects (${data.subjects.length})`, icon: BookOpen },
-    { id: "rooms", label: `Rooms (${data.rooms.length})`, icon: DoorOpen },
-    { id: "staff", label: `Staff (${data.staff.length})`, icon: Users },
-    { id: "assignments", label: `Assignments (${sessionAssignmentCount})`, icon: GraduationCap },
-  ];
 
   const changeTab = (nextTab) => {
     if (tab === "staff" && nextTab !== tab) setSelectedStaffRoles([]);
@@ -283,6 +270,44 @@ export function SchoolSetupPage({
       },
     );
 
+  const saveSubjectsToClasses = async (targetClassIds) => {
+    if (!targetClassIds?.length || writing.current || refreshError) return;
+    writing.current = true;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      for (const targetId of targetClassIds) {
+        await writeSchoolSetup(
+          token,
+          "/classes/" + targetId + "/subjects",
+          { academicSessionId: sessionId, subjectIds: selectedSubjects },
+          "PUT",
+        );
+      }
+      setSubjectDrafts((previous) => {
+        const next = { ...previous };
+        for (const targetId of targetClassIds) {
+          delete next[`${sessionId}:${targetId}`];
+        }
+        return next;
+      });
+      setNotice(
+        `Subjects saved for ${targetClassIds.length} ${targetClassIds.length === 1 ? "class" : "classes"}.`,
+      );
+      try {
+        setData(await loadSchoolSetup(token, false));
+      } catch {
+        setRefreshError("Your change was saved. Reload school setup to see it.");
+      }
+    } catch (failure) {
+      return failure.fields?.[0]?.message || failure.message;
+    } finally {
+      writing.current = false;
+      setBusy(false);
+    }
+  };
+
   const addSections = (targetClassId, batch) =>
     write(
       "/class-setup",
@@ -421,6 +446,9 @@ export function SchoolSetupPage({
   };
 
   const filteredStaff = data.staff.filter((person) => {
+    const matchesRole =
+      staffRoleFilter === "all" || person.roles.includes(staffRoleFilter);
+    if (!matchesRole) return false;
     const q = staffQuery.trim().toLowerCase();
     if (!q) return true;
     return `${person.name} ${person.email} ${person.employeeCode}`
@@ -428,10 +456,22 @@ export function SchoolSetupPage({
       .includes(q);
   });
 
+  const configuredClassSubjectsCount = data.classSubjects.filter(
+    (entry) => entry.sessionId === sessionId && entry.subjectIds?.length > 0,
+  ).length;
+  const setupPillars = [
+    { id: "sessions", label: "Sessions", done: data.sessions.length > 0, meta: `${data.sessions.length} total` },
+    { id: "classes", label: "Classes", done: data.classes.length > 0 && sections.length > 0, meta: `${data.classes.length} · ${sections.length} sec` },
+    { id: "subjects", label: "Subjects", done: data.subjects.length > 0 && configuredClassSubjectsCount > 0, meta: `${configuredClassSubjectsCount}/${data.classes.length || 0} classes` },
+    { id: "rooms", label: "Labs & rooms", done: data.rooms.length > 0, meta: `${data.rooms.length} spaces` },
+    { id: "staff", label: "Staff", done: data.staff.length > 0, meta: `${data.staff.length} linked` },
+    { id: "assignments", label: "Assignments", done: sections.length > 0 && unassignedCount === 0, meta: unassignedCount > 0 ? `${unassignedCount} pending` : "All staffed" },
+  ];
+
   return (
     <div className="space-y-4">
       <PageHeader
-        title={campus ? "Rooms" : "School setup"}
+        title={campus ? "Labs & special rooms" : "School setup"}
         context={
           !campus && ["classes", "subjects", "assignments"].includes(tab)
             ? viewedSession?.name
@@ -495,13 +535,35 @@ export function SchoolSetupPage({
 
       <div className="space-y-4">
         {!campus && (
-          <ModuleNavigation
-            label="School setup sections"
-            items={tabs}
-            current={tab}
-            onSelect={changeTab}
-            disabled={busy}
-          />
+          <nav className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6" aria-label="School setup sections">
+            {setupPillars.map((pillar) => {
+              const active = tab === pillar.id;
+              return (
+                <button
+                  key={pillar.id}
+                  type="button"
+                  disabled={busy}
+                  aria-current={active ? "page" : undefined}
+                  onClick={() => changeTab(pillar.id)}
+                  className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-ring ${
+                    active
+                      ? "border-primary/40 bg-accent text-accent-foreground shadow-xs"
+                      : "border-border bg-card hover:bg-muted/60"
+                  }`}
+                >
+                  <span className="min-w-0">
+                    <span className="block truncate text-xs font-semibold text-foreground">{pillar.label}</span>
+                    <span className="block truncate text-[11px] text-muted-foreground tabular-nums">{pillar.meta}</span>
+                  </span>
+                  <CheckCircle2
+                    size={15}
+                    aria-hidden="true"
+                    className={pillar.done ? "shrink-0 text-success" : "shrink-0 text-muted-foreground/35"}
+                  />
+                </button>
+              );
+            })}
+          </nav>
         )}
 
         {!campus &&
@@ -675,6 +737,7 @@ export function SchoolSetupPage({
               savedIds={savedSubjects}
               onChange={updateSubjectDraft}
               onSave={saveClassSubjects}
+              onApplyToClasses={saveSubjectsToClasses}
               onSavePreset={saveSubjectPreset}
               onAddCommonPreset={addCommonPreset}
               busy={busy}
@@ -813,23 +876,50 @@ export function SchoolSetupPage({
             >
               <WorkspacePanel
                 title="Staff identities"
-                description={`${data.staff.length} ${data.staff.length === 1 ? "staff member" : "staff members"} linked to school accounts`}
+                description={`${data.staff.length} ${data.staff.length === 1 ? "staff member" : "staff members"} linked to school accounts · ${data.staff.filter((p) => p.roles.includes("teacher")).length} teachers · ${data.accounts.length} unlinked`}
               >
-                {data.staff.length > 4 && (
-                  <div className="border-b border-border p-3">
-                    <label className="flex items-center gap-2 rounded-lg border border-input bg-card px-3 focus-within:outline-2 focus-within:outline-ring">
-                      <Search size={16} aria-hidden="true" className="shrink-0 text-muted-foreground" />
-                      <input
-                        type="search"
-                        aria-label="Filter staff identities"
-                        placeholder="Name, email, or employee code"
-                        value={staffQuery}
-                        onChange={(event) => setStaffQuery(event.target.value)}
-                        className="h-9 min-w-0 w-full text-sm outline-none"
-                      />
-                    </label>
+                <div className="space-y-2.5 border-b border-border p-3">
+                  <div className="flex items-center gap-2 rounded-lg border border-input bg-card px-3 focus-within:outline-2 focus-within:outline-ring">
+                    <Search size={16} aria-hidden="true" className="shrink-0 text-muted-foreground" />
+                    <input
+                      type="search"
+                      aria-label="Filter staff identities"
+                      placeholder="Search by name, email, or employee code"
+                      value={staffQuery}
+                      onChange={(event) => setStaffQuery(event.target.value)}
+                      className="h-9 min-w-0 w-full text-sm outline-none"
+                    />
+                    {staffQuery && (
+                      <button
+                        type="button"
+                        aria-label="Clear staff search"
+                        onClick={() => setStaffQuery("")}
+                        className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+                      >
+                        <X size={14} aria-hidden="true" />
+                      </button>
+                    )}
                   </div>
-                )}
+                  <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter staff by role">
+                    {[{ value: "all", label: `All (${data.staff.length})` }, ...staffRoles].map((role) => {
+                      const active = staffRoleFilter === role.value;
+                      return (
+                        <button
+                          key={role.value}
+                          type="button"
+                          onClick={() => setStaffRoleFilter(role.value)}
+                          className={`rounded-full border px-2.5 py-1 text-xs font-semibold transition-colors ${
+                            active
+                              ? "border-primary bg-primary text-primary-foreground"
+                              : "border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground"
+                          }`}
+                        >
+                          {role.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
                 {filteredStaff.length ? (
                   <ul className="divide-y divide-border px-4">
                     {filteredStaff.map((person) => (

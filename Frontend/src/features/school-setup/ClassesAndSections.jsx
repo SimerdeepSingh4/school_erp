@@ -201,6 +201,7 @@ export function ClassesAndSections({
 }) {
   const [editor, setEditor] = useState(openClassSetup && !closed ? "classes" : null);
   const [classQuery, setClassQuery] = useState("");
+  const [classFilter, setClassFilter] = useState("all");
   const [sectionToEdit, setSectionToEdit] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [writeError, setWriteError] = useState("");
@@ -208,9 +209,26 @@ export function ClassesAndSections({
   const classSections = sections.filter(
     (section) => section.classId === classId,
   );
-  const filteredClasses = classes.filter((item) =>
-    item.name.toLowerCase().includes(classQuery.trim().toLowerCase()),
+  const sectionCountByClass = new Map();
+  for (const section of sections) {
+    sectionCountByClass.set(
+      section.classId,
+      (sectionCountByClass.get(section.classId) ?? 0) + 1,
+    );
+  }
+  const classesNeedingSections = classes.filter(
+    (item) => (sectionCountByClass.get(item.id) ?? 0) === 0,
+  ).length;
+  const totalPlannedSeats = sections.reduce(
+    (sum, item) => sum + (item.capacity ?? 0),
+    0,
   );
+  const filteredClasses = classes.filter((item) => {
+    const count = sectionCountByClass.get(item.id) ?? 0;
+    if (classFilter === "needs_sections" && count > 0) return false;
+    if (classFilter === "configured" && count === 0) return false;
+    return item.name.toLowerCase().includes(classQuery.trim().toLowerCase());
+  });
   const selectedSeats = classSections.reduce(
     (sum, item) => sum + (item.capacity ?? 0),
     0,
@@ -244,6 +262,29 @@ export function ClassesAndSections({
   };
 
   return (
+    <div className="space-y-4">
+      <div className="grid gap-3 sm:grid-cols-3">
+        <div className="rounded-xl border border-border bg-card px-4 py-3">
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Classes</p>
+          <p className="mt-1 text-2xl font-bold tabular-nums">{classes.length}</p>
+          <p className="text-xs text-muted-foreground">
+            {classesNeedingSections > 0
+              ? `${classesNeedingSections} needing sections`
+              : "All classes have sections"}
+          </p>
+        </div>
+        <div className="rounded-xl border border-border bg-card px-4 py-3">
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Sections ({sessionName})</p>
+          <p className="mt-1 text-2xl font-bold tabular-nums">{sections.length}</p>
+          <p className="text-xs text-muted-foreground">Active in selected session</p>
+        </div>
+        <div className="rounded-xl border border-border bg-card px-4 py-3">
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Planned seats</p>
+          <p className="mt-1 text-2xl font-bold tabular-nums">{totalPlannedSeats.toLocaleString()}</p>
+          <p className="text-xs text-muted-foreground">Across all session sections</p>
+        </div>
+      </div>
+
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
       <section className={panelStyle}>
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/55 px-4 py-3">
@@ -276,21 +317,49 @@ export function ClassesAndSections({
             </Button>
           </div>
         </div>
-        {classes.length > 5 && (
-          <div className="border-b border-border p-2.5">
-            <label className="flex items-center gap-2 rounded-lg border border-input bg-card px-2.5 focus-within:outline-2 focus-within:outline-ring">
-              <Search size={15} aria-hidden="true" className="shrink-0 text-muted-foreground" />
-              <input
-                type="search"
-                aria-label="Filter classes"
-                placeholder="Filter classes"
-                value={classQuery}
-                onChange={(event) => setClassQuery(event.target.value)}
-                className="h-9 min-w-0 w-full text-sm outline-none"
-              />
-            </label>
+        <div className="space-y-2 border-b border-border p-2.5">
+          <div className="flex items-center gap-2 rounded-lg border border-input bg-card px-2.5 focus-within:outline-2 focus-within:outline-ring">
+            <Search size={15} aria-hidden="true" className="shrink-0 text-muted-foreground" />
+            <input
+              type="search"
+              aria-label="Filter classes"
+              placeholder="Search classes…"
+              value={classQuery}
+              onChange={(event) => setClassQuery(event.target.value)}
+              className="h-9 min-w-0 w-full text-sm outline-none"
+            />
+            {classQuery && (
+              <button
+                type="button"
+                aria-label="Clear class search"
+                onClick={() => setClassQuery("")}
+                className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+              >
+                <X size={14} aria-hidden="true" />
+              </button>
+            )}
           </div>
-        )}
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter classes by section status">
+            {[
+              { id: "all", label: `All (${classes.length})` },
+              { id: "configured", label: `Configured (${classes.length - classesNeedingSections})` },
+              { id: "needs_sections", label: `Needs sections (${classesNeedingSections})` },
+            ].map((pill) => (
+              <button
+                key={pill.id}
+                type="button"
+                onClick={() => setClassFilter(pill.id)}
+                className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors ${
+                  classFilter === pill.id
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : "border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground"
+                }`}
+              >
+                {pill.label}
+              </button>
+            ))}
+          </div>
+        </div>
         {filteredClasses.length ? (
           <ul className="max-h-[28rem] space-y-1 overflow-y-auto p-2">
             {filteredClasses.map((schoolClass) => {
@@ -630,6 +699,7 @@ export function ClassesAndSections({
           onSave={(batch) => saveAndClose(() => onAddSections(classId, batch))}
         />
       )}
+    </div>
     </div>
   );
 }
