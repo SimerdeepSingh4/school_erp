@@ -53,7 +53,12 @@ const pages = {
   timetable: { label: "My timetable", group: "academics", roles: ["teacher", "student"] },
   "admin-timetable": { label: "Timetable & lessons", group: "academics", roles: ["principal"] },
   "portal-attendance": { label: "Attendance", group: "academics", roles: ["parent", "student"] },
-  finance: { label: "Fees", group: "finance", roles: ["accounts", "principal", "admin"] },
+  finance: { label: "Finance overview", breadcrumb: "Overview", group: "finance", roles: ["accounts", "principal", "admin"] },
+  "finance/collect": { label: "Collect fees & receipts", breadcrumb: "Collect fees", group: "finance", roles: ["accounts", "principal"] },
+  "finance/structures": { label: "Fee structures & heads", breadcrumb: "Fee structures", group: "finance", roles: ["accounts", "principal", "admin"] },
+  "finance/students": { label: "Student fee ledgers", breadcrumb: "Student ledgers", group: "finance", roles: ["accounts", "principal", "admin"] },
+  "finance/dues": { label: "Outstanding dues", breadcrumb: "Outstanding dues", group: "finance", roles: ["accounts", "principal", "admin"] },
+  "finance/reports": { label: "Collection reports", breadcrumb: "Reports", group: "finance", roles: ["accounts", "principal", "admin"] },
   rooms: { label: "Labs & rooms", group: "campus", roles: ["admin"] },
   settings: { label: "School profile", breadcrumb: "School profile", group: "admin", roles: ["admin"] },
   users: { label: "Users & access", breadcrumb: "Users & access", group: "admin", roles: ["admin"] },
@@ -136,7 +141,9 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
   const routerLocation = useLocation();
   const routerNavigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const pathPage = routerLocation.pathname.replace(/^\/+|\/+$/g, "").split("/")[0];
+  const cleanPath = routerLocation.pathname.replace(/^\/+|\/+$/g, "");
+  const firstSegment = cleanPath.split("/")[0];
+  const pathPage = allowed.some(([id]) => id === cleanPath) ? cleanPath : firstSegment;
   const isAllowedPath = Boolean(pathPage && allowed.some(([id]) => id === pathPage));
   const page = isAllowedPath ? pathPage : defaultPage;
   const [visitState, setVisitState] = useState({ visit: 0, extra: {} });
@@ -191,7 +198,8 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
     const groupPages = allowed.filter(([, config]) => config.group === group.id);
     if (
       (group.id === "people" && isManager) ||
-      (group.id === "academics" && (isManager || isTeacher || user.roles.includes("student")))
+      (group.id === "academics" && (isManager || isTeacher || user.roles.includes("student"))) ||
+      (group.id === "finance" && (user.roles.includes("accounts") || isManager))
     ) {
       return groupPages.map(([id, config]) => ({
         id,
@@ -239,6 +247,10 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
     { id: "exams", label: "Exams", destination: { page: "exams" } },
     { id: "results", label: "Results & marks", destination: { page: "results" } },
     { id: "timetable", label: "Timetable & lessons", destination: { page: "admin-timetable" } },
+  ] : user.roles.includes("accounts") ? [
+    { id: "collect-fee", label: "Collect fees", destination: { page: "finance/collect" } },
+    { id: "outstanding-dues", label: "Outstanding dues", destination: { page: "finance/dues" } },
+    { id: "fee-reports", label: "Collection reports", destination: { page: "finance/reports" } },
   ] : [];
   const schoolName = !school?.name || school.name === "School ERP Demo" ? "School ERP" : school.name;
   const adminLoading = <Panel>{admin.error ? <DataState kind="error" onRetry={admin.retry}>{admin.error}</DataState> : <DataState kind="loading">Loading school records…</DataState>}</Panel>;
@@ -315,8 +327,9 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
   } else if (page === "settings" || page === "users" || page === "audit") {
     content = <SchoolSettings token={token} currentUserId={user.id} school={school} error={schoolError} tab={page} onSave={setSchool}
       onRetry={() => { setSchoolError(""); setSchoolRetry((value) => value + 1); }} onNavigate={navigate} />;
-  } else if (page === "finance") {
-    content = <FeesPage token={token} roles={user.roles} />;
+  } else if (page === "finance" || page.startsWith("finance/")) {
+    const financeSection = page === "finance" ? "dashboard" : page.slice("finance/".length);
+    content = <FeesPage token={token} roles={user.roles} section={financeSection} onNavigate={navigate} />;
   } else if (page === "admin-admissions") {
     content = <AdmissionsPage roles={user.roles} limits={user.limits} token={token} onEnrolled={isManager?admin.retry:undefined} isAdmin={isPrincipal} onNavigate={navigate}
       onOpenStudent={allowed.some(([id]) => id === "students") ? (student) => navigate({ page: "students", student }) : undefined} />;

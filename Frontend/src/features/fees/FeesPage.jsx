@@ -1,19 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Download, Printer, ReceiptText } from "lucide-react";
+import { Download, Printer } from "lucide-react";
 import { clearFeeCheque, collectFee, fetchFeeReceipt, fetchFeeReports, fetchFeeStudents, fetchFeeWorkspace } from "@/api/fees.api.js";
 import { Button } from "@/components/ui/button.jsx";
 import { DataState, Panel, WorkspaceTable } from "@/components/ui/workspace.jsx";
-import { ModuleNavigation } from "@/components/layout/ModuleNavigation.jsx";
 import { FeeStructuresPanel } from "@/features/fees/FeeStructuresPanel.jsx";
 import { OutstandingDuesPanel } from "@/features/fees/OutstandingDuesPanel.jsx";
 import { StudentLedgerTable } from "@/features/fees/StudentLedgerTable.jsx";
 import { PageHeader } from "@/components/layout/PageHeader.jsx";
 
-const tabs = [
-  { id: "dashboard", label: "Dashboard" }, { id: "structures", label: "Fee structures" },
-  { id: "students", label: "Student fees" }, { id: "collect", label: "Collect fees" },
-  { id: "dues", label: "Outstanding dues" }, { id: "reports", label: "Reports" },
-];
+const SECTION_META = {
+  dashboard: { title: "Finance overview", context: "Collections, pending cheques, and payment mode summary" },
+  collect: { title: "Collect fees & receipts", context: "Search a student, record installment payments, and print receipts" },
+  structures: { title: "Fee structures & heads", context: "Manage fee heads, class-wise structures, and installment schedules" },
+  students: { title: "Student fee ledgers", context: "Class-wise student fee status, ledgers, and payment history" },
+  dues: { title: "Outstanding dues", context: "Overdue balances and pending installments across classes" },
+  reports: { title: "Collection reports", context: "Filter collections by date, fee head, payment method, and collector" },
+};
 const money = (paise) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" }).format((Number(paise) || 0) / 100);
 const today = () => new Date().toISOString().slice(0, 10);
 const STUDENT_PAGE_SIZE = 25;
@@ -34,9 +36,10 @@ function Receipt({ receipt, onClearCheque }) {
   </Panel>;
 }
 
-export function FeesPage({ token, roles }) {
+export function FeesPage({ token, roles, section = "dashboard", onNavigate }) {
   const canWrite = roles.includes("accounts") || roles.includes("principal");
-  const [sessionId, setSessionId] = useState(""); const [data, setData] = useState(null); const [tab, setTab] = useState("dashboard");
+  const tab = SECTION_META[section] ? section : "dashboard";
+  const [sessionId, setSessionId] = useState(""); const [data, setData] = useState(null);
   const [sectionId, setSectionId] = useState(""); const [classId, setClassId] = useState(""); const [studentId, setStudentId] = useState("");
   const [students, setStudents] = useState([]); const [search, setSearch] = useState(""); const [message, setMessage] = useState(""); const [error, setError] = useState("");
   const [studentPage, setStudentPage] = useState(1); const [studentPageCount, setStudentPageCount] = useState(0); const [studentTotal, setStudentTotal] = useState(0);
@@ -89,16 +92,29 @@ export function FeesPage({ token, roles }) {
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" })); const link = document.createElement("a"); link.href = url; link.download = "fee-collections.csv"; link.click(); URL.revokeObjectURL(url);
   }
   const showStudents = tab === "students" || tab === "collect";
+  const meta = SECTION_META[tab];
+  const pendingCheques = (data?.payments || []).filter((p) => p.method === "cheque" && p.status === "pending-clearance");
+  const modeTotals = useMemo(() => {
+    const map = new Map([["cash", 0], ["upi", 0], ["bank-transfer", 0], ["cheque", 0], ["online", 0]]);
+    for (const p of data?.payments || []) {
+      if (p.status === "confirmed") map.set(p.method, (map.get(p.method) || 0) + Number(p.amount || 0));
+    }
+    return Array.from(map.entries());
+  }, [data]);
   return <div className="space-y-4">
-    <PageHeader title="Fees" context={canWrite ? "Collections and student fee records" : "Read only · fee records and reports"} />
+    <PageHeader title={meta.title} context={canWrite ? meta.context : `Read only · ${meta.context}`} />
     <div className="flex flex-wrap items-end gap-3 rounded-xl border bg-card p-4"><label className="grid gap-1 text-sm font-semibold">Academic session<select className="h-10 min-w-48 rounded-md border bg-background px-2 font-normal" value={sessionId} onChange={(e) => { setSessionId(e.target.value); setStudentId(""); setStudentPage(1); setReceipt(null); }}><option value="">Select session</option>{data?.sessions.map((s) => <option key={s.id} value={s.id}>{s.name}{s.isCurrent ? " · Current" : ""}</option>)}</select></label>
       <label className="grid gap-1 text-sm font-semibold">Class<select className="h-10 min-w-40 rounded-md border bg-background px-2 font-normal" value={classId} onChange={(e) => { setClassId(e.target.value); setSectionId(""); setStudentId(""); setStudentPage(1); }}><option value="">All classes</option>{data?.classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
       <label className="grid gap-1 text-sm font-semibold">Section<select className="h-10 min-w-40 rounded-md border bg-background px-2 font-normal" value={sectionId} onChange={(e) => { setSectionId(e.target.value); setStudentId(""); setStudentPage(1); }}><option value="">All sections</option>{data?.sections.filter((s) => !classId || s.classId === classId).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
       {showStudents && <label className="grid gap-1 text-sm font-semibold">Find student<input className="h-10 min-w-48 rounded-md border bg-background px-2 font-normal" value={search} onChange={(e) => { setSearch(e.target.value); setStudentPage(1); setStudentId(""); }} placeholder="Name or admission no." /></label>}</div>
-    <ModuleNavigation label="Fee sections" items={tabs.map((x) => ({ ...x, icon: ReceiptText }))} current={tab} onSelect={setTab} />
     {error && <DataState kind="error">{error}</DataState>}{message && <p role="status" className="rounded-md bg-success-surface p-3 text-sm text-success">{message}</p>}
     {!data ? <Panel><DataState kind="loading">Loading fee records…</DataState></Panel> : <>
-      {tab === "dashboard" && <><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">{[["Assigned", data.totals.assigned],["Collected", data.totals.collected],["Outstanding", data.totals.outstanding],["Overdue", data.totals.overdue],["Today", data.totals.today],["Fully paid students", data.totals.paidStudents],["Pending students", data.totals.pendingStudents]].map(([label, value]) => <Panel key={label} title={label}><p className="p-4 text-xl font-bold tabular-nums">{label.includes("students")?value:money(value)}</p></Panel>)}</div><Panel title="Recent payments"><WorkspaceTable caption="Recent fee payments" columns={[{label:"Receipt"},{label:"Student"},{label:"Date"},{label:"Method"},{label:"Amount",numeric:true},{label:"Status"}]} empty="No payments recorded in this session.">{data.payments.slice(0, 25).map((p) => <tr key={p.id}><td><button disabled={p.status!=="confirmed"} className="font-semibold text-primary underline disabled:text-muted-foreground disabled:no-underline" onClick={() => setReceipt({ payment:p, obligation:data.obligations.find((o)=>o.id===p.obligationId), student:p.student, school:data.school, session:data.session, structureName:data.structures.find((structure)=>structure.feeItems?.some((item)=>item.id===data.obligations.find((o)=>o.id===p.obligationId)?.structureId))?.name||"", collectorName:p.collectorName, className:data.classes.find((c)=>c.id===data.obligations.find((o)=>o.id===p.obligationId)?.classId)?.name, sectionName:data.sections.find((s)=>s.id===data.obligations.find((o)=>o.id===p.obligationId)?.sectionId)?.name })}>{p.status==="confirmed"?p.receiptNumber:"Receipt after clearance"}</button></td><td>{p.student?.fullName}</td><td>{p.paymentDate}</td><td>{p.method}</td><td className="text-right">{money(p.amount)}</td><td>{p.status}{canWrite&&p.method==="cheque"&&p.status==="pending-clearance"&&<Button size="sm" variant="outline" className="ml-2" disabled={busy} onClick={()=>act(()=>clearFeeCheque(token,p.id),"Cheque cleared and installment marked paid.")}>Confirm clearance</Button>}</td></tr>)}</WorkspaceTable></Panel></>}
+      {tab === "dashboard" && <><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{[["Assigned", data.totals.assigned],["Collected", data.totals.collected],["Outstanding", data.totals.outstanding],["Overdue", data.totals.overdue],["Today", data.totals.today],["Pending cheques", pendingCheques.length],["Fully paid students", data.totals.paidStudents],["Pending students", data.totals.pendingStudents]].map(([label, value]) => <Panel key={label} title={label}><p className="p-4 text-xl font-bold tabular-nums">{label.includes("students") || label.includes("cheques") ? value : money(value)}</p></Panel>)}</div>
+        <div className="grid gap-4 lg:grid-cols-2">
+          <Panel title="Collection by payment mode" description="Confirmed collections in the selected session."><div className="grid gap-2 p-4 sm:grid-cols-3">{modeTotals.map(([modeKey, total]) => <div key={modeKey} className="rounded-md border bg-muted/30 p-3"><p className="text-xs uppercase text-muted-foreground">{modeKey.replace("-", " ")}</p><p className="mt-1 font-bold tabular-nums">{money(total)}</p></div>)}</div></Panel>
+          {onNavigate && <Panel title="Quick actions" description="Jump directly to daily accounting workflows."><div className="flex flex-wrap gap-2 p-4">{canWrite && <Button type="button" onClick={() => onNavigate({ page: "finance/collect" })}>Collect fees</Button>}<Button type="button" variant="outline" onClick={() => onNavigate({ page: "finance/dues" })}>Outstanding dues</Button><Button type="button" variant="outline" onClick={() => onNavigate({ page: "finance/students" })}>Student ledgers</Button><Button type="button" variant="outline" onClick={() => onNavigate({ page: "finance/structures" })}>Fee structures</Button><Button type="button" variant="outline" onClick={() => onNavigate({ page: "finance/reports" })}>Collection reports</Button></div></Panel>}
+        </div>
+        <Panel title="Recent payments"><WorkspaceTable caption="Recent fee payments" columns={[{label:"Receipt"},{label:"Student"},{label:"Date"},{label:"Method"},{label:"Amount",numeric:true},{label:"Status"}]} empty="No payments recorded in this session.">{data.payments.slice(0, 25).map((p) => <tr key={p.id}><td><button disabled={p.status!=="confirmed"} className="font-semibold text-primary underline disabled:text-muted-foreground disabled:no-underline" onClick={() => setReceipt({ payment:p, obligation:data.obligations.find((o)=>o.id===p.obligationId), student:p.student, school:data.school, session:data.session, structureName:data.structures.find((structure)=>structure.feeItems?.some((item)=>item.id===data.obligations.find((o)=>o.id===p.obligationId)?.structureId))?.name||"", collectorName:p.collectorName, className:data.classes.find((c)=>c.id===data.obligations.find((o)=>o.id===p.obligationId)?.classId)?.name, sectionName:data.sections.find((s)=>s.id===data.obligations.find((o)=>o.id===p.obligationId)?.sectionId)?.name })}>{p.status==="confirmed"?p.receiptNumber:"Receipt after clearance"}</button></td><td>{p.student?.fullName}</td><td>{p.paymentDate}</td><td>{p.method}</td><td className="text-right">{money(p.amount)}</td><td>{p.status}{canWrite&&p.method==="cheque"&&p.status==="pending-clearance"&&<Button size="sm" variant="outline" className="ml-2" disabled={busy} onClick={()=>act(()=>clearFeeCheque(token,p.id),"Cheque cleared and installment marked paid.")}>Confirm clearance</Button>}</td></tr>)}</WorkspaceTable></Panel></>}
       {tab === "structures" && <FeeStructuresPanel token={token} canWrite={canWrite} busy={busy} data={data} sessionId={sessionId} act={act} />}
       {showStudents && <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(330px,0.8fr)]"><Panel title="Students"><WorkspaceTable caption="Session student fee accounts" columns={[{label:"Student"},{label:"Admission no."},{label:"Class / section"},{label:"Outstanding",numeric:true},{label:"Open"}]} empty="No students match the selected filters.">{students.map((s)=><tr key={s.id}><td>{s.fullName}</td><td>{s.admissionNumber}</td><td>{data.classes.find((c)=>c.id===s.classId)?.name} / {data.sections.find((x)=>x.id===s.sectionId)?.name}</td><td className="text-right">{money(s.outstanding)}</td><td><Button size="sm" variant="outline" data-row-select onClick={()=>setStudentId(s.id)}>View</Button></td></tr>)}</WorkspaceTable><div className="flex flex-wrap items-center justify-between gap-2 border-t px-4 py-3 text-sm"><span>Showing {studentTotal?((studentPage-1)*STUDENT_PAGE_SIZE+1):0}–{Math.min(studentPage*STUDENT_PAGE_SIZE,studentTotal)} of {studentTotal} students</span><div className="flex gap-2"><Button size="sm" variant="outline" disabled={studentPage<=1} onClick={()=>{setStudentId("");setStudentPage((page)=>Math.max(1,page-1));}}>Previous</Button><span className="flex items-center px-2" aria-live="polite">Page {studentPage} of {Math.max(1,studentPageCount)}</span><Button size="sm" variant="outline" disabled={studentPageCount===0||studentPage>=studentPageCount} onClick={()=>{setStudentId("");setStudentPage((page)=>page+1);}}>Next</Button></div></div></Panel>
         <Panel title={selectedStudent?selectedStudent.fullName:"Select a student"} description={selectedStudent?"Admission no. "+selectedStudent.admissionNumber:"Choose a student to inspect their ledger."}>{selectedStudent && <>
