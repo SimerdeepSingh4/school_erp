@@ -9,6 +9,7 @@ import {
   Room,
   RoleGrant,
   SchoolClass,
+  SchoolServicePolicy,
   Section,
   StaffIdentity,
   StudentAccess,
@@ -23,7 +24,7 @@ import {
   TeacherSyllabus,
   TeacherSyllabusVersion,
 } from "../models/index.js";
-import { nextId, withMongoTransaction } from "../config/db.js";
+import { nextId, nextIds, withMongoTransaction } from "../config/db.js";
 import { deleteObject, downloadObject, uploadObject } from "../integrations/storage.js";
 import { AppError } from "../middleware/requestContext.js";
 
@@ -357,12 +358,48 @@ export async function listAdminTimetablePeriods(req, res) {
   const classId = req.query?.classId ? String(req.query.classId).trim() : null;
   const session = await AcademicSession.findOne({ id: sessionId, schoolId: req.actor.schoolId }).lean();
   if (!session) throw new AppError(404, "SESSION_NOT_FOUND", "Academic session not found.");
-  const { periods, inherited } = await resolveClassPeriods({
-    schoolId: req.actor.schoolId,
-    sessionId,
+  const [{ periods, inherited }, policy] = await Promise.all([
+    resolveClassPeriods({
+      schoolId: req.actor.schoolId,
+      sessionId,
+      classId,
+    }),
+    SchoolServicePolicy.findOne({ schoolId: req.actor.schoolId }, "maxTeacherPeriodsPerDay").lean(),
+  ]);
+  res.json({
+    periods,
+    inherited,
     classId,
+    maxTeacherPeriodsPerDay: policy?.maxTeacherPeriodsPerDay ?? null,
   });
-  res.json({ periods, inherited, classId });
+}
+
+export async function saveAdminTeacherDailyLimit(req, res) {
+  const schoolId = req.actor.schoolId;
+  const raw = req.body?.maxTeacherPeriodsPerDay;
+  let limit = null;
+  if (raw !== null && raw !== undefined && String(raw).trim() !== "") {
+    const parsed = Number(raw);
+    if (!Number.isInteger(parsed) || parsed < 1 || parsed > 16) {
+      throw new AppError(400, "VALIDATION_ERROR", "Daily teacher class limit must be between 1 and 16 (or empty for no limit).");
+    }
+    limit = parsed;
+  }
+  const updated = await SchoolServicePolicy.findOneAndUpdate(
+    { schoolId },
+    {
+      $set: { maxTeacherPeriodsPerDay: limit },
+      $setOnInsert: {
+        schoolId,
+        loanLimit: 2,
+        loanDays: 14,
+        transferLibraryClearance: true,
+        separatePromotionApproval: false,
+      },
+    },
+    { upsert: true, returnDocument: "after" },
+  ).lean();
+  res.json({ maxTeacherPeriodsPerDay: updated?.maxTeacherPeriodsPerDay ?? null });
 }
 
 export async function saveAdminTimetablePeriods(req, res) {
@@ -466,6 +503,7 @@ async function validateWeeklySchedule({ session, schoolId, sessionId, classId, s
   const seenSlots = new Set();
   const validated = [];
 
+  const parsedEntries = [];
   for (const [index, raw] of entries.entries()) {
     const periodId = assertNonEmpty(String(raw?.periodId ?? ""), `entries[${index}].periodId`);
     const period = periodById.get(periodId);
@@ -480,41 +518,78 @@ async function validateWeeklySchedule({ session, schoolId, sessionId, classId, s
     const slotKey = `${dayOfWeek}:${periodId}`;
     if (seenSlots.has(slotKey)) throw new AppError(409, "SECTION_BOOKING_CONFLICT", "This section already has an assignment in that period.");
     seenSlots.add(slotKey);
+    parsedEntries.push({ periodId, period, dayOfWeek, subjectId, staffIdentityId, roomId });
+  }
 
-    const configuredSubject = await ClassSubject.exists({ schoolId, academicSessionId: sessionId, classId, subjectId, isActive: { $ne: false } }).session(session);
-    if (!configuredSubject || !await Subject.exists({ schoolId, id: subjectId }).session(session)) {
+  const uniqueSubjectIds = [...new Set(parsedEntries.map((item) => item.subjectId))];
+  const uniqueStaffIds = [...new Set(parsedEntries.map((item) => item.staffIdentityId))];
+  const uniqueRoomIds = [...new Set(parsedEntries.map((item) => item.roomId).filter(Boolean))];
+
+  const [configuredClassSubjects, subjectDocs, staffDocs, assignmentDocs, roomDocs] = parsedEntries.length
+    ? await Promise.all([
+        ClassSubject.find({ schoolId, academicSessionId: sessionId, classId, subjectId: { $in: uniqueSubjectIds }, isActive: { $ne: false } }, "subjectId", { session }).lean(),
+        Subject.find({ schoolId, id: { $in: uniqueSubjectIds } }, "id", { session }).lean(),
+        StaffIdentity.find({ schoolId, id: { $in: uniqueStaffIds }, isActive: true }, "id appUserId", { session }).lean(),
+        TeacherAssignment.find({
+          schoolId, academicSessionId: sessionId, classId, sectionId, staffIdentityId: { $in: uniqueStaffIds }, isActive: true,
+          $and: [
+            { $or: [{ startsOn: null }, { startsOn: { $lte: academicSession.endDate } }] },
+            { $or: [{ endsOn: null }, { endsOn: { $gte: academicSession.startDate } }] },
+          ],
+        }, "staffIdentityId subjectId", { session }).lean(),
+        uniqueRoomIds.length ? Room.find({ schoolId, id: { $in: uniqueRoomIds } }, "id", { session }).lean() : Promise.resolve([]),
+      ])
+    : [[], [], [], [], []];
+
+  const appUserIds = [...new Set(staffDocs.map((s) => s.appUserId).filter(Boolean))];
+  const [activeUsers, teacherRoleGrants] = appUserIds.length
+    ? await Promise.all([
+        AppUser.find({ id: { $in: appUserIds }, schoolId, isActive: true }, "id", { session }).lean(),
+        RoleGrant.find({ schoolId, appUserId: { $in: appUserIds }, role: "teacher" }, "appUserId", { session }).lean(),
+      ])
+    : [[], []];
+
+  const configuredSubjectSet = new Set(configuredClassSubjects.map((item) => item.subjectId));
+  const validSubjectSet = new Set(subjectDocs.map((item) => item.id));
+  const staffById = new Map(staffDocs.map((item) => [item.id, item]));
+  const activeUserSet = new Set(activeUsers.map((item) => item.id));
+  const teacherGrantSet = new Set(teacherRoleGrants.map((item) => item.appUserId));
+  const validRoomSet = new Set(roomDocs.map((item) => item.id));
+
+  for (const item of parsedEntries) {
+    if (!configuredSubjectSet.has(item.subjectId) || !validSubjectSet.has(item.subjectId)) {
       throw new AppError(409, "SUBJECT_NOT_CONFIGURED", "Subject is not configured for this class and session.");
     }
-    const staff = await StaffIdentity.findOneAndUpdate(
-      { id: staffIdentityId, schoolId, isActive: true },
-      { $inc: { bookingLockVersion: 1 } },
-      { session, returnDocument: "after" },
-    ).lean();
+    const staff = staffById.get(item.staffIdentityId);
     if (!staff) throw new AppError(404, "STAFF_NOT_FOUND", "Active teacher not found in this school.");
-    const account = await AppUser.findOne({ id: staff.appUserId, schoolId, isActive: true }, null, { session }).lean();
-    const teacherRole = account && await RoleGrant.exists({ schoolId, appUserId: staff.appUserId, role: "teacher" }).session(session);
-    if (!teacherRole) throw new AppError(403, "TEACHER_ROLE_REQUIRED", "Selected staff member does not have the active Teacher role.");
-    const assignment = await TeacherAssignment.exists({
-      schoolId, academicSessionId: sessionId, classId, sectionId, staffIdentityId, isActive: true,
-      ...(requireSubjectAssignment ? { subjectId } : { $or: [{ subjectId }, { subjectId: null }] }),
-      $and: [
-        { $or: [{ startsOn: null }, { startsOn: { $lte: academicSession.endDate } }] },
-        { $or: [{ endsOn: null }, { endsOn: { $gte: academicSession.startDate } }] },
-      ],
-    }).session(session);
-    if (!assignment) throw new AppError(409, "TEACHER_SUBJECT_ASSIGNMENT_REQUIRED", "Assign this teacher to the selected class, section and subject before scheduling them.");
-    if (roomId) {
-      const room = await Room.findOneAndUpdate(
-        { id: roomId, schoolId },
-        { $inc: { bookingLockVersion: 1 } },
-        { session, returnDocument: "after" },
-      ).lean();
-      if (!room) throw new AppError(404, "ROOM_NOT_FOUND", "Room not found in this school.");
+    if (!activeUserSet.has(staff.appUserId) || !teacherGrantSet.has(staff.appUserId)) {
+      throw new AppError(403, "TEACHER_ROLE_REQUIRED", "Selected staff member does not have the active Teacher role.");
+    }
+    const hasAssignment = assignmentDocs.some((a) => (
+      a.staffIdentityId === item.staffIdentityId
+      && (requireSubjectAssignment ? a.subjectId === item.subjectId : (!a.subjectId || a.subjectId === item.subjectId))
+    ));
+    if (!hasAssignment) {
+      throw new AppError(409, "TEACHER_SUBJECT_ASSIGNMENT_REQUIRED", "Assign this teacher to the selected class, section and subject before scheduling them.");
+    }
+    if (item.roomId && !validRoomSet.has(item.roomId)) {
+      throw new AppError(404, "ROOM_NOT_FOUND", "Room not found in this school.");
     }
     validated.push({
-      periodId, dayOfWeek, startsAt: period.startsAt, endsAt: period.endsAt,
-      subjectId, staffIdentityId, roomId,
+      periodId: item.periodId, dayOfWeek: item.dayOfWeek, startsAt: item.period.startsAt, endsAt: item.period.endsAt,
+      subjectId: item.subjectId, staffIdentityId: item.staffIdentityId, roomId: item.roomId,
     });
+  }
+
+  if (uniqueStaffIds.length || uniqueRoomIds.length) {
+    await Promise.all([
+      uniqueStaffIds.length
+        ? StaffIdentity.updateMany({ schoolId, id: { $in: uniqueStaffIds }, isActive: true }, { $inc: { bookingLockVersion: 1 } }, { session })
+        : Promise.resolve(),
+      uniqueRoomIds.length
+        ? Room.updateMany({ schoolId, id: { $in: uniqueRoomIds } }, { $inc: { bookingLockVersion: 1 } }, { session })
+        : Promise.resolve(),
+    ]);
   }
 
   const otherPublished = await TimetableEntry.find({
@@ -535,6 +610,32 @@ async function validateWeeklySchedule({ session, schoolId, sessionId, classId, s
       if (other.sectionId === sectionId) throw new AppError(409, "SECTION_BOOKING_CONFLICT", `This section already has an assignment in ${place}.`);
       if (other.staffIdentityId === candidate.staffIdentityId) throw new AppError(409, "TEACHER_BOOKING_CONFLICT", `Teacher is already booked in ${place}.`);
       if (candidate.roomId && other.roomId === candidate.roomId) throw new AppError(409, "ROOM_BOOKING_CONFLICT", `Room is already booked in ${place}.`);
+    }
+  }
+
+  const policy = await SchoolServicePolicy.findOne({ schoolId }, "maxTeacherPeriodsPerDay", { session }).lean();
+  const maxPerDay = policy?.maxTeacherPeriodsPerDay;
+  if (Number.isInteger(maxPerDay) && maxPerDay > 0) {
+    const counts = new Map();
+    for (const item of [...otherPublished, ...validated]) {
+      const key = `${item.staffIdentityId}:${item.dayOfWeek}`;
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    const dayNames = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+    for (const candidate of validated) {
+      const key = `${candidate.staffIdentityId}:${candidate.dayOfWeek}`;
+      const count = counts.get(key) ?? 0;
+      if (count > maxPerDay) {
+        const staffRow = await StaffIdentity.findOne({ id: candidate.staffIdentityId, schoolId }, "appUserId", { session }).lean();
+        const userRow = staffRow ? await AppUser.findOne({ id: staffRow.appUserId, schoolId }, "fullName", { session }).lean() : null;
+        const teacherName = userRow?.fullName ?? "Teacher";
+        const dayName = dayNames[candidate.dayOfWeek - 1] ?? `Day ${candidate.dayOfWeek}`;
+        throw new AppError(
+          409,
+          "TEACHER_DAILY_LIMIT_EXCEEDED",
+          `${teacherName} exceeds the daily limit of ${maxPerDay} classes on ${dayName} (${count}/${maxPerDay}).`,
+        );
+      }
     }
   }
   return validated;
@@ -577,12 +678,13 @@ export async function publishAdminWeeklyTimetable(req, res) {
     const entries = await validateWeeklySchedule({ session, schoolId, sessionId, classId, sectionId, entries: draft.entries });
     const now = new Date();
     await TimetableEntry.updateMany({ schoolId, sessionId, sectionId, isActive: true }, { $set: { isActive: false, updatedAt: now } }, { session });
-    const published = [];
-    for (const entry of entries) {
-      const id = await nextId("timetable_entries", session);
-      const [saved] = await TimetableEntry.create([{ id, schoolId, sessionId, classId, sectionId, ...entry, isActive: true, createdAt: now, updatedAt: now }], { session });
-      published.push(saved.toObject());
-    }
+    const entryIds = await nextIds("timetable_entries", entries.length, session);
+    const docsToInsert = entries.map((entry, idx) => ({
+      id: entryIds[idx], schoolId, sessionId, classId, sectionId, ...entry, isActive: true, createdAt: now, updatedAt: now,
+    }));
+    const published = docsToInsert.length
+      ? (await TimetableEntry.insertMany(docsToInsert, { session })).map((doc) => doc.toObject())
+      : [];
     await TimetableDraft.updateOne({ id: draft.id, schoolId }, { $set: { status: "published", publishedAt: now, updatedAt: now, updatedBy: req.actor.appUserId } }, { session });
     const auditId = await nextId("audit_events", session);
     await AuditEvent.create([{ id: auditId, schoolId, actorUserId: req.actor.appUserId,
@@ -638,7 +740,7 @@ export async function getTeacherWeeklyTimetableContext(req, res) {
     Section.find({ schoolId, academicSessionId: sessionId }).lean(),
     ClassSubject.find({ schoolId, academicSessionId: sessionId, classId: { $in: classIds }, isActive: { $ne: false } }).lean(),
     Room.find({ schoolId }).sort({ name: 1 }).lean(),
-    TimetablePeriod.find({ schoolId, sessionId, isActive: true }).sort({ sortOrder: 1 }).lean(),
+    resolveClassPeriods({ schoolId, sessionId, classId: classIds[0] }).then((res) => res.periods),
     StaffIdentity.find({ schoolId, isActive: true }).lean(),
     RoleGrant.find({ schoolId, role: "teacher" }).lean(),
     TeacherAssignment.find({ schoolId, academicSessionId: sessionId, isActive: true,
@@ -676,7 +778,9 @@ export async function getTeacherWeeklyTimetableContext(req, res) {
   const staffById = new Map(publishedStaff.map((item) => [item.id, item]));
   const publishedUserById = new Map(publishedUsers.map((item) => [item.id, item]));
   const roomById = new Map(publishedRooms.map((item) => [item.id, item]));
+  const policy = await SchoolServicePolicy.findOne({ schoolId }, "maxTeacherPeriodsPerDay").lean();
   res.json({
+    maxTeacherPeriodsPerDay: policy?.maxTeacherPeriodsPerDay ?? null,
     classes,
     sections: sections.map((section) => ({ ...section, sessionId: section.academicSessionId, className: classById.get(section.classId)?.name ?? "" })),
     classTeacherSections: classTeacherAssignments.map((item) => ({ ...item, id: item.sectionId, sessionId: item.academicSessionId,
@@ -752,12 +856,13 @@ export async function publishTeacherWeeklyTimetable(req, res) {
     const entries = await validateWeeklySchedule({ session, schoolId, sessionId, classId, sectionId, entries: draft.entries, requireSubjectAssignment: true });
     const now = new Date();
     await TimetableEntry.updateMany({ schoolId, sessionId, sectionId, isActive: true }, { $set: { isActive: false, updatedAt: now } }, { session });
-    const published = [];
-    for (const entry of entries) {
-      const id = await nextId("timetable_entries", session);
-      const [saved] = await TimetableEntry.create([{ id, schoolId, sessionId, classId, sectionId, ...entry, isActive: true, createdAt: now, updatedAt: now }], { session });
-      published.push(saved.toObject());
-    }
+    const entryIds = await nextIds("timetable_entries", entries.length, session);
+    const docsToInsert = entries.map((entry, idx) => ({
+      id: entryIds[idx], schoolId, sessionId, classId, sectionId, ...entry, isActive: true, createdAt: now, updatedAt: now,
+    }));
+    const published = docsToInsert.length
+      ? (await TimetableEntry.insertMany(docsToInsert, { session })).map((doc) => doc.toObject())
+      : [];
     await TimetableDraft.updateOne({ id: draft.id, schoolId }, { $set: { status: "published", publishedAt: now, updatedAt: now, updatedBy: req.actor.appUserId } }, { session });
     const auditId = await nextId("audit_events", session);
     await AuditEvent.create([{ id: auditId, schoolId, actorUserId: req.actor.appUserId,

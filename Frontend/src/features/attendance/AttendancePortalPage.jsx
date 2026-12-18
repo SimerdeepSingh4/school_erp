@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { fetchPortalAttendance } from "@/api/attendance.api.js";
 import { PageHeader } from "@/components/layout/PageHeader.jsx";
+import { StudentAttendance } from "./StudentAttendance.jsx";
 import { Button } from "@/components/ui/button.jsx";
 import { DataState, Panel, WorkspaceTable } from "@/components/ui/workspace.jsx";
 
@@ -15,10 +16,14 @@ export function AttendancePortalPage({ token, role }) {
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const selectedPeriod = period === "date" ? date : month;
+  const validPeriod = period === "date"
+    ? /^\d{4}-\d{2}-\d{2}$/.test(date) && date <= today
+    : /^\d{4}-(0[1-9]|1[0-2])$/.test(month) && month <= today.slice(0, 7);
   const requestKey = `${role}:${token}:${period}:${selectedPeriod}:${attempt}`;
   const loading = loadedKey !== requestKey;
 
   useEffect(() => {
+    if (role === "student" && !validPeriod) return;
     const controller = new AbortController();
     fetchPortalAttendance(token, { ...(period === "date" ? { date } : { month }), signal: controller.signal })
       .then(({ records: rows, hasVerifiedLinks: linked }) => {
@@ -36,7 +41,24 @@ export function AttendancePortalPage({ token, role }) {
       })
       .finally(() => { if (!controller.signal.aborted) setLoadedKey(requestKey); });
     return () => controller.abort();
-  }, [token, period, date, month, attempt, requestKey]);
+  }, [token, period, date, month, attempt, requestKey, role, validPeriod]);
+
+  if (role === "student") {
+    return <StudentAttendance
+      today={today} period={period} value={selectedPeriod} valid={validPeriod}
+      onPeriod={(next) => {
+        if (validPeriod && next !== period) {
+          if (next === "month") setMonth(date.slice(0, 7));
+          else if (!date.startsWith(month)) setDate(month === today.slice(0, 7) ? today : month + "-01");
+        }
+        setPeriod(next);
+      }}
+      onChange={period === "date" ? setDate : setMonth}
+      onDay={(day) => { setDate(day); setPeriod("date"); }}
+      records={loading ? [] : records} loading={loading} error={error}
+      refresh={() => setAttempt((value) => value + 1)}
+    />;
+  }
 
   const emptyMessage = role === "parent" && hasVerifiedLinks === false
     ? "No verified Parent-Student links are available. Ask a school administrator to verify a link."

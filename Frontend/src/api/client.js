@@ -1,48 +1,132 @@
+import axios from "axios";
+
 const API_BASE_URL = (import.meta.env?.VITE_API_BASE_URL || "").replace(/\/$/, "");
+
+const nodeFetchAdapter = async (config) => {
+  const timeout = AbortSignal.timeout(config.timeout || 30_000);
+  const requestSignal = config.signal ? AbortSignal.any([config.signal, timeout]) : timeout;
+  const targetUrl = config.baseURL ? `${config.baseURL}${config.url}` : config.url;
+  const response = await globalThis.fetch(targetUrl, {
+    method: (config.method || "get").toUpperCase(),
+    headers: config.headers?.toJSON ? config.headers.toJSON() : config.headers,
+    body: config.data,
+    signal: requestSignal,
+  });
+  const contentType = response.headers?.get?.("content-type") || "";
+  let data = null;
+  if (response.status !== 204 && contentType.includes("application/json")) {
+    data = await response.json();
+  }
+  return {
+    data,
+    status: response.status,
+    statusText: response.statusText || "",
+    headers: { "content-type": contentType },
+    config,
+  };
+};
+
+const httpClient = axios.create({
+  baseURL: API_BASE_URL,
+  timeout: 30_000,
+  withCredentials: true,
+  adapter: typeof window === "undefined" ? nodeFetchAdapter : "fetch",
+});
+
+let refreshInFlight = null;
+let lastRefreshed = null;
+
+async function refreshSessionToken(expiredToken) {
+  if (typeof window === "undefined") return null;
+  if (lastRefreshed && lastRefreshed.from === expiredToken) {
+    return lastRefreshed.to;
+  }
+  if (!refreshInFlight) {
+    refreshInFlight = httpClient
+      .request({
+        url: "/api/v1/auth/refresh",
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        validateStatus: () => true,
+      })
+      .then((res) => {
+        if (res.status >= 200 && res.status < 300) {
+          const nextToken = res.data?.token || res.data?.accessToken || null;
+          if (nextToken) {
+            lastRefreshed = { from: expiredToken, to: nextToken };
+            window.dispatchEvent(
+              new CustomEvent("school-erp:token-refreshed", { detail: { token: nextToken } }),
+            );
+          }
+          return nextToken;
+        }
+        return null;
+      })
+      .catch(() => null)
+      .finally(() => {
+        refreshInFlight = null;
+      });
+  }
+  return refreshInFlight;
+}
 
 /**
  * Send an HTTP request to the School ERP API and normalize error responses.
  * @param {string} path
  * @param {RequestInit & { token?: string }} [options]
  */
-export async function apiRequest(path, { token, headers, signal, ...init } = {}) {
-  const url = `${API_BASE_URL}${path}`;
-  const timeout = AbortSignal.timeout(15_000);
-  const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
+export async function apiRequest(path, { token, headers, signal, method = "GET", body, _retried = false, ...init } = {}) {
   try {
-    const response = await fetch(url, {
-      ...init,
-      signal: requestSignal,
+    const response = await httpClient.request({
+      url: path,
+      method,
+      data: body,
+      signal,
       headers: {
         "Content-Type": "application/json",
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...headers,
       },
+      validateStatus: () => true,
+      ...init,
     });
 
     if (response.status === 204) {
       return null;
     }
 
-    const contentType = response.headers.get("content-type") || "";
-    const body = contentType.includes("application/json")
-      ? await response.json()
-      : null;
+    const contentType = String(response.headers?.["content-type"] || response.headers?.get?.("content-type") || "");
+    const isJson = contentType.includes("application/json");
+    const parsedBody = isJson ? response.data : null;
 
-    if (!response.ok) {
-      if (response.status === 401 && token) {
+    if (response.status < 200 || response.status >= 300) {
+      if (response.status === 401 && token && !_retried && !path.startsWith("/api/v1/auth/")) {
+        const nextToken = await refreshSessionToken(token);
+        if (nextToken) {
+          return apiRequest(path, {
+            token: nextToken,
+            headers,
+            signal,
+            method,
+            body,
+            _retried: true,
+            ...init,
+          });
+        }
+      }
+      if (response.status === 401 && token && typeof window !== "undefined") {
         window.dispatchEvent(new CustomEvent("school-erp:session-expired", { detail: { token } }));
       }
       const error = new Error(
-        body?.error?.message || "Unable to complete request. Please try again."
+        parsedBody?.error?.message || "Unable to complete request. Please try again."
       );
       error.status = response.status;
-      error.code = body?.error?.code || "REQUEST_FAILED";
-      error.fields = body?.error?.fields || [];
+      error.code = parsedBody?.error?.code || "REQUEST_FAILED";
+      error.fields = parsedBody?.error?.fields || [];
       throw error;
     }
 
-    if (!contentType.includes("application/json")) {
+    if (!isJson) {
       const error = new Error(
         "School ERP API returned an unexpected non-JSON response. Make sure the backend server is running on port 3000."
       );
@@ -51,11 +135,10 @@ export async function apiRequest(path, { token, headers, signal, ...init } = {})
       throw error;
     }
 
-    return body;
+    return parsedBody;
   } catch (error) {
-    if (requestSignal.reason === timeout.reason && timeout.aborted &&
-        (error.name === "TimeoutError" || error.name === "AbortError")) {
-      const isRead = !init.method || init.method === "GET";
+    if (error.code === "ECONNABORTED" || error.name === "TimeoutError" || error.name === "AbortError") {
+      const isRead = !method || method.toUpperCase() === "GET";
       const message = isRead
         ? "The server took too long to respond. Please try again."
         : "The server took too long to confirm the change. Reload to check the result before trying again.";
@@ -65,17 +148,32 @@ export async function apiRequest(path, { token, headers, signal, ...init } = {})
   }
 }
 
-export async function apiDownload(path, { token, signal } = {}) {
-  const response = await fetch(`${API_BASE_URL}${path}`, {
+export async function apiDownload(path, { token, signal, _retried = false } = {}) {
+  const response = await httpClient.get(path, {
     headers: token ? { Authorization: `Bearer ${token}` } : {},
     signal,
+    responseType: "blob",
+    validateStatus: () => true,
   });
-  if (!response.ok) {
-    const body = await response.json().catch(() => null);
-    if (response.status === 401 && token) {
+  if (response.status < 200 || response.status >= 300) {
+    if (response.status === 401 && token && !_retried) {
+      const nextToken = await refreshSessionToken(token);
+      if (nextToken) {
+        return apiDownload(path, { token: nextToken, signal, _retried: true });
+      }
+    }
+    let message = "Unable to download this document.";
+    try {
+      const text = await response.data?.text?.();
+      const parsed = text ? JSON.parse(text) : null;
+      if (parsed?.error?.message) message = parsed.error.message;
+    } catch {
+      // ignore non-JSON error blob
+    }
+    if (response.status === 401 && token && typeof window !== "undefined") {
       window.dispatchEvent(new CustomEvent("school-erp:session-expired", { detail: { token } }));
     }
-    throw new Error(body?.error?.message || "Unable to download this document.");
+    throw new Error(message);
   }
-  return response.blob();
+  return response.data;
 }

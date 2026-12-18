@@ -1004,25 +1004,28 @@ export async function getMonthlyStudentReport(req, res) {
   const rosterIds = new Set(studentIdsInSection);
 
   res.json({
-    students: [...rosterIds].map((studentId) => {
-      const student = studentMap.get(studentId);
-      const row = byStudent.get(studentId) ?? { studentId, present: 0, absent: 0, late: 0, excused: 0, totalMarked: 0 };
-      return {
-        ...row,
-        displayName: student?.fullName ?? "",
-        fullName: student?.fullName ?? "",
-        admissionNumber: student?.admissionNumber ?? "",
-        rollNumber: null,
-        presentRatio: row.present,
-        absentRatio: row.absent,
-        totalDays: row.totalMarked,
-      days: Object.fromEntries(marks.filter((mark) => mark.studentId === studentId).map((mark) => [mark.schoolDate, mark.mark === "present" || mark.mark === "late" ? "P" : "A"])),
-      };
-    }).sort((a, b) => a.displayName.localeCompare(b.displayName)),
+    students: [...rosterIds]
+      .map((studentId) => {
+        const student = studentMap.get(studentId);
+        const row = byStudent.get(studentId) ?? { studentId, present: 0, absent: 0, late: 0, excused: 0, totalMarked: 0 };
+        return {
+          ...row,
+          displayName: student?.fullName ?? "",
+          fullName: student?.fullName ?? "",
+          admissionNumber: student?.admissionNumber ?? "",
+          rollNumber: null,
+          presentRatio: row.present,
+          absentRatio: row.absent,
+          totalDays: row.totalMarked,
+          days: Object.fromEntries(marks.filter((mark) => mark.studentId === studentId).map((mark) => [mark.schoolDate, mark.mark === "present" || mark.mark === "late" ? "P" : "A"])),
+        };
+      })
+      .sort((a, b) => a.displayName.localeCompare(b.displayName, undefined, { sensitivity: "base" }) || a.admissionNumber.localeCompare(b.admissionNumber))
+      .map((item, idx) => ({ ...item, rollNumber: String(idx + 1) })),
   });
 }
 
-async function resolveCurrentStudentForSubject(subject) {
+export async function resolveCurrentStudentForSubject(subject) {
   const access = await StudentAccess.findOne({
     authSubject: subject,
     activatedAt: { $ne: null },

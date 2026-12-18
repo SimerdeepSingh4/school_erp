@@ -1,8 +1,10 @@
 import { createHash, randomBytes } from "node:crypto";
 import {
+  AcademicSession,
   AuditEvent,
   DepartmentActionLimit,
   GuardianLink,
+  SchoolClass,
   Section,
   StaffIdentity,
   Student,
@@ -82,7 +84,9 @@ export async function previewStudentImport(req, res) {
 export async function searchDirectory(req, res) {
   const schoolId = req.actor.schoolId;
   const studentFilter = { schoolId };
-  if (req.query?.q) {
+  if (req.query?.studentId) {
+    studentFilter.id = String(req.query.studentId).trim();
+  } else if (req.query?.q) {
     const q = String(req.query.q).trim();
     studentFilter.$or = [
       { fullName: { $regex: q, $options: "i" } },
@@ -108,18 +112,24 @@ export async function searchDirectory(req, res) {
     const enrolments = await StudentEnrolment.find(enrolmentFilter).lean();
     const studentIds = [...new Set(enrolments.map((e) => e.studentId))];
     if (studentIds.length === 0) {
-      return res.json({ items: [] });
+      return res.json({ students: [], items: [] });
     }
-    studentFilter.id = { $in: studentIds };
+    studentFilter.id = studentFilter.id
+      ? (studentIds.includes(studentFilter.id) ? studentFilter.id : "__none__")
+      : { $in: studentIds };
   }
 
-  const students = await Student.find(studentFilter).sort({ fullName: 1, id: 1 }).limit(100).lean();
+  const students = await Student.find(studentFilter).sort({ fullName: 1, id: 1 }).limit(500).lean();
   const ids = students.map((s) => s.id);
-  const enrolments = ids.length
-    ? await StudentEnrolment.find({ schoolId, studentId: { $in: ids } })
-        .sort({ enrolledAt: -1 })
-        .lean()
-    : [];
+  const [enrolments, placements, sessions, classes, sections] = ids.length
+    ? await Promise.all([
+        StudentEnrolment.find({ schoolId, studentId: { $in: ids } }).sort({ enrolledAt: -1 }).lean(),
+        StudentPlacement.find({ schoolId, studentId: { $in: ids } }).sort({ startsOn: -1, id: -1 }).lean(),
+        AcademicSession.find({ schoolId }).lean(),
+        SchoolClass.find({ schoolId }).lean(),
+        Section.find({ schoolId }).lean(),
+      ])
+    : [[], [], [], [], []];
 
   const enrolmentByStudent = new Map();
   for (const enr of enrolments) {
@@ -127,13 +137,69 @@ export async function searchDirectory(req, res) {
       enrolmentByStudent.set(enr.studentId, enr);
     }
   }
+  const placementByStudent = new Map();
+  for (const pl of placements) {
+    const current = placementByStudent.get(pl.studentId);
+    if (!current || (!pl.endsBefore && current.endsBefore)) {
+      placementByStudent.set(pl.studentId, pl);
+    }
+  }
+  const sessionById = new Map(sessions.map((s) => [s.id, s]));
+  const classById = new Map(classes.map((c) => [c.id, c]));
+  const sectionById = new Map(sections.map((s) => [s.id, s]));
 
-  res.json({
-    items: students.map((s) => ({
+  // Compute alphabetical roll numbers (1..N) per section
+  const activeSectionIds = [...new Set(students.map((s) => {
+    const pl = placementByStudent.get(s.id);
+    const enr = enrolmentByStudent.get(s.id);
+    return pl?.sectionId ?? enr?.sectionId ?? "";
+  }).filter(Boolean))];
+  const allSectionEnrolments = activeSectionIds.length
+    ? await StudentEnrolment.find({ schoolId, sectionId: { $in: activeSectionIds }, status: "active" }).lean()
+    : [];
+  const allSecStudentIds = [...new Set(allSectionEnrolments.map((e) => e.studentId))];
+  const allSecStudents = allSecStudentIds.length
+    ? await Student.find({ schoolId, id: { $in: allSecStudentIds } }).select({ _id: 0, id: 1, fullName: 1, admissionNumber: 1 }).lean()
+    : [];
+  const secStudentById = new Map(allSecStudents.map((s) => [s.id, s]));
+  const rollBySectionStudent = new Map();
+  for (const secId of activeSectionIds) {
+    const members = allSectionEnrolments
+      .filter((e) => e.sectionId === secId)
+      .map((e) => secStudentById.get(e.studentId))
+      .filter(Boolean)
+      .sort((a, b) => (a.fullName ?? "").localeCompare(b.fullName ?? "", undefined, { sensitivity: "base" }) || (a.admissionNumber ?? "").localeCompare(b.admissionNumber ?? ""));
+    members.forEach((m, idx) => {
+      rollBySectionStudent.set(`${secId}:${m.id}`, String(idx + 1));
+    });
+  }
+
+  const formatted = students.map((s) => {
+    const enr = enrolmentByStudent.get(s.id) ?? null;
+    const pl = placementByStudent.get(s.id) ?? null;
+    const sessionId = enr?.academicSessionId ?? "";
+    const classId = pl?.classId ?? enr?.classId ?? "";
+    const sectionId = pl?.sectionId ?? enr?.sectionId ?? "";
+    const status = s.status ?? enr?.status ?? "active";
+    return {
       ...s,
-      enrolment: enrolmentByStudent.get(s.id) ?? null,
-    })),
+      studentId: s.id,
+      name: s.fullName ?? s.name ?? "",
+      admissionNumber: s.admissionNumber ?? "",
+      rollNumber: sectionId ? (rollBySectionStudent.get(`${sectionId}:${s.id}`) ?? null) : null,
+      sessionId,
+      session: sessionById.get(sessionId)?.name ?? "",
+      classId,
+      class: classById.get(classId)?.name ?? "",
+      sectionId,
+      section: sectionById.get(sectionId)?.name ?? "",
+      placementId: pl?.id ?? null,
+      status,
+      enrolment: enr,
+    };
   });
+
+  res.json({ students: formatted, items: formatted });
 }
 
 export async function getPlacementHistory(req, res) {
@@ -253,7 +319,7 @@ export async function updatePlacement(req, res) {
         classId: targetClassId,
       },
       { $inc: { occupancyLockVersion: 1 } },
-      { session, new: true },
+      { session, returnDocument: "after" },
     ).lean();
 
     if (!targetSection) {
@@ -458,7 +524,11 @@ export async function getDatedRoster(req, res) {
       };
     })
     .filter(Boolean)
-    .sort((a, b) => a.fullName.localeCompare(b.fullName));
+    .sort((a, b) => a.fullName.localeCompare(b.fullName, undefined, { sensitivity: "base" }) || a.admissionNumber.localeCompare(b.admissionNumber))
+    .map((student, index) => ({
+      ...student,
+      rollNumber: String(index + 1),
+    }));
 
   res.json({ section, date, students: rosterStudents });
 }
@@ -490,7 +560,7 @@ export async function createStudentAccess(req, res) {
         authSubject: null,
       },
     },
-    { upsert: true, new: true, runValidators: true },
+    { upsert: true, returnDocument: "after", runValidators: true },
   ).lean();
 
   res.status(201).json({ access, invitationCode });
@@ -503,7 +573,7 @@ export async function revokeStudentAccess(req, res) {
   const access = await StudentAccess.findOneAndUpdate(
     { schoolId, studentId },
     { $set: { revokedAt: new Date(), invitationHash: null } },
-    { new: true },
+    { returnDocument: "after" },
   ).lean();
 
   if (!access) {
@@ -555,7 +625,7 @@ export async function createGuardianLink(req, res) {
         authSubject: null,
       },
     },
-    { upsert: true, new: true, runValidators: true },
+    { upsert: true, returnDocument: "after", runValidators: true },
   ).lean();
 
   res.status(201).json({ link, invitationCode });
@@ -568,7 +638,7 @@ export async function revokeGuardianLink(req, res) {
   const link = await GuardianLink.findOneAndUpdate(
     { id: linkId, schoolId },
     { $set: { revokedAt: new Date(), invitationHash: null } },
-    { new: true },
+    { returnDocument: "after" },
   ).lean();
 
   if (!link) {

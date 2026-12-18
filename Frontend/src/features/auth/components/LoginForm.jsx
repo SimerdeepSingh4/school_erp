@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button.jsx";
 
 import { isStudentPortal, requestPasswordReset } from "@/api/auth.api.js";
 import { useLoginForm } from "../hooks/useLoginForm.js";
+import { forgotPasswordSchema } from "../schemas/authSchemas.js";
 
 const bookEmblem = `${import.meta.env.BASE_URL}Antique%20gold%20open-book%20emblem.webp`;
 const inputClassName =
@@ -57,9 +58,14 @@ export function LoginForm({ onAuthenticated, message, initialRecovery = false })
     event.preventDefault();
     setResetError("");
     setResetStatus("");
+    const parsed = forgotPasswordSchema.safeParse({ email: resetEmail });
+    if (!parsed.success) {
+      setResetError(parsed.error.issues[0]?.message || "Enter a valid email address.");
+      return;
+    }
     setIsSendingReset(true);
     try {
-      await requestPasswordReset({ email: resetEmail.trim() });
+      await requestPasswordReset(parsed.data);
       setResetStatus("If an account exists for this email, a reset link will be sent.");
     } catch (error) {
       setResetError(error.message || "Could not complete the request. Please try again.");

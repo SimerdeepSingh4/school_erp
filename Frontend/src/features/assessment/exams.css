@@ -1,0 +1,40 @@
+.exam-fields label, .exam-fields legend {
+  display: grid;
+  min-width: 0;
+  max-width: 100%;
+  gap: 0.375rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.exam-fields legend { margin-bottom: .5rem; }
+.exam-fields input:not([type=checkbox]), .exam-fields select {
+  min-width: 0;
+  max-width: 100%;
+  height: 2.5rem;
+  border: 1px solid var(--input);
+  border-radius: var(--radius);
+  background: var(--card);
+  padding-inline: .625rem;
+  font-weight: 400;
+}
+.exam-fields :is(input,select):focus-visible { outline: 2px solid var(--ring); }
+.exam-fields .exam-check {
+  display: flex;
+  align-items: center;
+  padding: .625rem .75rem;
+  border-radius: var(--radius);
+  background: var(--muted);
+  cursor: pointer;
+}
+.exam-check input { width: 1rem; height: 1rem; accent-color: var(--primary); }
+.exam-check:has(:checked) { background: var(--accent); color: var(--accent-foreground); }
+@media (max-width: 640px) {
+  .exam-fields :is(button,select,input:not([type=checkbox])) { min-height: 44px; }
+  .exam-fields input, .exam-fields select { font-size: 16px; }
+}
+@media print {
+  body:has(.exam-print) *:has(.exam-print) { display: block; padding: 0; border: none; }
+  body:has(.exam-print) *:has(.exam-print) > :not(.exam-print):not(:has(.exam-print)) { display: none; }
+  .exam-print > article { break-after: page; }
+  .exam-print li { break-inside: avoid; }
+}

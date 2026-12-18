@@ -31,6 +31,18 @@ export function saveAdminTimetablePeriods(token, academicSessionId, periods, cla
   });
 }
 
+export function saveAdminTeacherDailyLimit(token, maxTeacherPeriodsPerDay) {
+  return apiRequest(`${root}/admin/teacher-limit`, {
+    token,
+    method: "PUT",
+    body: JSON.stringify({
+      maxTeacherPeriodsPerDay: maxTeacherPeriodsPerDay === "" || maxTeacherPeriodsPerDay == null
+        ? null
+        : Number(maxTeacherPeriodsPerDay),
+    }),
+  });
+}
+
 export function saveAdminWeeklyDraft(token, payload) {
   return apiRequest(`${root}/admin/weekly/draft`, { token, method: "PUT", body: JSON.stringify(payload) });
 }

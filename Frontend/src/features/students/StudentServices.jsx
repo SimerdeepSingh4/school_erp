@@ -244,8 +244,8 @@ function StudentDetails({ student, token, options, changed, revision, roles = []
           </StatusPill>
         </div>
         <dl className="mt-3 grid grid-cols-2 gap-3 text-sm">
-          <div><dt className="text-xs text-muted-foreground">Admission no.</dt><dd className="font-semibold tabular-nums">{student.admissionNumber}</dd></div>
-          <div><dt className="text-xs text-muted-foreground">Student ID</dt><dd className="font-semibold tabular-nums">#{student.studentId}</dd></div>
+          <div><dt className="text-xs text-muted-foreground">Enrollment no.</dt><dd className="font-semibold tabular-nums">{student.admissionNumber}</dd></div>
+          <div><dt className="text-xs text-muted-foreground">Roll no. (in class)</dt><dd className="font-semibold tabular-nums">{student.rollNumber || "—"}</dd></div>
           <div className="col-span-2"><dt className="text-xs text-muted-foreground">Placement</dt><dd className="font-semibold">{student.session} · {student.class} {student.section}</dd></div>
         </dl>
       </div>

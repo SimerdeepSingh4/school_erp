@@ -1,17 +1,23 @@
 import crypto from "node:crypto";
+import bcrypt from "bcrypt";
 import {
   AcademicSession,
   AdmissionApplication,
   AdmissionIntake,
+  AppUser,
   AuditEvent,
+  AuthCredential,
+  RoleGrant,
   School,
   SchoolClass,
   Section,
   Student,
+  StudentAccess,
   StudentEnrolment,
   StudentPlacement,
 } from "../models/index.js";
 import { nextId, withMongoTransaction } from "../config/db.js";
+import config from "../config/config.js";
 import { AppError } from "../middleware/requestContext.js";
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -501,6 +507,11 @@ export async function enrolApplication(req, res) {
   const startsOn = req.body?.startsOn
     ? assertDate(req.body.startsOn, "startsOn")
     : new Date().toISOString().slice(0, 10);
+  const customPortalEmail = req.body?.portalEmail ? String(req.body.portalEmail).trim().toLowerCase() : "";
+  const portalPassword = req.body?.portalPassword
+    ? String(req.body.portalPassword)
+    : `School@${crypto.randomBytes(3).toString("hex")}`;
+  const passwordHash = await bcrypt.hash(portalPassword, config.BCRYPT_COST);
 
   const result = await withMongoTransaction(async (session) => {
     const app = await AdmissionApplication.findOne({ id: applicationId, schoolId }, null, {
@@ -528,7 +539,7 @@ export async function enrolApplication(req, res) {
     const section = await Section.findOneAndUpdate(
       { id: sectionId, schoolId, academicSessionId, classId },
       { $inc: { occupancyLockVersion: 1 } },
-      { session, new: true },
+      { session, returnDocument: "after" },
     ).lean();
     if (!section) {
       throw new AppError(
@@ -657,6 +668,39 @@ export async function enrolApplication(req, res) {
     app.updatedAt = now;
     await app.save({ session });
 
+    const nameSlug = String(app.studentName || "student")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, ".")
+      .replace(/^\.+|\.+$/g, "") || "student";
+    let portalEmail = customPortalEmail || `${nameSlug}.${studentId}@school.com`;
+    const emailTaken = await AuthCredential.exists({ email: portalEmail }).session(session);
+    if (emailTaken) {
+      portalEmail = `${nameSlug}.${studentId}.${crypto.randomBytes(2).toString("hex")}@school.com`;
+    }
+    const authSubject = `student:${studentId}`;
+    const [credId, appUserId, grantId] = await Promise.all([
+      nextId("auth_credentials", session),
+      nextId("app_users", session),
+      nextId("role_grants", session),
+    ]);
+    await AuthCredential.create(
+      [{ id: credId, subject: authSubject, email: portalEmail, passwordHash, emailVerified: true, createdAt: now, updatedAt: now }],
+      { session },
+    );
+    await AppUser.create(
+      [{ id: appUserId, schoolId, neonAuthUserId: authSubject, email: portalEmail, fullName: app.studentName, isActive: true, createdAt: now, updatedAt: now }],
+      { session },
+    );
+    await RoleGrant.create(
+      [{ id: grantId, schoolId, appUserId, role: "student", createdAt: now }],
+      { session },
+    );
+    await StudentAccess.findOneAndUpdate(
+      { schoolId, studentId },
+      { $set: { email: portalEmail, authSubject, verifiedBy: req.actor.appUserId, activatedAt: now, revokedAt: null } },
+      { upsert: true, session },
+    );
+
     const auditId = await nextId("audit_events", session);
     await AuditEvent.create(
       [
@@ -675,6 +719,7 @@ export async function enrolApplication(req, res) {
             classId,
             sectionId,
             startsOn,
+            portalEmail,
           },
           createdAt: now,
         },
@@ -687,6 +732,10 @@ export async function enrolApplication(req, res) {
       student: student.toObject(),
       enrolment: enrolment.toObject(),
       placement: placement.toObject(),
+      portalCredentials: {
+        email: portalEmail,
+        password: portalPassword,
+      },
     };
   });
 
