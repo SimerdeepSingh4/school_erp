@@ -14,14 +14,20 @@ export function fetchAdminWeeklyTimetable(token, academicSessionId, sectionId, s
   return apiRequest(`${root}/admin/weekly?${params}`, { token, signal });
 }
 
-export function fetchAdminTimetablePeriods(token, academicSessionId, signal) {
+export function fetchAdminTimetablePeriods(token, academicSessionId, signal, classId = "") {
   const params = new URLSearchParams({ academicSessionId });
+  if (classId) params.set("classId", classId);
   return apiRequest(`${root}/admin/periods?${params}`, { token, signal });
 }
 
-export function saveAdminTimetablePeriods(token, academicSessionId, periods) {
+export function saveAdminTimetablePeriods(token, academicSessionId, periods, classTarget = "") {
+  const payload = Array.isArray(classTarget)
+    ? { academicSessionId, classIds: classTarget, periods }
+    : { academicSessionId, classId: classTarget || null, periods };
   return apiRequest(`${root}/admin/periods`, {
-    token, method: "PUT", body: JSON.stringify({ academicSessionId, periods }),
+    token,
+    method: "PUT",
+    body: JSON.stringify(payload),
   });
 }
 

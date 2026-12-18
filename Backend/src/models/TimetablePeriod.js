@@ -5,6 +5,7 @@ const timetablePeriodSchema = new mongoose.Schema(
     id: { type: String, required: true, unique: true },
     schoolId: { type: String, required: true },
     sessionId: { type: String, required: true },
+    classId: { type: String, default: null },
     name: { type: String, required: true, trim: true },
     sortOrder: { type: Number, required: true },
     startsAt: { type: String, required: true },
@@ -16,7 +17,7 @@ const timetablePeriodSchema = new mongoose.Schema(
   { collection: "timetable_periods", versionKey: false },
 );
 
-timetablePeriodSchema.index({ schoolId: 1, sessionId: 1, sortOrder: 1 }, { unique: true, partialFilterExpression: { isActive: true } });
+timetablePeriodSchema.index({ schoolId: 1, sessionId: 1, classId: 1, sortOrder: 1 }, { unique: true, partialFilterExpression: { isActive: true } });
 timetablePeriodSchema.index({ schoolId: 1, sessionId: 1, id: 1 }, { unique: true });
 
 export const TimetablePeriod = mongoose.models.TimetablePeriod || mongoose.model("TimetablePeriod", timetablePeriodSchema);

@@ -34,15 +34,16 @@ const pages = {
   students: { label:"Student directory", group:"students", roles:["principal","registrar"] },
   library: { label:"Library", group:"library", roles:["librarian"] },
   setup: { label: "School setup", group: "academics", roles: ["admin"] },
+  subjects: { label: "Subjects", group: "academics", roles: ["principal"] },
   "admin-attendance": { label: "Attendance management", group: "academics", roles: ["principal"] },
   "attendance-reports": { label: "Attendance reports", group: "academics", roles: ["admin", "principal"] },
   "attendance-links": { label: "Parent access", group: "people", roles: ["principal"] },
   teaching: { label: "My classes", group: "academics", roles: ["teacher"] },
   attendance: { label: "Attendance", group: "academics", roles: ["teacher"] },
   "academic-content": { label: "Homework & notices", group: "academics", roles: ["teacher", "student"] },
-  results: { label: "Results & marks", group: "academics", roles: ["admin", "principal", "teacher", "student"] },
+  results: { label: "Results & marks", group: "academics", roles: ["principal", "teacher", "student"] },
   timetable: { label: "My timetable", group: "academics", roles: ["teacher", "student"] },
-  "admin-timetable": { label: "Timetable & lessons", group: "academics", roles: ["admin", "principal"] },
+  "admin-timetable": { label: "Timetable & lessons", group: "academics", roles: ["principal"] },
   "portal-attendance": { label: "Attendance", group: "academics", roles: ["parent", "student"] },
   finance: { label: "Finance", group: "finance", roles: ["accounts"] },
   rooms: { label: "Labs & rooms", group: "campus", roles: ["admin"] },
@@ -93,7 +94,6 @@ function getSearchEntries(allowed, adminData, teacherData) {
   if (adminData) {
     entries.push(...[
       { id: "sessions", title: "Academic sessions", tab: "sessions" },
-      { id: "subjects", title: "Subjects and presets", tab: "subjects" },
       { id: "assignments", title: "Teacher assignments", tab: "assignments" },
     ].map(({ id, title, tab }) => ({ id, title, context: "School setup", destination: { page: "setup", tab } })));
     const classNames = new Map(adminData.classes.map((record) => [record.id, record.name]));
@@ -196,10 +196,11 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
     { id: "users", label: "Manage user roles", destination: { page: "users" } },
   ] : isPrincipal ? [
     { id: "admissions", label: "Admissions queue", destination: { page: "admin-admissions" } },
+    { id: "subjects", label: "Subjects", destination: { page: "subjects" } },
     { id: "attendance", label: "Attendance management", destination: { page: "admin-attendance" } },
     { id: "parent-access", label: "Parent access", destination: { page: "attendance-links" } },
     { id: "results", label: "Results & marks", destination: { page: "results" } },
-    { id: "timetable", label: "Timetable & lessons", destination: { page: "timetable" } },
+    { id: "timetable", label: "Timetable & lessons", destination: { page: "admin-timetable" } },
   ] : [];
   const schoolName = !school?.name || school.name === "School ERP Demo" ? "School ERP" : school.name;
   const adminLoading = <Panel>{admin.error ? <DataState kind="error" onRetry={admin.retry}>{admin.error}</DataState> : <DataState kind="loading">Loading school records…</DataState>}</Panel>;
@@ -207,12 +208,12 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
 
   if (page === "overview" || page === "operations") {
     content = admin.data ? <AdminOverview token={token} data={admin.data} schoolName={schoolName} session={session} operations={page === "operations"} onNavigate={navigate} /> : adminLoading;
-  } else if (page === "setup" || page === "rooms") {
+  } else if (page === "setup" || page === "rooms" || page === "subjects") {
     content = admin.data ? (
       <Suspense fallback={<Panel><DataState kind="loading">Loading school setup…</DataState></Panel>}>
         <SchoolSetupPage key={location.visit} token={token} schoolName={schoolName} data={admin.data} setData={admin.setData}
           sessionId={session?.id ?? ""} setSessionId={setRequestedSession} busy={setupBusy} setBusy={setSetupBusy}
-          initialTab={page === "rooms" ? "rooms" : location.tab} initialClassId={location.classId} create={location.create} campus={page === "rooms"} />
+          initialTab={page === "rooms" ? "rooms" : page === "subjects" ? "subjects" : location.tab} initialClassId={location.classId} create={location.create} campus={page === "rooms"} subjectsOnly={page === "subjects"} />
       </Suspense>
     ) : adminLoading;
   } else if (page === "staff") {
@@ -241,7 +242,7 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
       <Panel>{teacher.error ? <DataState kind="error" onRetry={teacher.retry}>{teacher.error}</DataState> : <DataState kind="loading">Loading assigned classes…</DataState>}</Panel>
     );
   } else if (page === "timetable" || page === "admin-timetable") {
-    if (isManager) content = admin.data ? <TimetablePage token={token} role={isPrincipal && !isAdmin ? "principal" : "admin"} data={admin.data} session={session} /> : adminLoading;
+    if (isPrincipal) content = admin.data ? <TimetablePage token={token} role="principal" data={admin.data} session={session} /> : adminLoading;
     else if (isTeacher) content = teacher.data ? <TimetablePage key={`${session?.id ?? ""}-${teacherTimetableSectionId}`} token={token} role="teacher" session={session} initialSectionId={teacherTimetableSectionId} /> : (
       <Panel>{teacher.error ? <DataState kind="error" onRetry={teacher.retry}>{teacher.error}</DataState> : <DataState kind="loading">Loading assigned classes…</DataState>}</Panel>
     );

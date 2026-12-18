@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Check, Copy, Eye, GripVertical, Plus, Save, Search, Trash2, X } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Clock, Copy, Eye, GripVertical, Plus, Save, Search, Trash2, X } from "lucide-react";
 import {
   fetchAdminTimetablePeriods,
   fetchAdminWeeklyTimetable,
@@ -55,6 +55,44 @@ function moveErrorForTarget(entries, entryId, dayOfWeek, periodId, periods, sect
   return timetableConflict(entries, { ...moving, dayOfWeek, periodId, startsAt: period.startsAt, endsAt: period.endsAt }, { ignoreId: entryId, sectionId })?.message ?? "";
 }
 
+function weekDatesForOffset(weekOffset = 0) {
+  const now = new Date();
+  const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  const jsDay = now.getDay();
+  const diffToMonday = jsDay === 0 ? -6 : 1 - jsDay;
+  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() + diffToMonday + weekOffset * 7);
+  const datesByDayId = new Map();
+  const fmt = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
+  for (let i = 0; i < 6; i += 1) {
+    const d = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i);
+    const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    datesByDayId.set(i + 1, { label: fmt.format(d), iso, isToday: iso === todayIso });
+  }
+  const sat = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 5);
+  const rangeLabel = `${fmt.format(monday)} – ${fmt.format(sat)}, ${sat.getFullYear()}`;
+  return { datesByDayId, rangeLabel };
+}
+
+function isBreakPeriod(period) {
+  const lower = String(period?.name ?? "").trim().toLowerCase();
+  return lower.includes("lunch") || lower.includes("break") || lower.includes("recess");
+}
+
+function parseTimeMinutes(hhmm) {
+  const match = String(hhmm ?? "").match(/^(\d{2}):(\d{2})$/);
+  if (!match) return null;
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  if (hours > 23 || minutes > 59) return null;
+  return hours * 60 + minutes;
+}
+
+function formatMinutesTime(totalMinutes) {
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
+}
+
 export function AdminWeeklyTimetableBuilder({ token, data, session, publishedEntries = [], onPublished, workflow = "admin", initialSectionId = "" }) {
   const sessionId = session?.id ?? "";
   const availableSections = (workflow === "teacher" ? data.classTeacherSections ?? [] : data.sections ?? [])
@@ -63,6 +101,30 @@ export function AdminWeeklyTimetableBuilder({ token, data, session, publishedEnt
   const [sectionId, setSectionId] = useState(initialSectionId && availableSections.some((section) => section.id === initialSectionId) ? initialSectionId : availableSections[0]?.id ?? "");
   const [periods, setPeriods] = useState([]);
   const [periodDrafts, setPeriodDrafts] = useState([]);
+  const [schoolStart, setSchoolStart] = useState("");
+  const [schoolEnd, setSchoolEnd] = useState("");
+  const [periodCount, setPeriodCount] = useState("");
+  const [periodMinutes, setPeriodMinutes] = useState("");
+  const [lunchAfter, setLunchAfter] = useState("0");
+  const [lunchMinutes, setLunchMinutes] = useState("");
+  const [bellEditorOpen, setBellEditorOpen] = useState(false);
+  const [bellScopeClassIds, setBellScopeClassIds] = useState([]);
+  const [bellInherited, setBellInherited] = useState(false);
+  const [bellPeriods, setBellPeriods] = useState([]);
+  const [weekOffset, setWeekOffset] = useState(0);
+  const primaryBellClassId = bellScopeClassIds[0] ?? "";
+  const weekDates = useMemo(() => weekDatesForOffset(weekOffset), [weekOffset]);
+
+  function syncSchoolEnd(nextStart, nextCount, nextDur, nextLunchAfter, nextLunchMin) {
+    const start = parseTimeMinutes(nextStart);
+    const count = Math.trunc(Number(nextCount));
+    const dur = Math.trunc(Number(nextDur));
+    const lunchPos = Math.trunc(Number(nextLunchAfter));
+    const lunchDur = lunchPos > 0 && lunchPos < count ? Math.trunc(Number(nextLunchMin)) : 0;
+    if (start == null || !Number.isFinite(count) || !Number.isFinite(dur) || count < 1 || dur < 1) return;
+    const total = start + count * dur + lunchDur;
+    if (total <= 23 * 60 + 59) setSchoolEnd(formatMinutesTime(total));
+  }
   const [entries, setEntries] = useState([]);
   const [search, setSearch] = useState("");
   const [targetSlot, setTargetSlot] = useState({ dayOfWeek: 1, periodId: "" });
@@ -101,7 +163,8 @@ export function AdminWeeklyTimetableBuilder({ token, data, session, publishedEnt
       className: entry.className ?? classNameById.get(entry.classId) ?? "",
       sectionName: entry.sectionName ?? sectionNameById.get(entry.sectionId) ?? "",
     }));
-  const completion = timetableCompletion(periods, entries.filter((entry) => entry.isActive !== false));
+  const teachingPeriods = periods.filter((period) => !isBreakPeriod(period));
+  const completion = timetableCompletion(teachingPeriods, entries.filter((entry) => entry.isActive !== false));
 
   useEffect(() => {
     if (!sessionId || !sectionId) return undefined;
@@ -112,7 +175,7 @@ export function AdminWeeklyTimetableBuilder({ token, data, session, publishedEnt
       setError("");
       const periodsRequest = workflow === "teacher"
         ? Promise.resolve({ periods: data.periods ?? [] })
-        : fetchAdminTimetablePeriods(token, sessionId, controller.signal);
+        : fetchAdminTimetablePeriods(token, sessionId, controller.signal, classId);
       const weeklyRequest = workflow === "teacher"
         ? fetchTeacherWeeklyTimetable(token, sessionId, sectionId, controller.signal)
         : fetchAdminWeeklyTimetable(token, sessionId, sectionId, controller.signal);
@@ -123,7 +186,6 @@ export function AdminWeeklyTimetableBuilder({ token, data, session, publishedEnt
       if (controller.signal.aborted) return;
       const nextPeriods = periodResult.periods ?? [];
       setPeriods(nextPeriods);
-      setPeriodDrafts(nextPeriods.map((period) => ({ ...period })));
       const initial = weekly.draft?.status === "draft" ? weekly.draft.entries : weekly.entries;
       setEntries((initial ?? []).map((entry) => ({ ...normalizeScheduleEntry(entry, nextPeriods, sectionId),
         className: selectedClassName, sectionName: selectedSectionName,
@@ -136,7 +198,7 @@ export function AdminWeeklyTimetableBuilder({ token, data, session, publishedEnt
       if (!controller.signal.aborted) { setError(failure.message); setLoading(false); }
     });
     return () => controller.abort();
-  }, [token, sessionId, sectionId, attempt, workflow, data.periods, selectedClassName, selectedSectionName]);
+  }, [token, sessionId, classId, sectionId, attempt, workflow, data.periods, selectedClassName, selectedSectionName]);
 
   const searchResults = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -245,16 +307,67 @@ export function AdminWeeklyTimetableBuilder({ token, data, session, publishedEnt
     setNotice("Assignment added to the weekly draft.");
   }
 
+  useEffect(() => {
+    if (workflow !== "admin" || !sessionId) return undefined;
+    const controller = new AbortController();
+    fetchAdminTimetablePeriods(token, sessionId, controller.signal, primaryBellClassId)
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        const next = result.periods ?? [];
+        setBellPeriods(next);
+        setBellInherited(Boolean(result.inherited));
+        setPeriodDrafts(next.map((period) => ({ ...period, id: result.inherited ? undefined : period.id })));
+        if (next.length > 0) {
+          const teaching = next.filter((period) => !isBreakPeriod(period));
+          const firstTeaching = teaching[0];
+          const firstDur = firstTeaching
+            ? (parseTimeMinutes(firstTeaching.endsAt) ?? 0) - (parseTimeMinutes(firstTeaching.startsAt) ?? 0)
+            : 0;
+          const breakIdx = next.findIndex((period) => isBreakPeriod(period));
+          const breakSlot = breakIdx >= 0 ? next[breakIdx] : null;
+          const breakDur = breakSlot
+            ? (parseTimeMinutes(breakSlot.endsAt) ?? 0) - (parseTimeMinutes(breakSlot.startsAt) ?? 0)
+            : 0;
+          const teachingBeforeBreak = breakIdx > 0 ? next.slice(0, breakIdx).filter((period) => !isBreakPeriod(period)).length : 0;
+          setSchoolStart(next[0].startsAt ?? "");
+          setSchoolEnd(next[next.length - 1].endsAt ?? "");
+          setPeriodCount(teaching.length ? String(teaching.length) : "");
+          setPeriodMinutes(firstDur > 0 ? String(firstDur) : "");
+          setLunchAfter(teachingBeforeBreak > 0 ? String(teachingBeforeBreak) : "0");
+          setLunchMinutes(breakDur > 0 ? String(breakDur) : "");
+        }
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [workflow, token, sessionId, primaryBellClassId]);
+
   function savePeriodConfiguration(event) {
     event.preventDefault();
     if (dirty) { setError("Save or publish the timetable draft before changing period timings."); return; }
     setSaving(true); setError(""); setNotice("");
-    saveAdminTimetablePeriods(token, sessionId, periodDrafts.map((period, index) => ({
-      ...period, sortOrder: index + 1,
-    }))).then((result) => {
-      setPeriods(result.periods);
+    const multiTarget = bellScopeClassIds.length > 1;
+    saveAdminTimetablePeriods(
+      token,
+      sessionId,
+      periodDrafts.map((period, index) => ({
+        ...period,
+        id: bellInherited || multiTarget ? undefined : period.id,
+        sortOrder: index + 1,
+      })),
+      bellScopeClassIds.length ? bellScopeClassIds : "",
+    ).then((result) => {
+      setBellPeriods(result.periods);
+      setBellInherited(false);
       setPeriodDrafts(result.periods.map((period) => ({ ...period })));
-      setNotice("School period timings saved.");
+      if (!bellScopeClassIds.length || bellScopeClassIds.includes(classId)) {
+        setPeriods(result.periods);
+      }
+      const targetName = bellScopeClassIds.length === 0
+        ? "school-wide default"
+        : bellScopeClassIds.length === 1
+          ? classNameById.get(bellScopeClassIds[0]) ?? "selected class"
+          : `${bellScopeClassIds.length} classes`;
+      setNotice(`Period timings saved for ${targetName}.`);
       setAttempt((value) => value + 1);
     }).catch((failure) => setError(failure.message)).finally(() => setSaving(false));
   }
@@ -312,6 +425,22 @@ export function AdminWeeklyTimetableBuilder({ token, data, session, publishedEnt
     setDirty(true); setDraftSaved(false); setNotice(`${timetableWeekdays[copySourceDay - 1].name} copied to ${timetableWeekdays[copyTargetDay - 1].name}. Save Draft to persist.`);
   }
 
+  function copyMondayToWeek() {
+    const mondayEntries = entries.filter((entry) => entry.dayOfWeek === 1 && entry.isActive !== false);
+    if (!mondayEntries.length) {
+      setError("Assign at least one period on Monday first.");
+      return;
+    }
+    if (entries.some((entry) => entry.dayOfWeek > 1) &&
+        !window.confirm("Replace Tuesday–Saturday in this draft with Monday's schedule?")) return;
+    let next = [...entries];
+    for (let day = 2; day <= 6; day += 1) {
+      next = copyTimetableDay(next, 1, day, makeLocalId);
+    }
+    setEntries(next); setDirty(true); setDraftSaved(false);
+    setNotice("Monday copied across Tuesday–Saturday. Click Save Draft or Publish.");
+  }
+
   function copyWeekToCurrentSection() {
     if (entries.length && !window.confirm("Replace the full current weekly draft with the selected section's published timetable?")) return;
     const source = publishedEntries.filter((entry) => entry.sessionId === sessionId && entry.sectionId === copySourceSection && entry.isActive !== false)
@@ -324,20 +453,214 @@ export function AdminWeeklyTimetableBuilder({ token, data, session, publishedEnt
     setNotice(`Full week copied into ${selectedSection?.className ?? "this class"} ${selectedSection?.name ?? "section"}. Save Draft to validate and persist it.`);
   }
 
+  const showBellEditor = bellEditorOpen || !periods.length;
   const completionText = `${completion.assigned}/${completion.total} periods filled · ${completion.free} FREE`;
 
   return <div className="space-y-4">
-    <Panel title="Weekly timetable builder" description="Drag a teacher into a free period or use Assign for keyboard access. Drafts stay private until published." action={
+    {workflow === "admin" && (
+      <Panel
+        title="School bell schedule"
+        description={
+          periods.length
+            ? `${periods.length} slots configured (${periods[0]?.startsAt ?? ""}–${periods[periods.length - 1]?.endsAt ?? ""}) for ${session?.name ?? "this session"}.`
+            : `Set school start, end, period length, and lunch break for ${session?.name ?? "this session"}.`
+        }
+        action={
+          periods.length > 0 && (
+            <Button type="button" size="sm" variant="outline" onClick={() => setBellEditorOpen((open) => !open)}>
+              <Clock size={14} aria-hidden="true" /> {showBellEditor ? "Hide bell setup" : "Edit bell schedule"}
+            </Button>
+          )
+        }
+      >
+        {showBellEditor && (
+          <>
+            <div className="border-b border-border bg-muted/35 p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="flex items-center gap-1.5 text-sm font-semibold text-foreground"><Clock size={15} className="text-primary" aria-hidden="true" /> Quick bell schedule generator</p>
+                  <p className="text-xs text-muted-foreground">Keep School-wide default selected, or multi-select classes (e.g. LKG + UKG) to set their shared timings together.</p>
+                </div>
+                {bellScopeClassIds.length > 0 && (
+                  <span className="rounded-md border border-border bg-card px-2 py-1 text-[11px] font-medium text-muted-foreground">
+                    {bellScopeClassIds.length === 1
+                      ? (bellInherited ? "Inheriting default · Save to customize" : `Custom for ${classNameById.get(bellScopeClassIds[0]) ?? "class"}`)
+                      : `Applying to ${bellScopeClassIds.length} classes`}
+                  </span>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Select classes for bell timings">
+                <button
+                  type="button"
+                  onClick={() => setBellScopeClassIds([])}
+                  className={`rounded-full border px-2.5 py-1 text-xs font-semibold transition-colors ${
+                    bellScopeClassIds.length === 0
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : "border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground"
+                  }`}
+                >
+                  School-wide default
+                </button>
+                {(data.classes ?? []).map((item) => {
+                  const selected = bellScopeClassIds.includes(item.id);
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() =>
+                        setBellScopeClassIds((current) =>
+                          current.includes(item.id)
+                            ? current.filter((id) => id !== item.id)
+                            : [...current, item.id],
+                        )
+                      }
+                      className={`rounded-full border px-2.5 py-1 text-xs font-semibold transition-colors ${
+                        selected
+                          ? "border-primary bg-primary text-primary-foreground"
+                          : "border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground"
+                      }`}
+                    >
+                      {item.name}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-7 items-end">
+                <label className="grid gap-1 text-xs font-semibold">School starts<input className={fieldClass} type="time" value={schoolStart} onChange={(event) => {
+                  const next = event.target.value;
+                  setSchoolStart(next);
+                  syncSchoolEnd(next, periodCount, periodMinutes, lunchAfter, lunchMinutes);
+                }} /></label>
+                <label className="grid gap-1 text-xs font-semibold">School ends<input className={fieldClass} type="time" value={schoolEnd} onChange={(event) => {
+                  const next = event.target.value;
+                  setSchoolEnd(next);
+                  const start = parseTimeMinutes(schoolStart);
+                  const end = parseTimeMinutes(next);
+                  const dur = Math.trunc(Number(periodMinutes));
+                  const lunchDur = Number(lunchAfter) > 0 ? Math.trunc(Number(lunchMinutes)) : 0;
+                  if (start != null && end != null && end > start && dur >= 5) {
+                    const fit = Math.min(15, Math.max(1, Math.floor((end - start - lunchDur) / dur)));
+                    setPeriodCount(String(fit));
+                  }
+                }} /></label>
+                <label className="grid gap-1 text-xs font-semibold">Total periods<input className={fieldClass} type="number" min={1} max={15} placeholder="e.g. 8" value={periodCount} onChange={(event) => {
+                  const next = event.target.value;
+                  setPeriodCount(next);
+                  syncSchoolEnd(schoolStart, next, periodMinutes, lunchAfter, lunchMinutes);
+                }} /></label>
+                <label className="grid gap-1 text-xs font-semibold">Period length (min)<input className={fieldClass} type="number" min={5} max={180} step={5} placeholder="e.g. 40" value={periodMinutes} onChange={(event) => {
+                  const next = event.target.value;
+                  setPeriodMinutes(next);
+                  syncSchoolEnd(schoolStart, periodCount, next, lunchAfter, lunchMinutes);
+                }} /></label>
+                <label className="grid gap-1 text-xs font-semibold">Lunch after period<SelectField value={lunchAfter} onChange={(event) => {
+                  const next = event.target.value;
+                  setLunchAfter(next);
+                  syncSchoolEnd(schoolStart, periodCount, periodMinutes, next, lunchMinutes);
+                }}><option value="0">No lunch break</option>{Array.from({ length: Math.max(0, Number(periodCount || 0) - 1) }, (_, idx) => idx + 1).map((num) => <option key={num} value={String(num)}>After Period {num}</option>)}</SelectField></label>
+                <label className="grid gap-1 text-xs font-semibold">Lunch (min)<input className={fieldClass} type="number" min={5} max={120} step={5} placeholder="e.g. 30" disabled={lunchAfter === "0"} value={lunchMinutes} onChange={(event) => {
+                  const next = event.target.value;
+                  setLunchMinutes(next);
+                  syncSchoolEnd(schoolStart, periodCount, periodMinutes, lunchAfter, next);
+                }} /></label>
+                <Button type="button" variant="outline" onClick={() => {
+                  setError("");
+                  const start = parseTimeMinutes(schoolStart);
+                  const count = Math.trunc(Number(periodCount));
+                  const dur = Math.trunc(Number(periodMinutes));
+                  const lunchPos = Math.trunc(Number(lunchAfter));
+                  const lunchDur = lunchPos > 0 ? Math.trunc(Number(lunchMinutes)) : 0;
+                  if (start == null) { setError("Choose a valid school start time."); return; }
+                  if (!Number.isInteger(count) || count < 1 || count > 15) { setError("Enter between 1 and 15 periods."); return; }
+                  if (!Number.isInteger(dur) || dur < 5 || dur > 180) { setError("Period length must be between 5 and 180 minutes."); return; }
+                  if (lunchPos > 0 && (!Number.isInteger(lunchDur) || lunchDur < 5 || lunchDur > 120)) { setError("Lunch duration must be between 5 and 120 minutes."); return; }
+                  const existingByName = new Map(bellPeriods.map((item) => [String(item.name ?? "").trim().toLowerCase(), bellInherited ? undefined : item.id]));
+                  let cursor = start;
+                  const generated = [];
+                  for (let i = 1; i <= count; i += 1) {
+                    const pName = `Period ${i}`;
+                    const startsAt = formatMinutesTime(cursor);
+                    cursor += dur;
+                    const endsAt = formatMinutesTime(cursor);
+                    if (cursor > 23 * 60 + 59) { setError("Schedule extends past 23:59. Reduce periods or duration."); return; }
+                    generated.push({ clientId: makeLocalId(), id: existingByName.get(pName.toLowerCase()), name: pName, sortOrder: generated.length + 1, startsAt, endsAt });
+                    if (lunchPos === i && i < count) {
+                      const lName = "Lunch Break";
+                      const lStart = formatMinutesTime(cursor);
+                      cursor += lunchDur;
+                      const lEnd = formatMinutesTime(cursor);
+                      if (cursor > 23 * 60 + 59) { setError("Schedule extends past 23:59. Reduce periods or duration."); return; }
+                      generated.push({ clientId: makeLocalId(), id: existingByName.get(lName.toLowerCase()), name: lName, sortOrder: generated.length + 1, startsAt: lStart, endsAt: lEnd });
+                    }
+                  }
+                  setPeriodDrafts(generated);
+                  setNotice(`Generated ${generated.length} schedule slots. Click Save period timings to apply.`);
+                }}>Generate schedule</Button>
+              </div>
+            </div>
+            <form className="space-y-3 p-4" onSubmit={savePeriodConfiguration}>
+              {periodDrafts.length > 0 ? (
+                <div className="flex flex-wrap gap-2" aria-label="Generated period schedule">
+                  {periodDrafts.map((period, index) => (
+                    <div
+                      key={period.id ?? period.clientId}
+                      className={`inline-flex items-center gap-1.5 rounded-lg border py-1 pr-1.5 pl-3 text-xs ${
+                        isBreakPeriod(period)
+                          ? "border-warning/40 bg-warning-surface text-foreground"
+                          : "border-border bg-card text-foreground"
+                      }`}
+                    >
+                      <span className="font-semibold">{period.name}</span>
+                      <span className="text-muted-foreground tabular-nums">
+                        {period.startsAt || "--:--"}–{period.endsAt || "--:--"}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label={`Delete ${period.name}`}
+                        onClick={() => setPeriodDrafts((current) => current.filter((_, row) => row !== index))}
+                        className="rounded p-0.5 text-muted-foreground hover:bg-destructive/15 hover:text-destructive focus-visible:outline-2 focus-visible:outline-ring"
+                      >
+                        <X size={13} aria-hidden="true" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-muted-foreground">
+                  Use the generator above to build your school’s daily bell schedule.
+                </p>
+              )}
+              <div className="flex flex-wrap gap-2 pt-1">
+                <Button type="submit" disabled={saving || dirty || (!periodDrafts.length && !periods.length)}>
+                  {saving ? "Saving…" : "Save period timings"}
+                </Button>
+                {dirty && (
+                  <span className="self-center text-xs text-muted-foreground">
+                    Save or publish the timetable draft first.
+                  </span>
+                )}
+              </div>
+            </form>
+          </>
+        )}
+      </Panel>
+    )}
+
+    <Panel title="Weekly timetable builder" description="Click any free slot or drag a teacher card to assign a lesson. Use Copy Monday to fill the whole week fast." action={
       <div className="flex flex-wrap items-center gap-2">
-        <span className="rounded-full bg-muted px-3 py-1 text-sm font-semibold" aria-live="polite">{completion.percentage}% complete · {completionText}</span>
-        <Button type="button" variant="outline" onClick={() => setPreview(true)} disabled={!periods.length}><Eye size={15} />Preview entire week</Button>
-        <Button type="button" variant="outline" disabled={saving || !dirty} onClick={saveDraft}><Save size={15} />Save Draft</Button>
-        <Button type="button" disabled={saving || (!dirty && !draftSaved)} onClick={publishWeek}><Check size={15} />Publish</Button>
+        <span className="rounded-full bg-muted px-3 py-1 text-xs font-semibold sm:text-sm" aria-live="polite">{completion.percentage}% complete · {completionText}</span>
+        <Button type="button" variant="outline" size="sm" onClick={copyMondayToWeek} disabled={!periods.length || !entries.some((e) => e.dayOfWeek === 1)}>
+          <Copy size={14} aria-hidden="true" /> Copy Mon → Tue–Sat
+        </Button>
+        <Button type="button" variant="outline" size="sm" onClick={() => setPreview(true)} disabled={!periods.length}><Eye size={14} />Preview week</Button>
+        <Button type="button" variant="outline" size="sm" disabled={saving || !dirty} onClick={saveDraft}><Save size={14} />Save Draft</Button>
+        <Button type="button" size="sm" disabled={saving || (!dirty && !draftSaved)} onClick={publishWeek}><Check size={14} />Publish</Button>
       </div>
     }>
       {error && <p role="alert" className="mx-4 mt-4 rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
       {notice && <p role="status" className="mx-4 mt-4 rounded-md bg-success-surface p-3 text-sm text-success-foreground">{notice}</p>}
-      <div className="grid gap-3 p-4 md:grid-cols-3">
+      <div className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4">
         <label className="grid gap-1 text-sm font-semibold">Class
           <SelectField value={classId} onChange={(event) => {
             if (dirty) { setError("Save or publish this timetable draft before switching classes."); return; }
@@ -358,18 +681,16 @@ export function AdminWeeklyTimetableBuilder({ token, data, session, publishedEnt
             {sectionsForClass.map((section) => <option key={section.id} value={section.id}>{section.name}</option>)}
           </SelectField>
         </label>
-        <div className="grid grid-cols-2 gap-2">
-          <label className="grid gap-1 text-sm font-semibold">Keyboard target day
-            <SelectField value={targetSlot.dayOfWeek} onChange={(event) => setTargetSlot((current) => ({ ...current, dayOfWeek: Number(event.target.value) }))}>
-              {timetableWeekdays.map((day) => <option key={day.id} value={day.id}>{day.name}</option>)}
-            </SelectField>
-          </label>
-          <label className="grid gap-1 text-sm font-semibold">Keyboard target period
-            <SelectField value={targetSlot.periodId} onChange={(event) => setTargetSlot((current) => ({ ...current, periodId: event.target.value }))}>
-              <option value="">Choose period</option>{periods.map((period) => <option key={period.id} value={period.id}>{period.name} · {period.startsAt}–{period.endsAt}</option>)}
-            </SelectField>
-          </label>
-        </div>
+        <label className="grid gap-1 text-sm font-semibold">Quick-assign day
+          <SelectField value={targetSlot.dayOfWeek} onChange={(event) => setTargetSlot((current) => ({ ...current, dayOfWeek: Number(event.target.value) }))}>
+            {timetableWeekdays.map((day) => <option key={day.id} value={day.id}>{day.name}</option>)}
+          </SelectField>
+        </label>
+        <label className="grid gap-1 text-sm font-semibold">Quick-assign period
+          <SelectField value={targetSlot.periodId} onChange={(event) => setTargetSlot((current) => ({ ...current, periodId: event.target.value }))}>
+            <option value="">Choose period</option>{teachingPeriods.map((period) => <option key={period.id} value={period.id}>{period.name} · {period.startsAt}–{period.endsAt}</option>)}
+          </SelectField>
+        </label>
       </div>
 
       <div className="grid gap-4 border-t border-border p-4 xl:grid-cols-[17rem_minmax(0,1fr)]">
@@ -412,11 +733,44 @@ export function AdminWeeklyTimetableBuilder({ token, data, session, publishedEnt
             <p className="font-semibold">Configure the school period timings to start.</p>
             <p className="mt-1 text-sm text-muted-foreground">Enter the actual bell times your school uses. The weekly grid will use these period slots.</p>
           </div> : loading ? <DataState kind="loading">Loading the weekly timetable…</DataState> : (
-            <div className="min-w-[56rem]">
+            <div className="min-w-[56rem] space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/35 px-3 py-2 text-xs">
+                <span className="font-medium text-muted-foreground">
+                  <strong className="text-foreground">Fixed weekly schedule</strong> · Repeats every week for {session?.name ?? "this session"} until updated
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <Button type="button" size="xs" variant="outline" aria-label="Previous week" onClick={() => setWeekOffset((v) => v - 1)}>
+                    <ChevronLeft size={14} aria-hidden="true" />
+                  </Button>
+                  <button
+                    type="button"
+                    onClick={() => setWeekOffset(0)}
+                    className="rounded-md border border-border bg-card px-2.5 py-1 text-xs font-semibold text-foreground hover:bg-muted"
+                  >
+                    {weekOffset === 0 ? `This week · ${weekDates.rangeLabel}` : weekDates.rangeLabel}
+                  </button>
+                  <Button type="button" size="xs" variant="outline" aria-label="Next week" onClick={() => setWeekOffset((v) => v + 1)}>
+                    <ChevronRight size={14} aria-hidden="true" />
+                  </Button>
+                </div>
+              </div>
               <div className="grid grid-cols-[8rem_repeat(6,minmax(7rem,1fr))] gap-2">
                 <div className="p-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Period</div>
-                {timetableWeekdays.map((day) => <div key={day.id} className="p-2 text-sm font-bold">{day.name}</div>)}
-                {periods.map((period) => <div key={period.id} className="contents">
+                {timetableWeekdays.map((day) => {
+                  const info = weekDates.datesByDayId.get(day.id);
+                  return (
+                    <div key={day.id} className={`rounded-md p-2 text-sm font-bold ${info?.isToday ? "bg-accent text-accent-foreground" : ""}`}>
+                      <div>{day.name}</div>
+                      {info && <div className="text-xs font-normal text-muted-foreground">{info.label}{info.isToday ? " · Today" : ""}</div>}
+                    </div>
+                  );
+                })}
+                {periods.map((period) => isBreakPeriod(period) ? (
+                  <div key={period.id} className="col-span-full flex items-center justify-between rounded-lg border border-warning/40 bg-warning-surface px-4 py-2 text-xs font-semibold text-foreground">
+                    <span>{period.name}</span>
+                    <span className="text-muted-foreground tabular-nums">{period.startsAt}–{period.endsAt} · Break across all days</span>
+                  </div>
+                ) : <div key={period.id} className="contents">
                   <div className="rounded-md bg-muted p-2 text-xs"><p className="font-bold">{period.name}</p><p>{period.startsAt}–{period.endsAt}</p></div>
                   {timetableWeekdays.map((day) => {
                     const entry = entries.find((item) => item.dayOfWeek === day.id && periodForEntry(item, periods)?.id === period.id && item.isActive !== false);
@@ -433,14 +787,14 @@ export function AdminWeeklyTimetableBuilder({ token, data, session, publishedEnt
                         event.dataTransfer.effectAllowed = "move";
                       }} className="h-full rounded-md border border-primary/30 bg-card p-2 shadow-sm">
                         <div className="flex items-start justify-between gap-1"><p className="text-sm font-bold">{subject?.name ?? entry.subjectName ?? "Subject"}</p><GripVertical size={14} className="shrink-0 text-muted-foreground" aria-hidden="true" /></div>
-                        <p className="mt-1 text-xs">{teacher?.fullName ?? entry.teacherName ?? "Teacher"}</p>
+                        <p className="mt-1 text-xs">{teacher?.fullName ?? teacher?.name ?? entry.teacherName ?? "Teacher"}</p>
                         {room && <p className="text-xs text-muted-foreground">{room.name}</p>}
                         {(entry.isDraft || draftSaved) && <p className="mt-1 text-[10px] font-bold uppercase text-warning-foreground">Draft</p>}
                         <div className="mt-2 flex gap-1"><Button type="button" size="sm" variant="outline" className="h-8 flex-1 px-2" onClick={() => openAssignment({ dayOfWeek: day.id, periodId: period.id, entryId: entry.id })}>Move</Button><Button type="button" size="sm" variant="outline" className="h-8 px-2" aria-label={`Remove ${subject?.name ?? "lesson"} from ${day.name} ${period.name}`} onClick={() => removeEntry(entry.id)}><Trash2 size={14} /></Button></div>
-                      </article> : <div className="flex h-full min-h-28 flex-col items-center justify-center gap-2 rounded-md border border-dashed border-border/80 bg-muted/20 p-2 text-center">
+                      </article> : <button type="button" onClick={() => openAssignment({ dayOfWeek: day.id, periodId: period.id, teacherId: "" })} className="flex h-full min-h-28 w-full flex-col items-center justify-center gap-1.5 rounded-md border border-dashed border-border/80 bg-muted/20 p-2 text-center transition-colors hover:border-primary/50 hover:bg-accent/50 focus-visible:outline-2 focus-visible:outline-ring">
                         <span className="text-xs font-bold tracking-wide text-muted-foreground">FREE</span>
-                        <Button type="button" size="sm" variant="outline" className="h-8" onClick={() => openAssignment({ dayOfWeek: day.id, periodId: period.id, teacherId: "" })}><Plus size={13} />Assign</Button>
-                      </div>}
+                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-primary"><Plus size={13} aria-hidden="true" /> Assign</span>
+                      </button>}
                     </div>;
                   })}
                 </div>)}
@@ -469,18 +823,6 @@ export function AdminWeeklyTimetableBuilder({ token, data, session, publishedEnt
         </Panel>
       </div>
     </Panel>
-
-    {workflow === "admin" && <Panel title="Configure school periods" description={`Set the actual bell times for ${session?.name ?? "this session"}. Period times are shared across its weekly grid.`}>
-      <form className="space-y-2 p-4" onSubmit={savePeriodConfiguration}>
-        {periodDrafts.map((period, index) => <div className="grid grid-cols-[minmax(7rem,1fr)_minmax(7rem,1fr)_minmax(7rem,1fr)_2.5rem] items-end gap-2" key={period.id ?? period.clientId}>
-          <label className="grid gap-1 text-xs font-semibold">Period name<input className={fieldClass} required maxLength={40} value={period.name} onChange={(event) => setPeriodDrafts((current) => current.map((item, row) => row === index ? { ...item, name: event.target.value } : item))} /></label>
-          <label className="grid gap-1 text-xs font-semibold">Starts<input className={fieldClass} type="time" required value={period.startsAt} onChange={(event) => setPeriodDrafts((current) => current.map((item, row) => row === index ? { ...item, startsAt: event.target.value } : item))} /></label>
-          <label className="grid gap-1 text-xs font-semibold">Ends<input className={fieldClass} type="time" required value={period.endsAt} onChange={(event) => setPeriodDrafts((current) => current.map((item, row) => row === index ? { ...item, endsAt: event.target.value } : item))} /></label>
-          <Button type="button" variant="outline" size="icon" aria-label={`Remove ${period.name}`} onClick={() => setPeriodDrafts((current) => current.filter((_, row) => row !== index))}><X size={15} /></Button>
-        </div>)}
-        <div className="flex flex-wrap gap-2 pt-2"><Button type="button" variant="outline" disabled={periodDrafts.length >= 16} onClick={() => setPeriodDrafts((current) => [...current, { clientId: makeLocalId(), name: `Period ${current.length + 1}`, sortOrder: current.length + 1, startsAt: "", endsAt: "" }])}><Plus size={15} />Add period</Button><Button type="submit" disabled={saving || dirty}>{saving ? "Saving…" : "Save period timings"}</Button>{dirty && <span className="self-center text-xs text-muted-foreground">Save or publish the timetable draft first.</span>}</div>
-      </form>
-    </Panel>}
 
     {dialog && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) setDialog(null); }}>
       <section role="dialog" aria-modal="true" aria-labelledby="timetable-assignment-title" className="w-full max-w-lg space-y-4 rounded-xl border border-border bg-background p-5 shadow-xl">

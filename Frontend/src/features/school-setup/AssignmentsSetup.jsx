@@ -26,6 +26,8 @@ export function AssignmentsSetup({
   onOpenStaffTab,
 }) {
   const [selectedSectionId, setSelectedSectionId] = useState("");
+  const [selectedSubjectId, setSelectedSubjectId] = useState("");
+  const [alsoMakeClassTeacher, setAlsoMakeClassTeacher] = useState(false);
   const [query, setQuery] = useState("");
   const [scopeFilter, setScopeFilter] = useState("all");
   const [formError, setFormError] = useState("");
@@ -35,9 +37,19 @@ export function AssignmentsSetup({
     (person) => person.isActive && person.isAccountActive && person.roles.includes("teacher"),
   );
   const classNameMap = new Map(classes.map((item) => [item.id, item.name]));
+  const classOrderMap = new Map(classes.map((item, index) => [item.id, index]));
   const subjectNameMap = new Map(subjects.map((item) => [item.id, item.name]));
   const staffNameMap = new Map(staff.map((item) => [item.id, item.name]));
-  const sectionMap = new Map(sections.map((item) => [item.id, item]));
+  const orderedSections = [...sections].sort((a, b) => {
+    const orderA = classOrderMap.get(a.classId) ?? Number.MAX_SAFE_INTEGER;
+    const orderB = classOrderMap.get(b.classId) ?? Number.MAX_SAFE_INTEGER;
+    if (orderA !== orderB) return orderA - orderB;
+    const secOrderA = a.sortOrder ?? Number.MAX_SAFE_INTEGER;
+    const secOrderB = b.sortOrder ?? Number.MAX_SAFE_INTEGER;
+    if (secOrderA !== secOrderB) return secOrderA - secOrderB;
+    return String(a.name ?? "").localeCompare(String(b.name ?? ""), undefined, { numeric: true, sensitivity: "base" });
+  });
+  const sectionMap = new Map(orderedSections.map((item) => [item.id, item]));
 
   const sectionLabel = (section) =>
     section ? `${classNameMap.get(section.classId) || "Class"} · ${section.name}` : "Section";
@@ -60,18 +72,32 @@ export function AssignmentsSetup({
     allottedSubjectIds.length > 0 ? allottedSubjectIds : subjects.map((item) => item.id);
 
   const search = query.trim().toLowerCase();
-  const visibleAssignments = sessionAssignments.filter((item) => {
-    const section = sectionMap.get(item.sectionId);
-    const sLabel = sectionLabel(section).toLowerCase();
-    const tName = (staffNameMap.get(item.staffId) ?? "").toLowerCase();
-    const subName = (subjectNameMap.get(item.subjectId) ?? "section teacher").toLowerCase();
-    const matchesQuery =
-      !search || sLabel.includes(search) || tName.includes(search) || subName.includes(search);
-    const matchesScope =
-      scopeFilter === "all" ||
-      (scopeFilter === "section" ? !item.subjectId : Boolean(item.subjectId));
-    return matchesQuery && matchesScope;
-  });
+  const visibleAssignments = sessionAssignments
+    .filter((item) => {
+      const section = sectionMap.get(item.sectionId);
+      const sLabel = sectionLabel(section).toLowerCase();
+      const tName = (staffNameMap.get(item.staffId) ?? "").toLowerCase();
+      const subName = (subjectNameMap.get(item.subjectId) ?? "section teacher").toLowerCase();
+      const matchesQuery =
+        !search || sLabel.includes(search) || tName.includes(search) || subName.includes(search);
+      const matchesScope =
+        scopeFilter === "all" ||
+        (scopeFilter === "section" ? !item.subjectId : Boolean(item.subjectId));
+      return matchesQuery && matchesScope;
+    })
+    .sort((a, b) => {
+      const secA = sectionMap.get(a.sectionId);
+      const secB = sectionMap.get(b.sectionId);
+      const classCmp = (classOrderMap.get(secA?.classId) ?? Number.MAX_SAFE_INTEGER) - (classOrderMap.get(secB?.classId) ?? Number.MAX_SAFE_INTEGER);
+      if (classCmp !== 0) return classCmp;
+      const secCmp = String(secA?.name ?? "").localeCompare(String(secB?.name ?? ""), undefined, { numeric: true, sensitivity: "base" });
+      if (secCmp !== 0) return secCmp;
+      if (!a.subjectId && b.subjectId) return -1;
+      if (a.subjectId && !b.subjectId) return 1;
+      const subCmp = String(subjectNameMap.get(a.subjectId) ?? "").localeCompare(String(subjectNameMap.get(b.subjectId) ?? ""));
+      if (subCmp !== 0) return subCmp;
+      return String(staffNameMap.get(a.staffId) ?? "").localeCompare(String(staffNameMap.get(b.staffId) ?? ""));
+    });
 
   async function handleAssign(event) {
     event.preventDefault();
@@ -107,6 +133,7 @@ export function AssignmentsSetup({
       classId: section.classId,
       staffIdentityId: staffId,
       subjectId: subjectId || null,
+      alsoMakeClassTeacher: Boolean(subjectId && alsoMakeClassTeacher),
       startsOn:formData.get("startsOn"),endsOn:formData.get("endsOn"),
     });
     if (err) {
@@ -115,6 +142,8 @@ export function AssignmentsSetup({
     }
     form.reset();
     setSelectedSectionId("");
+    setSelectedSubjectId("");
+    setAlsoMakeClassTeacher(false);
   }
 
   return (
@@ -152,7 +181,7 @@ export function AssignmentsSetup({
                   required
                 >
                   <option value="">Select a section</option>
-                  {sections.map((section) => (
+                  {orderedSections.map((section) => (
                     <option key={section.id} value={section.id}>
                       {sectionLabel(section)}
                       {!assignedSectionTeacherIds.has(section.id) ? " (Needs teacher)" : ""}
@@ -175,8 +204,18 @@ export function AssignmentsSetup({
 
               <label className="grid gap-1 text-sm font-semibold">
                 Subject (optional)
-                <SelectField name="subjectId" key={effectiveSectionId} onChange={() => setFormError("")}>
-                  <option value="">Section teacher (all subjects)</option>
+                <SelectField
+                  name="subjectId"
+                  key={effectiveSectionId}
+                  value={selectedSubjectId}
+                  onChange={(event) => {
+                    const nextSubject = event.target.value;
+                    setSelectedSubjectId(nextSubject);
+                    if (!nextSubject) setAlsoMakeClassTeacher(false);
+                    setFormError("");
+                  }}
+                >
+                  <option value="">Class Teacher only (all subjects)</option>
                   {sectionSubjectIds.map((id) => (
                     <option key={id} value={id}>
                       {subjectNameMap.get(id)}
@@ -184,6 +223,25 @@ export function AssignmentsSetup({
                   ))}
                 </SelectField>
               </label>
+
+              {selectedSubjectId && (
+                <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-border bg-muted/35 p-2.5 text-xs font-medium text-foreground">
+                  <input
+                    type="checkbox"
+                    checked={alsoMakeClassTeacher}
+                    onChange={(event) => setAlsoMakeClassTeacher(event.target.checked)}
+                    className="mt-0.5 size-4 shrink-0 accent-primary"
+                  />
+                  <span>
+                    Also make this teacher the <strong>Class Teacher</strong> for this section
+                    {effectiveSectionId && assignedSectionTeacherIds.has(effectiveSectionId) && (
+                      <span className="block text-[11px] text-muted-foreground">
+                        Note: this section already has a Class Teacher assigned.
+                      </span>
+                    )}
+                  </span>
+                </label>
+              )}
 
               <label>Assignment or substitute start <input type="date" name="startsOn" min={session.startDate} max={session.endDate}/></label>
               <label>Assignment or substitute end <input type="date" name="endsOn" min={session.startDate} max={session.endDate}/></label>

@@ -328,19 +328,51 @@ export async function getAdminWeeklyTimetable(req, res) {
   res.json({ section, entries, draft: draft?.status === "draft" ? draft : null });
 }
 
-export async function listAdminTimetablePeriods(req, res) {
-  const sessionId = assertNonEmpty(String(req.query?.academicSessionId ?? ""), "academicSessionId");
-  const session = await AcademicSession.findOne({ id: sessionId, schoolId: req.actor.schoolId }).lean();
-  if (!session) throw new AppError(404, "SESSION_NOT_FOUND", "Academic session not found.");
-  const periods = await TimetablePeriod.find({ schoolId: req.actor.schoolId, sessionId, isActive: true })
+async function resolveClassPeriods({ schoolId, sessionId, classId = null, session = null }) {
+  const opts = session ? { session } : undefined;
+  if (classId) {
+    const classPeriods = await TimetablePeriod.find(
+      { schoolId, sessionId, classId: String(classId), isActive: true },
+      null,
+      opts,
+    )
+      .sort({ sortOrder: 1, startsAt: 1 })
+      .lean();
+    if (classPeriods.length) {
+      return { periods: classPeriods, inherited: false };
+    }
+  }
+  const defaultPeriods = await TimetablePeriod.find(
+    { schoolId, sessionId, classId: null, isActive: true },
+    null,
+    opts,
+  )
     .sort({ sortOrder: 1, startsAt: 1 })
     .lean();
-  res.json({ periods });
+  return { periods: defaultPeriods, inherited: Boolean(classId) };
+}
+
+export async function listAdminTimetablePeriods(req, res) {
+  const sessionId = assertNonEmpty(String(req.query?.academicSessionId ?? ""), "academicSessionId");
+  const classId = req.query?.classId ? String(req.query.classId).trim() : null;
+  const session = await AcademicSession.findOne({ id: sessionId, schoolId: req.actor.schoolId }).lean();
+  if (!session) throw new AppError(404, "SESSION_NOT_FOUND", "Academic session not found.");
+  const { periods, inherited } = await resolveClassPeriods({
+    schoolId: req.actor.schoolId,
+    sessionId,
+    classId,
+  });
+  res.json({ periods, inherited, classId });
 }
 
 export async function saveAdminTimetablePeriods(req, res) {
   const schoolId = req.actor.schoolId;
   const sessionId = assertNonEmpty(String(req.body?.academicSessionId ?? ""), "academicSessionId");
+  const rawClassIds = Array.isArray(req.body?.classIds)
+    ? [...new Set(req.body.classIds.map((id) => String(id ?? "").trim()).filter(Boolean))]
+    : [];
+  const singleClassId = req.body?.classId ? String(req.body.classId).trim() : null;
+  const targetScopes = rawClassIds.length ? rawClassIds : [singleClassId];
   const periods = req.body?.periods;
   if (!Array.isArray(periods) || periods.length > 16) {
     throw new AppError(400, "VALIDATION_ERROR", "Provide up to 16 configured periods.");
@@ -367,42 +399,53 @@ export async function saveAdminTimetablePeriods(req, res) {
   const saved = await withMongoTransaction(async (session) => {
     const academicSession = await AcademicSession.findOne({ id: sessionId, schoolId }, null, { session }).lean();
     if (!academicSession) throw new AppError(404, "SESSION_NOT_FOUND", "Academic session not found.");
-    const existing = await TimetablePeriod.find({ schoolId, sessionId, isActive: true }, null, { session }).lean();
-    const existingIds = new Set(existing.map((period) => period.id));
-    if (cleaned.some((period) => period.id && !existingIds.has(period.id))) {
-      throw new AppError(404, "PERIOD_NOT_FOUND", "A timetable period does not belong to this school and session.");
+    const nonNullClassIds = targetScopes.filter(Boolean);
+    if (nonNullClassIds.length) {
+      const foundClasses = await SchoolClass.find({ id: { $in: nonNullClassIds }, schoolId }, "id", { session }).lean();
+      if (foundClasses.length !== nonNullClassIds.length) {
+        throw new AppError(404, "CLASS_NOT_FOUND", "One or more selected classes were not found.");
+      }
     }
-    const keepIds = new Set(cleaned.map((period) => period.id).filter(Boolean));
-    const removedIds = existing.filter((period) => !keepIds.has(period.id)).map((period) => period.id);
-    const proposedById = new Map(cleaned.filter((period) => period.id).map((period) => [period.id, period]));
-    const periodsInUse = existing.filter((period) => {
-      const next = proposedById.get(period.id);
-      return !next || next.startsAt !== period.startsAt || next.endsAt !== period.endsAt;
-    });
-    const usedIds = periodsInUse.map((period) => period.id);
-    if (usedIds.length && (await TimetableEntry.exists({ schoolId, sessionId, periodId: { $in: usedIds }, isActive: true }).session(session) ||
-      await TimetableDraft.exists({ schoolId, sessionId, status: "draft", entries: { $elemMatch: { periodId: { $in: usedIds } } } }).session(session))) {
-      throw new AppError(409, "PERIOD_IN_USE", "A period used by a saved timetable or draft cannot be removed or have its bell times changed.");
+
+    let firstResult = [];
+    for (const scopeClassId of targetScopes) {
+      const existing = await TimetablePeriod.find({ schoolId, sessionId, classId: scopeClassId, isActive: true }, null, { session }).lean();
+      const existingIds = new Set(existing.map((period) => period.id));
+      const useExistingIds = targetScopes.length === 1 && !cleaned.some((period) => period.id && !existingIds.has(period.id));
+      const keepIds = useExistingIds ? new Set(cleaned.map((period) => period.id).filter(Boolean)) : new Set();
+      const removedIds = existing.filter((period) => !keepIds.has(period.id)).map((period) => period.id);
+      const proposedById = useExistingIds ? new Map(cleaned.filter((period) => period.id).map((period) => [period.id, period])) : new Map();
+      const periodsInUse = existing.filter((period) => {
+        const next = proposedById.get(period.id);
+        return !next || next.startsAt !== period.startsAt || next.endsAt !== period.endsAt;
+      });
+      const usedIds = periodsInUse.map((period) => period.id);
+      const usageScope = scopeClassId ? { classId: scopeClassId } : {};
+      if (usedIds.length && (await TimetableEntry.exists({ schoolId, sessionId, ...usageScope, periodId: { $in: usedIds }, isActive: true }).session(session) ||
+        await TimetableDraft.exists({ schoolId, sessionId, ...usageScope, status: "draft", entries: { $elemMatch: { periodId: { $in: usedIds } } } }).session(session))) {
+        throw new AppError(409, "PERIOD_IN_USE", "A period used by a saved timetable or draft cannot be removed or have its bell times changed.");
+      }
+      if (existing.length) {
+        await TimetablePeriod.updateMany({ schoolId, sessionId, classId: scopeClassId, isActive: true }, { $set: { isActive: false, updatedAt: new Date() } }, { session });
+      }
+      const now = new Date();
+      const result = [];
+      for (const period of cleaned) {
+        const id = (useExistingIds && period.id) ? period.id : await nextId("timetable_periods", session);
+        const document = {
+          id, schoolId, sessionId, classId: scopeClassId, name: period.name, sortOrder: period.sortOrder,
+          startsAt: period.startsAt, endsAt: period.endsAt, isActive: true,
+          createdAt: existing.find((item) => item.id === id)?.createdAt ?? now, updatedAt: now,
+        };
+        await TimetablePeriod.replaceOne({ schoolId, sessionId, id }, document, { upsert: true, session });
+        result.push(document);
+      }
+      if (removedIds.length) await TimetablePeriod.updateMany({ schoolId, sessionId, id: { $in: removedIds } }, { $set: { isActive: false, updatedAt: now } }, { session });
+      if (!firstResult.length) firstResult = result.sort((a, b) => a.sortOrder - b.sortOrder);
     }
-    if (existing.length) {
-      await TimetablePeriod.updateMany({ schoolId, sessionId, isActive: true }, { $set: { isActive: false, updatedAt: new Date() } }, { session });
-    }
-    const now = new Date();
-    const result = [];
-    for (const period of cleaned) {
-      const id = period.id ?? await nextId("timetable_periods", session);
-      const document = {
-        id, schoolId, sessionId, name: period.name, sortOrder: period.sortOrder,
-        startsAt: period.startsAt, endsAt: period.endsAt, isActive: true,
-        createdAt: existing.find((item) => item.id === id)?.createdAt ?? now, updatedAt: now,
-      };
-      await TimetablePeriod.replaceOne({ schoolId, sessionId, id }, document, { upsert: true, session });
-      result.push(document);
-    }
-    if (removedIds.length) await TimetablePeriod.updateMany({ schoolId, sessionId, id: { $in: removedIds } }, { $set: { isActive: false, updatedAt: now } }, { session });
-    return result.sort((a, b) => a.sortOrder - b.sortOrder);
+    return firstResult;
   });
-  res.json({ periods: saved });
+  res.json({ periods: saved, inherited: false, classId: targetScopes.length === 1 ? targetScopes[0] : null, classIds: targetScopes.filter(Boolean) });
 }
 
 async function validateWeeklySchedule({ session, schoolId, sessionId, classId, sectionId, entries, requireSubjectAssignment = false }) {
@@ -416,7 +459,7 @@ async function validateWeeklySchedule({ session, schoolId, sessionId, classId, s
     { session, returnDocument: "after" },
   ).lean();
   if (!section) throw new AppError(404, "SECTION_NOT_FOUND", "Section does not belong to the selected class and session.");
-  const periods = await TimetablePeriod.find({ schoolId, sessionId, isActive: true }, null, { session }).lean();
+  const { periods } = await resolveClassPeriods({ schoolId, sessionId, classId, session });
   if (!periods.length) throw new AppError(409, "PERIODS_NOT_CONFIGURED", "Configure school period timings before saving or publishing a weekly timetable.");
   const periodById = new Map(periods.map((period) => [period.id, period]));
   const seenSlots = new Set();
@@ -661,10 +704,10 @@ export async function getTeacherWeeklyTimetable(req, res) {
   const section = await Section.findOne({ id: sectionId, schoolId, academicSessionId: sessionId }).lean();
   if (!section) throw new AppError(404, "SECTION_NOT_FOUND", "Section not found in this academic session.");
   await findClassTeacherScope({ schoolId, appUserId: req.actor.appUserId, sessionId, classId: section.classId, sectionId });
-  const [entries, draft, periods] = await Promise.all([
+  const [entries, draft, { periods }] = await Promise.all([
     TimetableEntry.find({ schoolId, sessionId, sectionId, isActive: true }).sort({ dayOfWeek: 1, startsAt: 1 }).lean(),
     TimetableDraft.findOne({ schoolId, sessionId, sectionId }).lean(),
-    TimetablePeriod.find({ schoolId, sessionId, isActive: true }).sort({ sortOrder: 1 }).lean(),
+    resolveClassPeriods({ schoolId, sessionId, classId: section.classId }),
   ]);
   res.json({ section, entries, periods, draft: draft?.status === "draft" ? draft : null });
 }
@@ -1376,9 +1419,9 @@ export async function listStudentTimetable(req, res) {
   }).lean();
   if (!academicSession) return res.json({ entries: [], periods: [], section: null });
 
-  const [section, periods, records] = await Promise.all([
+  const [section, { periods }, records] = await Promise.all([
     Section.findOne({ id: placement.sectionId, schoolId: access.schoolId, classId: placement.classId, academicSessionId: placement.sessionId }).lean(),
-    TimetablePeriod.find({ schoolId: access.schoolId, sessionId: placement.sessionId, isActive: true }).sort({ sortOrder: 1 }).lean(),
+    resolveClassPeriods({ schoolId: access.schoolId, sessionId: placement.sessionId, classId: placement.classId }),
     TimetableEntry.find({ schoolId: access.schoolId, sessionId: placement.sessionId, classId: placement.classId, sectionId: placement.sectionId, isActive: true }).sort({ dayOfWeek: 1, startsAt: 1 }).lean(),
   ]);
   if (!section) return res.json({ entries: [], periods, section: null });

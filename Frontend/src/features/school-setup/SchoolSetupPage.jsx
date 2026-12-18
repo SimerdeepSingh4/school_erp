@@ -74,6 +74,7 @@ export function SchoolSetupPage({
   initialClassId,
   create = false,
   campus = false,
+  subjectsOnly = false,
 }) {
   const defaultSectionCapacity = data.defaultSectionCapacity ?? 60;
   const browserDate = useLocalDate();
@@ -85,7 +86,9 @@ export function SchoolSetupPage({
   const [staffAccountId, setStaffAccountId] = useState("");
   const [staffQuery, setStaffQuery] = useState("");
   const [staffRoleFilter, setStaffRoleFilter] = useState("all");
-  const [tab, setTab] = useState(initialTab);
+  const [tab, setTab] = useState(
+    !subjectsOnly && initialTab === "subjects" ? "classes" : initialTab,
+  );
   const [classCreationRequested, setClassCreationRequested] = useState(
     create && initialTab === "classes",
   );
@@ -456,13 +459,9 @@ export function SchoolSetupPage({
       .includes(q);
   });
 
-  const configuredClassSubjectsCount = data.classSubjects.filter(
-    (entry) => entry.sessionId === sessionId && entry.subjectIds?.length > 0,
-  ).length;
   const setupPillars = [
     { id: "sessions", label: "Sessions", done: data.sessions.length > 0, meta: `${data.sessions.length} total` },
     { id: "classes", label: "Classes", done: data.classes.length > 0 && sections.length > 0, meta: `${data.classes.length} · ${sections.length} sec` },
-    { id: "subjects", label: "Subjects", done: data.subjects.length > 0 && configuredClassSubjectsCount > 0, meta: `${configuredClassSubjectsCount}/${data.classes.length || 0} classes` },
     { id: "rooms", label: "Labs & rooms", done: data.rooms.length > 0, meta: `${data.rooms.length} spaces` },
     { id: "staff", label: "Staff", done: data.staff.length > 0, meta: `${data.staff.length} linked` },
     { id: "assignments", label: "Assignments", done: sections.length > 0 && unassignedCount === 0, meta: unassignedCount > 0 ? `${unassignedCount} pending` : "All staffed" },
@@ -471,14 +470,14 @@ export function SchoolSetupPage({
   return (
     <div className="space-y-4">
       <PageHeader
-        title={campus ? "Labs & special rooms" : "School setup"}
+        title={campus ? "Labs & special rooms" : subjectsOnly ? "Subjects" : "School setup"}
         context={
-          !campus && ["classes", "subjects", "assignments"].includes(tab)
+          (!campus && ["classes", "subjects", "assignments"].includes(tab)) || subjectsOnly
             ? viewedSession?.name
             : undefined
         }
         actions={
-          !campus && (
+          !campus && !subjectsOnly && (
             <>
               {data.clearSetupEnabled && (
                 <Button
@@ -534,8 +533,8 @@ export function SchoolSetupPage({
       )}
 
       <div className="space-y-4">
-        {!campus && (
-          <nav className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6" aria-label="School setup sections">
+        {!campus && !subjectsOnly && (
+          <nav className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5" aria-label="School setup sections">
             {setupPillars.map((pillar) => {
               const active = tab === pillar.id;
               return (

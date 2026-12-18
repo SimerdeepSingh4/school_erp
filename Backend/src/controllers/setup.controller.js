@@ -676,6 +676,7 @@ export async function createTeacherAssignment(req, res) {
 
     const id = await nextId("teacher_assignments", session);
     const now = new Date();
+    const alsoMakeClassTeacher = Boolean(req.body?.alsoMakeClassTeacher) && Boolean(subjectId);
     const [assignment] = await TeacherAssignment.create(
       [
         {
@@ -696,13 +697,46 @@ export async function createTeacherAssignment(req, res) {
       { session },
     );
 
+    if (alsoMakeClassTeacher) {
+      const existingClassTeacher = await TeacherAssignment.exists({
+        schoolId,
+        staffIdentityId,
+        academicSessionId,
+        sectionId,
+        subjectId: null,
+        isActive: true,
+      }).session(session);
+      if (!existingClassTeacher) {
+        const ctId = await nextId("teacher_assignments", session);
+        await TeacherAssignment.create(
+          [
+            {
+              id: ctId,
+              schoolId,
+              staffIdentityId,
+              academicSessionId,
+              classId,
+              sectionId,
+              subjectId: null,
+              startsOn,
+              endsOn,
+              isActive: req.body?.isActive !== false,
+              createdAt: now,
+              updatedAt: now,
+            },
+          ],
+          { session },
+        );
+      }
+    }
+
     await writeAudit(session, {
       schoolId,
       actorId: req.actor.appUserId,
       action: "teacher_assignment.created",
       entityType: "teacher_assignment",
       entityId: id,
-      details: { staffIdentityId, academicSessionId, classId, sectionId, subjectId },
+      details: { staffIdentityId, academicSessionId, classId, sectionId, subjectId, alsoMakeClassTeacher },
     });
 
     return assignment.toObject();

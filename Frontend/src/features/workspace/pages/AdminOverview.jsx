@@ -294,14 +294,18 @@ function WholeSchoolAnalytics({ report, resultsState, session }) {
               </span>
             </div>
             <div className="space-y-2.5">
-              {reportSections.slice(0, 8).map((row) => {
+              {reportSections.slice(0, 8).map((row, index) => {
                 const count = Number(row.present || 0) + Number(row.absent || 0) + Number(row.unmarked || 0);
                 const pPct = count ? (Number(row.present || 0) / count) * 100 : 0;
                 const aPct = count ? (Number(row.absent || 0) / count) * 100 : 0;
                 const uPct = count ? Math.max(0, 100 - pPct - aPct) : 0;
-                const label = [row.className, row.sectionName].filter(Boolean).join(" · ") || `Section ${row.sectionId}`;
+                const sectionKey = row.sectionId ?? row.section_id ?? row.id ?? index;
+                const label =
+                  [row.className ?? row.class, row.sectionName ?? row.section]
+                    .filter(Boolean)
+                    .join(" · ") || `Section ${sectionKey}`;
                 return (
-                  <div key={row.sectionId} className="space-y-1">
+                  <div key={sectionKey} className="space-y-1">
                     <div className="flex items-center justify-between gap-2 text-xs">
                       <span className="truncate font-medium text-foreground">{label}</span>
                       <span className="shrink-0 text-muted-foreground">

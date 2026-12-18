@@ -51,17 +51,17 @@ export function createMongoSetupRouter({ requireAuth }) {
   router.post("/classes", requireRole("admin", "principal"), createClass);
   router.patch("/classes/:classId", requireRole("admin", "principal"), updateClass);
   router.delete("/classes/:classId", requireRole("admin", "principal"), deleteClass);
-  router.put("/classes/:classId/subjects", requireRole("admin", "principal"), setClassSubjects);
+  router.put("/classes/:classId/subjects", requireRole("principal"), setClassSubjects);
   router.post(["/classes/setup", "/class-setup"], requireRole("admin", "principal"), createClassSetup);
 
   router.post("/sections", requireRole("admin", "principal"), createSection);
   router.patch("/sections/:sectionId", requireRole("admin", "principal"), updateSection);
   router.delete("/sections/:sectionId", requireRole("admin", "principal"), deleteSection);
 
-  router.post("/subjects", requireRole("admin", "principal"), createSubject);
-  router.post("/subject-presets", requireRole("admin", "principal"), saveSubjectPreset);
-  router.patch("/subject-presets/:id", requireRole("admin", "principal"), saveSubjectPreset);
-  router.post("/subject-presets/starter", requireRole("admin", "principal"), createStarterSubjectPreset);
+  router.post("/subjects", requireRole("principal"), createSubject);
+  router.post("/subject-presets", requireRole("principal"), saveSubjectPreset);
+  router.patch("/subject-presets/:id", requireRole("principal"), saveSubjectPreset);
+  router.post("/subject-presets/starter", requireRole("principal"), createStarterSubjectPreset);
   router.post("/rooms", requireRole("admin", "principal"), createRoom);
   router.post("/rooms/bulk", requireRole("admin", "principal"), createRoomsBulk);
 
