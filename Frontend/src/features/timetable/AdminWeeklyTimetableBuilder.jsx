@@ -13,6 +13,7 @@ import {
   saveAdminWeeklyDraft,
   saveTeacherWeeklyDraft,
 } from "@/api/timetable.api.js";
+import "./teacherTimetable.css";
 import { Button } from "@/components/ui/button.jsx";
 import { SelectField } from "@/components/ui/SelectField.jsx";
 import { DataState, Panel } from "@/components/ui/workspace.jsx";
@@ -136,7 +137,14 @@ export function AdminWeeklyTimetableBuilder({ token, data, session, publishedEnt
   const sessionId = session?.id ?? "";
   const availableSections = (workflow === "teacher" ? data.classTeacherSections ?? [] : data.sections ?? [])
     .filter((section) => (section.academicSessionId ?? section.sessionId) === sessionId);
-  const [classId, setClassId] = useState(availableSections[0]?.classId ?? "");
+  const teacherEditor = workflow === "teacher";
+  const [showTools, setShowTools] = useState(false);
+  const [showTeachers, setShowTeachers] = useState(false);
+  const [dayId, setDayId] = useState(() => {
+    const week = weekDatesForOffset();
+    return timetableWeekdays.find(day => week.datesByDayId.get(day.id)?.isToday)?.id ?? 1;
+  });
+  const [classId, setClassId] = useState(availableSections.find(section => section.id === initialSectionId)?.classId ?? availableSections[0]?.classId ?? "");
   const [sectionId, setSectionId] = useState(initialSectionId && availableSections.some((section) => section.id === initialSectionId) ? initialSectionId : availableSections[0]?.id ?? "");
   const [periods, setPeriods] = useState([]);
   const [periodDrafts, setPeriodDrafts] = useState([]);
@@ -169,7 +177,7 @@ export function AdminWeeklyTimetableBuilder({ token, data, session, publishedEnt
   const [entries, setEntries] = useState([]);
   const [search, setSearch] = useState("");
   const [teacherScope, setTeacherScope] = useState("section");
-  const [targetSlot, setTargetSlot] = useState({ dayOfWeek: 1, periodId: "" });
+  const [targetSlot, setTargetSlot] = useState({ dayOfWeek: teacherEditor ? dayId : 1, periodId: "" });
   const [inlineAssignKey, setInlineAssignKey] = useState("");
   const [hoveredTeacherId, setHoveredTeacherId] = useState("");
   const [undoStack, setUndoStack] = useState([]);
@@ -808,7 +816,7 @@ export function AdminWeeklyTimetableBuilder({ token, data, session, publishedEnt
   const showBellEditor = bellEditorOpen || !periods.length;
   const completionText = `${completion.assigned}/${completion.total} periods filled · ${completion.free} FREE`;
 
-  return <div className="space-y-4">
+  return <div className={teacherEditor ? "teacher-planner space-y-3" : "space-y-4"}>
     {workflow === "admin" && (
       <Panel
         title="School bell schedule"
@@ -1041,30 +1049,33 @@ export function AdminWeeklyTimetableBuilder({ token, data, session, publishedEnt
       </Panel>
     )}
 
-    {workflow === "teacher" && (
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-muted/35 px-4 py-2.5 text-xs">
-        <span className="flex items-center gap-1.5 font-semibold text-foreground">
-          <Clock size={14} className="text-primary" aria-hidden="true" />
-          {periods.length
-            ? `Bell schedule set by Principal: ${teachingPeriods.length} periods (${periods[0]?.startsAt ?? ""}–${periods[periods.length - 1]?.endsAt ?? ""})`
-            : "Waiting for Principal to set the school bell schedule"}
-        </span>
-        <div className="flex flex-wrap items-center gap-3 text-muted-foreground tabular-nums">
-          {periods.some(isBreakPeriod) && (
-            <span>
-              {periods.filter(isBreakPeriod).map((b) => `${b.name} ${b.startsAt}–${b.endsAt}`).join(" · ")}
-            </span>
-          )}
-          {maxTeacherPeriodsPerDay && (
-            <span className="rounded bg-card px-2 py-0.5 font-semibold text-foreground">
-              Max {maxTeacherPeriodsPerDay} classes/day per teacher
-            </span>
-          )}
+    {teacherEditor && (
+      <header className="flex flex-wrap items-center justify-between gap-4 rounded-xl bg-rail px-5 py-4 text-rail-foreground">
+        <div className="min-w-0">
+          <h2 className="text-xl font-bold">{selectedSection ? [selectedClassName, selectedSectionName].filter(Boolean).join(" · ") : "My class timetable"}</h2>
+          <p className="mt-1 flex flex-wrap items-center gap-2 text-sm">
+            <Clock size={15} aria-hidden="true" />
+            {loading ? "Loading schedule…" : periods.length
+              ? [periods[0].startsAt + "–" + periods.at(-1).endsAt, teachingPeriods.length + " periods per day",
+                  maxTeacherPeriodsPerDay && "Teacher limit: " + maxTeacherPeriodsPerDay + " per day"].filter(Boolean).join(" · ")
+              : "No bell schedule available"}
+          </p>
         </div>
-      </div>
+        {viewMode === "class" && !loading && completion.total > 0 && (
+          <div className="w-full max-w-xs">
+            <div className="flex justify-between gap-2 text-sm font-semibold">
+              <span>{completion.assigned} of {completion.total} periods filled</span>
+              <span className="text-lime">{completion.percentage}%</span>
+            </div>
+            <div className="mt-2 h-2 overflow-hidden rounded-full bg-rail-active">
+              <div className="h-full bg-lime" style={{ width: completion.percentage + "%" }} />
+            </div>
+          </div>
+        )}
+      </header>
     )}
 
-    <Panel title="Weekly timetable builder" description="Click any free slot, drag a teacher card, or use Auto-generate to fill conflict-free lessons around locked slots." action={
+    <Panel title={teacherEditor ? undefined : "Weekly timetable builder"} description="Click any free slot, drag a teacher card, or use Auto-generate to fill conflict-free lessons around locked slots." action={
       <div className="flex flex-wrap items-center gap-1.5">
         <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-semibold" aria-live="polite">{completion.percentage}% · {completionText}</span>
         {viewMode === "class" && (
@@ -1094,6 +1105,37 @@ export function AdminWeeklyTimetableBuilder({ token, data, session, publishedEnt
         )}
       </div>
     }>
+      {teacherEditor && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border p-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="outline" size="sm" aria-expanded={showTools} onClick={() => setShowTools(!showTools)}>
+              <Sparkles size={15} /> Tools
+            </Button>
+            {viewMode === "class" && <>
+              <Button variant="outline" size="sm" aria-expanded={showTeachers} onClick={() => setShowTeachers(!showTeachers)}>
+                <Search size={15} /> Teachers
+              </Button>
+              <Button variant="ghost" size="sm" onClick={handleUndo} disabled={!undoStack.length}><RotateCcw size={15} /> Undo</Button>
+            </>}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="outline" size="sm" onClick={() => setPreview(true)} disabled={!periods.length}><Eye size={15} /> Preview</Button>
+            {viewMode === "class" && <>
+              <Button variant="outline" size="sm" disabled={saving || loading || !dirty} onClick={saveDraft}><Save size={15} /> Save draft</Button>
+              <Button size="sm" disabled={saving || loading || (!dirty && !draftSaved)} onClick={publishWeek}><Check size={15} /> Publish</Button>
+            </>}
+          </div>
+          {showTools && <div className="flex w-full flex-wrap gap-2 rounded-lg bg-warm p-2">
+            {viewMode === "class" && <>
+              <Button variant="outline" size="sm" onClick={handleAutoGenerate} disabled={!teachingPeriods.length || !sectionId}>Auto-generate</Button>
+              <Button variant="outline" size="sm" onClick={copyMondayToWeek} disabled={!periods.length || !entries.some(e => e.dayOfWeek === 1)}>Copy Monday to week</Button>
+              <Button variant="outline" size="sm" onClick={handleClearUnlocked} disabled={!entries.some(e => !e.locked)}>Clear unlocked</Button>
+            </>}
+            <Button variant="outline" size="sm" onClick={handleExportCsv} disabled={!periods.length}><Download size={14} /> CSV</Button>
+            <Button variant="outline" size="sm" onClick={handlePrint} disabled={!periods.length}><Printer size={14} /> Print</Button>
+          </div>}
+        </div>
+      )}
       {error && <p role="alert" className="mx-4 mt-4 rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
       {notice && <p role="status" className="mx-4 mt-4 rounded-md bg-success-surface p-3 text-sm text-success-foreground">{notice}</p>}
       <div className="flex flex-wrap items-end justify-between gap-3 px-4 py-3">
@@ -1109,6 +1151,7 @@ export function AdminWeeklyTimetableBuilder({ token, data, session, publishedEnt
                 <button
                   key={mode.id}
                   type="button"
+                  aria-pressed={viewMode === mode.id}
                   onClick={() => setViewMode(mode.id)}
                   className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
                     viewMode === mode.id
@@ -1121,7 +1164,7 @@ export function AdminWeeklyTimetableBuilder({ token, data, session, publishedEnt
               ))}
             </div>
           </div>
-          {viewMode === "class" && (
+          {viewMode === "class" && (!teacherEditor || availableSections.length > 1) && (
             <>
               <label className="grid min-w-[10rem] gap-1 text-xs font-semibold text-muted-foreground">Class
                 <SelectField size="compact" value={classId} onChange={(event) => {
@@ -1131,7 +1174,7 @@ export function AdminWeeklyTimetableBuilder({ token, data, session, publishedEnt
                   setClassId(nextClassId); setSectionId(firstSection?.id ?? ""); setDirty(false); setDraftSaved(false);
                 }}>
                   <option value="">Choose a class</option>
-                  {(data.classes ?? []).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                  {(data.classes ?? []).filter(item => !teacherEditor || availableSections.some(section => section.classId === item.id)).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
                 </SelectField>
               </label>
               <label className="grid min-w-[9rem] gap-1 text-xs font-semibold text-muted-foreground">Section
@@ -1165,7 +1208,7 @@ export function AdminWeeklyTimetableBuilder({ token, data, session, publishedEnt
           )}
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          {viewMode === "class" && (
+          {viewMode === "class" && (!teacherEditor || showTeachers) && (
             <div className="flex items-center gap-2 rounded-lg border border-border bg-muted/40 px-3 py-1.5 text-xs">
               <span className="text-muted-foreground">Active slot:</span>
               <span className="font-semibold text-foreground">
@@ -1173,17 +1216,19 @@ export function AdminWeeklyTimetableBuilder({ token, data, session, publishedEnt
               </span>
             </div>
           )}
-          <div className="flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-1.5 text-xs">
+          {teacherEditor ? <span className="text-sm font-semibold text-primary" role="status">
+            {viewMode !== "class" ? "View only" : saving ? "Saving…" : dirty ? "Unsaved changes" : draftSaved ? "Draft saved" : ""}
+          </span> : <div className="flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-1.5 text-xs">
             <div className="h-2 w-20 overflow-hidden rounded-full bg-muted">
               <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${completion.percentage}%` }} />
             </div>
             <span className="font-semibold tabular-nums text-foreground">{completion.percentage}%</span>
-          </div>
+          </div>}
         </div>
       </div>
 
-      <div className={`grid gap-4 border-t border-border p-4 ${viewMode === "class" ? "xl:grid-cols-[17.5rem_minmax(0,1fr)]" : ""}`}>
-        {viewMode === "class" && <aside aria-label="Active teachers" className="space-y-2.5 xl:sticky xl:top-4 xl:self-start">
+      <div className={`grid gap-4 border-t border-border p-4 ${viewMode === "class" && (!teacherEditor || showTeachers) ? "xl:grid-cols-[17.5rem_minmax(0,1fr)]" : ""}`}>
+        {viewMode === "class" && (!teacherEditor || showTeachers) && <aside aria-label="Active teachers" className="space-y-2.5 xl:sticky xl:top-4 xl:self-start">
           <div className="flex items-center gap-2 rounded-lg border border-input bg-background px-2.5 focus-within:border-primary focus-within:ring-1 focus-within:ring-primary">
             <Search size={15} aria-hidden="true" className="text-muted-foreground" />
             <input className="h-9 min-w-0 flex-1 bg-transparent text-sm outline-none" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search teachers or subject…" aria-label="Search teachers or subject expertise" />
@@ -1196,7 +1241,7 @@ export function AdminWeeklyTimetableBuilder({ token, data, session, publishedEnt
               if (aHere !== bHere) return aHere - bHere;
               return (a.fullName ?? a.name ?? "").localeCompare(b.fullName ?? b.name ?? "");
             });
-            const displayedTeachers = teacherScope === "section" && assignedHere.length > 0 ? assignedHere : sortedResults;
+            const displayedTeachers = teacherScope === "section" && (teacherEditor || assignedHere.length > 0) ? assignedHere : sortedResults;
             return (
               <>
                 <div className="flex items-center gap-1.5" role="group" aria-label="Filter teachers by class assignment">
@@ -1319,15 +1364,15 @@ export function AdminWeeklyTimetableBuilder({ token, data, session, publishedEnt
           })()}
         </aside>}
 
-        <section aria-label="Monday to Saturday timetable" className="min-w-0 overflow-x-auto">
+        <section aria-label="Monday to Saturday timetable" className="planner-schedule min-w-0 overflow-x-auto">
           {!periods.length ? <div className="rounded-lg border border-dashed p-6 text-center">
-            <p className="font-semibold">Configure the school period timings to start.</p>
-            <p className="mt-1 text-sm text-muted-foreground">Enter the actual bell times your school uses. The weekly grid will use these period slots.</p>
+            <p className="font-semibold">{teacherEditor ? "No bell times for this class yet." : "Configure the school period timings to start."}</p>
+            <p className="mt-1 text-sm text-muted-foreground">{teacherEditor ? "Ask the principal to set the bell schedule." : "Enter the actual bell times your school uses. The weekly grid will use these period slots."}</p>
           </div> : loading ? <DataState kind="loading">Loading the weekly timetable…</DataState> : (
-            <div className="min-w-[54rem] space-y-2">
+            <div className={teacherEditor ? "space-y-2" : "min-w-[54rem] space-y-2"}>
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/35 px-3 py-1.5 text-xs">
                 <span className="font-medium text-muted-foreground">
-                  <strong className="text-foreground">Fixed weekly schedule</strong> · Repeats every week for {session?.name ?? "this session"} until updated
+                  {teacherEditor ? "Repeats weekly · " + session.name : <><strong className="text-foreground">Fixed weekly schedule</strong> · Repeats every week for {session?.name ?? "this session"} until updated</>}
                 </span>
                 <div className="flex items-center gap-1.5">
                   <Button type="button" size="xs" variant="outline" aria-label="Previous week" onClick={() => setWeekOffset((v) => v - 1)}>
@@ -1345,12 +1390,26 @@ export function AdminWeeklyTimetableBuilder({ token, data, session, publishedEnt
                   </Button>
                 </div>
               </div>
-              <div className="grid grid-cols-[6.75rem_repeat(6,minmax(7.25rem,1fr))] gap-1.5">
+              {teacherEditor && (
+                <div className="planner-days" role="group" aria-label="Edit weekday">
+                  {timetableWeekdays.map(day => (
+                    <button key={day.id} type="button" aria-label={day.name} aria-pressed={dayId === day.id}
+                      onClick={() => {
+                        setDayId(day.id);
+                        setInlineAssignKey("");
+                        setTargetSlot(current => ({ ...current, dayOfWeek: day.id }));
+                      }}>
+                      {day.name.slice(0, 3)}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <div className="planner-grid grid grid-cols-[6.75rem_repeat(6,minmax(7.25rem,1fr))] gap-1.5">
                 <div className="sticky top-0 z-10 rounded-md bg-muted/70 px-2.5 py-2 text-[11px] font-bold uppercase tracking-wider text-muted-foreground backdrop-blur">Period</div>
                 {timetableWeekdays.map((day) => {
                   const info = weekDates.datesByDayId.get(day.id);
                   return (
-                    <div key={day.id} className={`sticky top-0 z-10 rounded-md px-2.5 py-1.5 text-xs font-bold backdrop-blur ${info?.isToday ? "bg-accent text-accent-foreground ring-1 ring-primary/30" : "bg-muted/70 text-foreground"}`}>
+                    <div key={day.id} data-other-day={day.id !== dayId} className={`sticky top-0 z-10 rounded-md px-2.5 py-1.5 text-xs font-bold backdrop-blur ${info?.isToday ? "bg-accent text-accent-foreground ring-1 ring-primary/30" : "bg-muted/70 text-foreground"}`}>
                       <div className="flex items-center justify-between gap-1">
                         <span>{day.name}</span>
                         {info?.isToday && <span className="rounded bg-primary px-1.5 py-0.5 text-[9px] font-bold uppercase text-primary-foreground">Today</span>}
@@ -1384,7 +1443,7 @@ export function AdminWeeklyTimetableBuilder({ token, data, session, publishedEnt
                       const classLabel = `${matched?.className ?? classNameById.get(matched?.classId) ?? "Class"} · ${matched?.sectionName ?? sectionNameById.get(matched?.sectionId) ?? ""}`.trim();
                       const teach = matched && data.staff?.find((person) => person.id === matched.staffIdentityId);
                       return (
-                        <div key={`${period.id}:${day.id}`} className="min-h-[4.75rem] rounded-lg">
+                        <div key={`${period.id}:${day.id}`} data-other-day={day.id !== dayId} className="min-h-[4.75rem] rounded-lg">
                           {matched ? (
                             <article className={`flex h-full flex-col justify-between rounded-lg border border-border/80 border-l-4 px-2.5 py-2 shadow-xs ${subjectTone(subjectLabel)}`}>
                               <p className="line-clamp-2 text-[13px] font-bold leading-snug">{subjectLabel}</p>
@@ -1410,7 +1469,7 @@ export function AdminWeeklyTimetableBuilder({ token, data, session, publishedEnt
                     const teacherLabel = teacher?.fullName ?? teacher?.name ?? entry?.teacherName ?? "Teacher";
                     const isFocusedTeacher = Boolean(hoveredTeacherId && entry?.staffIdentityId === hoveredTeacherId);
                     const isDimmedByTeacher = Boolean(hoveredTeacherId && entry && entry.staffIdentityId !== hoveredTeacherId);
-                    return <div key={`${period.id}:${day.id}`} onPointerEnter={() => setTargetSlot({ dayOfWeek: day.id, periodId: period.id })}
+                    return <div key={`${period.id}:${day.id}`} data-other-day={day.id !== dayId} onPointerEnter={() => setTargetSlot({ dayOfWeek: day.id, periodId: period.id })}
                       onDragOver={(event) => { event.preventDefault(); event.dataTransfer.dropEffect = "copy"; setTargetSlot({ dayOfWeek: day.id, periodId: period.id }); }}
                       onDrop={(event) => onDrop(event, day.id, period.id)}
                       className={`min-h-[4.75rem] rounded-lg transition-all ${highlighted && !entry ? "ring-2 ring-primary/40" : ""}`}>
@@ -1472,8 +1531,8 @@ export function AdminWeeklyTimetableBuilder({ token, data, session, publishedEnt
                           </SelectField>
                           <button type="button" onClick={() => setInlineAssignKey("")} className="text-[11px] font-medium text-muted-foreground hover:text-foreground">Cancel</button>
                         </div>
-                      ) : <button type="button" onClick={() => { setTargetSlot({ dayOfWeek: day.id, periodId: period.id }); setInlineAssignKey(`${period.id}:${day.id}`); }} className={`group flex h-full min-h-[4.75rem] w-full flex-col items-center justify-center gap-0.5 rounded-lg border border-dashed px-2 py-1.5 text-center transition-colors focus-visible:outline-2 focus-visible:outline-ring ${highlighted ? "border-primary/60 bg-accent/45" : "border-border/75 bg-muted/15 hover:border-primary/50 hover:bg-accent/35"}`}>
-                        <span className="text-[11px] font-semibold tracking-wide text-muted-foreground/80 group-hover:hidden">FREE</span>
+                      ) : <button type="button" aria-label={`Assign teacher for ${day.name} ${period.name}`} onClick={() => { setTargetSlot({ dayOfWeek: day.id, periodId: period.id }); setInlineAssignKey(`${period.id}:${day.id}`); }} className={`group flex h-full min-h-[4.75rem] w-full flex-col items-center justify-center gap-0.5 rounded-lg border border-dashed px-2 py-1.5 text-center transition-colors focus-visible:outline-2 focus-visible:outline-ring ${highlighted ? "border-primary/60 bg-accent/45" : "border-border/75 bg-muted/15 hover:border-primary/50 hover:bg-accent/35"}`}>
+                        <span className="text-xs font-semibold text-muted-foreground group-hover:hidden">{teacherEditor ? "+ Assign" : "FREE"}</span>
                         <span className="hidden items-center gap-1 text-xs font-semibold text-primary group-hover:inline-flex"><Plus size={13} aria-hidden="true" /> Assign</span>
                       </button>}
                     </div>;
@@ -1485,7 +1544,7 @@ export function AdminWeeklyTimetableBuilder({ token, data, session, publishedEnt
         </section>
       </div>
 
-      <div className="grid gap-3 border-t border-border p-4 lg:grid-cols-2">
+      <div className="planner-copy grid gap-3 border-t border-border p-4 lg:grid-cols-2">
         <Panel title="Copy one day" description="Replace the target day in this section's draft with a copy of the source day.">
           <div className="grid grid-cols-[1fr_1fr_auto] gap-2 p-3">
             <SelectField value={copySourceDay} onChange={(event) => setCopySourceDay(Number(event.target.value))}>{timetableWeekdays.map((day) => <option key={day.id} value={day.id}>{day.name}</option>)}</SelectField>

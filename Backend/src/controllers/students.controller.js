@@ -148,6 +148,32 @@ export async function searchDirectory(req, res) {
   const classById = new Map(classes.map((c) => [c.id, c]));
   const sectionById = new Map(sections.map((s) => [s.id, s]));
 
+  // Compute alphabetical roll numbers (1..N) per section
+  const activeSectionIds = [...new Set(students.map((s) => {
+    const pl = placementByStudent.get(s.id);
+    const enr = enrolmentByStudent.get(s.id);
+    return pl?.sectionId ?? enr?.sectionId ?? "";
+  }).filter(Boolean))];
+  const allSectionEnrolments = activeSectionIds.length
+    ? await StudentEnrolment.find({ schoolId, sectionId: { $in: activeSectionIds }, status: "active" }).lean()
+    : [];
+  const allSecStudentIds = [...new Set(allSectionEnrolments.map((e) => e.studentId))];
+  const allSecStudents = allSecStudentIds.length
+    ? await Student.find({ schoolId, id: { $in: allSecStudentIds } }).select({ _id: 0, id: 1, fullName: 1, admissionNumber: 1 }).lean()
+    : [];
+  const secStudentById = new Map(allSecStudents.map((s) => [s.id, s]));
+  const rollBySectionStudent = new Map();
+  for (const secId of activeSectionIds) {
+    const members = allSectionEnrolments
+      .filter((e) => e.sectionId === secId)
+      .map((e) => secStudentById.get(e.studentId))
+      .filter(Boolean)
+      .sort((a, b) => (a.fullName ?? "").localeCompare(b.fullName ?? "", undefined, { sensitivity: "base" }) || (a.admissionNumber ?? "").localeCompare(b.admissionNumber ?? ""));
+    members.forEach((m, idx) => {
+      rollBySectionStudent.set(`${secId}:${m.id}`, String(idx + 1));
+    });
+  }
+
   const formatted = students.map((s) => {
     const enr = enrolmentByStudent.get(s.id) ?? null;
     const pl = placementByStudent.get(s.id) ?? null;
@@ -160,6 +186,7 @@ export async function searchDirectory(req, res) {
       studentId: s.id,
       name: s.fullName ?? s.name ?? "",
       admissionNumber: s.admissionNumber ?? "",
+      rollNumber: sectionId ? (rollBySectionStudent.get(`${sectionId}:${s.id}`) ?? null) : null,
       sessionId,
       session: sessionById.get(sessionId)?.name ?? "",
       classId,
@@ -497,7 +524,11 @@ export async function getDatedRoster(req, res) {
       };
     })
     .filter(Boolean)
-    .sort((a, b) => a.fullName.localeCompare(b.fullName));
+    .sort((a, b) => a.fullName.localeCompare(b.fullName, undefined, { sensitivity: "base" }) || a.admissionNumber.localeCompare(b.admissionNumber))
+    .map((student, index) => ({
+      ...student,
+      rollNumber: String(index + 1),
+    }));
 
   res.json({ section, date, students: rosterStudents });
 }

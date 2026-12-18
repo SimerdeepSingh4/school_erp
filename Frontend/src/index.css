@@ -97,7 +97,7 @@
   }
 
   body {
-    @apply m-0 min-w-[320px] bg-background font-sans text-foreground antialiased;
+    @apply m-0 min-w-[min(320px,100%)] bg-background font-sans text-foreground antialiased;
   }
 
   button,

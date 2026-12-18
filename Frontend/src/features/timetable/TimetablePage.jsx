@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { BookOpen, CalendarDays, Pencil, Users } from "lucide-react";
+import { useSearchParams } from "react-router";
+import { BookOpen, CalendarDays, FileText, LayoutGrid, Pencil, Printer, Users } from "lucide-react";
 import {
-  downloadAcademicDocument, fetchAdminSubstitutions, fetchAdminSyllabi, fetchAdminTimetable, fetchStudentLessonMaterials, fetchStudentSyllabi, fetchStudentTimetable,
+  downloadAcademicDocument, fetchAdminSubstitutions, fetchAdminSyllabi, fetchAdminTimetable, fetchStudentTimetable,
   fetchTeacherSyllabi,
   fetchTeacherWeeklyTimetableContext,
   fetchTeacherLessonMaterials, fetchTeacherLessonPlanHistory, fetchTeacherLessonPlans, fetchTeacherSyllabusHistory, fetchTeacherTimetable,
@@ -22,6 +23,30 @@ function isBreakPeriod(period) {
   return lower.includes("lunch") || lower.includes("break") || lower.includes("recess");
 }
 
+const STUDENT_SUBJECT_TONES = [
+  "border-l-emerald-600 bg-emerald-50/75 text-emerald-950",
+  "border-l-sky-600 bg-sky-50/75 text-sky-950",
+  "border-l-amber-600 bg-amber-50/75 text-amber-950",
+  "border-l-violet-600 bg-violet-50/75 text-violet-950",
+  "border-l-rose-600 bg-rose-50/75 text-rose-950",
+  "border-l-indigo-600 bg-indigo-50/75 text-indigo-950",
+  "border-l-teal-600 bg-teal-50/75 text-teal-950",
+  "border-l-orange-600 bg-orange-50/75 text-orange-950",
+];
+
+function studentSubjectTone(label) {
+  const text = String(label ?? "Subject");
+  let hash = 0;
+  for (let i = 0; i < text.length; i += 1) {
+    hash = (hash * 31 + text.charCodeAt(i)) >>> 0;
+  }
+  return STUDENT_SUBJECT_TONES[hash % STUDENT_SUBJECT_TONES.length];
+}
+
+function setStudentPrintTitle(nextTitle) {
+  globalThis.document.title = nextTitle;
+}
+
 function schoolToday() {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 }
@@ -30,15 +55,94 @@ function FormField({ label, children }) {
   return <label className="grid min-w-0 gap-1.5 text-sm font-semibold">{label}{children}</label>;
 }
 
-function EntryTable({ entries, empty, actions }) {
-  return <WorkspaceTable caption="Timetable entries" columns={[{ label: "Day" }, { label: "Time" }, { label: "Class / section" }, { label: "Subject" }, { label: "Teacher / room" }, ...(actions ? [{ label: "Actions" }] : [])]} empty={empty}>
-    {entries.map((entry) => <tr key={entry.id}>
-      <td>{weekdays[entry.dayOfWeek - 1]}</td><td className="whitespace-nowrap">{entry.startsAt}–{entry.endsAt}</td>
-      <td>{entry.className} · {entry.sectionName}</td><td>{entry.subjectName}</td>
-      <td>{entry.teacherName}{entry.roomName ? ` · ${entry.roomName}` : ""}{entry.isSubstitution ? <span className="ml-2 rounded bg-muted px-2 py-0.5 text-xs">Substitution</span> : null}</td>
-      {actions && <td><div className="flex flex-wrap gap-2">{actions(entry)}</div></td>}
-    </tr>)}
-  </WorkspaceTable>;
+function TeacherScheduleGrid({ entries, periods = [] }) {
+  if (!entries.length) {
+    return <DataState>No assigned timetable entries for this session.</DataState>;
+  }
+  const week = weekdays.slice(0, 6);
+  const slotMap = new Map();
+  for (const period of periods) {
+    const key = `${period.startsAt}-${period.endsAt}`;
+    slotMap.set(key, {
+      id: period.id ?? key,
+      name: period.name,
+      startsAt: period.startsAt,
+      endsAt: period.endsAt,
+      isBreak: isBreakPeriod(period),
+    });
+  }
+  for (const entry of entries) {
+    const key = `${entry.startsAt}-${entry.endsAt}`;
+    if (!slotMap.has(key)) {
+      slotMap.set(key, {
+        id: entry.periodId ?? key,
+        name: entry.periodName || `${entry.startsAt}–${entry.endsAt}`,
+        startsAt: entry.startsAt,
+        endsAt: entry.endsAt,
+        isBreak: false,
+      });
+    }
+  }
+  const slots = [...slotMap.values()].sort((a, b) => a.startsAt.localeCompare(b.startsAt) || a.endsAt.localeCompare(b.endsAt));
+
+  return (
+    <div className="overflow-x-auto p-4">
+      <div className="grid min-w-[54rem] grid-cols-[7.5rem_repeat(6,minmax(7.5rem,1fr))] gap-1.5">
+        <div className="rounded-md bg-muted/70 px-2.5 py-2 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Period</div>
+        {week.map((day) => (
+          <div key={day} className="rounded-md bg-muted/70 px-2.5 py-2 text-xs font-bold text-foreground">{day}</div>
+        ))}
+        {slots.map((slot) => slot.isBreak ? (
+          <div key={slot.id} className="col-span-full flex items-center justify-between rounded-md border border-warning/35 bg-warning-surface/80 px-3 py-1.5 text-xs font-semibold text-warning-foreground">
+            <span>{slot.name}</span>
+            <span className="tabular-nums opacity-85">{slot.startsAt}–{slot.endsAt} · Break across all days</span>
+          </div>
+        ) : (
+          <div key={slot.id} className="contents">
+            <div className="flex flex-col justify-center rounded-md border border-border/60 bg-muted/50 px-2.5 py-2 text-xs">
+              <p className="font-bold text-foreground">{slot.name}</p>
+              <p className="mt-0.5 text-[11px] tabular-nums text-muted-foreground">{slot.startsAt}–{slot.endsAt}</p>
+            </div>
+            {week.map((day, idx) => {
+              const dayId = idx + 1;
+              const matched = entries.filter(
+                (entry) => Number(entry.dayOfWeek) === dayId && entry.startsAt === slot.startsAt && entry.endsAt === slot.endsAt,
+              );
+              return (
+                <div key={`${slot.id}:${day}`} className="min-h-[4.5rem] rounded-lg">
+                  {matched.length ? (
+                    <div className="flex h-full flex-col gap-1">
+                      {matched.map((entry) => (
+                        <article
+                          key={entry.id}
+                          className={`flex flex-1 flex-col justify-between rounded-lg border px-2.5 py-2 text-xs ${
+                            entry.isSubstitution
+                              ? "border-warning/50 bg-warning-surface/70 text-warning-foreground"
+                              : "border-primary/25 bg-accent/35 text-foreground"
+                          }`}
+                        >
+                          <p className="font-bold leading-snug">{entry.subjectName}</p>
+                          <div className="mt-1">
+                            <p className="text-[11px] font-semibold opacity-85">{entry.className} · {entry.sectionName}</p>
+                            {entry.roomName && <p className="text-[10px] opacity-75">{entry.roomName}</p>}
+                            {entry.isSubstitution && <span className="mt-1 inline-block rounded bg-warning/20 px-1.5 py-0.5 text-[9px] font-bold uppercase">Substitution</span>}
+                          </div>
+                        </article>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="flex h-full min-h-[4.5rem] items-center justify-center rounded-lg border border-dashed border-border/75 bg-muted/15 text-[11px] font-semibold text-muted-foreground/75">
+                      FREE
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 export function TimetablePage({ token, role, data, session, initialSectionId }) {
@@ -313,38 +417,92 @@ function TeacherTimetable({ token, session, initialSectionId = "" }) {
   const eligibleEntries = entries.filter((item) => !item.isSubstitution || item.substitutionDate === date);
   const classTimetable = classTimetableLoad.sessionId === session?.id ? classTimetableLoad.data : null;
   const classTimetableError = classTimetableLoad.sessionId === session?.id ? classTimetableLoad.error : "";
+  const [searchParams, setSearchParams] = useSearchParams();
+  const hasClassTeacherSections = Boolean(classTimetable?.classTeacherSections?.length);
+  const teacherTabs = [
+    { id: "schedule", label: "My teaching schedule", icon: CalendarDays },
+    ...(hasClassTeacherSections || initialSectionId ? [{ id: "class-timetable", label: "My class timetable", icon: LayoutGrid }] : []),
+    { id: "syllabi", label: `My syllabi (${syllabi.length})`, icon: BookOpen },
+    { id: "lessons", label: `Lesson plans (${plans.length})`, icon: FileText },
+  ];
+  const requestedTab = searchParams.get("tab") || (initialSectionId ? "class-timetable" : "schedule");
+  const activeTab = teacherTabs.some((t) => t.id === requestedTab) ? requestedTab : "schedule";
+
+  function selectTab(tabId) {
+    const next = new URLSearchParams(searchParams);
+    next.set("tab", tabId);
+    setSearchParams(next);
+  }
 
   return <div className="space-y-4">
-    <PageHeader title="Timetable & lessons" context={session?.name} description="View your assigned schedule and prepare lesson plans." />
-    <Panel title="My class timetable" description="Create and publish the weekly timetable for your assigned Class Teacher sections. Your personal subject-teacher schedule stays separate.">
-      {!session?.id ? <DataState kind="error">No academic session is available. Confirm the active session and Class Teacher assignment in MongoDB.</DataState>
-        : classTimetableError ? <DataState kind="error" onRetry={() => setClassTimetableAttempt((value) => value + 1)}>{classTimetableError}</DataState>
-        : !classTimetable ? <DataState kind="loading">Loading Class Teacher assignments…</DataState>
-          : !classTimetable.classTeacherSections?.length ? <DataState>No Class Teacher assignments are available for this session.</DataState>
-            : <AdminWeeklyTimetableBuilder key={`teacher-${session?.id ?? ""}-${initialSectionId}`} token={token} data={classTimetable} session={session} publishedEntries={classTimetable.publishedEntries} workflow="teacher" initialSectionId={initialSectionId} />}
-    </Panel>
-    {error && <DataState kind="error" onRetry={() => setAttempt((n) => n + 1)}>{error}</DataState>}{notice && <p role="status" className="rounded-lg bg-success-surface px-4 py-3 text-sm">{notice}</p>}
-    <Panel title="My teaching schedule" description="Your own subject assignments and substitutions, separate from the class timetable you manage." action={<div className="flex items-center gap-2 text-sm"><CalendarDays size={16} /><input aria-label="Schedule date" className={`${inputClass} w-auto`} type="date" value={date} onChange={(e) => { setDate(e.target.value); setForm((current) => ({ ...current, lessonDate: e.target.value })); }} /></div>}>
-      {!session?.id ? <DataState>No academic session is available.</DataState> : loadedKey !== key ? <DataState kind="loading">Loading your schedule…</DataState> : <EntryTable entries={displayedEntries} empty="No assigned timetable entries for this session." />}
-    </Panel>
-    <Panel title="My syllabi" description="Upload or replace a private PDF for each active subject assignment.">
-      <WorkspaceTable caption="My syllabi" columns={[{ label: "Session" }, { label: "Class / section" }, { label: "Subject" }, { label: "Current document" }, { label: "Uploaded" }, { label: "Upload / replace" }]} empty="No active subject assignments are available.">
-        {syllabi.map((item) => <tr key={item.teacherAssignmentId}><td>{item.sessionName}</td><td>{item.className} · {item.sectionName}</td><td>{item.subjectName}</td><td>{item.fileName ? `${item.fileName} · v${item.version}` : "No syllabus"}</td><td>{item.uploadedAt ? new Date(item.uploadedAt).toLocaleDateString() : "—"}</td><td><div className="flex flex-wrap gap-2"><input aria-label={`Upload syllabus for ${item.className} ${item.sectionName} ${item.subjectName}`} type="file" accept="application/pdf,.pdf" disabled={busy} onChange={(event) => { uploadSyllabus(item.teacherAssignmentId, event.target.files?.[0]); event.target.value = ""; }} />{item.syllabusId && <Button type="button" size="sm" variant="outline" onClick={() => showSyllabusHistory(item.teacherAssignmentId)}>History</Button>}</div></td></tr>)}
-      </WorkspaceTable>
-      {syllabusHistory && <ul className="space-y-2 border-t border-border p-4">{syllabusHistory.map((version) => <li key={version.versionId} className="text-sm">Version {version.version}: {version.fileName} · {new Date(version.uploadedAt).toLocaleString()}</li>)}</ul>}
-    </Panel>
-    <Panel title={planId ? "Edit lesson plan" : "Save a lesson plan"} description="Only your assignment or an active substitution interval can be used.">
-      <form onSubmit={savePlan} className="grid gap-3 p-4 sm:grid-cols-2">
-        <FormField label="Class and subject"><SelectField required value={form.teacherAssignmentId} onChange={(e) => setForm({ ...form, teacherAssignmentId: e.target.value })}><option value="">Choose a schedule entry</option>{eligibleEntries.map((item) => <option key={`${item.id}:${item.isSubstitution}`} value={item.teacherAssignmentId}>{item.className} · {item.sectionName} · {item.subjectName}{item.isSubstitution ? " · Substitution" : ""}</option>)}</SelectField></FormField>
-        <FormField label="Lesson date"><input className={inputClass} type="date" required value={form.lessonDate} onChange={(e) => setForm({ ...form, lessonDate: e.target.value })} /></FormField>
-        <FormField label="Lesson title"><input className={inputClass} maxLength={160} required value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></FormField>
-        <FormField label="Lesson notes"><textarea className={`${inputClass} min-h-28 py-2`} maxLength={10000} required value={form.content} onChange={(e) => setForm({ ...form, content: e.target.value })} /></FormField>
-        <div className="flex items-center gap-2"><Button type="submit" disabled={busy || !eligibleEntries.length}>{busy ? "Saving…" : planId ? "Update plan" : "Save plan"}</Button>{planId && <Button type="button" variant="outline" onClick={() => { setPlanId(""); setForm({ teacherAssignmentId: "", lessonDate: date, title: "", content: "", expectedVersion: 0 }); }}>Cancel</Button>}</div>
-      </form>
-    </Panel>
-    <Panel title="Saved lesson plans"><WorkspaceTable caption="Saved lesson plans" columns={[{ label: "Date" }, { label: "Class / section" }, { label: "Subject" }, { label: "Lesson" }, { label: "Version" }, { label: "Actions" }]} empty={loadedKey !== key ? "Loading lesson plans…" : "No lesson plans for this date."}>
-      {plans.map((plan) => <tr key={plan.id}><td>{plan.lessonDate}</td><td>{plan.className} · {plan.sectionName}</td><td>{plan.subjectName}</td><td className="max-w-64 truncate">{plan.title}</td><td>{plan.version}</td><td><div className="flex flex-wrap gap-2">{plan.canEdit && <Button type="button" size="sm" variant="outline" onClick={() => editPlan(plan)}><Pencil size={14} />Edit</Button>}<Button type="button" size="sm" variant="outline" onClick={() => showHistory(plan.id)}>History</Button><Button type="button" size="sm" variant="outline" onClick={() => showMaterials(plan.id)}>Materials</Button>{plan.canEdit && <input aria-label={`Upload material for ${plan.title}`} type="file" accept="application/pdf,.pdf" disabled={busy} onChange={(event) => { uploadMaterial(plan.id, event.target.files?.[0]); event.target.value = ""; }} />}</div></td></tr>)}
-    </WorkspaceTable>{materialList && <div className="border-t border-border p-4"><h3 className="mb-2 font-semibold">Lesson materials</h3><ul className="space-y-2">{materialList.map((item) => <li key={item.id} className="flex items-center justify-between text-sm">{item.fileName}<Button type="button" size="sm" variant="outline" onClick={() => downloadAcademicDocument(token, "material", item.id, item.fileName)}>Download</Button></li>)}</ul></div>}{history && <div className="border-t border-border p-4"><h3 className="mb-2 font-semibold">Version history</h3><ul className="space-y-2">{history.map((item) => <li key={item.version} className="rounded-md bg-muted p-3 text-sm"><span className="font-semibold">Version {item.version}</span> · {item.actorName} · {new Date(item.createdAt).toLocaleString()}<p className="mt-1">{item.snapshot.title}</p></li>)}</ul></div>}{syllabusHistory && <div className="border-t border-border p-4"><h3 className="mb-2 font-semibold">Syllabus history</h3><ul className="space-y-2">{syllabusHistory.map((item) => <li key={item.versionId} className="text-sm">Version {item.version}: {item.fileName}</li>)}</ul></div>}</Panel>
+    <PageHeader title="Timetable & lessons" context={session?.name} description="View your assigned schedule, manage your class timetable, and prepare syllabi and lesson plans." />
+    <div className="grid grid-cols-2 gap-2 border-b border-border pb-3 sm:flex sm:flex-wrap" role="tablist" aria-label="Teacher timetable sections">
+      {teacherTabs.map(({ id, label, icon: Icon }) => (
+        <button
+          key={id}
+          type="button"
+          role="tab"
+          aria-selected={activeTab === id}
+          onClick={() => selectTab(id)}
+          className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border px-2 py-2 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-ring sm:min-h-9 sm:px-3.5 sm:text-sm ${
+            activeTab === id
+              ? "border-primary bg-primary text-primary-foreground"
+              : "border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground"
+          }`}
+        >
+          <Icon size={15} aria-hidden="true" className="hidden sm:inline" />
+          {label}
+        </button>
+      ))}
+    </div>
+    {error && <DataState kind="error" onRetry={() => setAttempt((n) => n + 1)}>{error}</DataState>}
+    {notice && <p role="status" className="rounded-lg bg-success-surface px-4 py-3 text-sm">{notice}</p>}
+
+    {activeTab === "class-timetable" && (
+      <section aria-label="My class timetable">
+        {!session?.id ? <DataState kind="error">Choose an academic session to view your class timetable.</DataState>
+          : classTimetableError ? <DataState kind="error" onRetry={() => setClassTimetableAttempt((value) => value + 1)}>{classTimetableError}</DataState>
+          : !classTimetable ? <DataState kind="loading">Loading Class Teacher assignments…</DataState>
+            : !classTimetable.classTeacherSections?.length ? <DataState>No Class Teacher assignments are available for this session.</DataState>
+              : <AdminWeeklyTimetableBuilder key={`teacher-${session?.id ?? ""}-${initialSectionId}`} token={token} data={classTimetable} session={session} publishedEntries={classTimetable.publishedEntries} workflow="teacher" initialSectionId={initialSectionId} />}
+      </section>
+    )}
+
+    {activeTab === "schedule" && (
+      <Panel title="My teaching schedule" description="Your own subject assignments and substitutions, separate from the class timetable you manage." action={<div className="flex items-center gap-2 text-sm"><CalendarDays size={16} /><input aria-label="Schedule date" className={`${inputClass} w-auto`} type="date" value={date} onChange={(e) => { setDate(e.target.value); setForm((current) => ({ ...current, lessonDate: e.target.value })); }} /></div>}>
+        {!session?.id ? <DataState>No academic session is available.</DataState> : loadedKey !== key ? <DataState kind="loading">Loading your schedule…</DataState> : <TeacherScheduleGrid entries={displayedEntries} periods={classTimetable?.periods ?? []} />}
+      </Panel>
+    )}
+
+    {activeTab === "syllabi" && (
+      <Panel title="My syllabi" description="Upload or replace a private PDF for each active subject assignment.">
+        <WorkspaceTable caption="My syllabi" columns={[{ label: "Session" }, { label: "Class / section" }, { label: "Subject" }, { label: "Current document" }, { label: "Uploaded" }, { label: "Upload / replace" }]} empty="No active subject assignments are available.">
+          {syllabi.map((item) => <tr key={item.teacherAssignmentId}><td>{item.sessionName}</td><td>{item.className} · {item.sectionName}</td><td>{item.subjectName}</td><td>{item.fileName ? `${item.fileName} · v${item.version}` : "No syllabus"}</td><td>{item.uploadedAt ? new Date(item.uploadedAt).toLocaleDateString() : "—"}</td><td><div className="flex flex-wrap gap-2"><input aria-label={`Upload syllabus for ${item.className} ${item.sectionName} ${item.subjectName}`} type="file" accept="application/pdf,.pdf" disabled={busy} onChange={(event) => { uploadSyllabus(item.teacherAssignmentId, event.target.files?.[0]); event.target.value = ""; }} />{item.syllabusId && <Button type="button" size="sm" variant="outline" onClick={() => showSyllabusHistory(item.teacherAssignmentId)}>History</Button>}</div></td></tr>)}
+        </WorkspaceTable>
+        {syllabusHistory && <ul className="space-y-2 border-t border-border p-4">{syllabusHistory.map((version) => <li key={version.versionId} className="text-sm">Version {version.version}: {version.fileName} · {new Date(version.uploadedAt).toLocaleString()}</li>)}</ul>}
+      </Panel>
+    )}
+
+    {activeTab === "lessons" && (
+      <div className="space-y-4">
+        <Panel title={planId ? "Edit lesson plan" : "Save a lesson plan"} description="Only your assignment or an active substitution interval can be used.">
+          <form onSubmit={savePlan} className="grid gap-3 p-4 sm:grid-cols-2">
+            <FormField label="Class and subject"><SelectField required value={form.teacherAssignmentId} onChange={(e) => setForm({ ...form, teacherAssignmentId: e.target.value })}><option value="">Choose a schedule entry</option>{eligibleEntries.map((item) => <option key={`${item.id}:${item.isSubstitution}`} value={item.teacherAssignmentId}>{item.className} · {item.sectionName} · {item.subjectName}{item.isSubstitution ? " · Substitution" : ""}</option>)}</SelectField></FormField>
+            <FormField label="Lesson date"><input className={inputClass} type="date" required value={form.lessonDate} onChange={(e) => setForm({ ...form, lessonDate: e.target.value })} /></FormField>
+            <FormField label="Lesson title"><input className={inputClass} maxLength={160} required value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></FormField>
+            <FormField label="Lesson notes"><textarea className={`${inputClass} min-h-28 py-2`} maxLength={10000} required value={form.content} onChange={(e) => setForm({ ...form, content: e.target.value })} /></FormField>
+            <div className="flex items-center gap-2"><Button type="submit" disabled={busy || !eligibleEntries.length}>{busy ? "Saving…" : planId ? "Update plan" : "Save plan"}</Button>{planId && <Button type="button" variant="outline" onClick={() => { setPlanId(""); setForm({ teacherAssignmentId: "", lessonDate: date, title: "", content: "", expectedVersion: 0 }); }}>Cancel</Button>}</div>
+          </form>
+        </Panel>
+        <Panel title="Saved lesson plans">
+          <WorkspaceTable caption="Saved lesson plans" columns={[{ label: "Date" }, { label: "Class / section" }, { label: "Subject" }, { label: "Lesson" }, { label: "Version" }, { label: "Actions" }]} empty={loadedKey !== key ? "Loading lesson plans…" : "No lesson plans for this date."}>
+            {plans.map((plan) => <tr key={plan.id}><td>{plan.lessonDate}</td><td>{plan.className} · {plan.sectionName}</td><td>{plan.subjectName}</td><td className="max-w-64 truncate">{plan.title}</td><td>{plan.version}</td><td><div className="flex flex-wrap gap-2">{plan.canEdit && <Button type="button" size="sm" variant="outline" onClick={() => editPlan(plan)}><Pencil size={14} />Edit</Button>}<Button type="button" size="sm" variant="outline" onClick={() => showHistory(plan.id)}>History</Button><Button type="button" size="sm" variant="outline" onClick={() => showMaterials(plan.id)}>Materials</Button>{plan.canEdit && <input aria-label={`Upload material for ${plan.title}`} type="file" accept="application/pdf,.pdf" disabled={busy} onChange={(event) => { uploadMaterial(plan.id, event.target.files?.[0]); event.target.value = ""; }} />}</div></td></tr>)}
+          </WorkspaceTable>
+          {materialList && <div className="border-t border-border p-4"><h3 className="mb-2 font-semibold">Lesson materials</h3><ul className="space-y-2">{materialList.map((item) => <li key={item.id} className="flex items-center justify-between text-sm">{item.fileName}<Button type="button" size="sm" variant="outline" onClick={() => downloadAcademicDocument(token, "material", item.id, item.fileName)}>Download</Button></li>)}</ul></div>}
+          {history && <div className="border-t border-border p-4"><h3 className="mb-2 font-semibold">Version history</h3><ul className="space-y-2">{history.map((item) => <li key={item.version} className="rounded-md bg-muted p-3 text-sm"><span className="font-semibold">Version {item.version}</span> · {item.actorName} · {new Date(item.createdAt).toLocaleString()}<p className="mt-1">{item.snapshot.title}</p></li>)}</ul></div>}
+        </Panel>
+      </div>
+    )}
   </div>;
 }
 
@@ -352,18 +510,25 @@ function StudentTimetable({ token }) {
   const [entries, setEntries] = useState([]);
   const [periods, setPeriods] = useState([]);
   const [section, setSection] = useState(null);
-  const [view, setView] = useState("week");
-  const weekdayToday = new Date().getDay();
-  const [selectedDay, setSelectedDay] = useState(weekdayToday >= 1 && weekdayToday <= 6 ? weekdayToday : 1);
-  const [syllabi, setSyllabi] = useState([]);
-  const [materials, setMaterials] = useState([]);
+  const [view, setView] = useState(() => window.matchMedia("(max-width: 767px)").matches ? "day" : "week");
+  const weekdayToday = new Date(new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date())).getUTCDay();
+  const todayDayId = weekdayToday >= 1 && weekdayToday <= 6 ? weekdayToday : 1;
+  const [selectedDay, setSelectedDay] = useState(todayDayId);
   const [loaded, setLoaded] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState("");
   useEffect(() => {
     const controller = new AbortController();
-    const load = () => Promise.all([fetchStudentTimetable(token, controller.signal), fetchStudentSyllabi(token, controller.signal), fetchStudentLessonMaterials(token, controller.signal)])
-      .then(([result, syllabusData, materialData]) => { if (!controller.signal.aborted) { setEntries(result.entries ?? []); setPeriods(result.periods ?? []); setSection(result.section ?? null); setSyllabi(syllabusData.syllabi); setMaterials(materialData.materials); setLoaded(true); setError(""); } })
+    const load = () => fetchStudentTimetable(token, controller.signal)
+      .then((result) => {
+        if (!controller.signal.aborted) {
+          setEntries(result.entries ?? []);
+          setPeriods(result.periods ?? []);
+          setSection(result.section ?? null);
+          setLoaded(true);
+          setError("");
+        }
+      })
       .catch((failure) => { if (!controller.signal.aborted) { setError(failure.message); setLoaded(true); } });
     load();
     const refreshOnFocus = () => { if (document.visibilityState === "visible") load(); };
@@ -372,34 +537,211 @@ function StudentTimetable({ token }) {
     document.addEventListener("visibilitychange", refreshOnFocus);
     return () => { controller.abort(); window.clearInterval(refreshTimer); window.removeEventListener("focus", refreshOnFocus); document.removeEventListener("visibilitychange", refreshOnFocus); };
   }, [token, attempt]);
+
   const week = weekdays.slice(0, 6);
   const orderedPeriods = [...periods].sort((left, right) => left.sortOrder - right.sortOrder);
   const entryFor = (periodId, day) => entries.find((entry) => entry.periodId === periodId && entry.dayOfWeek === day);
-  return <div className="space-y-4"><PageHeader title="My timetable" description="Read-only schedule for your current class and section." />
-    {error ? <DataState kind="error" onRetry={() => { setLoaded(false); setAttempt((n) => n + 1); }}>{error}</DataState> : !loaded ? <DataState kind="loading">Loading your timetable…</DataState> : <Panel title="My published timetable" description={section ? `${section.className} · ${section.name}${section.sessionName ? ` · ${section.sessionName}` : ""}` : "Your timetable follows your active class placement."}>
-      <div className="flex flex-wrap items-end gap-3 border-b border-border p-4">
-        <label className="grid gap-1 text-sm font-semibold">View<SelectField value={view} onChange={(event) => setView(event.target.value)}><option value="week">Weekly</option><option value="day">Daily</option></SelectField></label>
-        {view === "day" && <label className="grid gap-1 text-sm font-semibold">Weekday<SelectField value={selectedDay} onChange={(event) => setSelectedDay(Number(event.target.value))}>{week.map((day, index) => <option key={day} value={index + 1}>{day}</option>)}</SelectField></label>}
-        <p className="text-sm text-muted-foreground">Published changes refresh when you return to this page and every minute while it is open.</p>
-      </div>
-      {!section ? <DataState>No active class placement was found for your account.</DataState>
-        : !orderedPeriods.length ? <DataState>No timetable periods are configured for your class.</DataState>
-          : view === "day" ? <div className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-3">{orderedPeriods.map((period) => {
-            if (isBreakPeriod(period)) {
-              return <article key={period.id} className="flex min-h-28 flex-col justify-center rounded-lg border border-warning/40 bg-warning-surface/80 p-4 text-warning-foreground"><p className="text-xs font-bold uppercase opacity-80">{period.startsAt}–{period.endsAt}</p><p className="mt-1.5 text-base font-bold">{period.name}</p></article>;
-            }
-            const entry = entryFor(period.id, selectedDay);
-            return <article key={period.id} className="min-h-28 rounded-lg border border-border p-4"><p className="text-xs font-bold uppercase text-muted-foreground">{period.name} · {period.startsAt}–{period.endsAt}</p>{entry ? <><p className="mt-2 font-bold">{entry.subjectName}</p><p className="text-sm">{entry.teacherName}</p><p className="text-sm text-muted-foreground">{entry.roomName || "Room not assigned"}</p></> : <p className="mt-3 font-bold text-muted-foreground">FREE</p>}</article>;
-          })}</div>
-            : <div className="overflow-x-auto p-4"><div className="grid min-w-[54rem] grid-cols-[8rem_repeat(6,minmax(7rem,1fr))] gap-2"><div className="p-2 text-xs font-semibold uppercase text-muted-foreground">Period</div>{week.map((day) => <div key={day} className="p-2 text-sm font-bold">{day}</div>)}{orderedPeriods.map((period) => isBreakPeriod(period) ? <div key={period.id} className="col-span-full flex items-center justify-between rounded-md border border-warning/35 bg-warning-surface/80 px-3 py-2 text-xs font-semibold text-warning-foreground"><span>{period.name}</span><span className="tabular-nums opacity-85">{period.startsAt}–{period.endsAt} · Break across all days</span></div> : <div key={period.id} className="contents"><div className="rounded-md bg-muted p-2 text-xs"><p className="font-bold">{period.name}</p><p>{period.startsAt}–{period.endsAt}</p></div>{week.map((day, index) => { const entry = entryFor(period.id, index + 1); return <article key={`${period.id}:${day}`} className="min-h-24 rounded-lg border border-border p-2">{entry ? <><p className="font-bold">{entry.subjectName}</p><p className="mt-1 text-xs">{entry.teacherName}</p>{entry.roomName && <p className="text-xs text-muted-foreground">{entry.roomName}</p>}</> : <p className="mt-5 text-center text-xs font-bold text-muted-foreground">FREE</p>}</article>; })}</div>)}</div></div>}
-    </Panel>}
-    {loaded && !error && <>
-      <Panel title="My syllabus"><WorkspaceTable caption="My syllabus documents" columns={[{ label: "Session" }, { label: "Class / section" }, { label: "Subject" }, { label: "Document" }, { label: "Uploaded" }, { label: "Actions" }]} empty="No syllabus is available for your placement.">
-        {syllabi.map((item) => <tr key={item.id}><td>{item.sessionName}</td><td>{item.className} · {item.sectionName}</td><td>{item.subjectName}</td><td>{item.fileName}</td><td>{new Date(item.uploadedAt).toLocaleDateString()}</td><td><Button type="button" size="sm" variant="outline" onClick={() => downloadAcademicDocument(token, "syllabus", item.id, item.fileName, true)}>Download</Button></td></tr>)}
-      </WorkspaceTable></Panel>
-      <Panel title="Lesson materials"><WorkspaceTable caption="Lesson materials" columns={[{ label: "Lesson date" }, { label: "Lesson" }, { label: "Class / section" }, { label: "Subject" }, { label: "Document" }, { label: "Actions" }]} empty="No lesson materials are available for your placement.">
-        {materials.map((item) => <tr key={item.id}><td>{item.lessonDate}</td><td>{item.lessonTitle}</td><td>{item.className} · {item.sectionName}</td><td>{item.subjectName}</td><td>{item.fileName}</td><td><Button type="button" size="sm" variant="outline" onClick={() => downloadAcademicDocument(token, "material", item.id, item.fileName, true)}>Download</Button></td></tr>)}
-      </WorkspaceTable></Panel>
-    </>}
+
+  function daySchedule(day) {
+    return (
+      <ol className="divide-y divide-border [overflow-wrap:anywhere]">
+        {orderedPeriods.map((period) => {
+          const pause = isBreakPeriod(period);
+          const entry = pause ? null : entryFor(period.id, day);
+          return (
+            <li key={period.id} className={`grid grid-cols-[3.5rem_minmax(0,1fr)] items-center gap-3 px-4 py-3 ${pause ? "bg-warm" : ""}`}>
+              <div className="grid text-sm font-semibold tabular-nums">
+                <time>{period.startsAt}</time>
+                <time className="text-xs font-normal text-muted-foreground">{period.endsAt}</time>
+              </div>
+              <div className={`rounded-lg border-l-4 px-3 py-2 ${entry ? studentSubjectTone(entry.subjectName) : "border-border"}`}>
+                {!pause && <p className="text-xs font-semibold">{period.name}</p>}
+                <p className="font-bold">{pause ? period.name : entry?.subjectName ?? "Free period"}</p>
+                {entry && <p className="mt-0.5 text-sm">{[entry.teacherName, entry.roomName].filter(Boolean).join(" · ")}</p>}
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+    );
+  }
+
+  function printStudentWeek() {
+    if (!orderedPeriods.length) return;
+    const esc = (val) => String(val ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    const title = section ? `${section.className} · ${section.name} — Weekly Timetable` : "My Weekly Timetable";
+    const subtitle = `${section?.sessionName ? `Academic Session: ${section.sessionName} · ` : ""}${orderedPeriods.filter((p) => !isBreakPeriod(p)).length} periods/day`;
+    const bodyRows = orderedPeriods.map((period) => {
+      if (isBreakPeriod(period)) {
+        return `<tr class="break-row"><td class="period-cell"><strong>${esc(period.name)}</strong><div class="time">${esc(period.startsAt)}–${esc(period.endsAt)}</div></td><td colspan="${week.length}" class="break-cell">${esc(period.name)} (${esc(period.startsAt)}–${esc(period.endsAt)})</td></tr>`;
+      }
+      const cells = week.map((day, idx) => {
+        const item = entryFor(period.id, idx + 1);
+        if (!item) return `<td class="empty-cell">—</td>`;
+        return `<td><div class="subj">${esc(item.subjectName)}</div><div class="sub">${esc(item.teacherName)}</div>${item.roomName ? `<div class="room">${esc(item.roomName)}</div>` : ""}</td>`;
+      }).join("");
+      return `<tr><td class="period-cell"><strong>${esc(period.name)}</strong><div class="time">${esc(period.startsAt)}–${esc(period.endsAt)}</div></td>${cells}</tr>`;
+    }).join("");
+    const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title>
+      <style>
+        @page { size: A4 landscape; margin: 10mm; }
+        * { box-sizing: border-box; }
+        html, body { height: 100%; margin: 0; padding: 0; }
+        body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; color: #111; display: flex; flex-direction: column; min-height: 186mm; }
+        header { border-bottom: 2px solid #222; padding-bottom: 8px; margin-bottom: 10px; }
+        h1 { font-size: 20px; margin: 0 0 3px 0; }
+        p { font-size: 12.5px; color: #555; margin: 0; }
+        table { width: 100%; flex: 1; height: 100%; border-collapse: collapse; table-layout: fixed; font-size: 12.5px; }
+        th, td { border: 1px solid #999; padding: 9px 10px; vertical-align: middle; text-align: left; }
+        th { background: #f2f2f2; font-weight: 700; text-transform: uppercase; font-size: 12px; height: 36px; }
+        .period-cell { width: 108px; background: #f8f8f8; }
+        .time { font-size: 11px; color: #555; margin-top: 2px; }
+        .break-row { background: #f5f5f5; height: 34px; }
+        .break-cell { text-align: center; font-weight: 600; text-transform: uppercase; color: #333; }
+        .subj { font-weight: 700; font-size: 13px; }
+        .sub { font-size: 11.5px; color: #444; margin-top: 3px; }
+        .room { font-size: 10.5px; color: #666; margin-top: 2px; }
+        .empty-cell { color: #888; text-align: center; }
+      </style></head><body>
+      <header><h1>${esc(title)}</h1><p>${esc(subtitle)}</p></header>
+      <table><thead><tr><th class="period-cell">Period</th>${week.map((d) => `<th>${esc(d)}</th>`).join("")}</tr></thead><tbody>${bodyRows}</tbody></table>
+    </body></html>`;
+    const iframe = document.createElement("iframe");
+    iframe.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;";
+    document.body.appendChild(iframe);
+    const doc = iframe.contentWindow?.document;
+    if (!doc) { iframe.remove(); return; }
+    const prev = globalThis.document.title;
+    setStudentPrintTitle(section ? `${section.className}_${section.name}_timetable` : "student_timetable");
+    doc.open(); doc.write(html); doc.close();
+    iframe.contentWindow.focus();
+    setTimeout(() => {
+      iframe.contentWindow?.print();
+      setTimeout(() => { setStudentPrintTitle(prev); iframe.remove(); }, 1000);
+    }, 150);
+  }
+
+  return <div className="@container min-w-0 space-y-4 [overflow-wrap:anywhere]">
+    {error ? <DataState kind="error" onRetry={() => { setLoaded(false); setAttempt((n) => n + 1); }}>{error}</DataState> : !loaded ? <DataState kind="loading">Loading your timetable…</DataState> : (
+      <Panel
+        title="My timetable"
+        description={section ? `${section.className} · ${section.name}${section.sessionName ? ` · ${section.sessionName}` : ""}` : "Your timetable follows your active class placement."}
+        action={
+          <div className="flex flex-wrap items-center gap-2 max-sm:w-full max-sm:justify-between">
+            <div className="inline-flex rounded-lg border border-border bg-muted/40 p-0.5" role="group" aria-label="Timetable view">
+              {[{ id: "week", label: "Weekly" }, { id: "day", label: "Daily" }].map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => setView(m.id)}
+                  aria-pressed={view === m.id}
+                  className={`min-h-11 rounded-md px-3 py-1 text-sm focus-visible:outline-2 focus-visible:outline-ring sm:min-h-8 font-semibold transition-colors ${view === m.id ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+            {orderedPeriods.length > 0 && (
+              <Button type="button" size="sm" variant="outline" className="min-h-11 sm:min-h-8" aria-label="Print weekly timetable" onClick={printStudentWeek}>
+                <Printer size={14} aria-hidden="true" /> Print
+              </Button>
+            )}
+          </div>
+        }
+      >
+        {!section ? <DataState>No active class placement was found for your account.</DataState>
+          : !orderedPeriods.length ? <DataState>No timetable periods are configured for your class.</DataState>
+            : view === "day" ? (
+              <>
+                <div className="grid grid-cols-6 gap-1 border-b border-border p-2 max-[360px]:grid-cols-3" role="group" aria-label="Select weekday">
+                  {week.map((day, index) => {
+                    const dayNum = index + 1;
+                    const selected = selectedDay === dayNum;
+                    return (
+                      <button key={day} type="button" aria-label={day} aria-pressed={selected}
+                        aria-current={dayNum === weekdayToday ? "date" : undefined}
+                        onClick={() => setSelectedDay(dayNum)}
+                        className={`min-h-11 rounded-lg text-sm font-semibold focus-visible:outline-2 focus-visible:outline-ring ${
+                          selected ? "bg-rail text-lime" : dayNum === weekdayToday ? "bg-accent text-primary" : "hover:bg-muted"
+                        }`}>
+                        <span className="@min-[42rem]:hidden">{day.slice(0, 3)}</span>
+                        <span className="hidden @min-[42rem]:inline">{day}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <h3 className="bg-muted px-4 py-2 text-sm font-bold" aria-live="polite">
+                  {week[selectedDay - 1]}{selectedDay === weekdayToday && " · Today"}
+                </h3>
+                {daySchedule(selectedDay)}
+              </>
+            ) : (
+              <>
+              <div className="divide-y divide-border @min-[60rem]:hidden">
+                {week.map((day, index) => {
+                  const dayNum = index + 1;
+                  const count = orderedPeriods.filter(period => !isBreakPeriod(period) && entryFor(period.id, dayNum)).length;
+                  return (
+                    <details key={day} open={selectedDay === dayNum}>
+                      <summary className="min-h-12 cursor-pointer bg-muted px-4 py-3 text-sm font-bold focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
+                        {day}{dayNum === weekdayToday && " · Today"}
+                        <span className="float-right font-normal text-muted-foreground">{count} {count === 1 ? "class" : "classes"}</span>
+                      </summary>
+                      {daySchedule(dayNum)}
+                    </details>
+                  );
+                })}
+              </div>
+              <div className="hidden overflow-x-auto p-4 @min-[60rem]:block">
+                <div className="grid min-w-[54rem] grid-cols-[7rem_repeat(6,minmax(7.5rem,1fr))] gap-1.5">
+                  <div className="sticky top-0 z-10 rounded-md bg-muted/70 px-2.5 py-2 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Period</div>
+                  {week.map((day, idx) => {
+                    const isToday = idx + 1 === weekdayToday;
+                    return (
+                      <div key={day} className={`sticky top-0 z-10 flex items-center justify-between rounded-md px-2.5 py-2 text-xs font-bold ${isToday ? "bg-accent text-accent-foreground ring-1 ring-primary/30" : "bg-muted/70 text-foreground"}`}>
+                        <span>{day}</span>
+                        {isToday && <span className="rounded bg-primary px-1.5 py-0.5 text-[9px] font-bold uppercase text-primary-foreground">Today</span>}
+                      </div>
+                    );
+                  })}
+                  {orderedPeriods.map((period) => isBreakPeriod(period) ? (
+                    <div key={period.id} className="col-span-full flex items-center justify-between rounded-md border border-warning/35 bg-warning-surface/80 px-3 py-1.5 text-xs font-semibold text-warning-foreground">
+                      <span>{period.name}</span>
+                      <span className="tabular-nums opacity-85">{period.startsAt}–{period.endsAt} · Break across all days</span>
+                    </div>
+                  ) : (
+                    <div key={period.id} className="contents">
+                      <div className="flex flex-col justify-center rounded-md border border-border/60 bg-muted/50 px-2.5 py-2 text-xs">
+                        <p className="font-bold text-foreground">{period.name}</p>
+                        <p className="mt-0.5 text-[11px] tabular-nums text-muted-foreground">{period.startsAt}–{period.endsAt}</p>
+                      </div>
+                      {week.map((day, index) => {
+                        const entry = entryFor(period.id, index + 1);
+                        return (
+                          <div key={`${period.id}:${day}`} className="min-h-[4.5rem] rounded-lg">
+                            {entry ? (
+                              <article className={`flex h-full flex-col justify-between rounded-lg border border-border/80 border-l-4 px-2.5 py-2 text-xs shadow-xs ${studentSubjectTone(entry.subjectName)}`}>
+                                <p className="font-bold leading-snug">{entry.subjectName}</p>
+                                <div className="mt-1">
+                                  <p className="truncate text-[11px] font-medium opacity-80">{entry.teacherName}</p>
+                                  {entry.roomName && <p className="truncate text-[10px] opacity-70">{entry.roomName}</p>}
+                                </div>
+                              </article>
+                            ) : (
+                              <div className="flex h-full min-h-[4.5rem] items-center justify-center rounded-lg border border-dashed border-border/75 bg-muted/15 text-[11px] font-semibold text-muted-foreground/75">
+                                FREE
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ))}
+                </div>
+              </div>
+              </>
+            )}
+      </Panel>
+    )}
   </div>;
 }

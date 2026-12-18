@@ -23,6 +23,8 @@ function parsePositiveId(raw, fieldName) {
   return text;
 }
 
+const FAMILY_ROLES = new Set(["parent", "student"]);
+
 export function createMongoAdminRouter({ requireAuth, provisionAuthUser } = {}) {
   const router = Router();
   router.use(requireAuth);
@@ -30,6 +32,45 @@ export function createMongoAdminRouter({ requireAuth, provisionAuthUser } = {}) 
   router.get("/attendance-account-links", requireRole("principal"), attendanceAccounts);
   router.put(["/attendance-account-links","/attendance-student-account-links"], requireRole("principal"), changeAttendanceLink);
   router.delete("/attendance-student-account-links/:accountId/:studentId", requireRole("principal"), changeAttendanceLink);
+
+  // Principals manage parent/student roles from AttendanceAccountLinksPage; non-family roles remain admin-only.
+  router.post("/users/:userId/roles", requireRole("admin", "principal"), async (req, res, next) => {
+    try {
+      const targetUserId = parsePositiveId(req.params.userId, "userId");
+      const role = typeof req.body?.role === "string" ? req.body.role.trim() : "";
+      if (!req.actor.roles.includes("admin") && !FAMILY_ROLES.has(role)) {
+        return next(new AppError(403, "FORBIDDEN", "You do not have permission to perform this action."));
+      }
+      const user = await grantRole({
+        schoolId: req.actor.schoolId,
+        actorUserId: req.actor.appUserId,
+        targetUserId,
+        role,
+      });
+      return res.status(200).json({ user });
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  router.delete("/users/:userId/roles/:role", requireRole("admin", "principal"), async (req, res, next) => {
+    try {
+      const targetUserId = parsePositiveId(req.params.userId, "userId");
+      const role = typeof req.params.role === "string" ? req.params.role.trim() : "";
+      if (!req.actor.roles.includes("admin") && !FAMILY_ROLES.has(role)) {
+        return next(new AppError(403, "FORBIDDEN", "You do not have permission to perform this action."));
+      }
+      const user = await revokeRole({
+        schoolId: req.actor.schoolId,
+        actorUserId: req.actor.appUserId,
+        targetUserId,
+        role,
+      });
+      return res.status(200).json({ user });
+    } catch (error) {
+      return next(error);
+    }
+  });
 
   router.use(requireRole("admin"));
 
@@ -97,38 +138,6 @@ export function createMongoAdminRouter({ requireAuth, provisionAuthUser } = {}) 
         provisionAuthUser,
       });
       return res.status(201).json({ user });
-    } catch (error) {
-      return next(error);
-    }
-  });
-
-  router.post("/users/:userId/roles", async (req, res, next) => {
-    try {
-      const targetUserId = parsePositiveId(req.params.userId, "userId");
-      const role = typeof req.body?.role === "string" ? req.body.role.trim() : "";
-      const user = await grantRole({
-        schoolId: req.actor.schoolId,
-        actorUserId: req.actor.appUserId,
-        targetUserId,
-        role,
-      });
-      return res.status(200).json({ user });
-    } catch (error) {
-      return next(error);
-    }
-  });
-
-  router.delete("/users/:userId/roles/:role", async (req, res, next) => {
-    try {
-      const targetUserId = parsePositiveId(req.params.userId, "userId");
-      const role = typeof req.params.role === "string" ? req.params.role.trim() : "";
-      const user = await revokeRole({
-        schoolId: req.actor.schoolId,
-        actorUserId: req.actor.appUserId,
-        targetUserId,
-        role,
-      });
-      return res.status(200).json({ user });
     } catch (error) {
       return next(error);
     }

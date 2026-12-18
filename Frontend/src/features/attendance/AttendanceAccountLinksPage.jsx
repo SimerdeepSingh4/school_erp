@@ -29,7 +29,7 @@ export function AttendanceAccountLinksPage({ token }) {
     const controller = new AbortController();
     Promise.all([
       fetchAttendanceAccountLinks(token, controller.signal),
-      fetchAuthProvisioningRecovery(token, controller.signal),
+      fetchAuthProvisioningRecovery(token, controller.signal).catch(() => ({ attempts: [] })),
     ])
       .then(([linksResult, recoveryResult]) => {
         if (controller.signal.aborted) return;

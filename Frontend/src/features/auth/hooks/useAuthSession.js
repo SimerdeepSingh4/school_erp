@@ -10,6 +10,11 @@ export function useAuthSession() {
   const [sessionMessage, setSessionMessage] = useState("");
 
   useEffect(() => {
+    const updateToken = (event) => {
+      const nextToken = event.detail?.token;
+      if (!nextToken) return;
+      setSession((current) => (current ? { ...current, token: nextToken } : current));
+    };
     const expireSession = (event) => {
       if (!session || event.detail.token !== session.token) return;
       sessionStorage.setItem("school-erp:signed-out", "1");
@@ -17,8 +22,12 @@ export function useAuthSession() {
       setSessionMessage("Your session has expired. Please sign in again.");
       signOutApi().catch(() => {});
     };
+    window.addEventListener("school-erp:token-refreshed", updateToken);
     window.addEventListener("school-erp:session-expired", expireSession);
-    return () => window.removeEventListener("school-erp:session-expired", expireSession);
+    return () => {
+      window.removeEventListener("school-erp:token-refreshed", updateToken);
+      window.removeEventListener("school-erp:session-expired", expireSession);
+    };
   }, [session]);
 
   useEffect(() => {

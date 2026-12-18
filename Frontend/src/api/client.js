@@ -29,15 +29,53 @@ const nodeFetchAdapter = async (config) => {
 const httpClient = axios.create({
   baseURL: API_BASE_URL,
   timeout: 30_000,
+  withCredentials: true,
   adapter: typeof window === "undefined" ? nodeFetchAdapter : "fetch",
 });
+
+let refreshInFlight = null;
+let lastRefreshed = null;
+
+async function refreshSessionToken(expiredToken) {
+  if (typeof window === "undefined") return null;
+  if (lastRefreshed && lastRefreshed.from === expiredToken) {
+    return lastRefreshed.to;
+  }
+  if (!refreshInFlight) {
+    refreshInFlight = httpClient
+      .request({
+        url: "/api/v1/auth/refresh",
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        validateStatus: () => true,
+      })
+      .then((res) => {
+        if (res.status >= 200 && res.status < 300) {
+          const nextToken = res.data?.token || res.data?.accessToken || null;
+          if (nextToken) {
+            lastRefreshed = { from: expiredToken, to: nextToken };
+            window.dispatchEvent(
+              new CustomEvent("school-erp:token-refreshed", { detail: { token: nextToken } }),
+            );
+          }
+          return nextToken;
+        }
+        return null;
+      })
+      .catch(() => null)
+      .finally(() => {
+        refreshInFlight = null;
+      });
+  }
+  return refreshInFlight;
+}
 
 /**
  * Send an HTTP request to the School ERP API and normalize error responses.
  * @param {string} path
  * @param {RequestInit & { token?: string }} [options]
  */
-export async function apiRequest(path, { token, headers, signal, method = "GET", body, ...init } = {}) {
+export async function apiRequest(path, { token, headers, signal, method = "GET", body, _retried = false, ...init } = {}) {
   try {
     const response = await httpClient.request({
       url: path,
@@ -62,6 +100,20 @@ export async function apiRequest(path, { token, headers, signal, method = "GET",
     const parsedBody = isJson ? response.data : null;
 
     if (response.status < 200 || response.status >= 300) {
+      if (response.status === 401 && token && !_retried && !path.startsWith("/api/v1/auth/")) {
+        const nextToken = await refreshSessionToken(token);
+        if (nextToken) {
+          return apiRequest(path, {
+            token: nextToken,
+            headers,
+            signal,
+            method,
+            body,
+            _retried: true,
+            ...init,
+          });
+        }
+      }
       if (response.status === 401 && token && typeof window !== "undefined") {
         window.dispatchEvent(new CustomEvent("school-erp:session-expired", { detail: { token } }));
       }
@@ -96,7 +148,7 @@ export async function apiRequest(path, { token, headers, signal, method = "GET",
   }
 }
 
-export async function apiDownload(path, { token, signal } = {}) {
+export async function apiDownload(path, { token, signal, _retried = false } = {}) {
   const response = await httpClient.get(path, {
     headers: token ? { Authorization: `Bearer ${token}` } : {},
     signal,
@@ -104,6 +156,12 @@ export async function apiDownload(path, { token, signal } = {}) {
     validateStatus: () => true,
   });
   if (response.status < 200 || response.status >= 300) {
+    if (response.status === 401 && token && !_retried) {
+      const nextToken = await refreshSessionToken(token);
+      if (nextToken) {
+        return apiDownload(path, { token: nextToken, signal, _retried: true });
+      }
+    }
     let message = "Unable to download this document.";
     try {
       const text = await response.data?.text?.();

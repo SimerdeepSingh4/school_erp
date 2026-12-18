@@ -4,7 +4,9 @@ let restoreInFlight;
 let refreshInFlight;
 
 export function isStudentPortal() {
-  return window.location.pathname.replace(/\/+$/, "") === `${import.meta.env.BASE_URL}student`;
+  const path = window.location.pathname.replace(/\/+$/, "");
+  const studentPath = `${import.meta.env.BASE_URL}student`;
+  return path === studentPath || path.startsWith(`${studentPath}/`);
 }
 
 /**

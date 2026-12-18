@@ -1,0 +1,108 @@
+.teacher-planner .planner-schedule {
+  container: schedule / inline-size;
+}
+
+.teacher-planner .planner-days {
+  display: none;
+}
+
+.teacher-planner .planner-grid {
+  grid-template-columns: 6rem repeat(6, minmax(0, 1fr));
+}
+
+.teacher-planner .planner-grid article > div:first-child {
+  flex-wrap: wrap;
+}
+
+.teacher-planner .planner-grid article > div:first-child > div {
+  margin-left: auto;
+}
+
+.teacher-planner .planner-grid article > div:first-child > div svg:not(button svg) {
+  display: none;
+}
+
+.teacher-planner .planner-grid article p {
+  overflow-wrap: anywhere;
+}
+
+.teacher-planner .planner-grid article button:focus-visible,
+.teacher-planner .planner-days button:focus-visible {
+  outline: 2px solid var(--ring);
+}
+
+@container schedule (width < 54rem) {
+  .teacher-planner .planner-days {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 2px;
+    padding: 3px;
+    border-radius: 10px;
+    background: var(--muted);
+  }
+
+  .planner-days button {
+    min-height: 44px;
+    border-radius: 8px;
+    font-size: 0.8125rem;
+    font-weight: 600;
+  }
+
+  .planner-days button[aria-pressed="true"] {
+    color: var(--lime);
+    background: var(--rail);
+  }
+
+  .teacher-planner .planner-grid {
+    grid-template-columns: 5.5rem minmax(0, 1fr);
+  }
+
+  .teacher-planner .planner-grid [data-other-day="true"] {
+    display: none;
+  }
+
+  .teacher-planner .planner-grid article button {
+    opacity: 1;
+    width: 44px;
+    height: 44px;
+  }
+
+  .teacher-planner .planner-grid article p {
+    white-space: normal;
+  }
+}
+
+@media (max-width: 79.99rem) {
+  .teacher-planner aside ul {
+    max-height: 15rem;
+  }
+}
+
+@media (max-width: 40rem) {
+  .teacher-planner .planner-schedule > div > div:first-child {
+    justify-content: center;
+    padding-inline: 0.25rem;
+  }
+
+  .teacher-planner .planner-schedule > div > div:first-child button {
+    padding-inline: 0.375rem;
+  }
+
+  .teacher-planner .planner-grid .col-span-full {
+    flex-wrap: wrap;
+    gap: 0.25rem;
+  }
+
+  .teacher-planner button {
+    min-height: 44px;
+  }
+
+  .teacher-planner .planner-copy section > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .teacher-planner label {
+    min-width: 0;
+    width: 100%;
+  }
+}
