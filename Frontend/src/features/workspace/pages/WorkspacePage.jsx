@@ -18,9 +18,10 @@ import { AcademicPublicationsPage } from "@/features/academics/AcademicPublicati
 import { ResultsPage } from "@/features/assessment/ResultsPage.jsx";
 import { TimetablePage } from "@/features/timetable/TimetablePage.jsx";
 import { TeacherClassesPage } from "@/features/school-setup/TeacherClassesPage.jsx";
-import { AdminOverview, FeeCollections } from "./AdminOverview.jsx";
+import { AdminOverview } from "./AdminOverview.jsx";
 import { SchoolSettings } from "./SchoolSettings.jsx";
 import { StaffDirectory } from "./StaffDirectory.jsx";
+import { FeesPage } from "@/features/fees/FeesPage.jsx";
 
 const SchoolSetupPage = lazy(async () => ({ default: (await import("@/features/school-setup/SchoolSetupPage.jsx")).SchoolSetupPage }));
 
@@ -45,7 +46,7 @@ const pages = {
   timetable: { label: "My timetable", group: "academics", roles: ["teacher", "student"] },
   "admin-timetable": { label: "Timetable & lessons", group: "academics", roles: ["principal"] },
   "portal-attendance": { label: "Attendance", group: "academics", roles: ["parent", "student"] },
-  finance: { label: "Finance", group: "finance", roles: ["accounts"] },
+  finance: { label: "Fees", group: "finance", roles: ["accounts", "principal", "admin"] },
   rooms: { label: "Labs & rooms", group: "campus", roles: ["admin"] },
   settings: { label: "School profile", breadcrumb: "School profile", group: "admin", roles: ["admin"] },
   users: { label: "Users & access", breadcrumb: "Users & access", group: "admin", roles: ["admin"] },
@@ -269,7 +270,7 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
     content = <SchoolSettings token={token} currentUserId={user.id} school={school} error={schoolError} tab={page} onSave={setSchool}
       onRetry={() => { setSchoolError(""); setSchoolRetry((value) => value + 1); }} onNavigate={navigate} />;
   } else if (page === "finance") {
-    content = <div className="space-y-4"><PageHeader title="Finance" /><FeeCollections /></div>;
+    content = <FeesPage token={token} roles={user.roles} />;
   } else if (page === "admin-admissions") {
     content = <AdmissionsPage roles={user.roles} limits={user.limits} token={token} onEnrolled={isManager?admin.retry:undefined} isAdmin={isPrincipal} onNavigate={navigate}
       onOpenStudent={allowed.some(([id]) => id === "students") ? (student) => navigate({ page: "students", student }) : undefined} />;

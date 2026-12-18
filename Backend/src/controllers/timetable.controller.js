@@ -419,7 +419,8 @@ export async function saveAdminTimetablePeriods(req, res) {
         const next = proposedById.get(period.id);
         return !next || next.startsAt !== period.startsAt || next.endsAt !== period.endsAt;
       });
-      const usedIds = periodsInUse.map((period) => period.id);
+      const changedOrRemovedIds = periodsInUse.map((period) => period.id);
+      const usedIds = [...new Set([...removedIds, ...changedOrRemovedIds])];
       const usageScope = scopeClassId ? { classId: scopeClassId } : {};
       if (usedIds.length && (await TimetableEntry.exists({ schoolId, sessionId, ...usageScope, periodId: { $in: usedIds }, isActive: true }).session(session) ||
         await TimetableDraft.exists({ schoolId, sessionId, ...usageScope, status: "draft", entries: { $elemMatch: { periodId: { $in: usedIds } } } }).session(session))) {

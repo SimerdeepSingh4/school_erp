@@ -97,6 +97,12 @@ export function errorHandler(err, req, res, _next) {
     method: req.method,
     route: req.route?.path,
     code: typeof err?.code === "string" ? err.code : "INTERNAL_ERROR",
+    errorName: typeof err?.name === "string" ? err.name : "Error",
+    // Keep the useful database failure detail in server logs, while removing
+    // Mongo connection strings and bounding the value to avoid secret leakage.
+    errorMessage: String(err?.message || "Unknown error")
+      .replace(/mongodb(?:\+srv)?:\/\/[^\s"'`]+/gi, "[redacted MongoDB URI]")
+      .slice(0, 500),
   });
 
   return res.status(500).json({

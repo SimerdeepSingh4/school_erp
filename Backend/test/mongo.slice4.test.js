@@ -415,6 +415,16 @@ describe("MongoDB Phase 3 Slice 4 · Timetable, substitutions, lesson materials,
     assert.equal(publishedWeek.body.entries.length, 1);
     assert.equal(publishedWeek.body.entries[0].periodId, periodOne.id);
 
+    const removePeriodInUse = await api("/api/v1/timetable/admin/periods", {
+      token: adminToken,
+      method: "PUT",
+      body: { academicSessionId: sessionId, periods: [
+        { ...periodResponse.body.periods[1], name: "Period 2", sortOrder: 1 },
+      ] },
+    });
+    assert.equal(removePeriodInUse.status, 409);
+    assert.equal(removePeriodInUse.body.error.code, "PERIOD_IN_USE");
+
     const teacherAfterPublish = await api(`/api/v1/timetable/teacher/entries?academicSessionId=${sessionId}`, { token: teacherAToken });
     assert.equal(teacherAfterPublish.body.entries.some((entry) => entry.id === publishedWeek.body.entries[0].id), true);
 

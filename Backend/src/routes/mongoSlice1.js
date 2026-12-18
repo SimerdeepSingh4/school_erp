@@ -21,6 +21,7 @@ import { createMongoStudentDashboardRouter } from "./studentDashboard.routes.js"
 import { createMongoStudentsRouter } from "./students.routes.js";
 import { createMongoTeacherRouter } from "./teacher.routes.js";
 import { createMongoTimetableRouter } from "./timetable.routes.js";
+import { createFeesRouter } from "./fees.routes.js";
 
 export function createMongoApp({ verifyToken, provisionAuthUser, onResetTokenIssued } = {}) {
   const app = express();
@@ -57,6 +58,7 @@ export function createMongoApp({ verifyToken, provisionAuthUser, onResetTokenIss
     }),
   );
   app.use("/api/v1/admin", createMongoAdminRouter({ requireAuth, provisionAuthUser }));
+  app.use("/api/v1/fees", createFeesRouter({ requireAuth }));
   app.use("/api/v1/invitations", createMongoInvitationRouter({ requireAuth, identityAuth }));
   app.use("/api/v1/storage", createMongoStorageRouter({ requireAuth }));
   app.use("/api/v1/setup", createMongoSetupRouter({ requireAuth }));

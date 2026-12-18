@@ -33,4 +33,5 @@ export { ProgressionExecution } from "./ProgressionExecution.js";
 export { LibraryTitle, LibraryCopy, LibraryLoan } from "./Library.js";
 export { StudentCertificate } from "./StudentCertificate.js";
 export { SchoolCalendarEvent } from "./SchoolCalendarEvent.js";
+export { FeeHead, FeeStructure, FeeStructureGroup, FeeObligation, FeePayment, FeeGatewayOrder } from "./Fees.js";
 export { AuthCredential, AuthSession, AuthActionToken } from "./Authentication.js";

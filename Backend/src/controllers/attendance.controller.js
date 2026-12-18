@@ -6,6 +6,8 @@ import {
   AttendanceMarkHistory,
   AttendanceOperation,
   AuditEvent,
+  FeeObligation,
+  FeePayment,
   ClassRegister,
   GuardianLink,
   AppUser,
@@ -23,6 +25,7 @@ import {
 } from "../models/index.js";
 import { connectMongo, nextId, withMongoTransaction } from "../config/db.js";
 import { AppError } from "../middleware/requestContext.js";
+import config from "../config/config.js";
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const MONTH_RE = /^\d{4}-\d{2}$/;
@@ -1111,6 +1114,10 @@ export async function getStudentDashboard(req, res) {
     .sort({ schoolDate: -1 })
     .limit(10)
     .lean();
+  const feeObligations = await FeeObligation.find({ schoolId: resolved.access.schoolId, studentId: resolved.student.id, sessionId: resolved.placement.sessionId }).sort({ dueDate: 1 }).lean();
+  const feePayments = feeObligations.length ? await FeePayment.find({ schoolId: resolved.access.schoolId, sessionId: resolved.placement.sessionId, studentId: resolved.student.id, obligationId: { $in: feeObligations.map((row) => row.id) }, status: "confirmed" }).sort({ createdAt: -1 }).lean() : [];
+  const feePaid = feeObligations.filter((row) => row.status === "paid").reduce((sum, row) => sum + row.amount, 0);
+  const feeGatewayConfig = Boolean(config.RAZORPAY_KEY_ID && config.RAZORPAY_KEY_SECRET);
 
   res.set("Cache-Control", "no-store").json({
     student: {
@@ -1131,6 +1138,7 @@ export async function getStudentDashboard(req, res) {
     timetable: [],
     notices: [],
     results: null,
+    fees: { obligations: feeObligations, payments: feePayments, total: feeObligations.reduce((sum, row) => sum + row.amount, 0), paid: feePaid, outstanding: feeObligations.reduce((sum, row) => sum + row.amount, 0) - feePaid, onlinePaymentsConfigured: feeGatewayConfig },
   });
 }
 
