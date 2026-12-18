@@ -24,6 +24,7 @@ import {
   revokeAdminSubstitution,
   saveAdminTimetableEntry,
   saveAdminTimetablePeriods,
+  saveAdminTeacherDailyLimit,
   saveAdminWeeklyTimetableDraft,
   publishAdminWeeklyTimetable,
   saveTeacherWeeklyTimetableDraft,
@@ -46,6 +47,7 @@ export function createMongoTimetableRouter({ requireAuth, identityAuth }) {
   router.use(requireAuth);
   router.get("/admin/periods", requireRole("principal"), listAdminTimetablePeriods);
   router.put("/admin/periods", requireRole("principal"), saveAdminTimetablePeriods);
+  router.put("/admin/teacher-limit", requireRole("principal"), saveAdminTeacherDailyLimit);
   router.get("/admin/weekly", requireRole("principal"), getAdminWeeklyTimetable);
   router.put("/admin/weekly/draft", requireRole("principal"), saveAdminWeeklyTimetableDraft);
   router.post("/admin/weekly/publish", requireRole("principal"), publishAdminWeeklyTimetable);

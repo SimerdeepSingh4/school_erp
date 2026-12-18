@@ -10,7 +10,7 @@ import {
   StudentPlacement,
   TeacherAssignment,
 } from "../models/index.js";
-import { nextId, withMongoTransaction } from "../config/db.js";
+import { nextId, nextIds, withMongoTransaction } from "../config/db.js";
 import { AppError } from "../middleware/requestContext.js";
 
 function assertNonEmpty(raw, field) {
@@ -61,33 +61,27 @@ export async function createResult(req, res) {
       { session },
     );
 
-    const createdSubjects = [];
-    for (const sub of subjects) {
-      const subId = await nextId("exam_result_subjects", session);
-      const [doc] = await ExamResultSubject.create(
-        [
-          {
-            id: subId,
-            schoolId,
-            resultId,
-            sessionId,
-            classId: assertNonEmpty(String(sub.classId ?? ""), "subjects[].classId"),
-            sectionId: assertNonEmpty(String(sub.sectionId ?? ""), "subjects[].sectionId"),
-            subjectId: assertNonEmpty(String(sub.subjectId ?? ""), "subjects[].subjectId"),
-            staffIdentityId: assertNonEmpty(
-              String(sub.staffIdentityId ?? ""),
-              "subjects[].staffIdentityId",
-            ),
-            maxMarks: Number(sub.maxMarks ?? 100),
-            status: "pending",
-            createdAt: now,
-            updatedAt: now,
-          },
-        ],
-        { session },
-      );
-      createdSubjects.push(doc.toObject());
-    }
+    const subIds = await nextIds("exam_result_subjects", subjects.length, session);
+    const subjectDocs = subjects.map((sub, idx) => ({
+      id: subIds[idx],
+      schoolId,
+      resultId,
+      sessionId,
+      classId: assertNonEmpty(String(sub.classId ?? ""), "subjects[].classId"),
+      sectionId: assertNonEmpty(String(sub.sectionId ?? ""), "subjects[].sectionId"),
+      subjectId: assertNonEmpty(String(sub.subjectId ?? ""), "subjects[].subjectId"),
+      staffIdentityId: assertNonEmpty(
+        String(sub.staffIdentityId ?? ""),
+        "subjects[].staffIdentityId",
+      ),
+      maxMarks: Number(sub.maxMarks ?? 100),
+      status: "pending",
+      createdAt: now,
+      updatedAt: now,
+    }));
+    const createdSubjects = subjectDocs.length
+      ? (await ExamResultSubject.insertMany(subjectDocs, { session })).map((doc) => doc.toObject())
+      : [];
 
     const auditId = await nextId("audit_events", session);
     await AuditEvent.create(

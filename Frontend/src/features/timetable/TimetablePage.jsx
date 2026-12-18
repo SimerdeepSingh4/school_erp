@@ -17,6 +17,11 @@ import { DataState, Panel, WorkspaceTable } from "@/components/ui/workspace.jsx"
 const inputClass = "h-11 w-full rounded-lg border border-input bg-card px-3 text-base text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 const weekdays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
+function isBreakPeriod(period) {
+  const lower = String(period?.name ?? "").trim().toLowerCase();
+  return lower.includes("lunch") || lower.includes("break") || lower.includes("recess");
+}
+
 function schoolToday() {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 }
@@ -46,7 +51,6 @@ function AdminTimetable({ token, data = {}, session }) {
   const [entries, setEntries] = useState([]);
   const [substitutions, setSubstitutions] = useState([]);
   const [syllabi, setSyllabi] = useState([]);
-  const [loadedKey, setLoadedKey] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -63,8 +67,8 @@ function AdminTimetable({ token, data = {}, session }) {
       fetchAdminSubstitutions(token, sessionId, controller.signal),
       fetchAdminSyllabi(token, controller.signal),
     ]).then(([schedule, replacements, syllabusData]) => {
-      if (!controller.signal.aborted) { setEntries(schedule.entries); setSubstitutions(replacements.substitutions); setSyllabi(syllabusData.syllabi); setError(""); setLoadedKey(requestKey); }
-    }).catch((failure) => { if (!controller.signal.aborted) { setError(failure.message); setLoadedKey(requestKey); } });
+      if (!controller.signal.aborted) { setEntries(schedule.entries); setSubstitutions(replacements.substitutions); setSyllabi(syllabusData.syllabi); setError(""); }
+    }).catch((failure) => { if (!controller.signal.aborted) { setError(failure.message); } });
     return () => controller.abort();
   }, [token, requestKey, sessionId]);
 
@@ -118,7 +122,7 @@ function AdminTimetable({ token, data = {}, session }) {
     {error && <DataState kind="error" onRetry={() => setAttempt((n) => n + 1)}>{error}</DataState>}
     {notice && <p role="status" className="rounded-lg bg-success-surface px-4 py-3 text-sm text-success-foreground">{notice}</p>}
     {adminTab === "builder" && (
-      <AdminWeeklyTimetableBuilder token={token} data={data} session={session} publishedEntries={loadedKey === requestKey ? entries : []} onPublished={() => setAttempt((n) => n + 1)} />
+      <AdminWeeklyTimetableBuilder token={token} data={data} session={session} publishedEntries={entries} onPublished={() => setAttempt((n) => n + 1)} />
     )}
     {adminTab === "syllabi" && (
       <Panel title="Teacher syllabi" description="Private syllabus files for this school.">
@@ -127,21 +131,72 @@ function AdminTimetable({ token, data = {}, session }) {
         </WorkspaceTable>
       </Panel>
     )}
-    {adminTab === "substitutions" && (
-      <Panel title="Teacher substitutions" description="Grant a substitute access only for the scheduled date and interval.">
-        <form className="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-6" onSubmit={submitSubstitution}>
-          <FormField label="Schedule entry"><SelectField required value={subForm.timetableEntryId} onChange={(e) => setSubForm({ ...subForm, timetableEntryId: e.target.value })}><option value="">Choose a schedule entry</option>{entries.map((item) => <option key={item.id} value={item.id}>{weekdays[item.dayOfWeek - 1]} {item.startsAt} · {item.className} {item.sectionName} · {item.subjectName}</option>)}</SelectField></FormField>
-          <FormField label="Substitute"><SelectField required value={subForm.substituteStaffIdentityId} onChange={(e) => setSubForm({ ...subForm, substituteStaffIdentityId: e.target.value })}><option value="">Choose a teacher</option>{(data.staff ?? []).filter((item) => item.isActive && item.roles?.includes("teacher")).map((item) => <option key={item.id} value={item.id}>{item.fullName ?? item.name}</option>)}</SelectField></FormField>
-          <FormField label="Date"><input className={inputClass} type="date" min={session?.startDate} max={session?.endDate} required value={subForm.date} onChange={(e) => setSubForm({ ...subForm, date: e.target.value })} /></FormField>
-          <FormField label="Starts"><input className={inputClass} type="time" required value={subForm.startsAt} onChange={(e) => setSubForm({ ...subForm, startsAt: e.target.value })} /></FormField>
-          <FormField label="Ends"><input className={inputClass} type="time" required value={subForm.endsAt} onChange={(e) => setSubForm({ ...subForm, endsAt: e.target.value })} /></FormField>
-          <div className="flex items-end"><Button type="submit" disabled={busy || !entries.length}>Save substitution</Button></div>
-        </form>
-        <WorkspaceTable caption="Teacher substitutions" columns={[{ label: "Date" }, { label: "Class / section" }, { label: "Subject" }, { label: "Teacher" }, { label: "Time" }, { label: "Status" }, { label: "Actions" }]} empty="No substitutions are recorded for this session.">
-          {substitutions.map((item) => <tr key={item.id}><td>{item.substitutionDate}</td><td>{item.className} · {item.sectionName}</td><td>{item.subjectName}</td><td>{item.originalTeacherName} → {item.substituteTeacherName}</td><td>{item.startsAt}–{item.endsAt}</td><td>{item.status}</td><td>{item.status === "approved" && <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => revoke(item.id)}>Revoke</Button>}</td></tr>)}
-        </WorkspaceTable>
-      </Panel>
-    )}
+    {adminTab === "substitutions" && (() => {
+      const selectedEntry = entries.find((item) => item.id === subForm.timetableEntryId) ?? null;
+      const rankedTeachers = (data.staff ?? [])
+        .filter((item) => item.isActive && item.roles?.includes("teacher") && item.id !== selectedEntry?.staffIdentityId)
+        .map((teacher) => {
+          const isBusy = selectedEntry
+            ? entries.some((e) => e.isActive !== false && e.staffIdentityId === teacher.id && e.dayOfWeek === selectedEntry.dayOfWeek && e.startsAt < selectedEntry.endsAt && e.endsAt > selectedEntry.startsAt)
+            : false;
+          const dailyLoad = selectedEntry
+            ? entries.filter((e) => e.isActive !== false && e.staffIdentityId === teacher.id && e.dayOfWeek === selectedEntry.dayOfWeek).length
+            : 0;
+          const teachesSameSubject = selectedEntry
+            ? (data.assignments ?? []).some((a) => a.isActive && a.staffIdentityId === teacher.id && a.subjectId === selectedEntry.subjectId)
+            : false;
+          return { teacher, isBusy, dailyLoad, teachesSameSubject };
+        })
+        .sort((a, b) => {
+          if (a.isBusy !== b.isBusy) return a.isBusy ? 1 : -1;
+          if (a.teachesSameSubject !== b.teachesSameSubject) return a.teachesSameSubject ? -1 : 1;
+          if (a.dailyLoad !== b.dailyLoad) return a.dailyLoad - b.dailyLoad;
+          return (a.teacher.fullName ?? a.teacher.name ?? "").localeCompare(b.teacher.fullName ?? b.teacher.name ?? "");
+        });
+
+      return (
+        <Panel title="Teacher substitutions" description="Select a lesson to see ranked free cover teachers by subject familiarity and daily workload.">
+          <form className="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-6" onSubmit={submitSubstitution}>
+            <FormField label="Schedule entry">
+              <SelectField
+                required
+                value={subForm.timetableEntryId}
+                onChange={(e) => {
+                  const chosen = entries.find((item) => item.id === e.target.value);
+                  setSubForm({
+                    ...subForm,
+                    timetableEntryId: e.target.value,
+                    startsAt: chosen?.startsAt ?? subForm.startsAt,
+                    endsAt: chosen?.endsAt ?? subForm.endsAt,
+                  });
+                }}
+              >
+                <option value="">Choose a schedule entry</option>
+                {entries.map((item) => <option key={item.id} value={item.id}>{weekdays[item.dayOfWeek - 1]} {item.startsAt} · {item.className} {item.sectionName} · {item.subjectName}</option>)}
+              </SelectField>
+            </FormField>
+            <FormField label="Substitute (ranked)">
+              <SelectField required value={subForm.substituteStaffIdentityId} onChange={(e) => setSubForm({ ...subForm, substituteStaffIdentityId: e.target.value })}>
+                <option value="">Choose a cover teacher</option>
+                {rankedTeachers.map(({ teacher, isBusy, dailyLoad, teachesSameSubject }) => (
+                  <option key={teacher.id} value={teacher.id} disabled={isBusy}>
+                    {teacher.fullName ?? teacher.name}
+                    {selectedEntry ? ` · ${isBusy ? "BUSY" : teachesSameSubject ? "Free · Same subject" : "Free"} (${dailyLoad} today)` : ""}
+                  </option>
+                ))}
+              </SelectField>
+            </FormField>
+            <FormField label="Date"><input className={inputClass} type="date" min={session?.startDate} max={session?.endDate} required value={subForm.date} onChange={(e) => setSubForm({ ...subForm, date: e.target.value })} /></FormField>
+            <FormField label="Starts"><input className={inputClass} type="time" required value={subForm.startsAt} onChange={(e) => setSubForm({ ...subForm, startsAt: e.target.value })} /></FormField>
+            <FormField label="Ends"><input className={inputClass} type="time" required value={subForm.endsAt} onChange={(e) => setSubForm({ ...subForm, endsAt: e.target.value })} /></FormField>
+            <div className="flex items-end"><Button type="submit" disabled={busy || !entries.length}>Save substitution</Button></div>
+          </form>
+          <WorkspaceTable caption="Teacher substitutions" columns={[{ label: "Date" }, { label: "Class / section" }, { label: "Subject" }, { label: "Teacher" }, { label: "Time" }, { label: "Status" }, { label: "Actions" }]} empty="No substitutions are recorded for this session.">
+            {substitutions.map((item) => <tr key={item.id}><td>{item.substitutionDate}</td><td>{item.className} · {item.sectionName}</td><td>{item.subjectName}</td><td>{item.originalTeacherName} → {item.substituteTeacherName}</td><td>{item.startsAt}–{item.endsAt}</td><td>{item.status}</td><td>{item.status === "approved" && <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => revoke(item.id)}>Revoke</Button>}</td></tr>)}
+          </WorkspaceTable>
+        </Panel>
+      );
+    })()}
   </div>;
 }
 function TeacherTimetable({ token, session, initialSectionId = "" }) {
@@ -330,10 +385,13 @@ function StudentTimetable({ token }) {
       {!section ? <DataState>No active class placement was found for your account.</DataState>
         : !orderedPeriods.length ? <DataState>No timetable periods are configured for your class.</DataState>
           : view === "day" ? <div className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-3">{orderedPeriods.map((period) => {
+            if (isBreakPeriod(period)) {
+              return <article key={period.id} className="flex min-h-28 flex-col justify-center rounded-lg border border-warning/40 bg-warning-surface/80 p-4 text-warning-foreground"><p className="text-xs font-bold uppercase opacity-80">{period.startsAt}–{period.endsAt}</p><p className="mt-1.5 text-base font-bold">{period.name}</p></article>;
+            }
             const entry = entryFor(period.id, selectedDay);
             return <article key={period.id} className="min-h-28 rounded-lg border border-border p-4"><p className="text-xs font-bold uppercase text-muted-foreground">{period.name} · {period.startsAt}–{period.endsAt}</p>{entry ? <><p className="mt-2 font-bold">{entry.subjectName}</p><p className="text-sm">{entry.teacherName}</p><p className="text-sm text-muted-foreground">{entry.roomName || "Room not assigned"}</p></> : <p className="mt-3 font-bold text-muted-foreground">FREE</p>}</article>;
           })}</div>
-            : <div className="overflow-x-auto p-4"><div className="grid min-w-[54rem] grid-cols-[8rem_repeat(6,minmax(7rem,1fr))] gap-2"><div className="p-2 text-xs font-semibold uppercase text-muted-foreground">Period</div>{week.map((day) => <div key={day} className="p-2 text-sm font-bold">{day}</div>)}{orderedPeriods.map((period) => <div key={period.id} className="contents"><div className="rounded-md bg-muted p-2 text-xs"><p className="font-bold">{period.name}</p><p>{period.startsAt}–{period.endsAt}</p></div>{week.map((day, index) => { const entry = entryFor(period.id, index + 1); return <article key={`${period.id}:${day}`} className="min-h-24 rounded-lg border border-border p-2">{entry ? <><p className="font-bold">{entry.subjectName}</p><p className="mt-1 text-xs">{entry.teacherName}</p>{entry.roomName && <p className="text-xs text-muted-foreground">{entry.roomName}</p>}</> : <p className="mt-5 text-center text-xs font-bold text-muted-foreground">FREE</p>}</article>; })}</div>)}</div></div>}
+            : <div className="overflow-x-auto p-4"><div className="grid min-w-[54rem] grid-cols-[8rem_repeat(6,minmax(7rem,1fr))] gap-2"><div className="p-2 text-xs font-semibold uppercase text-muted-foreground">Period</div>{week.map((day) => <div key={day} className="p-2 text-sm font-bold">{day}</div>)}{orderedPeriods.map((period) => isBreakPeriod(period) ? <div key={period.id} className="col-span-full flex items-center justify-between rounded-md border border-warning/35 bg-warning-surface/80 px-3 py-2 text-xs font-semibold text-warning-foreground"><span>{period.name}</span><span className="tabular-nums opacity-85">{period.startsAt}–{period.endsAt} · Break across all days</span></div> : <div key={period.id} className="contents"><div className="rounded-md bg-muted p-2 text-xs"><p className="font-bold">{period.name}</p><p>{period.startsAt}–{period.endsAt}</p></div>{week.map((day, index) => { const entry = entryFor(period.id, index + 1); return <article key={`${period.id}:${day}`} className="min-h-24 rounded-lg border border-border p-2">{entry ? <><p className="font-bold">{entry.subjectName}</p><p className="mt-1 text-xs">{entry.teacherName}</p>{entry.roomName && <p className="text-xs text-muted-foreground">{entry.roomName}</p>}</> : <p className="mt-5 text-center text-xs font-bold text-muted-foreground">FREE</p>}</article>; })}</div>)}</div></div>}
     </Panel>}
     {loaded && !error && <>
       <Panel title="My syllabus"><WorkspaceTable caption="My syllabus documents" columns={[{ label: "Session" }, { label: "Class / section" }, { label: "Subject" }, { label: "Document" }, { label: "Uploaded" }, { label: "Actions" }]} empty="No syllabus is available for your placement.">

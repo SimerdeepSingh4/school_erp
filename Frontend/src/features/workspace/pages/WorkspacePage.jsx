@@ -1,4 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from "react";
+import { useLocation, useNavigate, useSearchParams } from "react-router";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useWorkspaceStore } from "@/stores/workspaceStore.js";
 import { BookOpen, GraduationCap, LayoutDashboard, Landmark, Settings, UsersRound } from "lucide-react";
 import { fetchSchoolSettings } from "@/api/admin.api.js";
 import { loadSchoolSetup } from "@/api/setup.api.js";
@@ -65,26 +68,20 @@ const sections = [
 ];
 
 function useSetupData(token, enabled, teacherView) {
-  const [data, setData] = useState(null);
-  const [error, setError] = useState("");
-  const [attempt, setAttempt] = useState(0);
+  const queryClient = useQueryClient();
+  const queryKey = ["school-setup", token, Boolean(teacherView)];
+  const { data, error, refetch } = useQuery({
+    queryKey,
+    queryFn: ({ signal }) => loadSchoolSetup(token, teacherView, signal),
+    enabled: Boolean(enabled && token),
+  });
 
-  useEffect(() => {
-    if (!enabled) return;
-    const controller = new AbortController();
-    loadSchoolSetup(token, teacherView, controller.signal)
-      .then((snapshot) => {
-        if (controller.signal.aborted) return;
-        setData(snapshot);
-        setError("");
-      })
-      .catch((failure) => {
-        if (!controller.signal.aborted) setError(failure.message);
-      });
-    return () => controller.abort();
-  }, [token, enabled, teacherView, attempt]);
-
-  return { data, setData, error, retry: () => { setError(""); setAttempt((previous) => previous + 1); } };
+  return {
+    data: data ?? null,
+    setData: (updater) => queryClient.setQueryData(queryKey, updater),
+    error: error?.message ?? "",
+    retry: () => { refetch(); },
+  };
 }
 
 function getSearchEntries(allowed, adminData, teacherData) {
@@ -130,17 +127,45 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
   const isTeacher = user.roles.includes("teacher");
   const allowed = Object.entries(pages).filter(([, page]) => page.roles.some((role) => user.roles.includes(role)));
   const defaultPage = isAdmin ? "overview" : isPrincipal ? "staff" : isTeacher ? "teaching" : user.roles.includes("accounts") ? "finance" : allowed[0]?.[0];
-  const [location, setLocation] = useState({ page: defaultPage, visit: 0 });
-  const [requestedSession, setRequestedSession] = useState("");
+  const routerLocation = useLocation();
+  const routerNavigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const pathPage = routerLocation.pathname.replace(/^\/+|\/+$/g, "").split("/")[0];
+  const isAllowedPath = Boolean(pathPage && allowed.some(([id]) => id === pathPage));
+  const page = isAllowedPath ? pathPage : defaultPage;
+  const [visitState, setVisitState] = useState({ visit: 0, extra: {} });
+  const location = {
+    page,
+    visit: visitState.visit,
+    tab: searchParams.get("tab") ?? visitState.extra.tab,
+    classId: searchParams.get("classId") ?? visitState.extra.classId,
+    create: searchParams.get("create") === "1" || Boolean(visitState.extra.create),
+    student: visitState.extra.student,
+  };
   const [school, setSchool] = useState(initialSchool ?? null);
   const [schoolError, setSchoolError] = useState("");
   const [schoolRetry, setSchoolRetry] = useState(0);
-  const [setupBusy, setSetupBusy] = useState(false);
-  const [staffFilters, setStaffFilters] = useState({ query: "", status: "all", role: "all" });
-  const [staffId, setStaffId] = useState("");
-  const [attendanceSectionId, setAttendanceSectionId] = useState("");
-  const [teacherTimetableSectionId, setTeacherTimetableSectionId] = useState("");
-  const page = location.page;
+  const {
+    requestedSession,
+    staffFilters,
+    staffId,
+    attendanceSectionId,
+    teacherTimetableSectionId,
+    setupBusy,
+    setRequestedSession,
+    setStaffFilters,
+    setStaffId,
+    setAttendanceSectionId,
+    setTeacherTimetableSectionId,
+    setSetupBusy,
+  } = useWorkspaceStore();
+
+  useEffect(() => {
+    if (!defaultPage) return;
+    if (!isAllowedPath) {
+      routerNavigate(`/${defaultPage}`, { replace: true });
+    }
+  }, [defaultPage, isAllowedPath, routerNavigate]);
   const admin = useSetupData(token, isManager, false);
   const teacher = useSetupData(token, isTeacher && (!isManager || page === "teaching" || page === "attendance" || page === "timetable" || page === "results"), true);
   const sessionData = page === "teaching" || page === "attendance" || (page === "timetable" && isTeacher && !isPrincipal) || (page === "results" && isTeacher && !isPrincipal) ? teacher.data : admin.data;
@@ -180,10 +205,16 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
     if (destination.sessionId) setRequestedSession(destination.sessionId);
     if (destination.staffId) setStaffId(destination.staffId);
     if (destination.sectionId) setAttendanceSectionId(destination.sectionId);
-    setLocation((current) => {
-      if (current.page === destination.page && !destination.tab && !destination.create && !destination.classId) return current;
-      return { ...destination, visit: current.visit + 1 };
-    });
+    const params = new URLSearchParams();
+    if (destination.tab) params.set("tab", destination.tab);
+    if (destination.classId) params.set("classId", destination.classId);
+    if (destination.create) params.set("create", "1");
+    const search = params.toString();
+    const targetPath = `/${destination.page}${search ? `?${search}` : ""}`;
+    setVisitState((current) => ({ visit: current.visit + 1, extra: destination }));
+    if (`${routerLocation.pathname}${routerLocation.search}` !== targetPath) {
+      routerNavigate(targetPath);
+    }
   }
 
   const quickActions = isAdmin ? [

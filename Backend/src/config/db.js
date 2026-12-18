@@ -108,6 +108,29 @@ export async function nextId(collectionName, session = null) {
 }
 
 /**
+ * Allocate `count` monotonic string IDs for a collection in a single roundtrip.
+ * @param {string} collectionName
+ * @param {number} count
+ * @param {import("mongoose").ClientSession | null} session
+ * @returns {Promise<string[]>}
+ */
+export async function nextIds(collectionName, count, session = null) {
+  if (count <= 0) return [];
+  const db = await connectMongo();
+  const doc = await db.collection("counters").findOneAndUpdate(
+    { _id: collectionName },
+    { $inc: { seq: count } },
+    {
+      upsert: true,
+      returnDocument: "after",
+      ...(session ? { session } : {}),
+    },
+  );
+  const start = doc.seq - count + 1;
+  return Array.from({ length: count }, (_, idx) => String(start + idx));
+}
+
+/**
  * Ensure a collection's counter is at least `minValue` (used by importers).
  * @param {string} collectionName
  * @param {number|string} minValue

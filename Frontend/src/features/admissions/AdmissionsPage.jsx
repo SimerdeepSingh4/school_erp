@@ -630,9 +630,12 @@ export function AdmissionsPage({ token, onEnrolled, isAdmin = false, roles = [],
       setSelectedApplication(updated);
       setApplications((current) => current.map((item) => (item.id === updated.id ? updated : item)));
       setAttempt((value) => value + 1);
+      const creds = result.portalCredentials
+        ? ` · Portal Login: ${result.portalCredentials.email} / ${result.portalCredentials.password}`
+        : "";
       setFeedback({
         kind: "success",
-        message: `Enrolled as ${result.student.admissionNumber}.`,
+        message: `Enrolled as ${result.student.admissionNumber}.${creds}`,
       });
     } catch (requestError) {
       setFeedback({

@@ -1,5 +1,6 @@
 import { ActivationPage } from "@/features/auth/pages/ActivationPage.jsx";
 import { lazy, Suspense } from "react";
+import { Route, Routes } from "react-router";
 import { useAuthSession } from "@/features/auth/hooks/useAuthSession.js";
 import { isStudentPortal } from "@/api/auth.api.js";
 import { LoginPage } from "@/features/auth/pages/LoginPage.jsx";
@@ -21,37 +22,33 @@ const App = () => {
     handleSignOut,
   } = useAuthSession();
 
-  if(window.location.pathname.endsWith("/activate"))return <ActivationPage/>;
-  if (window.location.pathname.replace(/\/+$/, "").endsWith("/admission")) {
-    return (
-      <Suspense fallback={<SessionLoadingPage message="Opening admission…" />}>
-        <PublicAdmissionPage />
-      </Suspense>
-    );
-  }
+  const mainView = isCheckingSession ? (
+    <SessionLoadingPage />
+  ) : user && token ? (
+    <Suspense fallback={<SessionLoadingPage message="Opening workspace…" />}>
+      {isStudentPortal() ? <StudentDashboard key={user.id} token={token} onSignOut={handleSignOut} /> :
+        <WorkspacePage key={user.id} user={user} token={token} initialSchool={school} onSignOut={handleSignOut} />}
+    </Suspense>
+  ) : (
+    <LoginPage onAuthenticated={handleAuthenticated} message={sessionMessage} />
+  );
 
-  if (window.location.pathname.endsWith("/reset-password")) {
-    return <PasswordRecoveryPage reset />;
-  }
-
-  if (window.location.pathname.endsWith("/forgot-password")) {
-    return <LoginPage initialRecovery onAuthenticated={handleAuthenticated} />;
-  }
-
-  if (isCheckingSession) {
-    return <SessionLoadingPage />;
-  }
-
-  if (user && token) {
-    return (
-      <Suspense fallback={<SessionLoadingPage message="Opening workspace…" />}>
-        {isStudentPortal() ? <StudentDashboard key={user.id} token={token} onSignOut={handleSignOut} /> :
-          <WorkspacePage key={user.id} user={user} token={token} initialSchool={school} onSignOut={handleSignOut} />}
-      </Suspense>
-    );
-  }
-
-  return <LoginPage onAuthenticated={handleAuthenticated} message={sessionMessage} />;
+  return (
+    <Routes>
+      <Route path="/activate" element={<ActivationPage />} />
+      <Route
+        path="/admission"
+        element={
+          <Suspense fallback={<SessionLoadingPage message="Opening admission…" />}>
+            <PublicAdmissionPage />
+          </Suspense>
+        }
+      />
+      <Route path="/reset-password" element={<PasswordRecoveryPage reset />} />
+      <Route path="/forgot-password" element={<LoginPage initialRecovery onAuthenticated={handleAuthenticated} />} />
+      <Route path="/*" element={mainView} />
+    </Routes>
+  );
 };
 
 export default App;

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { signIn } from "@/api/auth.api.js";
+import { loginSchema } from "../schemas/authSchemas.js";
 
 /**
  * Manage sign-in form state, password visibility, and API submission.
@@ -17,13 +18,19 @@ export function useLoginForm({ onSuccess } = {}) {
   const handleSubmit = async (event) => {
     event.preventDefault();
     const formData = new FormData(event.currentTarget);
-    const email = String(formData.get("username") || "").trim();
-    const password = String(formData.get("password") || "");
+    const parsed = loginSchema.safeParse({
+      email: String(formData.get("username") || ""),
+      password: String(formData.get("password") || ""),
+    });
+    if (!parsed.success) {
+      setStatus(parsed.error.issues[0]?.message || "Enter a valid email and password.");
+      return;
+    }
 
     setStatus("");
     setIsSubmitting(true);
     try {
-      const session = await signIn({ email, password });
+      const session = await signIn(parsed.data);
       onSuccess?.(session);
     } catch (error) {
       setStatus(error.message || "Sign-in failed. Please try again.");
