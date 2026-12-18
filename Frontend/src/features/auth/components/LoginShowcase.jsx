@@ -15,7 +15,7 @@ export function LoginShowcase() {
           School management <em>portal</em>
         </p>
         <p className="login-showcase-audience">
-          For teachers and school staff.
+          One workspace for your entire school.
         </p>
       </div>
 

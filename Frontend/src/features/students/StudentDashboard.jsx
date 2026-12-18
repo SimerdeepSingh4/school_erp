@@ -1,4 +1,4 @@
-﻿import { annualResults } from "@/features/assessment/annualResults.js";
+import { annualResults } from "@/features/assessment/annualResults.js";
 import { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import {
@@ -11,7 +11,6 @@ import {
   GraduationCap,
   LayoutDashboard,
   Library,
-  LogOut,
   Printer,
 } from "lucide-react";
 import { apiRequest } from "@/api/client.js";
@@ -24,7 +23,7 @@ import { AcademicPublicationsPage } from "@/features/academics/AcademicPublicati
 import { AttendancePortalPage } from "@/features/attendance/AttendancePortalPage.jsx";
 import ExamsPage from "@/features/assessment/ExamsPage.jsx";
 import { TimetablePage } from "@/features/timetable/TimetablePage.jsx";
-import { SchoolBrandMark } from "@/components/common/SchoolBrandMark.jsx";
+import { AppShell } from "@/components/layout/AppShell.jsx";
 import { Button } from "@/components/ui/button.jsx";
 import { DataState, Panel, StatusPill, WorkspaceTable } from "@/components/ui/workspace.jsx";
 
@@ -421,7 +420,7 @@ function StudentLibraryTab({ token }) {
   );
 }
 
-export default function StudentDashboard({ token, onSignOut }) {
+export default function StudentDashboard({ user, token, initialSchool, onSignOut }) {
   const routerLocation = useLocation();
   const routerNavigate = useNavigate();
   const pathSegment = routerLocation.pathname.replace(/^\/+|\/+$/g, "").split("/").pop();
@@ -466,47 +465,38 @@ export default function StudentDashboard({ token, onSignOut }) {
     pct: totalAttendanceDays > 0 ? Math.round((presentDays / totalAttendanceDays) * 100) : null,
   };
 
-  return (
-    <div className="min-h-svh bg-background text-foreground">
-      <a href="#student-main" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-card focus:p-3">Skip to content</a>
-      <header className="border-b border-border bg-card">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-8">
-          <SchoolBrandMark />
-          <div className="flex items-center gap-2">
-            {data?.student && (
-              <span className="hidden text-xs font-semibold text-muted-foreground sm:inline">
-                {data.student.fullName} · {data.student.class} {data.student.section}
-              </span>
-            )}
-            <Button type="button" variant="outline" size="sm" onClick={onSignOut}>
-              <LogOut size={15} /> Sign out
-            </Button>
-          </div>
-        </div>
-        <nav aria-label="Student portal navigation" className="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-4 pb-2 sm:px-8">
-          {STUDENT_TABS.map(({ id, label, icon: Icon }) => {
-            const selected = activeTab === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                onClick={() => routerNavigate(`/student/${id}`)}
-                aria-current={selected ? "page" : undefined}
-                className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold transition-colors ${
-                  selected
-                    ? "bg-primary text-primary-foreground"
-                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
-                }`}
-              >
-                <Icon size={14} aria-hidden="true" />
-                {label}
-              </button>
-            );
-          })}
-        </nav>
-      </header>
+  const schoolName = data?.student?.school || initialSchool?.name || "School ERP";
+  const shellUser = user ?? { fullName: data?.student?.fullName || "Student", email: "", roles: ["student"] };
+  const navItems = STUDENT_TABS.map(({ id, label, icon }) => ({
+    id,
+    label,
+    icon,
+    destination: { page: id },
+  }));
+  const searchEntries = STUDENT_TABS.map(({ id, label }) => ({
+    id,
+    title: label,
+    context: "Student portal",
+    destination: { page: id },
+  }));
+  const handleNavigate = ({ page }) => {
+    const tab = { "academic-content": "homework", "portal-attendance": "attendance" }[page] ?? page;
+    routerNavigate(`/student/${tab}`);
+  };
 
-      <main id="student-main" tabIndex={-1} className="mx-auto grid max-w-6xl gap-5 px-4 py-6 sm:px-8 sm:py-8">
+  return (
+    <AppShell
+      schoolName={schoolName}
+      user={shellUser}
+      items={navItems}
+      group={activeTab}
+      title={activeTabMeta.label}
+      searchEntries={searchEntries}
+      quickActions={[]}
+      onNavigate={handleNavigate}
+      onSignOut={onSignOut}
+    >
+      <div className="grid gap-5">
         {activeTab !== "dashboard" && !["homework", "attendance", "timetable", "exams"].includes(activeTab) && (
           <h1 className="text-2xl font-bold">{activeTabMeta.label}</h1>
         )}
@@ -520,14 +510,11 @@ export default function StudentDashboard({ token, onSignOut }) {
 
         {activeTab === "dashboard" && (
           error ? <DataState kind="error" onRetry={reload}>{error}</DataState> :
-            !data ? <DataState kind="loading">Loading your school records?</DataState> :
+            !data ? <DataState kind="loading">Loading your school records…</DataState> :
               <StudentOverview token={token} user={data.student} dashboard={data} onRefresh={reload}
-                onNavigate={({ page }) => {
-                  const tab = { "academic-content": "homework", "portal-attendance": "attendance" }[page] ?? page;
-                  routerNavigate("/student/" + tab);
-                }} />
+                onNavigate={handleNavigate} />
         )}
-      </main>
-    </div>
+      </div>
+    </AppShell>
   );
 }

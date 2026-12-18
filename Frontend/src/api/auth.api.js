@@ -3,18 +3,34 @@ import { apiRequest } from "./client.js";
 let restoreInFlight;
 let refreshInFlight;
 
-export function isStudentPortal() {
-  const path = window.location.pathname.replace(/\/+$/, "");
-  const studentPath = `${import.meta.env.BASE_URL}student`;
-  return path === studentPath || path.startsWith(`${studentPath}/`);
-}
-
 /**
  * Fetch the signed-in user's profile and granted school roles from Express.
  * @param {string} token
  */
 export function fetchCurrentUser(token) {
   return apiRequest("/api/v1/auth/me", { token });
+}
+
+async function fetchProfile(token) {
+  try {
+    const profile = await fetchCurrentUser(token);
+    if (profile?.user?.id) return profile;
+  } catch (error) {
+    if (error?.status !== 401 && error?.status !== 403) {
+      throw error;
+    }
+  }
+  const studentProfile = await apiRequest("/api/v1/student/me", { token });
+  if (studentProfile?.user?.id) {
+    return {
+      ...studentProfile,
+      user: {
+        ...studentProfile.user,
+        roles: studentProfile.user.roles?.length ? studentProfile.user.roles : ["student"],
+      },
+    };
+  }
+  return null;
 }
 
 async function refreshAccessToken() {
@@ -34,9 +50,7 @@ async function refreshAccessToken() {
 async function loadSchoolSession() {
   const token = await refreshAccessToken();
   if (!token) return null;
-  const profile = isStudentPortal()
-    ? await apiRequest("/api/v1/student/me", { token })
-    : await fetchCurrentUser(token);
+  const profile = await fetchProfile(token);
   if (!profile?.user?.id) {
     throw new Error(
       "Could not load your school profile. Make sure the backend API is running.",
@@ -52,9 +66,7 @@ async function loadSchoolSession() {
 export async function signIn({ email, password }) {
 
   const token = await loginWithPassword({ email, password });
-  const profile = isStudentPortal()
-    ? await apiRequest("/api/v1/student/me", { token })
-    : await fetchCurrentUser(token);
+  const profile = await fetchProfile(token);
   if (!profile?.user?.id) {
     throw new Error("Could not load your school profile.");
   }

@@ -2,7 +2,6 @@ import { ActivationPage } from "@/features/auth/pages/ActivationPage.jsx";
 import { lazy, Suspense } from "react";
 import { Route, Routes } from "react-router";
 import { useAuthSession } from "@/features/auth/hooks/useAuthSession.js";
-import { isStudentPortal } from "@/api/auth.api.js";
 import { LoginPage } from "@/features/auth/pages/LoginPage.jsx";
 import { SessionLoadingPage } from "@/features/auth/pages/SessionLoadingPage.jsx";
 import { PasswordRecoveryPage } from "@/features/auth/pages/PasswordRecoveryPage.jsx";
@@ -26,8 +25,11 @@ const App = () => {
     <SessionLoadingPage />
   ) : user && token ? (
     <Suspense fallback={<SessionLoadingPage message="Opening workspace…" />}>
-      {isStudentPortal() ? <StudentDashboard key={user.id} token={token} onSignOut={handleSignOut} /> :
-        <WorkspacePage key={user.id} user={user} token={token} initialSchool={school} onSignOut={handleSignOut} />}
+      {user.roles?.length === 1 && user.roles[0] === "student" ? (
+        <StudentDashboard key={user.id} user={user} token={token} initialSchool={school} onSignOut={handleSignOut} />
+      ) : (
+        <WorkspacePage key={user.id} user={user} token={token} initialSchool={school} onSignOut={handleSignOut} />
+      )}
     </Suspense>
   ) : (
     <LoginPage onAuthenticated={handleAuthenticated} message={sessionMessage} />

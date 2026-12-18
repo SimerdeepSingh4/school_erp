@@ -13,7 +13,7 @@ import {
 import { SchoolBrandMark } from "@/components/common/SchoolBrandMark.jsx";
 import { Button } from "@/components/ui/button.jsx";
 
-import { isStudentPortal, requestPasswordReset } from "@/api/auth.api.js";
+import { requestPasswordReset } from "@/api/auth.api.js";
 import { useLoginForm } from "../hooks/useLoginForm.js";
 import { forgotPasswordSchema } from "../schemas/authSchemas.js";
 
@@ -88,18 +88,12 @@ export function LoginForm({ onAuthenticated, message, initialRecovery = false })
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
             <h1 id="sign-in-title" ref={titleRef} tabIndex={-1} className="login-sign-in-title">
-              {isRecovering ? "Reset your password" : isStudentPortal() ? "Student sign in" : "Sign in"}
+              {isRecovering ? "Reset your password" : "Sign in"}
             </h1>
             <p className="login-form-description mt-2 text-pretty">
               {isRecovering ? "Enter your school email and we’ll send you a reset link." : "Use the email registered with your school."}
             </p>
             {!isRecovering && message && <p role="status" className="mt-2 text-sm">{message}</p>}
-            {!isRecovering && (
-              <a className="mt-2 inline-block text-sm font-semibold text-primary underline underline-offset-4"
-                 href={isStudentPortal() ? import.meta.env.BASE_URL : `${import.meta.env.BASE_URL}student`}>
-                {isStudentPortal() ? "Staff sign in" : "Student sign in"}
-              </a>
-            )}
           </div>
           <img
             className="pointer-events-none hidden h-auto w-1/4 max-w-36 shrink-0 select-none lg:block"
