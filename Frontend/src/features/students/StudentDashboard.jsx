@@ -3,8 +3,10 @@ import { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import {
   Award,
+  Bell,
   BookOpen,
   CalendarDays,
+  CalendarOff,
   ClipboardCheck,
   Download,
   FileText,
@@ -23,6 +25,7 @@ import { AcademicPublicationsPage } from "@/features/academics/AcademicPublicati
 import { AttendancePortalPage } from "@/features/attendance/AttendancePortalPage.jsx";
 import ExamsPage from "@/features/assessment/ExamsPage.jsx";
 import { TimetablePage } from "@/features/timetable/TimetablePage.jsx";
+import { StudentApplyLeavePage } from "@/features/leaves/StudentApplyLeavePage.jsx";
 import { AppShell } from "@/components/layout/AppShell.jsx";
 import { Button } from "@/components/ui/button.jsx";
 import { DataState, Panel, StatusPill, WorkspaceTable } from "@/components/ui/workspace.jsx";
@@ -32,8 +35,10 @@ import { StudentOverview } from "./StudentOverview.jsx";
 const STUDENT_TABS = [
   { id: "dashboard", label: "Overview", icon: LayoutDashboard },
   { id: "timetable", label: "Timetable", icon: CalendarDays },
-  { id: "homework", label: "Homework & notices", icon: FileText },
+  { id: "homework", label: "Assignments", icon: FileText },
+  { id: "notices", label: "Academic notices", icon: Bell },
   { id: "attendance", label: "Attendance", icon: ClipboardCheck },
+  { id: "leave", label: "Apply leave", icon: CalendarOff },
   { id: "materials", label: "Study materials", icon: BookOpen },
   { id: "exams", label: "Exams", icon: CalendarDays },
   { id: "results", label: "Results & report card", icon: GraduationCap },
@@ -501,8 +506,10 @@ export default function StudentDashboard({ user, token, initialSchool, onSignOut
           <h1 className="text-2xl font-bold">{activeTabMeta.label}</h1>
         )}
         {activeTab === "timetable" && <TimetablePage token={token} role="student" />}
-        {activeTab === "homework" && <AcademicPublicationsPage token={token} teacher={false} />}
+        {activeTab === "homework" && <AcademicPublicationsPage token={token} teacher={false} contentType="assignment" />}
+        {activeTab === "notices" && <AcademicPublicationsPage token={token} teacher={false} contentType="notice" />}
         {activeTab === "attendance" && <AttendancePortalPage token={token} role="student" />}
+        {activeTab === "leave" && <StudentApplyLeavePage token={token} />}
         {activeTab === "materials" && <StudentMaterialsTab token={token} />}
         {activeTab === "exams" && <ExamsPage token={token} role="student" />}
         {activeTab === "results" && <StudentResultsTab token={token} student={data?.student} attendanceSummary={attendanceSummary} />}

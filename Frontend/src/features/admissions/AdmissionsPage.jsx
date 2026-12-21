@@ -94,6 +94,7 @@ function ApplicantDetails({
 
   const [reason, setReason] = useState("");
   const [testAt, setTestAt] = useState("");
+  const [admissionDate, setAdmissionDate] = useState(() => new Date().toISOString().slice(0, 10));
   const openSessions = sessions.filter((item) => item.status !== "closed");
   const effectiveSessionId = sessions.some((item) => item.id === selectedSessionId)
     ? selectedSessionId
@@ -182,6 +183,13 @@ function ApplicantDetails({
         <dd className="font-semibold tabular-nums">{application.dateOfBirth}</dd>
         <dt className="text-muted-foreground">Gender</dt>
         <dd className="font-semibold">{statusLabel(application.gender)}</dd>
+        <dt className="text-muted-foreground">Student contact</dt>
+        <dd className="font-semibold">{[application.studentMobile, application.studentEmail].filter(Boolean).join(" · ") || "—"}</dd>
+        <dt className="text-muted-foreground">Parents</dt>
+        <dd className="font-semibold">{[
+          application.fatherName && `Father: ${application.fatherName}${application.fatherPhone ? ` · ${application.fatherPhone}` : ""}`,
+          application.motherName && `Mother: ${application.motherName}${application.motherPhone ? ` · ${application.motherPhone}` : ""}`,
+        ].filter(Boolean).join("; ") || "—"}</dd>
         <dt className="text-muted-foreground">Guardian</dt>
         <dd className="font-semibold wrap-break-word">
           {application.guardianName} ({application.guardianRelationship})
@@ -192,6 +200,8 @@ function ApplicantDetails({
         <dd className="font-semibold break-all">{application.guardianEmail || "—"}</dd>
         <dt className="text-muted-foreground">Address</dt>
         <dd className="wrap-break-word">{application.address}</dd>
+        {application.permanentAddress && <><dt className="text-muted-foreground">Permanent address</dt><dd className="wrap-break-word">{application.permanentAddress}</dd></>}
+        {application.previousSchool && <><dt className="text-muted-foreground">Previous school</dt><dd className="wrap-break-word">{application.previousSchool}</dd></>}
         {application.notes && (
           <>
             <dt className="text-muted-foreground">Notes</dt>
@@ -346,6 +356,7 @@ function ApplicantDetails({
                   academicSessionId: effectiveSessionId,
                   classId: effectiveClassId,
                   sectionId: effectiveSectionId,
+                  admissionDate: new FormData(event.currentTarget).get("admissionDate"),
                 });
               }}
             >
@@ -458,6 +469,10 @@ function ApplicantDetails({
                   </label>
                 </>
               )}
+              <label className="grid gap-1 text-xs font-semibold">
+                Admission date
+                <input type="date" name="admissionDate" required value={admissionDate} onChange={(event) => setAdmissionDate(event.target.value)} className="h-10 rounded border bg-background px-2 font-normal" />
+              </label>
               <Button
                 type="submit"
                 className="w-full"

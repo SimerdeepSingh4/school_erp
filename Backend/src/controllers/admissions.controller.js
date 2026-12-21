@@ -53,6 +53,16 @@ function assertDate(raw, field) {
   return value;
 }
 
+function optionalText(raw, field, max = 200) {
+  const value = typeof raw === "string" ? raw.trim() : "";
+  if (value.length > max) {
+    throw new AppError(400, "VALIDATION_ERROR", `${field} must be ${max} characters or fewer.`, [
+      { field, message: `Maximum ${max} characters.` },
+    ]);
+  }
+  return value || null;
+}
+
 function computeSubmissionHash(payload) {
   const normalized = JSON.stringify({
     studentName: payload.studentName,
@@ -65,6 +75,21 @@ function computeSubmissionHash(payload) {
     guardianEmail: payload.guardianEmail ?? null,
     guardianPhone: payload.guardianPhone,
     address: payload.address,
+    studentMobile: payload.studentMobile ?? null,
+    studentEmail: payload.studentEmail ?? null,
+    fatherName: payload.fatherName ?? null,
+    fatherPhone: payload.fatherPhone ?? null,
+    fatherOccupation: payload.fatherOccupation ?? null,
+    motherName: payload.motherName ?? null,
+    motherPhone: payload.motherPhone ?? null,
+    motherOccupation: payload.motherOccupation ?? null,
+    permanentAddress: payload.permanentAddress ?? null,
+    guardianOccupation: payload.guardianOccupation ?? null,
+    category: payload.category ?? null,
+    religion: payload.religion ?? null,
+    caste: payload.caste ?? null,
+    bloodGroup: payload.bloodGroup ?? null,
+    previousSchool: payload.previousSchool ?? null,
   });
   return crypto.createHash("sha256").update(normalized).digest("hex");
 }
@@ -220,6 +245,24 @@ export async function submitApplication(req, res) {
     ? String(req.body.guardianEmail).trim().toLowerCase()
     : null;
   const notes = req.body?.notes ? String(req.body.notes).trim() : null;
+  const studentEmail = optionalText(req.body?.studentEmail, "studentEmail", 254)?.toLowerCase() ?? null;
+  if (studentEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(studentEmail)) {
+    throw new AppError(400, "VALIDATION_ERROR", "Enter a valid student email address.", [{ field: "studentEmail", message: "Enter a valid email address." }]);
+  }
+  const studentMobile = optionalText(req.body?.studentMobile, "studentMobile", 40);
+  const fatherName = optionalText(req.body?.fatherName, "fatherName");
+  const fatherPhone = optionalText(req.body?.fatherPhone, "fatherPhone", 40);
+  const fatherOccupation = optionalText(req.body?.fatherOccupation, "fatherOccupation");
+  const motherName = optionalText(req.body?.motherName, "motherName");
+  const motherPhone = optionalText(req.body?.motherPhone, "motherPhone", 40);
+  const motherOccupation = optionalText(req.body?.motherOccupation, "motherOccupation");
+  const guardianOccupation = optionalText(req.body?.guardianOccupation, "guardianOccupation");
+  const permanentAddress = optionalText(req.body?.permanentAddress, "permanentAddress", 1000);
+  const category = optionalText(req.body?.category, "category");
+  const religion = optionalText(req.body?.religion, "religion");
+  const caste = optionalText(req.body?.caste, "caste");
+  const bloodGroup = optionalText(req.body?.bloodGroup, "bloodGroup", 20);
+  const previousSchool = optionalText(req.body?.previousSchool, "previousSchool", 500);
 
   const submissionKey = req.body?.submissionKey ? String(req.body.submissionKey).trim() : null;
   const submissionHash = computeSubmissionHash({
@@ -233,6 +276,9 @@ export async function submitApplication(req, res) {
     guardianEmail,
     guardianPhone,
     address,
+    studentMobile, studentEmail, fatherName, fatherPhone, fatherOccupation,
+    motherName, motherPhone, motherOccupation, guardianOccupation, permanentAddress,
+    category, religion, caste, bloodGroup, previousSchool,
   });
 
   if (submissionKey) {
@@ -297,6 +343,9 @@ export async function submitApplication(req, res) {
           guardianEmail,
           guardianPhone,
           address,
+          studentMobile, studentEmail, fatherName, fatherPhone, fatherOccupation,
+          motherName, motherPhone, motherOccupation, guardianOccupation, permanentAddress,
+          category, religion, caste, bloodGroup, previousSchool,
           notes,
           intakeSessionId: intake?.sessionId ?? (req.body?.intakeSessionId ? String(req.body.intakeSessionId).trim() : null),
           intakeClassId: intake?.classId ?? (req.body?.intakeClassId ? String(req.body.intakeClassId).trim() : null),
@@ -506,7 +555,10 @@ export async function enrolApplication(req, res) {
   const sectionId = assertNonEmpty(String(req.body?.sectionId ?? ""), "sectionId");
   const startsOn = req.body?.startsOn
     ? assertDate(req.body.startsOn, "startsOn")
-    : new Date().toISOString().slice(0, 10);
+    : (req.body?.admissionDate ? assertDate(req.body.admissionDate, "admissionDate") : new Date().toISOString().slice(0, 10));
+  const admissionDate = req.body?.admissionDate
+    ? assertDate(req.body.admissionDate, "admissionDate")
+    : startsOn;
   const customPortalEmail = req.body?.portalEmail ? String(req.body.portalEmail).trim().toLowerCase() : "";
   const portalPassword = req.body?.portalPassword
     ? String(req.body.portalPassword)
@@ -606,6 +658,8 @@ export async function enrolApplication(req, res) {
           applicationId: app.id,
           admissionNumber,
           fullName: app.studentName,
+          mobile: app.studentMobile ?? null,
+          email: app.studentEmail ?? null,
           dateOfBirth: app.dateOfBirth,
           gender: app.gender,
           guardianName: app.guardianName,
@@ -613,6 +667,20 @@ export async function enrolApplication(req, res) {
           guardianEmail: app.guardianEmail,
           guardianPhone: app.guardianPhone,
           address: app.address,
+          permanentAddress: app.permanentAddress ?? null,
+          fatherName: app.fatherName ?? null,
+          fatherPhone: app.fatherPhone ?? null,
+          fatherOccupation: app.fatherOccupation ?? null,
+          motherName: app.motherName ?? null,
+          motherPhone: app.motherPhone ?? null,
+          motherOccupation: app.motherOccupation ?? null,
+          guardianOccupation: app.guardianOccupation ?? null,
+          category: app.category ?? null,
+          religion: app.religion ?? null,
+          caste: app.caste ?? null,
+          bloodGroup: app.bloodGroup ?? null,
+          previousSchool: app.previousSchool ?? null,
+          admissionDate,
           notes: app.notes,
           createdAt: now,
           updatedAt: now,
@@ -719,6 +787,7 @@ export async function enrolApplication(req, res) {
             classId,
             sectionId,
             startsOn,
+            admissionDate,
             portalEmail,
           },
           createdAt: now,

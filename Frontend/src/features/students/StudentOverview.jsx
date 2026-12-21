@@ -68,10 +68,10 @@ function Updates({ query, today, open, notices = false }) {
   const items = query.data?.items ?? [];
   const visible = notices
     ? items.filter(item => item.type === "notice").sort((a, b) => b.publicationDate.localeCompare(a.publicationDate))
-    : items.filter(item => item.type === "homework" && item.dueDate >= today).sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+    : items.filter(item => ["assignment", "homework"].includes(item.type) && item.dueDate >= today).sort((a, b) => a.dueDate.localeCompare(b.dueDate));
   const Icon = notices ? Bell : ClipboardList;
   return <Panel title={<span className="flex items-center gap-2"><Icon size={17} aria-hidden="true" />{notices ? "Latest notices" : "Due soon"}</span>}
-    action={open("academic-content", "View all")}>
+    action={open(notices ? "notices" : "academic-content", "View all")}>
     <Feed query={query} label={notices ? "notices" : "homework"}>
       {!visible.length ? <DataState>{notices ? "No notices published yet." : "No upcoming homework deadlines."}</DataState> :
         <div className="divide-y divide-border">{visible.slice(0, 4).map(item =>

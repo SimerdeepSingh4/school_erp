@@ -58,6 +58,15 @@ export function AdmissionFormFields({ disabled = false, walkIn = false, intakes 
       </label>
 
       <div className="grid gap-5 sm:grid-cols-2">
+        <label className="grid gap-2 font-semibold">Student mobile <span className="font-normal text-muted-foreground">Optional</span>
+          <input className={inputClassName} name="studentMobile" type="tel" autoComplete="tel" disabled={disabled} />
+        </label>
+        <label className="grid gap-2 font-semibold">Student email <span className="font-normal text-muted-foreground">Optional</span>
+          <input className={inputClassName} name="studentEmail" type="email" autoComplete="email" disabled={disabled} />
+        </label>
+      </div>
+
+      <div className="grid gap-5 sm:grid-cols-2">
         <label className="grid gap-2 font-semibold">
           Date of birth
           <input
@@ -83,6 +92,18 @@ export function AdmissionFormFields({ disabled = false, walkIn = false, intakes 
           </select>
         </label>
       </div>
+
+      <section className="grid gap-3 rounded-lg border p-3 sm:col-span-2">
+        <h3 className="font-semibold">Parent details <span className="font-normal text-muted-foreground">Optional</span></h3>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="grid gap-1 text-sm">Father name<input className={inputClassName} name="fatherName" disabled={disabled} /></label>
+          <label className="grid gap-1 text-sm">Father phone<input className={inputClassName} name="fatherPhone" type="tel" disabled={disabled} /></label>
+          <label className="grid gap-1 text-sm">Father occupation<input className={inputClassName} name="fatherOccupation" disabled={disabled} /></label>
+          <label className="grid gap-1 text-sm">Mother name<input className={inputClassName} name="motherName" disabled={disabled} /></label>
+          <label className="grid gap-1 text-sm">Mother phone<input className={inputClassName} name="motherPhone" type="tel" disabled={disabled} /></label>
+          <label className="grid gap-1 text-sm">Mother occupation<input className={inputClassName} name="motherOccupation" disabled={disabled} /></label>
+        </div>
+      </section>
 
       {error && <p role="alert">{error}</p>}
       {choices.length ? (
@@ -187,6 +208,9 @@ export function AdmissionFormFields({ disabled = false, walkIn = false, intakes 
           />
         </label>
       </div>
+      <label className="grid gap-2 font-semibold">Guardian occupation <span className="font-normal text-muted-foreground">Optional</span>
+        <input className={inputClassName} name="guardianOccupation" disabled={disabled} />
+      </label>
 
       <label className="grid gap-2 font-semibold">
         Address
@@ -197,6 +221,14 @@ export function AdmissionFormFields({ disabled = false, walkIn = false, intakes 
           required
           disabled={disabled}
         />
+      </label>
+
+      <label className="grid gap-2 font-semibold">Permanent address <span className="font-normal text-muted-foreground">Optional; leave blank if same as current address</span>
+        <textarea className="min-h-20 rounded-md border border-input bg-background px-3 py-2 font-normal" name="permanentAddress" disabled={disabled} />
+      </label>
+
+      <label className="grid gap-2 font-semibold">Previous school <span className="font-normal text-muted-foreground">Optional</span>
+        <input className={inputClassName} name="previousSchool" disabled={disabled} />
       </label>
 
       <label className="grid gap-2 font-semibold">

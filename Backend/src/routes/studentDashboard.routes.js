@@ -3,6 +3,7 @@ import { listStudentReleasedResults } from "../controllers/assessment.controller
 import { getStudentDashboard, getStudentMe } from "../controllers/attendance.controller.js";
 import { listStudentLessonMaterials } from "../controllers/timetable.controller.js";
 import { createStudentRazorpayOrder, getStudentFeeSummary, verifyStudentRazorpayPayment } from "../controllers/fees.controller.js";
+import { createStudentLeave, downloadStudentLeaveAttachment, listStudentLeaves } from "../controllers/leave.controller.js";
 import {
   LibraryCopy,
   LibraryLoan,
@@ -79,6 +80,9 @@ export function createMongoStudentDashboardRouter({ identityAuth }) {
   router.get("/results", listStudentReleasedResults);
   router.get("/materials", listStudentLessonMaterials);
   router.get("/services", getStudentServices);
+  router.get("/leaves", listStudentLeaves);
+  router.post("/leaves", createStudentLeave);
+  router.get("/leaves/:leaveId/attachment", downloadStudentLeaveAttachment);
 
   return router;
 }

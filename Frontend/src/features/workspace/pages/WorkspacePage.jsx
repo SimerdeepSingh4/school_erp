@@ -21,6 +21,8 @@ import { AttendanceReportsPage } from "@/features/attendance/AttendanceReportsPa
 import { AttendancePage } from "@/features/attendance/AttendancePage.jsx";
 import { AttendancePortalPage } from "@/features/attendance/AttendancePortalPage.jsx";
 import { AttendanceAccountLinksPage } from "@/features/attendance/AttendanceAccountLinksPage.jsx";
+import { LeaveRequestsPage } from "@/features/leaves/LeaveRequestsPage.jsx";
+import { TeacherLeavePage } from "@/features/leaves/TeacherLeavePage.jsx";
 import { AcademicPublicationsPage } from "@/features/academics/AcademicPublicationsPage.jsx";
 import { ResultsPage } from "@/features/assessment/ResultsPage.jsx";
 const ExamsPage = lazy(() => import("@/features/assessment/ExamsPage.jsx"));
@@ -46,10 +48,12 @@ const pages = {
   subjects: { label: "Subjects", group: "academics", roles: ["principal"] },
   "admin-attendance": { label: "Attendance management", group: "academics", roles: ["principal"] },
   "attendance-reports": { label: "Attendance reports", group: "academics", roles: ["admin", "principal"] },
+  leaves: { label: "Leave requests", group: "academics", roles: ["teacher", "principal"] },
   "attendance-links": { label: "Parent access", group: "people", roles: ["principal"] },
   teaching: { label: "My classes", group: "academics", roles: ["teacher"] },
   attendance: { label: "Attendance", group: "academics", roles: ["teacher"] },
-  "academic-content": { label: "Homework & notices", group: "academics", roles: ["teacher", "student"] },
+  "academic-content": { label: "Assignments", group: "academics", roles: ["teacher", "student"] },
+  "academic-notices": { label: "Academic notices", group: "academics", roles: ["teacher", "student"] },
   exams: { label: "Exams", group: "academics", roles: ["principal", "teacher", "student"] },
   results: { label: "Results & marks", group: "academics", roles: ["principal", "teacher", "student"] },
   timetable: { label: "My timetable", group: "academics", roles: ["teacher", "student"] },
@@ -189,8 +193,8 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
     }
   }, [defaultPage, isAllowedPath, routerNavigate]);
   const admin = useSetupData(token, isManager, false);
-  const teacher = useSetupData(token, isTeacher && (!isManager || page === "teaching" || page === "attendance" || page === "timetable" || page === "results" || page === "exams"), true);
-  const sessionData = page === "teaching" || page === "attendance" || (page === "timetable" && isTeacher && !isPrincipal) || (["results", "exams"].includes(page) && isTeacher && !isPrincipal) ? teacher.data : admin.data;
+  const teacher = useSetupData(token, isTeacher && (!isManager || page === "teaching" || page === "attendance" || page === "timetable" || page === "academic-content" || page === "academic-notices" || page === "results" || page === "exams"), true);
+  const sessionData = page === "teaching" || page === "attendance" || page === "academic-content" || page === "academic-notices" || (page === "timetable" && isTeacher && !isPrincipal) || (["results", "exams"].includes(page) && isTeacher && !isPrincipal) ? teacher.data : admin.data;
   const sessions = sessionData?.sessions ?? [];
   const session = sessions.find(({ id }) => id === requestedSession) ?? sessions.find(({ isCurrent }) => isCurrent) ?? sessions[0];
 
@@ -310,10 +314,16 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
     else content = <TimetablePage token={token} role="student" />;
   } else if (page === "academic-content") {
     content = user.roles.includes("teacher")
-      ? teacher.data ? <AcademicPublicationsPage key={session?.id ?? ""} token={token} teacher assignments={teacher.data.assignments} session={session} /> : (
+      ? teacher.data ? <AcademicPublicationsPage key={`${session?.id ?? ""}-assignment`} token={token} teacher assignments={teacher.data.assignments} session={session} contentType="assignment" /> : (
         <Panel>{teacher.error ? <DataState kind="error" onRetry={teacher.retry}>{teacher.error}</DataState> : <DataState kind="loading">Loading assigned classes…</DataState>}</Panel>
       )
-      : <AcademicPublicationsPage token={token} teacher={false} />;
+      : <AcademicPublicationsPage token={token} teacher={false} contentType="assignment" />;
+  } else if (page === "academic-notices") {
+    content = user.roles.includes("teacher")
+      ? teacher.data ? <AcademicPublicationsPage key={`${session?.id ?? ""}-notice`} token={token} teacher assignments={teacher.data.assignments} session={session} contentType="notice" /> : (
+        <Panel>{teacher.error ? <DataState kind="error" onRetry={teacher.retry}>{teacher.error}</DataState> : <DataState kind="loading">Loading assigned classes…</DataState>}</Panel>
+      )
+      : <AcademicPublicationsPage token={token} teacher={false} contentType="notice" />;
   } else if (page === "exams") {
     content = isPrincipal && !admin.data ? adminLoading : isTeacher && !isPrincipal && !teacher.data
       ? teacher.error ? <DataState kind="error" onRetry={teacher.retry}>{teacher.error}</DataState> : <DataState kind="loading">Loading sessions…</DataState>
@@ -333,6 +343,8 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
     content = admin.data ? <AttendanceReportsPage key={session?.id ?? ""} token={token} data={admin.data} session={session} /> : adminLoading;
   } else if (page === "attendance-links") {
     content = <AttendanceAccountLinksPage token={token} />;
+  } else if (page === "leaves") {
+    content = isPrincipal ? <LeaveRequestsPage token={token} isPrincipal /> : <TeacherLeavePage token={token} />;
   } else if (page === "settings" || page === "users" || page === "audit") {
     content = <SchoolSettings token={token} currentUserId={user.id} school={school} error={schoolError} tab={page} onSave={setSchool}
       onRetry={() => { setSchoolError(""); setSchoolRetry((value) => value + 1); }} onNavigate={navigate} />;

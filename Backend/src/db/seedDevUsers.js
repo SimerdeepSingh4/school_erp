@@ -1,4 +1,4 @@
-import bcrypt from "bcrypt";
+  import bcrypt from "bcrypt";
 import { randomUUID } from "node:crypto";
 import config from "../config/config.js";
 import { closeMongo, nextId, runMongoMigrations, withMongoTransaction } from "../config/db.js";

@@ -4,6 +4,8 @@ Use milestones 0–7 for the active split. The former phase numbers below are tr
 
 **Baseline at `8c58c99`.** Identity, setup and teacher assignments have implementations. Admissions is partial. The previous review found a missing shared select export, SQL failures in 010–011, an inconsistent application link and an empty admissions suite. Reproduce on the working revision before changing code. [Verification findings](SystemDesign.md#verification-findings)
 
+The existing online and walk-in admissions implementation is documented in the [Admissions workflow plan](docs/admissions-workflow-plan.md), including shared dashboard records, review states, conversion rules and verification gates.
+
 ## Milestone 0 · Verify the baseline
 
 Run workspace lint, frontend tests and build. Inspect [My classes](Frontend/src/features/school-setup/TeacherClassesPage.jsx) and [teacher access routes](Backend/src/modules/teacher/teacher.routes.js). Record defects in shared controls or enrolment contracts for the owner. Keep production code changes in the assigned modules.
