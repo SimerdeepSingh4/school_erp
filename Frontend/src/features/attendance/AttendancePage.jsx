@@ -107,7 +107,10 @@ export function AttendancePage({
         setDraftStatus(result?.draft ? "Draft restored" : "");
         setRegisterState({
           key: requestKey,
-          students: result?.students ?? [],
+          students: (result?.students ?? []).map((student) => ({
+            ...student,
+            displayName: student.displayName || student.fullName || student.name || "",
+          })),
           register: result?.register ?? null,
           canEdit: Boolean(result?.canEdit),
           permission: result?.permission ?? null,
