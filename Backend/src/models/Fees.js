@@ -36,7 +36,7 @@ const feeObligationSchema = new mongoose.Schema({
   studentId: { type: String, required: true }, enrolmentId: { type: String, required: true }, placementId: { type: String, required: true },
   classId: { type: String, required: true }, sectionId: { type: String, required: true }, feeHeadId: { type: String, required: true },
   feeHeadName: { type: String, required: true }, components: { type: [mongoose.Schema.Types.Mixed], default: [] }, structureId: { type: String, default: null }, structureGroupId: { type: String, default: null }, structureVersion: { type: Number, default: null }, structureName: { type: String, default: null }, assignmentKey: { type: String, default: null }, frequency: { type: String, required: true, enum: ["one-time", "monthly", "quarterly", "half-yearly", "yearly", "combined"] }, installmentName: { type: String, required: true },
-  amount: { type: Number, required: true, min: 1 }, dueDate: { type: String, required: true }, status: { type: String, required: true, enum: ["pending", "paid", "superseded"], default: "pending" },
+  concession: { type: Number, default: 0 }, amount: { type: Number, required: true, min: 0 }, dueDate: { type: String, required: true }, status: { type: String, required: true, enum: ["pending", "paid", "superseded", "waived"], default: "pending" },
   createdBy: { type: String, required: true }, createdAt: { type: Date, required: true }, paidAt: { type: Date, default: null },
 }, { collection: "fee_obligations", versionKey: false });
 feeObligationSchema.index({ schoolId: 1, sessionId: 1, studentId: 1, dueDate: 1, status: 1 }, { name: "schoolId_1_sessionId_1_studentId_1_dueDate_1_status_1" });
@@ -48,7 +48,7 @@ const feePaymentSchema = new mongoose.Schema({
   id: { type: String, required: true, unique: true }, schoolId: { type: String, required: true }, sessionId: { type: String, required: true },
   obligationId: { type: String, required: true }, studentId: { type: String, required: true }, enrolmentId: { type: String, required: true },
   amount: { type: Number, required: true, min: 1 }, method: { type: String, required: true, enum: ["cash", "upi", "bank-transfer", "cheque", "online"] },
-  status: { type: String, required: true, enum: ["confirmed", "pending-clearance"], default: "confirmed" },
+  status: { type: String, required: true, enum: ["confirmed", "pending-clearance", "cancelled", "refunded"], default: "confirmed" },
   reference: { type: String, default: null }, bankName: { type: String, default: null }, chequeDate: { type: String, default: null }, paymentDate: { type: String, required: true },
   receiptNumber: { type: String, required: true }, idempotencyKey: { type: String, required: true }, remarks: { type: String, default: "" },
   collectedBy: { type: String, required: true }, createdAt: { type: Date, required: true }, clearedAt: { type: Date, default: null },
@@ -56,7 +56,7 @@ const feePaymentSchema = new mongoose.Schema({
 feePaymentSchema.index({ schoolId: 1, receiptNumber: 1 }, { unique: true, name: "schoolId_1_receiptNumber_1" });
 feePaymentSchema.index({ schoolId: 1, idempotencyKey: 1 }, { unique: true, name: "schoolId_1_idempotencyKey_1" });
 feePaymentSchema.index({ schoolId: 1, sessionId: 1, studentId: 1, createdAt: -1 }, { name: "schoolId_1_sessionId_1_studentId_1_createdAt_-1" });
-feePaymentSchema.index({ schoolId: 1, obligationId: 1 }, { unique: true, name: "schoolId_1_obligationId_1" });
+feePaymentSchema.index({ schoolId: 1, obligationId: 1 }, { unique: true, name: "one_live_payment", partialFilterExpression: { status: { $in: ["confirmed", "pending-clearance"] } } });
 export const FeePayment = mongoose.models.FeePayment || mongoose.model("FeePayment", feePaymentSchema);
 
 const feeGatewayOrderSchema = new mongoose.Schema({

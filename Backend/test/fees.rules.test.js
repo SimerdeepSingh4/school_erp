@@ -97,7 +97,7 @@ before(async () => {
   const app = express();
   app.use(express.json());
   app.use("/fees", createFeesRouter({ requireAuth: (req, _res, next) => {
-    req.actor = { schoolId: "school_test", appUserId: "user_test", roles: ["teacher"] };
+    req.actor = { schoolId: "school_test", appUserId: "user_test", roles: [req.get("x-test-role") || "teacher"] };
     next();
   } }));
   app.use(errorHandler);
@@ -110,10 +110,21 @@ after(async () => {
 });
 
 test("teacher is denied fee reads and writes before a database call", async () => {
+  assert.equal((await fetch(base + "/fees/summary")).status, 403);
   const read = await fetch(base + "/fees/workspace");
   const write = await fetch(base + "/fees/heads", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Tuition" }) });
   const assign = await fetch(base + "/fees/assignments/student-structure", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({}) });
   assert.equal(read.status, 403);
   assert.equal(write.status, 403);
   assert.equal(assign.status, 403);
+});
+
+test("admin can reach summary validation but cannot lock sessions or grant permissions", async () => {
+  const headers = { "x-test-role": "admin" };
+  const response = await fetch(base + "/fees/summary", { headers });
+  assert.equal(response.status, 400);
+  for (const route of ["lock", "permissions"]) {
+    const write = await fetch(base + "/fees/" + route, { method: "PUT", headers });
+    assert.equal(write.status, 403);
+  }
 });

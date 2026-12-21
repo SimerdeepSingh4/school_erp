@@ -1,24 +1,34 @@
 import { Router } from "express";
 import { requireRole } from "../middleware/requireRole.js";
-import { assignClassFees, assignIndividualFee, assignStudentFeeStructure, clearFeeCheque, collectFee, createFeeHead, getFeeReceipt, getFeeWorkspace, listFeeReports, listFeeStudents, saveFeeStructure, updateFeeHead } from "../controllers/fees.controller.js";
+import { assignClassFees, assignIndividualFee, assignStudentFeeStructure, clearFeeCheque, collectFee, getFeeReceipt, getFeeSummary, getFeeWorkspace, listFeeReports, listFeeStudents } from "../controllers/fees.controller.js";
 
-const READ = requireRole("accounts", "principal", "admin");
-const WRITE = requireRole("accounts", "principal");
+import { controls, decide, getAccess, lockSession, submit, updatePermissions } from "../controllers/feeControls.js";
+import { permit } from "../controllers/feePolicy.js";
+
 export function createFeesRouter({ requireAuth }) {
   const router = Router();
-  router.use(requireAuth);
-  router.get("/workspace", READ, getFeeWorkspace);
-  router.get("/students", READ, listFeeStudents);
-  router.get("/reports", READ, listFeeReports);
-  router.get("/receipts/:id", READ, getFeeReceipt);
-  router.post("/heads", WRITE, createFeeHead);
-  router.patch("/heads/:id", WRITE, updateFeeHead);
-  router.post("/structures", WRITE, saveFeeStructure);
-  router.put("/structures/:id", WRITE, saveFeeStructure);
-  router.post("/assignments/class", WRITE, assignClassFees);
-  router.post("/assignments/student", WRITE, assignIndividualFee);
-  router.post("/assignments/student-structure", WRITE, assignStudentFeeStructure);
-  router.post("/payments", WRITE, collectFee);
-  router.post("/payments/:id/clear-cheque", WRITE, clearFeeCheque);
+  router.use(requireAuth, requireRole("accounts", "principal", "admin"));
+  router.get("/access", getAccess);
+  router.get("/controls", controls);
+  router.put("/permissions", requireRole("principal"), updatePermissions);
+  router.put("/lock", requireRole("principal"), lockSession);
+  router.post("/requests/:id", decide);
+  for (const kind of ["concession", "cancel", "refund"]) {
+    router.post("/" + kind, permit(kind), submit(kind));
+  }
+  router.get("/workspace", getFeeWorkspace);
+  router.get("/summary", getFeeSummary);
+  router.get("/students", listFeeStudents);
+  router.get("/reports", listFeeReports);
+  router.get("/receipts/:id", getFeeReceipt);
+  router.post("/heads", permit("configure"), submit("head"));
+  router.patch("/heads/:id", permit("configure"), submit("head"));
+  router.post("/structures", permit("configure"), submit("structure"));
+  router.put("/structures/:id", permit("configure"), submit("structure"));
+  router.post("/assignments/class", permit("assign"), assignClassFees);
+  router.post("/assignments/student", permit("assign"), assignIndividualFee);
+  router.post("/assignments/student-structure", permit("assign"), assignStudentFeeStructure);
+  router.post("/payments", permit("collect"), collectFee);
+  router.post("/payments/:id/clear-cheque", permit("clear"), clearFeeCheque);
   return router;
 }

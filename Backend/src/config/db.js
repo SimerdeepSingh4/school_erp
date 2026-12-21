@@ -28,7 +28,10 @@ export async function connectMongo() {
     };
     connectPromise = mongoose
       .connect(uri, options)
-      .then(() => mongoose.connection.db)
+      .then(() => {
+        console.log("Connected to MongoDB");
+        return mongoose.connection.db;
+      })
       .finally(() => {
         connectPromise = null;
       });
@@ -38,7 +41,6 @@ export async function connectMongo() {
 
 export default async function connectToDB() {
   await connectMongo();
-  console.log("Connected to MongoDB");
 }
 
 /**

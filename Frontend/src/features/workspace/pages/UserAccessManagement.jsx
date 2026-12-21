@@ -36,7 +36,7 @@ const ROLE_CATALOG = [
   {
     id: "accounts",
     label: "Accounts",
-    description: "Reserved for future fee and billing workflows.",
+    description: "Assign and collect fees, issue receipts and clear cheques.",
   },
 ];
 

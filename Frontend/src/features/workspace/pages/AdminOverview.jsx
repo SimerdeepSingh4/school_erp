@@ -1,3 +1,5 @@
+import { useQuery } from "@tanstack/react-query";
+import { fetchFeeSummary } from "@/api/fees.api.js";
 import { useRecords } from "@/features/students/records.js";
 import { useEffect, useState } from "react";
 import {
@@ -211,17 +213,25 @@ return <Panel title="School-day timeline and notices"><div className="p-4">
 </div></Panel>;
 }
 
-export function FeeCollections() {
+const currency = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
+
+function FeeCollections({ fees, session, onNavigate }) {
   return (
-    <Panel
-      title="Recent fee collections"
-      action={<StatusPill tone="muted">On hold</StatusPill>}
-    >
-      <WorkspaceTable
-        caption="Recent fee collections"
-        columns={feeColumns}
-        empty="Fee ledger and receipt collections are paused in the current scope."
-      />
+    <Panel title="Recent fee collections"
+      action={<Button size="sm" variant="outline" onClick={() => onNavigate({ page: "finance/reports" })}>Collection reports</Button>}>
+      {!session ? <DataState>Select an academic session to see collections.</DataState>
+        : fees.isError ? <DataState kind="error" onRetry={() => fees.refetch()}>Could not load fee collections.</DataState>
+        : !fees.data ? <DataState kind="loading">Loading collections…</DataState>
+        : <WorkspaceTable caption="Recent fee collections" columns={feeColumns} empty="No confirmed payments this session.">
+          {fees.data.payments.map((payment) => (
+            <tr key={payment.id}>
+              <td>{payment.receiptNumber}</td>
+              <td>{payment.studentName ?? "—"}</td>
+              <td className="capitalize">{payment.method.replaceAll("-", " ")}</td>
+              <td className="text-right tabular-nums">{currency.format(payment.amount / 100)}</td>
+            </tr>
+          ))}
+        </WorkspaceTable>}
     </Panel>
   );
 }
@@ -388,6 +398,12 @@ function WholeSchoolAnalytics({ report, resultsState, session }) {
 
 export function AdminOverview({ token, data, schoolName, session, operations, onNavigate }) {
   const { today, staff, sections, actions, events } = getOverviewData(data, session);
+  const fees = useQuery({
+    queryKey: ["fee-summary", token, session?.id],
+    queryFn: ({ signal }) => fetchFeeSummary(token, session.id, signal),
+    enabled: Boolean(token && session?.id),
+    staleTime: 0,
+  });
   const report=useRecords(session&&"/api/v1/academics/reports?sessionId="+session.id+"&date="+today,token);
   const [resultsState, setResultsState] = useState({
     loading: Boolean(token),
@@ -490,11 +506,14 @@ export function AdminOverview({ token, data, schoolName, session, operations, on
         <div className="flex items-center gap-2.5 min-w-0">
           <Landmark size={16} className="shrink-0 text-muted-foreground" aria-hidden="true" />
           <div className="min-w-0">
-            <p className="font-semibold">Monthly fee collections</p>
-            <p className="text-xs text-muted-foreground">Fee module paused in this release</p>
+            <p className="font-semibold">Session fee collections</p>
+            <p className="text-xs text-muted-foreground tabular-nums">
+              {!session ? "No session selected" : fees.isError ? "Collections unavailable" : !fees.data ? "Loading collections…"
+                : currency.format(fees.data.collected / 100) + " collected · " + currency.format(fees.data.outstanding / 100) + " outstanding"}
+            </p>
           </div>
         </div>
-        <StatusPill tone="muted">₹ —</StatusPill>
+        <Button size="sm" variant="outline" onClick={() => onNavigate({ page: "finance" })}>Finance</Button>
       </div>
       <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3 text-sm">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -558,7 +577,7 @@ export function AdminOverview({ token, data, schoolName, session, operations, on
           {reservedStatusCards}
           <WholeSchoolAnalytics report={report} resultsState={resultsState} session={session} />
           <ScheduleTimeline schoolDate={today} token={token} session={session}/>
-          <FeeCollections />
+          <FeeCollections fees={fees} session={session} onNavigate={onNavigate} />
         </WorkspaceColumns>
       ) : (
         <>
@@ -593,7 +612,7 @@ export function AdminOverview({ token, data, schoolName, session, operations, on
           <WholeSchoolAnalytics report={report} resultsState={resultsState} session={session} />
           <ScheduleTimeline schoolDate={today} token={token} session={session}/>
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-            <FeeCollections />
+            <FeeCollections fees={fees} session={session} onNavigate={onNavigate} />
             <UpcomingEvents events={events} />
           </div>
         </>
