@@ -35,6 +35,8 @@ const httpClient = axios.create({
 
 let refreshInFlight = null;
 let lastRefreshed = null;
+const AUTH_TRANSIENT_RETRIES = 3;
+const wait = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
 
 async function refreshSessionToken(expiredToken) {
   if (typeof window === "undefined") return null;
@@ -75,7 +77,7 @@ async function refreshSessionToken(expiredToken) {
  * @param {string} path
  * @param {RequestInit & { token?: string }} [options]
  */
-export async function apiRequest(path, { token, headers, signal, method = "GET", body, _retried = false, ...init } = {}) {
+export async function apiRequest(path, { token, headers, signal, method = "GET", body, _retried = false, _transientRetry = 0, ...init } = {}) {
   try {
     const response = await httpClient.request({
       url: path,
@@ -100,6 +102,11 @@ export async function apiRequest(path, { token, headers, signal, method = "GET",
     const parsedBody = isJson ? response.data : null;
 
     if (response.status < 200 || response.status >= 300) {
+      const isAuthRequest = path === "/api/v1/auth/login" || path === "/api/v1/auth/refresh";
+      if (isAuthRequest && !isJson && [502, 503, 504].includes(response.status) && _transientRetry < AUTH_TRANSIENT_RETRIES) {
+        await wait(250 * 2 ** _transientRetry);
+        return apiRequest(path, { token, headers, signal, method, body, _retried, _transientRetry: _transientRetry + 1, ...init });
+      }
       if (response.status === 401 && token && !_retried && !path.startsWith("/api/v1/auth/")) {
         const nextToken = await refreshSessionToken(token);
         if (nextToken) {
