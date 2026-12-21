@@ -8,7 +8,7 @@ An assigned teacher can open the correct roster, save a register, publish work a
 
 | Area | Deliver end to end | Evidence of completion |
 | --- | --- | --- |
-| Teacher home and attendance | Assigned sections, date and unit selection, roster, progress, save, correction history, attendance history and Principal exception reports. | Reload preserves a present mark and an untouched entry. A stale correction conflicts. The author and previous value remain visible. |
+| Teacher home and attendance | Assigned sections, student register and history; teachers also submit their own daily staff attendance for Principal approval. Principal reviews and audits staff submissions; Admin reads school-level reports. | Student register behavior remains unchanged. A teacher's staff record is unique per school date, is private to that teacher, supports rejection and resubmission, and cannot be self-approved. |
 | Homework and academic notices | Dated class or subject drafts, publication, eligible audience, review and student history. | A second section cannot read the publication. Teachers see relevant notices. Outbound delivery stays paused. |
 | Timetable and lessons | Room, staff and section scheduling, substitutions, linked curriculum objectives and lesson dates. | Reject overlapping allocations. A substitute gains access only in the approved interval. |
 | Exams and reports | Papers, dates, grading versions, marks, remarks, review, publication, report cards and authorised summaries for promotion. | Absence differs from zero. A draft stays private. An authorised viewer retrieves the released prior session after promotion. |
@@ -30,19 +30,17 @@ Confirm daily or period attendance, who may correct marks and when, subject-teac
 
 ## Access model
 
-Seven target role templates share a policy model. One account may hold several grants. Resolve the action, school, session, effective dates, relationship and visibility on the server. The current database recognises only `admin`, `teacher`, `admissions` and `accounts`. Preserve existing accounts during any transition.
+Use separate school-scoped Admin, Principal and Teacher panels. Admin is the school administrator panel and is limited to its account's school; it has no cross-school or platform Super Admin access. Principal retains the academic panel and attendance oversight. Teacher access is limited to the teacher's own account and assigned teaching records. Keep the existing student and parent portal roles and routes unchanged. Resolve the action, school, session, effective dates, relationship and visibility on the server. Preserve existing accounts and route contracts during any transition.
 
 | Template | Access boundary |
 | --- | --- |
-| Super Admin | Future product administration in a separate boundary. No default access to school records or impersonation. |
-| School Admin | School configuration, staff permissions, assignments, admissions and explicitly authorised promotion. Sensitive financial and HR operations require separate authority. |
+| Admin | School configuration, staff permissions, assignments and school-level administration for the actor's school only. No cross-school access or impersonation. |
 | Principal | Academic oversight, admission decisions, result review and publication, and authorised individual or bulk promotion. Respect any separate approval requirement. |
 | Teacher | Assigned classes or subjects on eligible dates. Class and subject teacher are assignments on an account. |
-| Staff | Combine only needed department actions, such as admissions officer, registrar or librarian. A department grant cannot imply unrestricted school access. |
 | Parent or guardian | Verified, current child links and permitted fields only. No direct edits to marks or attendance. Portal work is paused. |
 | Student | Own eligible enrolments, assigned learning, published results and own library records. Exclude unrelated students and guardian financial data. |
 
-Five interface families use shared contracts. Management web serves School Admin, Principal and Staff. Teachers use web then Android. Students use web first. Guardian web and Android and the later ERP owner panel stay deferred.
+Admin, Principal, Teacher and student views remain separate. The Admin and Principal panels are school-scoped and enforce their distinct permissions on the API. Teachers use web then Android. Students use web first. Guardian web and Android and the later cross-school ERP owner panel stay deferred.
 
 ## Dependencies
 

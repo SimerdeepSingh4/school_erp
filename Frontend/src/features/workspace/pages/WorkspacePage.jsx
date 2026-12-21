@@ -23,6 +23,7 @@ import { AttendancePortalPage } from "@/features/attendance/AttendancePortalPage
 import { AttendanceAccountLinksPage } from "@/features/attendance/AttendanceAccountLinksPage.jsx";
 import { LeaveRequestsPage } from "@/features/leaves/LeaveRequestsPage.jsx";
 import { TeacherLeavePage } from "@/features/leaves/TeacherLeavePage.jsx";
+import { TeacherAttendancePage } from "@/features/attendance/TeacherAttendancePage.jsx";
 import { AcademicPublicationsPage } from "@/features/academics/AcademicPublicationsPage.jsx";
 import { ResultsPage } from "@/features/assessment/ResultsPage.jsx";
 const ExamsPage = lazy(() => import("@/features/assessment/ExamsPage.jsx"));
@@ -49,6 +50,8 @@ const pages = {
   "admin-attendance": { label: "Attendance management", group: "academics", roles: ["principal"] },
   "attendance-reports": { label: "Attendance reports", group: "academics", roles: ["admin", "principal"] },
   leaves: { label: "Leave requests", group: "academics", roles: ["teacher", "principal"] },
+  "my-attendance": { label: "My attendance", group: "academics", roles: ["teacher"] },
+  "teacher-attendance": { label: "Teacher attendance", group: "academics", roles: ["principal", "admin"] },
   "attendance-links": { label: "Parent access", group: "people", roles: ["principal"] },
   teaching: { label: "My classes", group: "academics", roles: ["teacher"] },
   attendance: { label: "Attendance", group: "academics", roles: ["teacher"] },
@@ -64,6 +67,8 @@ const pages = {
   "finance/structures": { label: "Fee structures & heads", breadcrumb: "Fee structures", group: "finance", roles: ["accounts", "principal", "admin"] },
   "finance/students": { label: "Student fee ledgers", breadcrumb: "Student ledgers", group: "finance", roles: ["accounts", "principal", "admin"] },
   "finance/dues": { label: "Outstanding dues", breadcrumb: "Outstanding dues", group: "finance", roles: ["accounts", "principal", "admin"] },
+  "finance/verification": { label: "Online payment verification", breadcrumb: "Payment verification", group: "finance", roles: ["accounts", "principal", "admin"] },
+  "finance/settings": { label: "Fee settings & concessions", breadcrumb: "Fee settings", group: "finance", roles: ["principal", "admin"] },
   "finance/reports": { label: "Collection reports", breadcrumb: "Reports", group: "finance", roles: ["accounts", "principal", "admin"] },
   "finance/controls": { label: "Requests & audit", breadcrumb: "Requests & audit", group: "finance", roles: ["accounts", "principal", "admin"] },
   rooms: { label: "Labs & rooms", group: "campus", roles: ["admin"] },
@@ -302,6 +307,10 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
     content = teacher.data ? <TeacherClassesPage token={token} {...teacher.data} session={session} onOpenAttendance={(sectionId) => navigate({ page: "attendance", sectionId })} onOpenTimetable={(sectionId) => { setTeacherTimetableSectionId(sectionId); navigate({ page: "timetable" }); }} /> : (
       <Panel>{teacher.error ? <DataState kind="error" onRetry={teacher.retry}>{teacher.error}</DataState> : <DataState kind="loading">Loading assigned classes…</DataState>}</Panel>
     );
+  } else if (page === "my-attendance") {
+    content = <TeacherAttendancePage token={token} role="teacher" />;
+  } else if (page === "teacher-attendance") {
+    content = <TeacherAttendancePage token={token} role={isPrincipal ? "principal" : "admin"} />;
   } else if (page === "attendance") {
     content = teacher.data ? <AttendancePage token={token} {...teacher.data} session={session} initialSectionId={attendanceSectionId} /> : (
       <Panel>{teacher.error ? <DataState kind="error" onRetry={teacher.retry}>{teacher.error}</DataState> : <DataState kind="loading">Loading assigned classes…</DataState>}</Panel>

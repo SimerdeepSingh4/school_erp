@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FinanceControls, PaymentActions, StudentFeeActions } from "./FinanceControls.jsx";
 import { Download, Printer } from "lucide-react";
-import { clearFeeCheque, collectFee, fetchFeeReceipt, fetchFeeReports, fetchFeeStudents, fetchFeeWorkspace } from "@/api/fees.api.js";
+import { assignStudentFeeStructure, clearFeeCheque, collectFee, fetchFeeReceipt, fetchFeeReports, fetchFeeStudents, fetchFeeWorkspace, markFeeChequeBounced } from "@/api/fees.api.js";
+import { ModuleNavigation } from "@/components/layout/ModuleNavigation.jsx";
 import { Button } from "@/components/ui/button.jsx";
 import { DataState, Panel, WorkspaceTable } from "@/components/ui/workspace.jsx";
 import { FeeStructuresPanel } from "@/features/fees/FeeStructuresPanel.jsx";
+import { FeeSettingsPanel } from "@/features/fees/FeeSettingsPanel.jsx";
+import { FeeVerificationPanel } from "@/features/fees/FeeVerificationPanel.jsx";
 import { OutstandingDuesPanel } from "@/features/fees/OutstandingDuesPanel.jsx";
 import { StudentLedgerTable } from "@/features/fees/StudentLedgerTable.jsx";
 import { PageHeader } from "@/components/layout/PageHeader.jsx";
@@ -16,6 +19,8 @@ const SECTION_META = {
   structures: { title: "Fee structures & heads", context: "Manage fee heads, class-wise structures, and installment schedules" },
   students: { title: "Student fee ledgers", context: "Class-wise student fee status, ledgers, and payment history" },
   dues: { title: "Outstanding dues", context: "Overdue balances and pending installments across classes" },
+  verification: { title: "Online payment verification", context: "Gateway orders, server-side reconciliation, and webhook verification logs" },
+  settings: { title: "Fee settings & concessions", context: "Concessions, late fee policy, and payment gateway status" },
   reports: { title: "Collection reports", context: "Filter collections by date, fee head, payment method, and collector" },
 };
 const money = (paise) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" }).format((Number(paise) || 0) / 100);
@@ -44,18 +49,22 @@ export function FeesPage({ token, workspaceSessionId, section = "dashboard", onN
   const [sessionId, setSessionId] = useState(workspaceSessionId ?? ""); const [data, setData] = useState(null);
   const can = key => !data?.locked && data?.permissions?.includes(key);
   const canCollect = can("collect");
+  const canManage = can("configure");
   const [sectionId, setSectionId] = useState(""); const [classId, setClassId] = useState(""); const [studentId, setStudentId] = useState("");
   const [students, setStudents] = useState([]); const [search, setSearch] = useState(""); const [message, setMessage] = useState(""); const [error, setError] = useState("");
   const [studentPage, setStudentPage] = useState(1); const [studentPageCount, setStudentPageCount] = useState(0); const [studentTotal, setStudentTotal] = useState(0);
   const [receipt, setReceipt] = useState(null); const [refresh, setRefresh] = useState(0); const [reports, setReports] = useState(null);
   const [collectObligationId, setCollectObligationId] = useState("");
+  const [assignmentSelection, setAssignmentSelection] = useState({ sessionId: "", studentId: "", structureId: "" });
   const [method, setMethod] = useState("cash"); const [reference, setReference] = useState(""); const [bankName, setBankName] = useState(""); const [chequeDate, setChequeDate] = useState(today()); const [paymentDate, setPaymentDate] = useState(today()); const [remarks, setRemarks] = useState("");
+  const [referenceVerified, setReferenceVerified] = useState(false);
   const [from, setFrom] = useState(""); const [to, setTo] = useState(""); const [busy, setBusy] = useState(false);
   const [reportFeeHeadId, setReportFeeHeadId] = useState(""); const [reportMethod, setReportMethod] = useState(""); const [reportCollectorId, setReportCollectorId] = useState("");
   const paymentKey = useRef("");
   useEffect(() => { const abort = new AbortController(); fetchFeeWorkspace(token, sessionId, abort.signal).then((result) => { if (!abort.signal.aborted) { setData(result); if (!sessionId && result.session?.id) setSessionId(result.session.id); } }).catch((e) => { if (!abort.signal.aborted) setError(e.message); }); return () => abort.abort(); }, [token, sessionId, refresh]);
   useEffect(() => { if (!sessionId || !["students", "collect"].includes(tab)) return undefined; const abort = new AbortController(); fetchFeeStudents(token, { sessionId, classId, sectionId, q: search, page: studentPage, pageSize: STUDENT_PAGE_SIZE }, abort.signal).then((result) => { if (!abort.signal.aborted) { setStudents(result.students); setStudentTotal(result.total); setStudentPageCount(result.pageCount); if (result.page !== studentPage) setStudentPage(result.page); } }).catch((e) => { if (!abort.signal.aborted) setError(e.message); }); return () => abort.abort(); }, [token, sessionId, classId, sectionId, search, studentPage, refresh, tab]);
   useEffect(() => { if (tab !== "reports" || !sessionId) return; const abort = new AbortController(); fetchFeeReports(token, { sessionId, from, to, classId, sectionId, feeHeadId: reportFeeHeadId, method: reportMethod, collectedBy: reportCollectorId }, abort.signal).then(setReports).catch((e) => setError(e.message)); return () => abort.abort(); }, [token, sessionId, from, to, classId, sectionId, reportFeeHeadId, reportMethod, reportCollectorId, tab, refresh]);
+  const assignmentStructureId = assignmentSelection.sessionId === sessionId && assignmentSelection.studentId === studentId ? assignmentSelection.structureId : "";
   const selectedStudent = students.find((s) => s.id === studentId);
   const studentObligations = useMemo(() => (data?.obligations || []).filter((o) => o.studentId === studentId), [data, studentId]);
   const pendingStudentObligations = useMemo(() => studentObligations.filter((o) => o.status === "pending"), [studentObligations]);
@@ -85,10 +94,10 @@ export function FeesPage({ token, workspaceSessionId, section = "dashboard", onN
       setError("Your account can view fees but cannot record collections. Ask the accounts team to record the payment.");
       return;
     }
-    const signature = JSON.stringify([studentId, obligation.id, obligation.amount, method, paymentDate, reference, bankName, chequeDate]);
+    const signature = JSON.stringify([studentId, obligation.id, obligation.amount, method, paymentDate, reference, referenceVerified, bankName, chequeDate]);
     if (!paymentKey.current || paymentKey.current.signature !== signature) paymentKey.current = { signature, key: globalThis.crypto.randomUUID() };
     const result = await act(async () => {
-      const response = await collectFee(token, { idempotencyKey: paymentKey.current.key, obligationId: obligation.id, amount: obligation.amount, method, paymentDate, reference, bankName, chequeDate, remarks });
+      const response = await collectFee(token, { idempotencyKey: paymentKey.current.key, obligationId: obligation.id, amount: obligation.amount, method, paymentDate, reference, referenceVerified, bankName, chequeDate, remarks });
       if (!response?.payment) throw new Error("The server did not confirm the payment. Reload the student account before retrying.");
       return response;
     }, method === "cheque" ? "Cheque recorded pending clearance; receipt will be available after confirmation." : "Payment recorded; receipt generated.");
@@ -103,12 +112,22 @@ export function FeesPage({ token, workspaceSessionId, section = "dashboard", onN
   function downloadPaymentsCsv() {
     const rows = reports?.payments || [];
     const cell = (value) => { const text = String(value ?? ""); const safe = /^[=+\-@\t\r]/.test(text) ? "'" + text : text; return '"' + safe.replaceAll('"', '""') + '"'; };
-    const csv = [["Receipt", "Student", "Admission No", "Payment Date", "Method", "Reference", "Amount Paise", "Status", "Collected By"], ...rows.map((payment) => [payment.receiptNumber, payment.student?.fullName, payment.student?.admissionNumber, payment.paymentDate, payment.method, payment.reference, payment.amount, payment.status, reports?.collectors.find((collector) => collector.id === payment.collectedBy)?.name])].map((row) => row.map(cell).join(",")).join("\n");
+    const csv = [["Receipt", "Student", "Admission No", "Installment", "Fee-head allocations", "Payment Date", "Method", "Reference", "Amount Paise", "Status", "Collected By"], ...rows.map((payment) => [payment.receiptNumber, payment.student?.fullName, payment.student?.admissionNumber, payment.installmentName, payment.allocations.map((allocation) => `${allocation.feeHeadName}: ${allocation.amount}`).join("; "), payment.paymentDate, payment.method, payment.reference, payment.amount, payment.status, reports?.collectors.find((collector) => collector.id === payment.collectedBy)?.name])].map((row) => row.map(cell).join(",")).join("\n");
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" })); const link = document.createElement("a"); link.href = url; link.download = "fee-collections.csv"; link.click(); URL.revokeObjectURL(url);
   }
   const showStudents = tab === "students" || tab === "collect";
   const meta = SECTION_META[tab];
-  const pendingCheques = (data?.payments || []).filter((p) => p.method === "cheque" && p.status === "pending-clearance");
+  const financeNavItems = [
+    { id: "dashboard", label: "Overview" },
+    ...(canCollect ? [{ id: "collect", label: "Collect fees" }] : []),
+    { id: "structures", label: "Fee structures" },
+    { id: "students", label: "Student ledgers" },
+    { id: "dues", label: "Outstanding dues" },
+    { id: "verification", label: "Payment verification" },
+    ...(canManage ? [{ id: "settings", label: "Concessions & settings" }] : []),
+    { id: "reports", label: "Reports" },
+  ];
+  const pendingChequePayments = (data?.payments || []).filter((payment) => payment.method === "cheque" && payment.status === "pending-clearance");
   const modeTotals = useMemo(() => {
     const map = new Map([["cash", 0], ["upi", 0], ["bank-transfer", 0], ["cheque", 0], ["online", 0]]);
     for (const p of data?.payments || []) {
@@ -126,7 +145,7 @@ export function FeesPage({ token, workspaceSessionId, section = "dashboard", onN
       {showStudents && <label className="grid gap-1 text-sm font-semibold">Find student<input className="h-10 min-w-48 rounded-md border bg-background px-2 font-normal" value={search} onChange={(e) => { setSearch(e.target.value); setStudentPage(1); setStudentId(""); }} placeholder="Name or admission no." /></label>}</div>}
     {error && <DataState kind="error">{error}</DataState>}{message && <p role="status" className="rounded-md bg-success-surface p-3 text-sm text-success">{message}</p>}
     {!data ? <Panel><DataState kind="loading">Loading fee records…</DataState></Panel> : <>
-      {tab === "dashboard" && <><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{[["Assigned", data.totals.assigned],["Collected", data.totals.collected],["Outstanding", data.totals.outstanding],["Overdue", data.totals.overdue],["Today", data.totals.today],["Pending cheques", pendingCheques.length],["Fully paid students", data.totals.paidStudents],["Pending students", data.totals.pendingStudents]].map(([label, value]) => <Panel key={label} title={label}><p className="p-4 text-xl font-bold tabular-nums">{label.includes("students") || label.includes("cheques") ? value : money(value)}</p></Panel>)}</div>
+      {tab === "dashboard" && <><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{[["Assigned", data.totals.assigned],["Collected", data.totals.collected],["Online collected", data.totals.onlineCollected || 0],["Offline collected", data.totals.offlineCollected || 0],["Outstanding", data.totals.outstanding],["Overdue", data.totals.overdue],["Today", data.totals.today],["Pending cheque amount", data.totals.pendingCheque],["Pending cheques", data.totals.pendingChequeCount],["Fully paid students", data.totals.paidStudents],["Pending students", data.totals.pendingStudents]].map(([label, value]) => <Panel key={label} title={label}><p className="p-4 text-xl font-bold tabular-nums">{label.includes("students") || label === "Pending cheques" ? value : money(value)}</p></Panel>)}</div>
         <div className="grid gap-4 lg:grid-cols-2">
           <Panel title="Collection by payment mode" description="Confirmed collections in the selected session."><div className="grid gap-2 p-4 sm:grid-cols-3">{modeTotals.map(([modeKey, total]) => <div key={modeKey} className="rounded-md border bg-muted/30 p-3"><p className="text-xs uppercase text-muted-foreground">{modeKey.replace("-", " ")}</p><p className="mt-1 font-bold tabular-nums">{money(total)}</p></div>)}</div></Panel>
           {onNavigate && <Panel title="Quick actions" description="Jump directly to daily accounting workflows."><div className="flex flex-wrap gap-2 p-4">{canCollect && <Button type="button" onClick={() => onNavigate({ page: "finance/collect" })}>Collect fees</Button>}<Button type="button" variant="outline" onClick={() => onNavigate({ page: "finance/dues" })}>Outstanding dues</Button><Button type="button" variant="outline" onClick={() => onNavigate({ page: "finance/students" })}>Student ledgers</Button><Button type="button" variant="outline" onClick={() => onNavigate({ page: "finance/structures" })}>Fee structures</Button><Button type="button" variant="outline" onClick={() => onNavigate({ page: "finance/reports" })}>Collection reports</Button></div></Panel>}
@@ -140,14 +159,15 @@ export function FeesPage({ token, workspaceSessionId, section = "dashboard", onN
         </>}</Panel></div>}{showStudents&&selectedStudent&&<Panel title="Payment and receipt history"><WorkspaceTable caption="Student fee payment history" columns={[{label:"Receipt"},{label:"Date"},{label:"Method"},{label:"Amount",numeric:true},{label:"Status"}]} empty="No payments recorded for this student.">{data.payments.filter((p)=>p.studentId===studentId).map((p)=><tr key={p.id}><td>{p.status==="confirmed"?<Button size="sm" variant="ghost" onClick={() => openReceipt(p.id)}>{p.receiptNumber}</Button>:p.status==="pending-clearance"?"Awaiting cheque clearance":p.receiptNumber}</td><td>{p.paymentDate}</td><td>{p.method}</td><td className="text-right">{money(p.amount)}</td><td>{p.status} <PaymentActions data={data} payment={p} token={token} act={act} busy={busy} /></td></tr>)}</WorkspaceTable></Panel>}
       {tab === "collect" && canCollect && <Panel title="Record a student installment payment" description="Select the due installment, review its amount, then record the method and reference. The whole installment amount is recorded.">{selectedStudent?<form className="grid gap-3 p-4 sm:grid-cols-2" onSubmit={submitInstallmentPayment}>
         <label className="grid gap-1 text-sm">Student<select className="h-10 rounded border bg-background px-2" value={selectedStudent.id} disabled><option>{selectedStudent.fullName} · {selectedStudent.admissionNumber}</option></select></label>
-        <label className="grid gap-1 text-sm">Outstanding installment<select name="obligationId" required className="h-10 rounded border bg-background px-2" value={selectedCollectObligation?.id || ""} onChange={(event)=>setCollectObligationId(event.target.value)}>{pendingStudentObligations.map((o)=><option key={o.id} value={o.id}>{o.installmentName} · {o.components?.map((item)=>item.feeHeadName).join(", ") || o.feeHeadName} · {money(o.amount)} · due {o.dueDate}</option>)}</select></label>
-        <label className="grid gap-1 text-sm">Payment method<select className="h-10 rounded border bg-background px-2" value={method} onChange={(e)=>setMethod(e.target.value)}>{["cash","upi","bank-transfer","cheque"].map((m)=><option key={m} value={m}>{m==="upi"?"UPI (enter transaction reference)":m==="bank-transfer"?"Bank transfer":m}</option>)}</select></label>
+        <label className="grid gap-1 text-sm">Installment to pay<select name="obligationId" required className="h-10 rounded border bg-background px-2" value={selectedCollectObligation?.id || ""} onChange={(event)=>setCollectObligationId(event.target.value)}>{pendingStudentObligations.map((o)=><option key={o.id} value={o.id}>{o.installmentName} · {o.components?.map((item)=>item.feeHeadName).join(", ") || o.feeHeadName} · {money(o.amount)} · due {o.dueDate}</option>)}</select></label>
+        <label className="grid gap-1 text-sm">Payment method<select className="h-10 rounded border bg-background px-2" value={method} onChange={(e)=>{setMethod(e.target.value);setReferenceVerified(false);}}>{["cash","upi","bank-transfer","cheque"].map((m)=><option key={m} value={m}>{m==="upi"?"UPI (enter transaction reference)":m==="bank-transfer"?"Bank transfer":m}</option>)}</select></label>
         {(method==="upi"||method==="bank-transfer"||method==="cheque")&&<label className="grid gap-1 text-sm">{method==="cheque"?"Cheque number":"Transaction / UTR reference"}<input required className="h-10 rounded border px-2" value={reference} onChange={(e)=>setReference(e.target.value)}/></label>}
         {method==="cheque"&&<label className="grid gap-1 text-sm">Bank name<input required className="h-10 rounded border px-2" value={bankName} onChange={(e)=>setBankName(e.target.value)}/></label>}
         {method==="cheque"&&<label className="grid gap-1 text-sm">Cheque date<input required type="date" className="h-10 rounded border px-2" value={chequeDate} onChange={(e)=>setChequeDate(e.target.value)}/></label>}
+        {(method==="upi"||method==="bank-transfer")&&<label className="flex items-start gap-2 rounded-md bg-muted/50 p-3 text-sm sm:col-span-2"><input type="checkbox" checked={referenceVerified} onChange={(event)=>setReferenceVerified(event.target.checked)} required className="mt-1"/><span>I verified this reference against the bank/UPI transaction record. The payment will be confirmed only after I verify the funds were received.</span></label>}
         <label className="grid gap-1 text-sm">Payment date<input required type="date" className="h-10 rounded border px-2" value={paymentDate} onChange={(e)=>setPaymentDate(e.target.value)}/></label>
         <label className="grid gap-1 text-sm sm:col-span-2">Remarks (optional)<input maxLength="500" className="h-10 rounded border px-2" value={remarks} onChange={(e)=>setRemarks(e.target.value)}/></label>
-        <p className="sm:col-span-2 rounded-md bg-muted/50 p-3 text-sm">Amount to record for this installment: <strong>{money(selectedCollectObligation?.amount || 0)}</strong></p>
+        <div className="space-y-2 rounded-md border bg-muted/30 p-3 text-sm sm:col-span-2"><div className="flex flex-wrap items-center justify-between gap-2"><span className="font-medium">Selected installment breakdown</span><span className="text-xs text-muted-foreground">One full payment is required</span></div>{selectedCollectObligation?.components?.length ? <ul className="divide-y">{selectedCollectObligation.components.map((component,index)=><li className="flex justify-between gap-3 py-1.5" key={`${component.feeHeadId}-${index}`}><span>{component.feeHeadName}</span><span className="tabular-nums">{money(component.amount)}</span></li>)}</ul> : selectedCollectObligation && <div className="flex justify-between gap-3"><span>{selectedCollectObligation.feeHeadName}</span><span className="tabular-nums">{money(selectedCollectObligation.amount)}</span></div>}<div className="flex justify-between border-t pt-2 text-base font-bold"><span>Total to collect now</span><span className="tabular-nums">{money(selectedCollectObligation?.amount || 0)}</span></div></div>
         {error && <p role="alert" className="sm:col-span-2 rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}{message && <p role="status" className="sm:col-span-2 rounded-md bg-success-surface p-3 text-sm text-success">{message}</p>}
         <Button type="submit" disabled={busy||!canCollect||!selectedCollectObligation}>{busy?"Recording payment…":"Record this installment payment"}</Button>
       </form>:<DataState>Choose a student in Student fees or Outstanding dues first.</DataState>}</Panel>}

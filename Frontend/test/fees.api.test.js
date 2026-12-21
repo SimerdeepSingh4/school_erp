@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { assignStudentFeeStructure, fetchFeeReports, fetchFeeStudents } from "../src/api/fees.api.js";
+import { applyFeeConcession, assignStudentFeeStructure, createStudentPaymentOrder, fetchFeeReports, fetchFeeStudents, fetchGatewayOrders, updateFeePolicy, verifyStudentPayment } from "../src/api/fees.api.js";
 
 const originalFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = originalFetch; });
@@ -57,4 +57,25 @@ test("individual structure assignment uses the scoped student placement contract
   assert.equal(requestedUrl, "/api/v1/fees/assignments/student-structure");
   assert.deepEqual(requestBody, { sessionId: "session-a", placementId: "placement-b", structureId: "structure-c" });
   assert.equal(result.assigned, 3);
+});
+
+test("concession, policy, gateway orders, and student online payment adapters hit expected endpoints", async () => {
+  const calls = [];
+  globalThis.fetch = async (url, options = {}) => {
+    calls.push({ url: String(url), method: options.method || "GET", body: options.body ? JSON.parse(options.body) : null });
+    return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  await applyFeeConcession("tok", { obligationId: "ob-1", type: "Scholarship", mode: "fixed", value: 1000, reason: "Merit" });
+  await updateFeePolicy("tok", { lateFeeMode: "fixed", lateFeeAmount: 5000, graceDays: 3 });
+  await fetchGatewayOrders("tok", { sessionId: "s-1", status: "created" });
+  await createStudentPaymentOrder("tok", "ob-1");
+  await verifyStudentPayment("tok", { razorpay_order_id: "ord_1", razorpay_payment_id: "pay_1", razorpay_signature: "sig_1" });
+
+  assert.equal(calls[0].url, "/api/v1/fees/concessions");
+  assert.equal(calls[0].method, "POST");
+  assert.equal(calls[1].url, "/api/v1/fees/policy");
+  assert.equal(calls[1].method, "PUT");
+  assert.equal(calls[2].url, "/api/v1/fees/gateway-orders?sessionId=s-1&status=created");
+  assert.equal(calls[3].url, "/api/v1/student/fees/payments/order");
+  assert.equal(calls[4].url, "/api/v1/student/fees/payments/verify");
 });

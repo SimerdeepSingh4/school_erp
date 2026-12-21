@@ -17,7 +17,7 @@ Start from [My classes](Frontend/src/features/school-setup/TeacherClassesPage.js
 
 | Proposed domain | Owns | Consumes |
 | --- | --- | --- |
-| `attendance` | Register, versions, mark changes, corrections and summaries | Scoped roster, assignment, timetable and placement dates |
+| `attendance` | Student register, teacher self-attendance submissions, Principal approval, audit history, corrections and summaries | Scoped roster, assignments, staff identity, timetable and placement dates |
 | `homework` and `notices` | Academic drafts, audience references, publication and review | Verified school, permissions, sections and effective audience |
 | `timetable` and `lessons` | Periods, substitutions, overlaps, lesson objectives and dates | Rooms, calendar, staff and subjects from setup |
 | `assessment` | Exam schedules, grading versions, review, release and report cards | Assigned teaching, enrolment history and publication authority |
