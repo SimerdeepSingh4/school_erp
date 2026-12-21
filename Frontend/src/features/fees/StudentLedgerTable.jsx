@@ -26,7 +26,7 @@ export function StudentLedgerTable({ obligations }) {
       <p className="self-end pb-2 text-sm text-muted-foreground">{rows.length} installments</p>
     </div>
     <WorkspaceTable caption="Student fee ledger" columns={[{ label: "Fee head / installment" }, { label: "Due date" }, { label: "Amount", numeric: true }, { label: "Status" }]} empty="No fee obligations match these filters.">
-      {rows.map((row) => <tr key={row.id}><td><span>{row.installmentName}</span>{row.components?.length ? <ul className="mt-1 text-xs text-muted-foreground">{row.components.map((item, index) => <li key={`${item.feeHeadId}-${index}`}>{item.feeHeadName}: {money(item.amount)}</li>)}</ul> : <span> · {row.feeHeadName}</span>}</td><td>{row.dueDate}</td><td className="text-right">{money(row.amount)}</td><td>{row.status === "paid" ? "Paid" : row.dueDate < date ? "Overdue" : "Pending"}</td></tr>)}
+      {rows.map((row) => <tr key={row.id}><td><span>{row.installmentName}</span>{row.components?.length ? <ul className="mt-1 text-xs text-muted-foreground">{row.components.map((item, index) => <li key={`${item.feeHeadId}-${index}`}>{item.feeHeadName}: {money(item.amount)}</li>)}</ul> : <span> · {row.feeHeadName}</span>}{(row.concessionAmount > 0 || row.lateFeeAmount > 0) && <p className="mt-1 text-xs text-muted-foreground">{row.concessionAmount > 0 ? `Concession: -${money(row.concessionAmount)}` : ""}{row.concessionAmount > 0 && row.lateFeeAmount > 0 ? " · " : ""}{row.lateFeeAmount > 0 ? `Late fee: +${money(row.lateFeeAmount)}` : ""}</p>}</td><td>{row.dueDate}</td><td className="text-right">{money(row.amount)}</td><td>{row.status === "paid" ? "Paid" : row.dueDate < date ? "Overdue" : "Pending"}</td></tr>)}
     </WorkspaceTable>
   </>;
 }

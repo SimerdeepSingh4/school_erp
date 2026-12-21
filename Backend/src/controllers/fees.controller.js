@@ -1,6 +1,6 @@
 import { connectMongo, nextId, withMongoTransaction } from "../config/db.js";
 import { AppError } from "../middleware/requestContext.js";
-import { AcademicSession, AppUser, AuditEvent, FeeGatewayOrder, FeeHead, FeeObligation, FeePayment, FeeStructure, FeeStructureGroup, School, SchoolClass, Section, Student, StudentAccess, StudentEnrolment, StudentPlacement } from "../models/index.js";
+import { AcademicSession, AppUser, AuditEvent, FeeConcession, FeeGatewayEvent, FeeGatewayOrder, FeeHead, FeeObligation, FeePayment, FeePolicy, FeeStructure, FeeStructureGroup, School, SchoolClass, Section, Student, StudentAccess, StudentEnrolment, StudentPlacement } from "../models/index.js";
 import config from "../config/config.js";
 import crypto from "node:crypto";
 const FREQUENCIES = ["one-time", "monthly", "quarterly", "half-yearly", "yearly"];
@@ -14,6 +14,33 @@ export function requireFullInstallmentPayment(paidAmount, dueAmount) {
   const paid = amount(paidAmount);
   if (paid !== dueAmount) throw new AppError(400, "FULL_INSTALLMENT_REQUIRED", "Collect the full outstanding installment amount.");
   return paid;
+}
+export function computeConcessionAmount({ mode, value, netAmount }) {
+  const cleanNet = parseFeeAmount(netAmount, "netAmount");
+  const cleanValue = parseFeeAmount(value, "value");
+  const discount = mode === "percentage"
+    ? (cleanValue > 100 ? (() => { throw new AppError(400, "VALIDATION_ERROR", "Percentage concession cannot exceed 100."); })() : Math.round((cleanNet * cleanValue) / 100))
+    : cleanValue;
+  if (discount < 1 || discount >= cleanNet) {
+    throw new AppError(400, "INVALID_CONCESSION_AMOUNT", "Concession must be positive and leave at least 1 paisa payable.");
+  }
+  return discount;
+}
+export function computeLateFeeAmount({ policy, dueDate, asOfDate }) {
+  if (!policy || policy.lateFeeMode === "none" || !policy.lateFeeAmount) return 0;
+  if (!validDate(dueDate) || !validDate(asOfDate) || asOfDate <= dueDate) return 0;
+  const overdueDays = Math.floor((Date.parse(`${asOfDate}T00:00:00Z`) - Date.parse(`${dueDate}T00:00:00Z`)) / 86400000);
+  const chargeableDays = Math.max(0, overdueDays - (Number(policy.graceDays) || 0));
+  if (chargeableDays <= 0) return 0;
+  const raw = policy.lateFeeMode === "fixed" ? Number(policy.lateFeeAmount) : chargeableDays * Number(policy.lateFeeAmount);
+  return policy.lateFeeCap != null ? Math.min(raw, Number(policy.lateFeeCap)) : raw;
+}
+export function verifyRazorpayWebhookSignature(rawBody, signature, secret) {
+  if (!secret || !signature || typeof rawBody !== "string") return false;
+  const expected = crypto.createHmac("sha256", secret).update(rawBody).digest();
+  let supplied;
+  try { supplied = Buffer.from(String(signature), "hex"); } catch { return false; }
+  return supplied.length === expected.length && crypto.timingSafeEqual(supplied, expected);
 }
 export function ensureFeeScheduleCanBeRebuilt(obligations, paymentObligationIds) {
   const paidIds = new Set(paymentObligationIds);
@@ -65,7 +92,7 @@ export async function getFeeWorkspace(req, res) {
   ]);
   const paymentSummary = sessionId ? await FeePayment.aggregate([
     { $match: { schoolId, sessionId } },
-    { $group: { _id: null, collected: { $sum: { $cond: [{ $eq: ["$status", "confirmed"] }, "$amount", 0] } }, today: { $sum: { $cond: [{ $and: [{ $eq: ["$status", "confirmed"] }, { $eq: ["$paymentDate", new Date().toISOString().slice(0, 10)] }] }, "$amount", 0] } } } },
+    { $group: { _id: null, collected: { $sum: { $cond: [{ $eq: ["$status", "confirmed"] }, "$amount", 0] } }, today: { $sum: { $cond: [{ $and: [{ $eq: ["$status", "confirmed"] }, { $eq: ["$paymentDate", new Date().toISOString().slice(0, 10)] }] }, "$amount", 0] } }, pendingCheque: { $sum: { $cond: [{ $and: [{ $eq: ["$method", "cheque"] }, { $eq: ["$status", "pending-clearance"] }] }, "$amount", 0] } }, pendingChequeCount: { $sum: { $cond: [{ $and: [{ $eq: ["$method", "cheque"] }, { $eq: ["$status", "pending-clearance"] }] }, 1, 0] } } } },
   ]) : [];
   const byStudent = new Map(students.map((s) => [s.id, s])); const today = new Date().toISOString().slice(0, 10);
   const studentLedgerTotals = new Map();
@@ -74,8 +101,9 @@ export async function getFeeWorkspace(req, res) {
     current[obligation.status] = (current[obligation.status] || 0) + 1;
     studentLedgerTotals.set(obligation.studentId, current);
   }
-  const totals = { assigned: obligations.reduce((n, o) => n + o.amount, 0), collected: paymentSummary[0]?.collected || 0, outstanding: obligations.filter((o) => o.status === "pending").reduce((n, o) => n + o.amount, 0), overdue: obligations.filter((o) => o.status === "pending" && o.dueDate < today).reduce((n, o) => n + o.amount, 0), today: paymentSummary[0]?.today || 0, paidStudents: [...studentLedgerTotals.values()].filter((counts) => counts.paid > 0 && counts.pending === 0).length, pendingStudents: [...studentLedgerTotals.values()].filter((counts) => counts.pending > 0).length };
-  res.json({ session, sessions, classes, sections, heads, structures, obligations: obligations.map((o) => ({ ...o, student: byStudent.get(o.studentId) || null })), payments: payments.map((p) => ({ ...p, student: byStudent.get(p.studentId) || null, collectorName: (users.find((u) => u.id === p.collectedBy) || {}).fullName || "" })), school, totals, onlinePaymentsConfigured: Boolean(config.RAZORPAY_KEY_ID && config.RAZORPAY_KEY_SECRET), razorpayKeyId: config.RAZORPAY_KEY_ID });
+  const totals = { assigned: obligations.reduce((n, o) => n + o.amount, 0), collected: paymentSummary[0]?.collected || 0, onlineCollected: payments.filter((p) => p.status === "confirmed" && p.method === "online").reduce((n, p) => n + p.amount, 0), offlineCollected: payments.filter((p) => p.status === "confirmed" && p.method !== "online").reduce((n, p) => n + p.amount, 0), outstanding: obligations.filter((o) => o.status === "pending").reduce((n, o) => n + o.amount, 0), overdue: obligations.filter((o) => o.status === "pending" && o.dueDate < today).reduce((n, o) => n + o.amount, 0), today: paymentSummary[0]?.today || 0, pendingCheque: paymentSummary[0]?.pendingCheque || 0, pendingChequeCount: paymentSummary[0]?.pendingChequeCount || 0, bouncedChequeCount: payments.filter((p) => p.method === "cheque" && p.status === "bounced").length, failedPaymentCount: payments.filter((p) => p.status === "failed").length, paidStudents: [...studentLedgerTotals.values()].filter((counts) => counts.paid > 0 && counts.pending === 0).length, pendingStudents: [...studentLedgerTotals.values()].filter((counts) => counts.pending > 0).length };
+  const policy = sessionId ? await FeePolicy.findOne({ schoolId }).lean() : null;
+  res.json({ session, sessions, classes, sections, heads, structures, obligations: obligations.map((o) => ({ ...o, student: byStudent.get(o.studentId) || null })), payments: payments.map((p) => ({ ...p, student: byStudent.get(p.studentId) || null, collectorName: (users.find((u) => u.id === p.collectedBy) || {}).fullName || "" })), school, totals, policy: policy || { lateFeeMode: "none", lateFeeAmount: 0, graceDays: 0, lateFeeCap: null }, onlinePaymentsConfigured: Boolean(config.RAZORPAY_KEY_ID && config.RAZORPAY_KEY_SECRET), webhookConfigured: Boolean(config.RAZORPAY_WEBHOOK_SECRET), razorpayKeyId: config.RAZORPAY_KEY_ID });
 }
 
 export async function getStudentFeeSummary(req, res) {
@@ -84,10 +112,19 @@ export async function getStudentFeeSummary(req, res) {
   const placement = await StudentPlacement.findOne({ schoolId: access.schoolId, studentId: access.studentId, endsBefore: null }).sort({ startsOn: -1, id: -1 }).lean();
   if (!placement) throw new AppError(403, "STUDENT_ACCESS_REQUIRED", "A current student placement is required.");
   const obligations = await FeeObligation.find({ schoolId: access.schoolId, studentId: access.studentId, sessionId: placement.sessionId, status: { $ne: "superseded" } }).sort({ dueDate: 1, feeHeadName: 1 }).lean();
-  const payments = obligations.length ? await FeePayment.find({ schoolId: access.schoolId, sessionId: placement.sessionId, studentId: access.studentId, obligationId: { $in: obligations.map((row) => row.id) }, status: "confirmed" }).sort({ createdAt: -1 }).lean() : [];
+  const payments = obligations.length ? await FeePayment.find({ schoolId: access.schoolId, sessionId: placement.sessionId, studentId: access.studentId, obligationId: { $in: obligations.map((row) => row.id) }, status: { $in: ["confirmed", "pending-clearance", "bounced", "failed"] } }).sort({ createdAt: -1 }).lean() : [];
+  const [academicSession, studentClass, studentSection] = await Promise.all([
+    AcademicSession.findOne({ schoolId: access.schoolId, id: placement.sessionId }, "id name").lean(),
+    SchoolClass.findOne({ schoolId: access.schoolId, id: placement.classId }, "name").lean(),
+    Section.findOne({ schoolId: access.schoolId, id: placement.sectionId }, "name").lean(),
+  ]);
   const paid = obligations.filter((row) => row.status === "paid").reduce((sum, row) => sum + row.amount, 0);
   const total = obligations.reduce((sum, row) => sum + row.amount, 0);
-  res.set("Cache-Control", "no-store").json({ fees: { obligations, payments, total, paid, outstanding: total - paid, onlinePaymentsConfigured: Boolean(config.RAZORPAY_KEY_ID && config.RAZORPAY_KEY_SECRET), razorpayKeyId: config.RAZORPAY_KEY_ID } });
+  const pendingCheque = payments.filter((payment) => payment.method === "cheque" && payment.status === "pending-clearance").reduce((sum, payment) => sum + payment.amount, 0);
+  const pendingByObligation = new Map(payments.filter((payment) => payment.status === "pending-clearance").map((payment) => [payment.obligationId, payment.status]));
+  const gatewayOrders = obligations.length ? await FeeGatewayOrder.find({ schoolId: access.schoolId, sessionId: placement.sessionId, studentId: access.studentId, obligationId: { $in: obligations.map((row) => row.id) } }).sort({ createdAt: -1 }).limit(30).lean() : [];
+  const installments = obligations.map((obligation) => ({ ...obligation, paymentStatus: pendingByObligation.get(obligation.id) || null }));
+  res.set("Cache-Control", "no-store").json({ fees: { session: academicSession, className: studentClass?.name || "", sectionName: studentSection?.name || "", obligations: installments, payments, gatewayOrders, total, paid, pendingCheque, outstanding: total - paid, onlinePaymentsConfigured: Boolean(config.RAZORPAY_KEY_ID && config.RAZORPAY_KEY_SECRET), razorpayKeyId: config.RAZORPAY_KEY_ID } });
 }
 
 async function currentFeeStudent(subject) {
@@ -115,7 +152,7 @@ export async function createStudentRazorpayOrder(req, res) {
   const obligationId = text(req.body.obligationId, "obligationId");
   const obligation = await FeeObligation.findOne({ schoolId: access.schoolId, sessionId: placement.sessionId, studentId: student.id, id: obligationId }).lean();
   if (!obligation) throw new AppError(404, "FEE_OBLIGATION_NOT_FOUND", "Fee installment not found.");
-  if (obligation.status !== "pending" || await FeePayment.exists({ schoolId: access.schoolId, obligationId })) throw new AppError(409, "INSTALLMENT_NOT_PAYABLE", "This installment is no longer awaiting payment.");
+  if (obligation.status !== "pending" || await FeePayment.exists({ schoolId: access.schoolId, activePaymentKey: obligationId })) throw new AppError(409, "INSTALLMENT_NOT_PAYABLE", "This installment is no longer awaiting payment.");
   const existingOrder = await FeeGatewayOrder.findOne({ schoolId: access.schoolId, obligationId, status: "created", expiresAt: { $gt: new Date() } }).sort({ createdAt: -1 }).lean();
   if (existingOrder) return res.json({ order: { id: existingOrder.providerOrderId, amount: existingOrder.amount, currency: "INR" }, keyId: config.RAZORPAY_KEY_ID });
   const providerOrder = await razorpayRequest("/orders", { method: "POST", body: JSON.stringify({ amount: obligation.amount, currency: "INR", receipt: `fee_${crypto.randomUUID().replaceAll("-", "").slice(0, 32)}`, notes: { fee_obligation_id: obligation.id, student_id: student.id } }) });
@@ -146,15 +183,42 @@ export async function verifyStudentRazorpayPayment(req, res) {
     }
     if (currentOrder.status !== "created" || currentOrder.expiresAt <= new Date()) throw new AppError(409, "PAYMENT_ORDER_EXPIRED", "This payment order has expired. Start payment again.");
     const obligation = await FeeObligation.findOne({ schoolId: access.schoolId, id: currentOrder.obligationId, studentId: student.id, status: "pending" }, null, { session }).lean();
-    if (!obligation || obligation.amount !== currentOrder.amount || await FeePayment.exists({ schoolId: access.schoolId, obligationId: currentOrder.obligationId }).session(session)) throw new AppError(409, "INSTALLMENT_NOT_PAYABLE", "This installment is no longer awaiting payment.");
+    if (!obligation || obligation.amount !== currentOrder.amount || await FeePayment.exists({ schoolId: access.schoolId, activePaymentKey: currentOrder.obligationId }).session(session)) throw new AppError(409, "INSTALLMENT_NOT_PAYABLE", "This installment is no longer awaiting payment.");
     const receiptSeq = await nextId("fee_receipts", session); const id = await nextId("fee_payments", session); const now = new Date();
-    const paymentData = { id, schoolId: access.schoolId, sessionId: currentOrder.sessionId, obligationId: obligation.id, studentId: student.id, enrolmentId: currentOrder.enrolmentId, amount: currentOrder.amount, method: "online", status: "confirmed", reference: paymentId, paymentDate: now.toISOString().slice(0, 10), receiptNumber: `FEE-${now.getUTCFullYear()}-${String(receiptSeq).padStart(7, "0")}`, idempotencyKey: `razorpay:${paymentId}`, remarks: "Razorpay UPI or checkout payment", collectedBy: access.studentId, createdAt: now };
+    const paymentData = { id, schoolId: access.schoolId, sessionId: currentOrder.sessionId, obligationId: obligation.id, activePaymentKey: obligation.id, studentId: student.id, enrolmentId: currentOrder.enrolmentId, amount: currentOrder.amount, method: "online", status: "confirmed", reference: paymentId, paymentDate: now.toISOString().slice(0, 10), receiptNumber: `FEE-${now.getUTCFullYear()}-${String(receiptSeq).padStart(7, "0")}`, idempotencyKey: `razorpay:${paymentId}`, remarks: "Razorpay checkout payment", collectedBy: access.studentId, verifiedBy: access.studentId, verifiedAt: now, createdAt: now };
     const [payment] = await FeePayment.create([paymentData], { session });
     await FeeObligation.updateOne({ schoolId: access.schoolId, id: obligation.id, status: "pending" }, { $set: { status: "paid", paidAt: now } }, { session });
-    await FeeGatewayOrder.updateOne({ schoolId: access.schoolId, id: currentOrder.id, status: "created" }, { $set: { status: "paid", providerPaymentId: paymentId, paymentId: id } }, { session });
+    await FeeGatewayOrder.updateOne({ schoolId: access.schoolId, id: currentOrder.id, status: { $in: ["created", "pending"] } }, { $set: { status: "paid", providerPaymentId: paymentId, paymentId: id, verifiedAt: now } }, { session });
     return payment.toObject();
   });
   res.json({ payment: result, receipt: await receiptFor(access.schoolId, result) });
+}
+
+export async function updateStudentGatewayOrderStatus(req, res) {
+  const { access, student, placement } = await currentFeeStudent(req.identity.subject);
+  const orderId = text(req.body.orderId, "orderId");
+  const requestedStatus = String(req.body.status || "");
+  if (!["failed", "cancelled", "pending"].includes(requestedStatus)) {
+    throw new AppError(400, "VALIDATION_ERROR", "Status must be failed, cancelled, or pending.");
+  }
+  const order = await FeeGatewayOrder.findOne({ schoolId: access.schoolId, studentId: student.id, sessionId: placement.sessionId, providerOrderId: orderId }).lean();
+  if (!order) throw new AppError(404, "PAYMENT_ORDER_NOT_FOUND", "Payment order not found.");
+  if (order.status === "paid") return res.json({ order });
+  const reason = typeof req.body.reason === "string" ? req.body.reason.trim().slice(0, 240) : null;
+  const updated = await FeeGatewayOrder.findOneAndUpdate(
+    { schoolId: access.schoolId, id: order.id, status: { $in: ["created", "pending"] } },
+    { $set: { status: requestedStatus, ...(reason ? { failureReason: reason } : {}) } },
+    { returnDocument: "after" },
+  ).lean();
+  res.json({ order: updated || order });
+}
+
+export async function getStudentFeeReceipt(req, res) {
+  const { access, student } = await currentFeeStudent(req.identity.subject);
+  const payment = await FeePayment.findOne({ schoolId: access.schoolId, studentId: student.id, id: req.params.id }).lean();
+  if (!payment) throw new AppError(404, "RECEIPT_NOT_FOUND", "Receipt not found.");
+  if (payment.status !== "confirmed") throw new AppError(409, "RECEIPT_NOT_READY", "A receipt is available after payment confirmation.");
+  res.set("Cache-Control", "no-store").json({ receipt: await receiptFor(access.schoolId, payment) });
 }
 
 export async function listFeeStudents(req, res) {
@@ -181,15 +245,19 @@ export async function listFeeStudents(req, res) {
 
 export async function createFeeHead(req, res) {
   const name = text(req.body.name, "name").slice(0, 80); const now = new Date();
+  const category = typeof req.body.category === "string" && req.body.category.trim() ? req.body.category.trim().slice(0, 40) : "general";
+  const description = typeof req.body.description === "string" ? req.body.description.trim().slice(0, 300) : "";
   const head = await withMongoTransaction(async (session) => {
     if (await FeeHead.exists({ schoolId: req.actor.schoolId, name: new RegExp("^" + name.replace(/[.*+?^{}()|[\]\\]/g, "\\$&") + "$", "i") }).session(session)) throw new AppError(409, "FEE_HEAD_EXISTS", "Fee head already exists.");
-    const [doc] = await FeeHead.create([{ id: await nextId("fee_heads", session), schoolId: req.actor.schoolId, name, isActive: true, createdAt: now, updatedAt: now }], { session });
-    await audit(session, req, "fee.head.created", "fee_head", doc.id, { name }); return doc.toObject();
+    const [doc] = await FeeHead.create([{ id: await nextId("fee_heads", session), schoolId: req.actor.schoolId, name, category, description, isActive: true, createdAt: now, updatedAt: now }], { session });
+    await audit(session, req, "fee.head.created", "fee_head", doc.id, { name, category }); return doc.toObject();
   });
   res.status(201).json({ head });
 }
 export async function updateFeeHead(req, res) {
   const changes = {}; if (req.body.name !== undefined) changes.name = text(req.body.name, "name").slice(0, 80);
+  if (req.body.category !== undefined) changes.category = text(req.body.category, "category").slice(0, 40);
+  if (req.body.description !== undefined) changes.description = String(req.body.description ?? "").trim().slice(0, 300);
   if (req.body.isActive !== undefined) { if (typeof req.body.isActive !== "boolean") throw new AppError(400, "VALIDATION_ERROR", "isActive must be a boolean."); changes.isActive = req.body.isActive; }
   if (!Object.keys(changes).length) throw new AppError(400, "VALIDATION_ERROR", "Provide a name or active status.");
   const head = await withMongoTransaction(async (session) => {
@@ -509,6 +577,7 @@ export async function collectFee(req, res) {
   if (method === "online") throw new AppError(409, "ONLINE_PAYMENT_UNAVAILABLE", "Online gateway is not configured; no payment was recorded.");
   const reference = req.body.reference ? String(req.body.reference).trim().slice(0, 120) : null; const bankName = req.body.bankName ? String(req.body.bankName).trim().slice(0, 120) : null;
   if ((method === "upi" || method === "bank-transfer") && !reference) throw new AppError(400, "PAYMENT_REFERENCE_REQUIRED", "Enter the transaction reference.");
+  if ((method === "upi" || method === "bank-transfer") && req.body.referenceVerified !== true) throw new AppError(400, "PAYMENT_VERIFICATION_REQUIRED", "Verify the transaction in the bank or UPI record before confirming collection.");
   const chequeDate = req.body.chequeDate ? String(req.body.chequeDate) : null;
   if (method === "cheque" && (!reference || !bankName || !chequeDate || !validDate(chequeDate))) throw new AppError(400, "CHEQUE_DETAILS_REQUIRED", "Enter cheque number, bank name, and a valid cheque date.");
   const requestedObligationId = text(req.body.obligationId, "obligationId");
@@ -522,11 +591,11 @@ export async function collectFee(req, res) {
     const obligation = await FeeObligation.findOne({ schoolId, id: requestedObligationId }, null, { session }).lean();
     if (!obligation) throw new AppError(404, "FEE_OBLIGATION_NOT_FOUND", "Installment not found.");
     if (obligation.status !== "pending") throw new AppError(409, "INSTALLMENT_ALREADY_PAID", "Installment is already paid.");
-    if (await FeePayment.exists({ schoolId, obligationId: obligation.id }).session(session)) throw new AppError(409, "INSTALLMENT_PAYMENT_PENDING", "A payment is already recorded for this installment.");
+    if (await FeePayment.exists({ schoolId, activePaymentKey: obligation.id }).session(session)) throw new AppError(409, "INSTALLMENT_PAYMENT_PENDING", "A payment is already recorded for this installment.");
     const paid = requireFullInstallmentPayment(requestedAmount, obligation.amount);
     if (!(await Student.exists({ schoolId, id: obligation.studentId }).session(session))) throw new AppError(404, "STUDENT_NOT_FOUND", "Student not found.");
     const receiptSeq = await nextId("fee_receipts", session); const id = await nextId("fee_payments", session); const status = method === "cheque" ? "pending-clearance" : "confirmed";
-    const data = { id, schoolId, sessionId: obligation.sessionId, obligationId: obligation.id, studentId: obligation.studentId, enrolmentId: obligation.enrolmentId, amount: paid, method, status, reference, bankName, chequeDate, paymentDate, receiptNumber: "FEE-" + new Date().getUTCFullYear() + "-" + String(receiptSeq).padStart(7, "0"), idempotencyKey: key, remarks: typeof req.body.remarks === "string" ? req.body.remarks.trim().slice(0, 500) : "", collectedBy: req.actor.appUserId, createdAt: new Date() };
+    const data = { id, schoolId, sessionId: obligation.sessionId, obligationId: obligation.id, activePaymentKey: obligation.id, studentId: obligation.studentId, enrolmentId: obligation.enrolmentId, amount: paid, method, status, reference, bankName, chequeDate, paymentDate, receiptNumber: "FEE-" + new Date().getUTCFullYear() + "-" + String(receiptSeq).padStart(7, "0"), idempotencyKey: key, remarks: typeof req.body.remarks === "string" ? req.body.remarks.trim().slice(0, 500) : "", collectedBy: req.actor.appUserId, verifiedBy: method === "upi" || method === "bank-transfer" ? req.actor.appUserId : null, verifiedAt: method === "upi" || method === "bank-transfer" ? new Date() : null, createdAt: new Date() };
     const [doc] = await FeePayment.create([data], { session });
     if (status === "confirmed") await FeeObligation.updateOne({ schoolId, id: obligation.id, status: "pending" }, { $set: { status: "paid", paidAt: new Date() } }, { session });
     await audit(session, req, "fee.payment.created", "fee_payment", id, { receiptNumber: data.receiptNumber, obligationId: obligation.id, amount: paid, method, status }); return doc.toObject();
@@ -551,6 +620,24 @@ export async function clearFeeCheque(req, res) {
     await audit(session, req, "fee.cheque.cleared", "fee_payment", doc.id, { receiptNumber: doc.receiptNumber }); return { ...doc, status: "confirmed", clearedAt: new Date() };
   });
   res.json({ payment, receipt: await receiptFor(req.actor.schoolId, payment) });
+}
+export async function markChequeBounced(req, res) {
+  const reason = text(req.body.reason, "reason").slice(0, 500);
+  const payment = await withMongoTransaction(async (session) => {
+    const doc = await FeePayment.findOne({ schoolId: req.actor.schoolId, id: req.params.id }, null, { session }).lean();
+    if (!doc) throw new AppError(404, "PAYMENT_NOT_FOUND", "Payment not found.");
+    if (doc.method !== "cheque" || doc.status !== "pending-clearance") throw new AppError(409, "CHEQUE_STATE_INVALID", "Only a cheque awaiting clearance can be marked bounced.");
+    const bouncedAt = new Date();
+    const updated = await FeePayment.findOneAndUpdate(
+      { schoolId: req.actor.schoolId, id: doc.id, status: "pending-clearance" },
+      { $set: { status: "bounced", activePaymentKey: null, clearanceReason: reason, bouncedAt } },
+      { session, returnDocument: "after" },
+    ).lean();
+    if (!updated) throw new AppError(409, "CHEQUE_STATE_INVALID", "Cheque status changed. Reload and review it.");
+    await audit(session, req, "fee.cheque.bounced", "fee_payment", doc.id, { receiptNumber: doc.receiptNumber, obligationId: doc.obligationId, reason });
+    return updated;
+  });
+  res.json({ payment });
 }
 export async function listFeeReports(req, res) {
   const schoolId = req.actor.schoolId; const sessionId = String(req.query.sessionId || ""); const paymentDate = {}; const dueDate = {};
@@ -581,10 +668,259 @@ export async function listFeeReports(req, res) {
     counts[obligation.status]++;
     statusByStudent.set(obligation.studentId, counts);
   }
-  const totals = { assigned: obligations.reduce((n, o) => n + o.amount, 0), collected: confirmed.reduce((n, p) => n + p.amount, 0), outstanding: obligations.filter((o) => o.status === "pending").reduce((n, o) => n + o.amount, 0), overdue: obligations.filter((o) => o.status === "pending" && o.dueDate < today).reduce((n, o) => n + o.amount, 0), today: confirmed.filter((p) => p.paymentDate === today).reduce((n, p) => n + p.amount, 0), paidStudents: [...statusByStudent.values()].filter((counts) => counts.paid > 0 && counts.pending === 0).length, pendingStudents: [...statusByStudent.values()].filter((counts) => counts.pending > 0).length };
+  const pendingCheques = payments.filter((payment) => payment.method === "cheque" && payment.status === "pending-clearance");
+  const totals = { assigned: obligations.reduce((n, o) => n + o.amount, 0), collected: confirmed.reduce((n, p) => n + p.amount, 0), outstanding: obligations.filter((o) => o.status === "pending").reduce((n, o) => n + o.amount, 0), overdue: obligations.filter((o) => o.status === "pending" && o.dueDate < today).reduce((n, o) => n + o.amount, 0), today: confirmed.filter((p) => p.paymentDate === today).reduce((n, p) => n + p.amount, 0), pendingCheque: pendingCheques.reduce((sum, payment) => sum + payment.amount, 0), pendingChequeCount: pendingCheques.length, paidStudents: [...statusByStudent.values()].filter((counts) => counts.paid > 0 && counts.pending === 0).length, pendingStudents: [...statusByStudent.values()].filter((counts) => counts.pending > 0).length };
   const students = await Student.find({ schoolId, id: { $in: [...new Set([...obligations.map((o) => o.studentId), ...payments.map((p) => p.studentId)])] } }, "id fullName admissionNumber").lean();
   const byStudent = new Map(students.map((s) => [s.id, s]));
   const collectors = [...new Set(payments.map((payment) => payment.collectedBy))];
   const collectorUsers = collectors.length ? await AppUser.find({ schoolId, id: { $in: collectors } }, "id fullName").lean() : [];
-  res.json({ totals, obligations: obligations.map((o) => ({ ...o, student: byStudent.get(o.studentId) || null })), payments: payments.map((p) => ({ ...p, student: byStudent.get(p.studentId) || null })), feeHeads: heads, collectors: collectorUsers.map((user) => ({ id: user.id, name: user.fullName })) });
+  const obligationById = new Map(obligations.map((obligation) => [obligation.id, obligation]));
+  const feeHeadById = new Map(heads.map((head) => [head.id, head.name]));
+  const allocationTotals = new Map();
+  const methodTotals = new Map();
+  const collectorTotals = new Map();
+  const installmentTotals = new Map();
+  for (const payment of confirmed) {
+    const obligation = obligationById.get(payment.obligationId);
+    const allocations = obligation?.components?.length ? obligation.components : obligation ? [{ feeHeadId: obligation.feeHeadId, feeHeadName: obligation.feeHeadName, amount: obligation.amount }] : [];
+    for (const allocation of allocations) {
+      const id = allocation.feeHeadId || allocation.feeHeadName;
+      const current = allocationTotals.get(id) || { feeHeadId: allocation.feeHeadId, feeHeadName: feeHeadById.get(allocation.feeHeadId) || allocation.feeHeadName, amount: 0 };
+      current.amount += allocation.amount;
+      allocationTotals.set(id, current);
+    }
+    methodTotals.set(payment.method, (methodTotals.get(payment.method) || 0) + payment.amount);
+    collectorTotals.set(payment.collectedBy, (collectorTotals.get(payment.collectedBy) || 0) + payment.amount);
+    const installmentKey = `${payment.obligationId}`;
+    installmentTotals.set(installmentKey, { installmentName: obligation?.installmentName || "Installment", amount: (installmentTotals.get(installmentKey)?.amount || 0) + payment.amount });
+  }
+  res.json({ totals: { ...totals, onlineCollected: confirmed.filter((p) => p.method === "online").reduce((n, p) => n + p.amount, 0), offlineCollected: confirmed.filter((p) => p.method !== "online").reduce((n, p) => n + p.amount, 0), bouncedChequeCount: payments.filter((p) => p.method === "cheque" && p.status === "bounced").length, failedPaymentCount: payments.filter((p) => p.status === "failed").length, confirmedTransactions: confirmed.length }, obligations: obligations.map((o) => ({ ...o, student: byStudent.get(o.studentId) || null })), payments: payments.map((p) => {
+    const obligation = obligationById.get(p.obligationId);
+    return { ...p, student: byStudent.get(p.studentId) || null, installmentName: obligation?.installmentName || "Installment", allocations: obligation?.components?.length ? obligation.components : obligation ? [{ feeHeadId: obligation.feeHeadId, feeHeadName: obligation.feeHeadName, amount: obligation.amount }] : [] };
+  }), feeHeads: heads, feeHeadCollections: [...allocationTotals.values()], paymentMethodTotals: [...methodTotals.entries()].map(([method, amount]) => ({ method, amount })), collectorTotals: [...collectorTotals.entries()].map(([collectorId, amount]) => ({ collectorId, collectorName: collectorUsers.find((user) => user.id === collectorId)?.fullName || "Collector", amount })), installmentTotals: [...installmentTotals.entries()].map(([obligationId, summary]) => ({ obligationId, ...summary })), collectors: collectorUsers.map((user) => ({ id: user.id, name: user.fullName })) });
+}
+
+export async function listGatewayOrders(req, res) {
+  const schoolId = req.actor.schoolId;
+  const sessionId = req.query.sessionId ? String(req.query.sessionId) : "";
+  const filter = { schoolId, ...(sessionId ? { sessionId } : {}), ...(req.query.status ? { status: String(req.query.status) } : {}) };
+  const [orders, events] = await Promise.all([
+    FeeGatewayOrder.find(filter).sort({ createdAt: -1 }).limit(150).lean(),
+    FeeGatewayEvent.find({ schoolId }).sort({ receivedAt: -1 }).limit(50).lean(),
+  ]);
+  const studentIds = [...new Set(orders.map((o) => o.studentId))];
+  const obligationIds = [...new Set(orders.map((o) => o.obligationId))];
+  const [students, obligations] = await Promise.all([
+    studentIds.length ? Student.find({ schoolId, id: { $in: studentIds } }, "id fullName admissionNumber").lean() : [],
+    obligationIds.length ? FeeObligation.find({ schoolId, id: { $in: obligationIds } }, "id installmentName dueDate status").lean() : [],
+  ]);
+  const studentById = new Map(students.map((s) => [s.id, s]));
+  const obligationById = new Map(obligations.map((o) => [o.id, o]));
+  res.json({
+    orders: orders.map((o) => ({ ...o, student: studentById.get(o.studentId) || null, obligation: obligationById.get(o.obligationId) || null })),
+    events,
+    onlinePaymentsConfigured: Boolean(config.RAZORPAY_KEY_ID && config.RAZORPAY_KEY_SECRET),
+    webhookConfigured: Boolean(config.RAZORPAY_WEBHOOK_SECRET),
+  });
+}
+
+export async function refreshGatewayOrderStatus(req, res) {
+  if (!config.RAZORPAY_KEY_ID || !config.RAZORPAY_KEY_SECRET) {
+    throw new AppError(503, "ONLINE_PAYMENT_UNAVAILABLE", "Razorpay credentials are not configured.");
+  }
+  const schoolId = req.actor.schoolId;
+  const order = await FeeGatewayOrder.findOne({ schoolId, id: req.params.id }).lean();
+  if (!order) throw new AppError(404, "PAYMENT_ORDER_NOT_FOUND", "Gateway order not found.");
+  if (order.status === "paid") return res.json({ order });
+  const orderPayments = await razorpayRequest(`/orders/${encodeURIComponent(order.providerOrderId)}/payments`);
+  const items = Array.isArray(orderPayments?.items) ? orderPayments.items : [];
+  const captured = items.find((item) => item.status === "captured" && item.amount === order.amount && item.currency === order.currency);
+  if (!captured) {
+    const failed = items.find((item) => item.status === "failed");
+    if (failed) {
+      const updated = await FeeGatewayOrder.findOneAndUpdate(
+        { schoolId, id: order.id, status: { $in: ["created", "pending"] } },
+        { $set: { status: "failed", providerPaymentId: failed.id, failureReason: failed.error_description || "Payment failed at gateway" } },
+        { returnDocument: "after" },
+      ).lean();
+      return res.json({ order: updated || order });
+    }
+    return res.json({ order });
+  }
+  const payment = await withMongoTransaction(async (session) => {
+    const currentOrder = await FeeGatewayOrder.findOne({ schoolId, id: order.id }, null, { session }).lean();
+    if (currentOrder.status === "paid") return FeePayment.findOne({ schoolId, id: currentOrder.paymentId }, null, { session }).lean();
+    const obligation = await FeeObligation.findOne({ schoolId, id: currentOrder.obligationId, status: "pending" }, null, { session }).lean();
+    if (!obligation || await FeePayment.exists({ schoolId, activePaymentKey: currentOrder.obligationId }).session(session)) {
+      throw new AppError(409, "INSTALLMENT_NOT_PAYABLE", "Installment is already paid or has an active payment.");
+    }
+    const receiptSeq = await nextId("fee_receipts", session);
+    const id = await nextId("fee_payments", session);
+    const now = new Date();
+    const [doc] = await FeePayment.create([{ id, schoolId, sessionId: currentOrder.sessionId, obligationId: obligation.id, activePaymentKey: obligation.id, studentId: currentOrder.studentId, enrolmentId: currentOrder.enrolmentId, amount: currentOrder.amount, method: "online", status: "confirmed", reference: captured.id, paymentDate: now.toISOString().slice(0, 10), receiptNumber: `FEE-${now.getUTCFullYear()}-${String(receiptSeq).padStart(7, "0")}`, idempotencyKey: `razorpay:${captured.id}`, remarks: "Reconciled via Razorpay order status", collectedBy: req.actor.appUserId, verifiedBy: req.actor.appUserId, verifiedAt: now, createdAt: now }], { session });
+    await FeeObligation.updateOne({ schoolId, id: obligation.id, status: "pending" }, { $set: { status: "paid", paidAt: now } }, { session });
+    await FeeGatewayOrder.updateOne({ schoolId, id: currentOrder.id }, { $set: { status: "paid", providerPaymentId: captured.id, paymentId: id, verifiedAt: now } }, { session });
+    await audit(session, req, "fee.gateway.reconciled", "fee_gateway_order", currentOrder.id, { providerOrderId: currentOrder.providerOrderId, paymentId: id });
+    return doc.toObject();
+  });
+  const updatedOrder = await FeeGatewayOrder.findOne({ schoolId, id: order.id }).lean();
+  res.json({ order: updatedOrder, payment });
+}
+
+export async function handleRazorpayWebhook(req, res) {
+  const secret = config.RAZORPAY_WEBHOOK_SECRET;
+  if (!secret) throw new AppError(503, "WEBHOOK_NOT_CONFIGURED", "Razorpay webhook secret is not configured.");
+  const signature = req.get("x-razorpay-signature");
+  const rawBody = typeof req.rawBody === "string" ? req.rawBody : JSON.stringify(req.body ?? {});
+  if (!verifyRazorpayWebhookSignature(rawBody, signature, secret)) {
+    throw new AppError(400, "WEBHOOK_SIGNATURE_INVALID", "Invalid Razorpay webhook signature.");
+  }
+  const event = req.body ?? {};
+  const eventId = String(req.get("x-razorpay-event-id") || event.id || "").trim();
+  const eventType = String(event.event || "").trim();
+  const paymentEntity = event?.payload?.payment?.entity;
+  const providerOrderId = paymentEntity?.order_id ? String(paymentEntity.order_id) : null;
+  const providerPaymentId = paymentEntity?.id ? String(paymentEntity.id) : null;
+  if (!eventId || !eventType) throw new AppError(400, "INVALID_WEBHOOK_PAYLOAD", "Missing webhook event metadata.");
+
+  if (await FeeGatewayEvent.exists({ providerEventId: eventId })) {
+    return res.status(200).json({ received: true, duplicate: true });
+  }
+  if (!providerOrderId) {
+    return res.status(200).json({ received: true, ignored: true });
+  }
+  const order = await FeeGatewayOrder.findOne({ providerOrderId }).lean();
+  if (!order) {
+    return res.status(200).json({ received: true, ignored: true });
+  }
+
+  await withMongoTransaction(async (session) => {
+    if (await FeeGatewayEvent.exists({ providerEventId: eventId }).session(session)) return;
+    let status = "ignored";
+    let errorMessage = null;
+    if (eventType === "payment.captured" && paymentEntity?.status === "captured" && paymentEntity?.amount === order.amount && paymentEntity?.currency === order.currency) {
+      const currentOrder = await FeeGatewayOrder.findOne({ schoolId: order.schoolId, id: order.id }, null, { session }).lean();
+      if (currentOrder && currentOrder.status !== "paid") {
+        const obligation = await FeeObligation.findOne({ schoolId: order.schoolId, id: currentOrder.obligationId, status: "pending" }, null, { session }).lean();
+        if (obligation && !(await FeePayment.exists({ schoolId: order.schoolId, activePaymentKey: obligation.id }).session(session))) {
+          const receiptSeq = await nextId("fee_receipts", session);
+          const payId = await nextId("fee_payments", session);
+          const now = new Date();
+          await FeePayment.create([{ id: payId, schoolId: order.schoolId, sessionId: currentOrder.sessionId, obligationId: obligation.id, activePaymentKey: obligation.id, studentId: currentOrder.studentId, enrolmentId: currentOrder.enrolmentId, amount: currentOrder.amount, method: "online", status: "confirmed", reference: providerPaymentId, paymentDate: now.toISOString().slice(0, 10), receiptNumber: `FEE-${now.getUTCFullYear()}-${String(receiptSeq).padStart(7, "0")}`, idempotencyKey: `razorpay:${providerPaymentId}`, remarks: "Confirmed via Razorpay webhook", collectedBy: currentOrder.studentId, verifiedBy: "razorpay_webhook", verifiedAt: now, createdAt: now }], { session });
+          await FeeObligation.updateOne({ schoolId: order.schoolId, id: obligation.id, status: "pending" }, { $set: { status: "paid", paidAt: now } }, { session });
+          await FeeGatewayOrder.updateOne({ schoolId: order.schoolId, id: currentOrder.id }, { $set: { status: "paid", providerPaymentId, paymentId: payId, verifiedAt: now } }, { session });
+          status = "processed";
+        } else {
+          status = "failed";
+          errorMessage = "Obligation already settled.";
+        }
+      } else {
+        status = "processed";
+      }
+    } else if (eventType === "payment.failed") {
+      await FeeGatewayOrder.updateOne({ schoolId: order.schoolId, id: order.id, status: { $in: ["created", "pending"] } }, { $set: { status: "failed", providerPaymentId, failureReason: paymentEntity?.error_description || "Payment failed" } }, { session });
+      status = "processed";
+    }
+    await FeeGatewayEvent.create([{ id: await nextId("fee_gateway_events", session), schoolId: order.schoolId, providerEventId: eventId, eventType, providerOrderId, providerPaymentId, status, errorMessage, receivedAt: new Date() }], { session });
+  });
+  res.status(200).json({ received: true });
+}
+
+export async function listFeeConcessions(req, res) {
+  const schoolId = req.actor.schoolId;
+  const sessionId = String(req.query.sessionId || "");
+  const concessions = await FeeConcession.find({ schoolId, ...(sessionId ? { sessionId } : {}) }).sort({ createdAt: -1 }).limit(150).lean();
+  const studentIds = [...new Set(concessions.map((c) => c.studentId))];
+  const students = studentIds.length ? await Student.find({ schoolId, id: { $in: studentIds } }, "id fullName admissionNumber").lean() : [];
+  const studentById = new Map(students.map((s) => [s.id, s]));
+  res.json({ concessions: concessions.map((c) => ({ ...c, student: studentById.get(c.studentId) || null })) });
+}
+
+export async function applyFeeConcession(req, res) {
+  const schoolId = req.actor.schoolId;
+  const obligationId = text(req.body.obligationId, "obligationId");
+  const type = text(req.body.type, "type").slice(0, 60);
+  const mode = req.body.mode === "percentage" ? "percentage" : "fixed";
+  const reason = text(req.body.reason, "reason").slice(0, 300);
+  const concession = await withMongoTransaction(async (session) => {
+    const obligation = await FeeObligation.findOne({ schoolId, id: obligationId }, null, { session }).lean();
+    if (!obligation) throw new AppError(404, "FEE_OBLIGATION_NOT_FOUND", "Fee installment not found.");
+    if (obligation.status !== "pending") throw new AppError(409, "INSTALLMENT_ALREADY_PAID", "Concessions cannot be applied to a paid or superseded installment.");
+    if (await FeePayment.exists({ schoolId, activePaymentKey: obligationId }).session(session)) {
+      throw new AppError(409, "INSTALLMENT_PAYMENT_PENDING", "Cannot apply concession while a payment is pending clearance.");
+    }
+    const discount = computeConcessionAmount({ mode, value: req.body.value, netAmount: obligation.amount });
+    const originalAmount = obligation.originalAmount ?? obligation.amount;
+    const nextAmount = obligation.amount - discount;
+    const nextConcessionTotal = (obligation.concessionAmount || 0) + discount;
+    await FeeObligation.updateOne(
+      { schoolId, id: obligationId, status: "pending" },
+      { $set: { originalAmount, concessionAmount: nextConcessionTotal, amount: nextAmount } },
+      { session },
+    );
+    const id = await nextId("fee_concessions", session);
+    const [doc] = await FeeConcession.create([{ id, schoolId, sessionId: obligation.sessionId, studentId: obligation.studentId, obligationId, type, mode, value: Number(req.body.value), amount: discount, reason, approvedBy: req.actor.appUserId, createdAt: new Date() }], { session });
+    await audit(session, req, "fee.concession.applied", "fee_obligation", obligationId, { type, mode, amount: discount, reason });
+    return doc.toObject();
+  });
+  res.status(201).json({ concession });
+}
+
+export async function getFeePolicy(req, res) {
+  const policy = await FeePolicy.findOne({ schoolId: req.actor.schoolId }).lean();
+  res.json({ policy: policy || { lateFeeMode: "none", lateFeeAmount: 0, graceDays: 0, lateFeeCap: null } });
+}
+
+export async function updateFeePolicy(req, res) {
+  const schoolId = req.actor.schoolId;
+  const lateFeeMode = String(req.body.lateFeeMode || "none");
+  if (!["none", "fixed", "daily"].includes(lateFeeMode)) {
+    throw new AppError(400, "VALIDATION_ERROR", "Late fee mode must be none, fixed, or daily.");
+  }
+  const lateFeeAmount = lateFeeMode === "none" ? 0 : parseFeeAmount(req.body.lateFeeAmount, "lateFeeAmount");
+  const graceDays = Number(req.body.graceDays ?? 0);
+  if (!Number.isInteger(graceDays) || graceDays < 0 || graceDays > 365) {
+    throw new AppError(400, "VALIDATION_ERROR", "Grace days must be a whole number from 0 to 365.");
+  }
+  const lateFeeCap = req.body.lateFeeCap === null || req.body.lateFeeCap === undefined || req.body.lateFeeCap === "" ? null : parseFeeAmount(req.body.lateFeeCap, "lateFeeCap");
+  const policy = await withMongoTransaction(async (session) => {
+    const existing = await FeePolicy.findOne({ schoolId }, null, { session }).lean();
+    const id = existing?.id || await nextId("fee_policies", session);
+    const doc = { id, schoolId, lateFeeMode, lateFeeAmount, graceDays, lateFeeCap, updatedBy: req.actor.appUserId, updatedAt: new Date() };
+    await FeePolicy.replaceOne({ schoolId }, doc, { upsert: true, session });
+    await audit(session, req, "fee.policy.updated", "fee_policy", id, { lateFeeMode, lateFeeAmount, graceDays, lateFeeCap });
+    return doc;
+  });
+  res.json({ policy });
+}
+
+export async function applyOverdueLateFees(req, res) {
+  const schoolId = req.actor.schoolId;
+  const sessionId = text(req.body.sessionId, "sessionId");
+  const asOfDate = req.body.asOfDate ? text(req.body.asOfDate, "asOfDate") : new Date().toISOString().slice(0, 10);
+  if (!validDate(asOfDate)) throw new AppError(400, "VALIDATION_ERROR", "Use YYYY-MM-DD for asOfDate.");
+  const result = await withMongoTransaction(async (session) => {
+    const policy = await FeePolicy.findOne({ schoolId }, null, { session }).lean();
+    if (!policy || policy.lateFeeMode === "none") {
+      throw new AppError(409, "LATE_FEE_DISABLED", "Configure an active late fee policy before applying late fees.");
+    }
+    const overdue = await FeeObligation.find({ schoolId, sessionId, status: "pending", dueDate: { $lt: asOfDate } }, null, { session }).lean();
+    let updatedCount = 0;
+    for (const obligation of overdue) {
+      if (await FeePayment.exists({ schoolId, activePaymentKey: obligation.id }).session(session)) continue;
+      const targetLateFee = computeLateFeeAmount({ policy, dueDate: obligation.dueDate, asOfDate });
+      const currentLateFee = obligation.lateFeeAmount || 0;
+      if (targetLateFee <= currentLateFee) continue;
+      const delta = targetLateFee - currentLateFee;
+      await FeeObligation.updateOne(
+        { schoolId, id: obligation.id, status: "pending" },
+        { $set: { originalAmount: obligation.originalAmount ?? obligation.amount, lateFeeAmount: targetLateFee, amount: obligation.amount + delta } },
+        { session },
+      );
+      updatedCount += 1;
+    }
+    await audit(session, req, "fee.late_fees.applied", "academic_session", sessionId, { asOfDate, updatedCount });
+    return { updatedCount, asOfDate };
+  });
+  res.json(result);
 }

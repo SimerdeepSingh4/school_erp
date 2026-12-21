@@ -15,6 +15,11 @@ import {
 } from "lucide-react";
 import { apiRequest } from "@/api/client.js";
 import {
+  createStudentPaymentOrder,
+  updateStudentPaymentOrderStatus,
+  verifyStudentPayment,
+} from "@/api/fees.api.js";
+import {
   downloadAcademicDocument,
   fetchStudentLessonMaterials,
   fetchStudentSyllabi,
@@ -34,6 +39,7 @@ const STUDENT_TABS = [
   { id: "timetable", label: "Timetable", icon: CalendarDays },
   { id: "homework", label: "Homework & notices", icon: FileText },
   { id: "attendance", label: "Attendance", icon: ClipboardCheck },
+  { id: "fees", label: "Fees & receipts", icon: FileText },
   { id: "materials", label: "Study materials", icon: BookOpen },
   { id: "exams", label: "Exams", icon: CalendarDays },
   { id: "results", label: "Results & report card", icon: GraduationCap },
@@ -251,6 +257,131 @@ function StudentMaterialsTab({ token }) {
       </Panel>
     </div>
   );
+}
+
+function loadRazorpayCheckout() {
+  if (globalThis.Razorpay) return Promise.resolve(globalThis.Razorpay);
+  return new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    script.async = true;
+    script.onload = () => (globalThis.Razorpay ? resolve(globalThis.Razorpay) : reject(new Error("Razorpay checkout failed to initialize.")));
+    script.onerror = () => reject(new Error("Could not load Razorpay checkout. Check your network connection."));
+    document.head.appendChild(script);
+  });
+}
+
+function StudentFeesTab({ token, student }) {
+  const [data, setData] = useState(null);
+  const [receiptPayment, setReceiptPayment] = useState(null);
+  const [error, setError] = useState("");
+  const [paymentMessage, setPaymentMessage] = useState("");
+  const [payingObligationId, setPayingObligationId] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    apiRequest("/api/v1/student/fees", { token, signal: controller.signal })
+      .then((result) => { if (!controller.signal.aborted) { setData(result.fees); setError(""); } })
+      .catch((failure) => { if (!controller.signal.aborted) setError(failure.message || "Could not load your fee records."); });
+    return () => controller.abort();
+  }, [token, attempt]);
+  if (error) return <DataState kind="error" onRetry={() => setAttempt((value) => value + 1)}>{error}</DataState>;
+  if (!data) return <DataState kind="loading">Loading your fee records…</DataState>;
+  const money = (paise) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" }).format((Number(paise) || 0) / 100);
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
+
+  async function startOnlinePayment(obligation) {
+    setPayingObligationId(obligation.id);
+    setPaymentMessage("");
+    setError("");
+    try {
+      const [{ order, keyId }, RazorpayCheckout] = await Promise.all([
+        createStudentPaymentOrder(token, obligation.id),
+        loadRazorpayCheckout(),
+      ]);
+      const rzp = new RazorpayCheckout({
+        key: keyId,
+        amount: order.amount,
+        currency: order.currency,
+        name: student?.school || "School ERP",
+        description: obligation.installmentName,
+        order_id: order.id,
+        prefill: { name: student?.fullName || "" },
+        handler: async (response) => {
+          try {
+            const verified = await verifyStudentPayment(token, {
+              razorpay_order_id: response.razorpay_order_id,
+              razorpay_payment_id: response.razorpay_payment_id,
+              razorpay_signature: response.razorpay_signature,
+            });
+            if (verified?.payment) setReceiptPayment(verified.payment);
+            setPaymentMessage("Payment verified and receipt generated.");
+            setAttempt((value) => value + 1);
+          } catch (verifyError) {
+            setPaymentMessage(`Payment verification pending: ${verifyError.message}. Refresh before retrying.`);
+          } finally {
+            setPayingObligationId("");
+          }
+        },
+        modal: {
+          ondismiss: async () => {
+            await updateStudentPaymentOrderStatus(token, { orderId: order.id, status: "cancelled" }).catch(() => {});
+            setPaymentMessage("Payment checkout was closed. Your installment remains unpaid and you can retry safely.");
+            setPayingObligationId("");
+            setAttempt((value) => value + 1);
+          },
+        },
+      });
+      rzp.on("payment.failed", async (failure) => {
+        await updateStudentPaymentOrderStatus(token, {
+          orderId: order.id,
+          status: "failed",
+          reason: failure?.error?.description || "Gateway payment failed",
+        }).catch(() => {});
+        setPaymentMessage(failure?.error?.description || "Payment failed. Your installment remains unpaid and you can retry safely.");
+        setPayingObligationId("");
+        setAttempt((value) => value + 1);
+      });
+      rzp.open();
+    } catch (failure) {
+      setPaymentMessage(failure.message || "Unable to start online payment.");
+      setPayingObligationId("");
+    }
+  }
+  const assignedByHead = new Map();
+  for (const obligation of data.obligations) {
+    const components = obligation.components?.length ? obligation.components : [{ feeHeadId: obligation.feeHeadId, feeHeadName: obligation.feeHeadName, amount: obligation.amount }];
+    for (const component of components) {
+      const key = component.feeHeadId || component.feeHeadName;
+      const row = assignedByHead.get(key) || { name: component.feeHeadName, assigned: 0, paid: 0 };
+      row.assigned += component.amount;
+      if (obligation.status === "paid") row.paid += component.amount;
+      assignedByHead.set(key, row);
+    }
+  }
+  const overdue = data.obligations.filter((row) => row.status === "pending" && row.dueDate < today).reduce((sum, row) => sum + row.amount, 0);
+  const receiptPreviousPaid = receiptPayment ? data.payments.filter((payment) => payment.status === "confirmed" && payment.createdAt < receiptPayment.createdAt).reduce((sum, payment) => sum + payment.amount, 0) : 0;
+  return <div className="space-y-4">
+    {paymentMessage && <p role="status" className="rounded-md border bg-muted/40 p-3 text-sm font-medium">{paymentMessage}</p>}
+    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">{[["Total fees", data.total], ["Paid", data.paid], ["Outstanding", data.outstanding], ["Overdue", overdue], ["Cheque pending clearance", data.pendingCheque || 0]].map(([label, value]) => <Panel key={label} title={label}><p className="p-4 text-xl font-bold tabular-nums">{money(value)}</p></Panel>)}</div>
+    <Panel title="Fee head breakdown" description="Each fee component is shown separately; installments are collected as consolidated payments.">
+      <WorkspaceTable caption="My fee head summary" columns={[{ label: "Fee head" }, { label: "Assigned", numeric: true }, { label: "Paid", numeric: true }, { label: "Outstanding", numeric: true }]} empty="No fee heads have been assigned to your account.">
+        {[...assignedByHead.values()].map((row) => <tr key={row.name}><td className="font-medium">{row.name}</td><td className="text-right">{money(row.assigned)}</td><td className="text-right">{money(row.paid)}</td><td className="text-right">{money(row.assigned - row.paid)}</td></tr>)}
+      </WorkspaceTable>
+    </Panel>
+    <Panel title="Installments" description="Your school collects each installment as one full payment.">
+      <WorkspaceTable caption="My fee installments" columns={[{ label: "Installment and fee breakdown" }, { label: "Due date" }, { label: "Amount", numeric: true }, { label: "Status" }, ...(data.onlinePaymentsConfigured ? [{ label: "Online payment" }] : [])]} empty="No installments have been assigned to your account.">
+        {data.obligations.map((row) => <tr key={row.id}><td><span className="font-medium">{row.installmentName}</span><ul className="mt-1 text-xs text-muted-foreground">{(row.components?.length ? row.components : [{ feeHeadName: row.feeHeadName, amount: row.amount }]).map((component, index) => <li key={`${component.feeHeadName}-${index}`}>{component.feeHeadName}: {money(component.amount)}</li>)}</ul></td><td>{row.dueDate}</td><td className="text-right">{money(row.amount)}</td><td><StatusPill tone={row.status === "paid" ? "success" : row.paymentStatus === "pending-clearance" ? "warning" : row.dueDate < today ? "warning" : "muted"}>{row.status === "paid" ? "Paid" : row.paymentStatus === "pending-clearance" ? "Pending Clearance" : row.dueDate < today ? "Overdue" : "Pending"}</StatusPill></td>{data.onlinePaymentsConfigured && <td>{row.status === "pending" && !row.paymentStatus ? <Button type="button" size="sm" disabled={payingObligationId === row.id} onClick={() => startOnlinePayment(row)}>{payingObligationId === row.id ? "Opening…" : "Pay Online"}</Button> : "—"}</td>}</tr>)}
+      </WorkspaceTable>
+    </Panel>
+    <Panel title="Payment and receipt history">
+      <WorkspaceTable caption="My fee receipts and pending payments" columns={[{ label: "Receipt / reference" }, { label: "Payment date" }, { label: "Method" }, { label: "Amount", numeric: true }, { label: "Status" }, { label: "Receipt" }]} empty="No fee payments recorded yet.">
+        {data.payments.map((payment) => <tr key={payment.id}><td className="font-medium">{payment.receiptNumber}</td><td>{payment.paymentDate}</td><td className="capitalize">{payment.method.replaceAll("-", " ")}</td><td className="text-right">{money(payment.amount)}</td><td><StatusPill tone={payment.status === "confirmed" ? "success" : payment.status === "pending-clearance" ? "warning" : "error"}>{payment.status === "confirmed" ? "Confirmed" : payment.status === "pending-clearance" ? "Pending Clearance" : payment.status === "bounced" ? "Bounced" : "Failed"}</StatusPill></td><td>{payment.status === "confirmed" ? <Button size="sm" variant="outline" onClick={() => setReceiptPayment(payment)}>View / print</Button> : "Available after confirmation"}</td></tr>)}
+      </WorkspaceTable>
+    </Panel>
+    {receiptPayment && <Panel title="Fee receipt" action={<Button type="button" variant="outline" onClick={() => window.print()}>Print / save PDF</Button>}><div className="space-y-2 p-5 text-sm" data-print="student-fee-receipt"><h2 className="border-b pb-2 text-lg font-bold">{student?.school || "School"} · Fee receipt</h2><p><b>Receipt:</b> {receiptPayment.receiptNumber} · <b>Date:</b> {receiptPayment.paymentDate}</p><p><b>Student:</b> {student?.fullName} · <b>Admission no.:</b> {student?.admissionNumber}</p><p><b>Class / section:</b> {data.className} / {data.sectionName} · <b>Session:</b> {data.session?.name}</p><p><b>Installment:</b> {data.obligations.find((row) => row.id === receiptPayment.obligationId)?.installmentName}</p><p><b>Fee-head allocation:</b></p><ul className="list-inside list-disc">{(data.obligations.find((row) => row.id === receiptPayment.obligationId)?.components || []).map((component, index) => <li key={`${component.feeHeadId}-${index}`}>{component.feeHeadName}: {money(component.amount)}</li>)}</ul><p><b>Amount received:</b> {money(receiptPayment.amount)} · <b>Method:</b> {receiptPayment.method.replaceAll("-", " ")}</p><p><b>Paid before this receipt:</b> {money(receiptPreviousPaid)} · <b>Remaining after receipt:</b> {money(Math.max(0, data.total - receiptPreviousPaid - receiptPayment.amount))}</p><p><b>Status:</b> Confirmed</p></div></Panel>}
+    {!data.onlinePaymentsConfigured && <p className="text-sm text-muted-foreground">Online payment is not configured. Contact the school accounts office to pay an installment.</p>}
+  </div>;
 }
 
 export function StudentResultsTab({ token, student, attendanceSummary }) {
@@ -503,6 +634,7 @@ export default function StudentDashboard({ user, token, initialSchool, onSignOut
         {activeTab === "timetable" && <TimetablePage token={token} role="student" />}
         {activeTab === "homework" && <AcademicPublicationsPage token={token} teacher={false} />}
         {activeTab === "attendance" && <AttendancePortalPage token={token} role="student" />}
+        {activeTab === "fees" && <StudentFeesTab token={token} student={data?.student} />}
         {activeTab === "materials" && <StudentMaterialsTab token={token} />}
         {activeTab === "exams" && <ExamsPage token={token} role="student" />}
         {activeTab === "results" && <StudentResultsTab token={token} student={data?.student} attendanceSummary={attendanceSummary} />}

@@ -22,6 +22,7 @@ import { createMongoStudentsRouter } from "./students.routes.js";
 import { createMongoTeacherRouter } from "./teacher.routes.js";
 import { createMongoTimetableRouter } from "./timetable.routes.js";
 import { createFeesRouter } from "./fees.routes.js";
+import { handleRazorpayWebhook } from "../controllers/fees.controller.js";
 
 export function createMongoApp({ verifyToken, provisionAuthUser, onResetTokenIssued } = {}) {
   const app = express();
@@ -32,7 +33,14 @@ export function createMongoApp({ verifyToken, provisionAuthUser, onResetTokenIss
   app.use(requestContext);
   app.use(cors({ origin: config.CORS_ORIGIN, credentials: true }));
   app.use(cookieParser());
-  app.use(express.json({ limit: "2mb" }));
+  app.use(express.json({
+    limit: "2mb",
+    verify: (req, _res, buf) => {
+      if (req.originalUrl?.startsWith("/api/v1/fees/webhooks/")) {
+        req.rawBody = buf.toString("utf8");
+      }
+    },
+  }));
 
   app.get("/health", (_req, res) => res.status(200).json({ status: "ok" }));
   app.get("/ready", async (_req, res) => {
@@ -58,6 +66,7 @@ export function createMongoApp({ verifyToken, provisionAuthUser, onResetTokenIss
     }),
   );
   app.use("/api/v1/admin", createMongoAdminRouter({ requireAuth, provisionAuthUser }));
+  app.post("/api/v1/fees/webhooks/razorpay", handleRazorpayWebhook);
   app.use("/api/v1/fees", createFeesRouter({ requireAuth }));
   app.use("/api/v1/invitations", createMongoInvitationRouter({ requireAuth, identityAuth }));
   app.use("/api/v1/storage", createMongoStorageRouter({ requireAuth }));
