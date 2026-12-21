@@ -1,7 +1,8 @@
 import { connectMongo, nextId, withMongoTransaction } from "../config/db.js";
 import { AppError } from "../middleware/requestContext.js";
-import { AcademicSession, AppUser, AuditEvent, FeeConcession, FeeGatewayEvent, FeeGatewayOrder, FeeHead, FeeObligation, FeePayment, FeePolicy, FeeStructure, FeeStructureGroup, School, SchoolClass, Section, Student, StudentAccess, StudentEnrolment, StudentPlacement } from "../models/index.js";
+import { AcademicSession, AppUser, FeeGatewayOrder, FeeHead, FeeObligation, FeePayment, FeeStructure, FeeStructureGroup, School, SchoolClass, Section, Student, StudentAccess, StudentEnrolment, StudentPlacement } from "../models/index.js";
 import config from "../config/config.js";
+import { audit, guard, policy } from "./feePolicy.js";
 import crypto from "node:crypto";
 const FREQUENCIES = ["one-time", "monthly", "quarterly", "half-yearly", "yearly"];
 const METHODS = ["cash", "upi", "bank-transfer", "cheque", "online"];
@@ -48,16 +49,39 @@ export function ensureFeeScheduleCanBeRebuilt(obligations, paymentObligationIds)
     throw new AppError(409, "FEE_SCHEDULE_HAS_PAYMENTS", "This fee list has paid or recorded payments. Its existing student dues cannot be rescheduled.");
   }
 }
-async function audit(session, req, action, type, id, metadata = {}) {
-  await AuditEvent.create([{ id: await nextId("audit_events", session), schoolId: req.actor.schoolId, actorUserId: req.actor.appUserId, action, targetType: type, targetId: id, metadata, createdAt: new Date() }], { session });
-}
 async function resolvePlacement(schoolId, sessionId, placementId, session) {
   const placement = await StudentPlacement.findOne({ schoolId, sessionId, id: placementId }, null, { session }).lean();
-  if (!placement) throw new AppError(404, "PLACEMENT_NOT_FOUND", "Student placement not found.");
+  if (!placement || placement.endsBefore) throw new AppError(404, "PLACEMENT_NOT_FOUND", "Student placement not found.");
   const enrolment = await StudentEnrolment.findOne({ schoolId, id: placement.enrolmentId, academicSessionId: sessionId }, null, { session }).lean();
   const student = enrolment && await Student.findOne({ schoolId, id: enrolment.studentId }, null, { session }).lean();
   if (!enrolment || !student) throw new AppError(404, "STUDENT_NOT_FOUND", "Student not found.");
   return { placement, enrolment, student };
+}
+
+export async function getFeeSummary(req, res) {
+  const schoolId = req.actor.schoolId;
+  const sessionId = text(req.query.sessionId, "sessionId");
+  await connectMongo();
+  if (!await AcademicSession.exists({ schoolId, id: sessionId })) {
+    throw new AppError(404, "SESSION_NOT_FOUND", "Academic session not found.");
+  }
+  const confirmed = { schoolId, sessionId, status: "confirmed" };
+  const sum = { $group: { _id: null, total: { $sum: "$amount" } } };
+  const [collections, dues, recent] = await Promise.all([
+    FeePayment.aggregate([{ $match: confirmed }, sum]),
+    FeeObligation.aggregate([{ $match: { schoolId, sessionId, status: "pending" } }, sum]),
+    FeePayment.find(confirmed, "id studentId receiptNumber method amount")
+      .sort({ createdAt: -1, id: -1 }).limit(5).lean(),
+  ]);
+  const students = await Student.find({ schoolId, id: { $in: recent.map((row) => row.studentId) } }, "id fullName").lean();
+  const names = new Map(students.map(({ id, fullName }) => [id, fullName]));
+  res.set("Cache-Control", "no-store").json({
+    collected: collections[0]?.total ?? 0,
+    outstanding: dues[0]?.total ?? 0,
+    payments: recent.map(({ id, studentId, receiptNumber, method, amount }) => ({
+      id, receiptNumber, method, amount, studentName: names.get(studentId) ?? null,
+    })),
+  });
 }
 
 export async function getFeeWorkspace(req, res) {
@@ -101,9 +125,11 @@ export async function getFeeWorkspace(req, res) {
     current[obligation.status] = (current[obligation.status] || 0) + 1;
     studentLedgerTotals.set(obligation.studentId, current);
   }
-  const totals = { assigned: obligations.reduce((n, o) => n + o.amount, 0), collected: paymentSummary[0]?.collected || 0, onlineCollected: payments.filter((p) => p.status === "confirmed" && p.method === "online").reduce((n, p) => n + p.amount, 0), offlineCollected: payments.filter((p) => p.status === "confirmed" && p.method !== "online").reduce((n, p) => n + p.amount, 0), outstanding: obligations.filter((o) => o.status === "pending").reduce((n, o) => n + o.amount, 0), overdue: obligations.filter((o) => o.status === "pending" && o.dueDate < today).reduce((n, o) => n + o.amount, 0), today: paymentSummary[0]?.today || 0, pendingCheque: paymentSummary[0]?.pendingCheque || 0, pendingChequeCount: paymentSummary[0]?.pendingChequeCount || 0, bouncedChequeCount: payments.filter((p) => p.method === "cheque" && p.status === "bounced").length, failedPaymentCount: payments.filter((p) => p.status === "failed").length, paidStudents: [...studentLedgerTotals.values()].filter((counts) => counts.paid > 0 && counts.pending === 0).length, pendingStudents: [...studentLedgerTotals.values()].filter((counts) => counts.pending > 0).length };
-  const policy = sessionId ? await FeePolicy.findOne({ schoolId }).lean() : null;
-  res.json({ session, sessions, classes, sections, heads, structures, obligations: obligations.map((o) => ({ ...o, student: byStudent.get(o.studentId) || null })), payments: payments.map((p) => ({ ...p, student: byStudent.get(p.studentId) || null, collectorName: (users.find((u) => u.id === p.collectedBy) || {}).fullName || "" })), school, totals, policy: policy || { lateFeeMode: "none", lateFeeAmount: 0, graceDays: 0, lateFeeCap: null }, onlinePaymentsConfigured: Boolean(config.RAZORPAY_KEY_ID && config.RAZORPAY_KEY_SECRET), webhookConfigured: Boolean(config.RAZORPAY_WEBHOOK_SECRET), razorpayKeyId: config.RAZORPAY_KEY_ID });
+  const totals = { assigned: obligations.reduce((n, o) => n + o.amount, 0), collected: paymentSummary[0]?.collected || 0, outstanding: obligations.filter((o) => o.status === "pending").reduce((n, o) => n + o.amount, 0), overdue: obligations.filter((o) => o.status === "pending" && o.dueDate < today).reduce((n, o) => n + o.amount, 0), today: paymentSummary[0]?.today || 0, paidStudents: [...studentLedgerTotals.values()].filter((counts) => counts.paid > 0 && counts.pending === 0).length, pendingStudents: [...studentLedgerTotals.values()].filter((counts) => counts.pending > 0).length };
+  const db = await connectMongo();
+  const state = sessionId && await db.collection("fee_sessions").findOne({ schoolId, sessionId });
+  const locked = Boolean(state?.locked || session?.status === "closed");
+  res.json({ permissions: await policy(req.actor), locked, session, sessions, classes, sections, heads, structures, obligations: obligations.map((o) => ({ ...o, student: byStudent.get(o.studentId) || null })), payments: payments.map((p) => ({ ...p, student: byStudent.get(p.studentId) || null, collectorName: (users.find((u) => u.id === p.collectedBy) || {}).fullName || "" })), school, totals, onlinePaymentsConfigured: Boolean(config.RAZORPAY_KEY_ID && config.RAZORPAY_KEY_SECRET), razorpayKeyId: config.RAZORPAY_KEY_ID });
 }
 
 export async function getStudentFeeSummary(req, res) {
@@ -152,12 +178,19 @@ export async function createStudentRazorpayOrder(req, res) {
   const obligationId = text(req.body.obligationId, "obligationId");
   const obligation = await FeeObligation.findOne({ schoolId: access.schoolId, sessionId: placement.sessionId, studentId: student.id, id: obligationId }).lean();
   if (!obligation) throw new AppError(404, "FEE_OBLIGATION_NOT_FOUND", "Fee installment not found.");
-  if (obligation.status !== "pending" || await FeePayment.exists({ schoolId: access.schoolId, activePaymentKey: obligationId })) throw new AppError(409, "INSTALLMENT_NOT_PAYABLE", "This installment is no longer awaiting payment.");
+  await withMongoTransaction(session => guard(access.schoolId, placement.sessionId, session));
+  if (obligation.status !== "pending" || await FeePayment.exists({ status: { $in: ["confirmed", "pending-clearance"] }, schoolId: access.schoolId, obligationId })) throw new AppError(409, "INSTALLMENT_NOT_PAYABLE", "This installment is no longer awaiting payment.");
   const existingOrder = await FeeGatewayOrder.findOne({ schoolId: access.schoolId, obligationId, status: "created", expiresAt: { $gt: new Date() } }).sort({ createdAt: -1 }).lean();
   if (existingOrder) return res.json({ order: { id: existingOrder.providerOrderId, amount: existingOrder.amount, currency: "INR" }, keyId: config.RAZORPAY_KEY_ID });
   const providerOrder = await razorpayRequest("/orders", { method: "POST", body: JSON.stringify({ amount: obligation.amount, currency: "INR", receipt: `fee_${crypto.randomUUID().replaceAll("-", "").slice(0, 32)}`, notes: { fee_obligation_id: obligation.id, student_id: student.id } }) });
   const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
-  await FeeGatewayOrder.create({ id: await nextId("fee_gateway_orders"), schoolId: access.schoolId, sessionId: placement.sessionId, studentId: student.id, enrolmentId: enrolment.id, obligationId: obligation.id, providerOrderId: providerOrder.id, amount: obligation.amount, currency: "INR", status: "created", createdAt: new Date(), expiresAt });
+  await withMongoTransaction(async session => {
+    await guard(access.schoolId, placement.sessionId, session);
+    if (!await FeeObligation.exists({ schoolId: access.schoolId, id: obligation.id, amount: obligation.amount, status: "pending" }).session(session)) {
+      throw new AppError(409, "INSTALLMENT_CHANGED", "Reload the installment before paying.");
+    }
+    await FeeGatewayOrder.create([{ id: await nextId("fee_gateway_orders", session), schoolId: access.schoolId, sessionId: placement.sessionId, studentId: student.id, enrolmentId: enrolment.id, obligationId: obligation.id, providerOrderId: providerOrder.id, amount: obligation.amount, currency: "INR", status: "created", createdAt: new Date(), expiresAt }], { session });
+  });
   res.status(201).json({ order: { id: providerOrder.id, amount: providerOrder.amount, currency: providerOrder.currency }, keyId: config.RAZORPAY_KEY_ID });
 }
 
@@ -178,17 +211,19 @@ export async function verifyStudentRazorpayPayment(req, res) {
     const currentOrder = await FeeGatewayOrder.findOne({ schoolId: access.schoolId, id: order.id }, null, { session }).lean();
     if (currentOrder.status === "paid") {
       const prior = currentOrder.providerPaymentId === paymentId ? await FeePayment.findOne({ schoolId: access.schoolId, id: currentOrder.paymentId }, null, { session }).lean() : null;
-      if (!prior) throw new AppError(409, "PAYMENT_ORDER_ALREADY_USED", "This payment order has already been used.");
+      if (prior?.status !== "confirmed") throw new AppError(409, "PAYMENT_ORDER_ALREADY_USED", "This payment order has already been used.");
       return prior;
     }
+    await guard(access.schoolId, currentOrder.sessionId, session);
     if (currentOrder.status !== "created" || currentOrder.expiresAt <= new Date()) throw new AppError(409, "PAYMENT_ORDER_EXPIRED", "This payment order has expired. Start payment again.");
     const obligation = await FeeObligation.findOne({ schoolId: access.schoolId, id: currentOrder.obligationId, studentId: student.id, status: "pending" }, null, { session }).lean();
-    if (!obligation || obligation.amount !== currentOrder.amount || await FeePayment.exists({ schoolId: access.schoolId, activePaymentKey: currentOrder.obligationId }).session(session)) throw new AppError(409, "INSTALLMENT_NOT_PAYABLE", "This installment is no longer awaiting payment.");
+    if (!obligation || obligation.amount !== currentOrder.amount || await FeePayment.exists({ status: { $in: ["confirmed", "pending-clearance"] }, schoolId: access.schoolId, obligationId: currentOrder.obligationId }).session(session)) throw new AppError(409, "INSTALLMENT_NOT_PAYABLE", "This installment is no longer awaiting payment.");
     const receiptSeq = await nextId("fee_receipts", session); const id = await nextId("fee_payments", session); const now = new Date();
     const paymentData = { id, schoolId: access.schoolId, sessionId: currentOrder.sessionId, obligationId: obligation.id, activePaymentKey: obligation.id, studentId: student.id, enrolmentId: currentOrder.enrolmentId, amount: currentOrder.amount, method: "online", status: "confirmed", reference: paymentId, paymentDate: now.toISOString().slice(0, 10), receiptNumber: `FEE-${now.getUTCFullYear()}-${String(receiptSeq).padStart(7, "0")}`, idempotencyKey: `razorpay:${paymentId}`, remarks: "Razorpay checkout payment", collectedBy: access.studentId, verifiedBy: access.studentId, verifiedAt: now, createdAt: now };
     const [payment] = await FeePayment.create([paymentData], { session });
     await FeeObligation.updateOne({ schoolId: access.schoolId, id: obligation.id, status: "pending" }, { $set: { status: "paid", paidAt: now } }, { session });
-    await FeeGatewayOrder.updateOne({ schoolId: access.schoolId, id: currentOrder.id, status: { $in: ["created", "pending"] } }, { $set: { status: "paid", providerPaymentId: paymentId, paymentId: id, verifiedAt: now } }, { session });
+    await FeeGatewayOrder.updateOne({ schoolId: access.schoolId, id: currentOrder.id, status: "created" }, { $set: { status: "paid", providerPaymentId: paymentId, paymentId: id } }, { session });
+    await audit(session, { actor: { schoolId: access.schoolId, appUserId: access.studentId } }, "fee.online.confirmed", "fee_payment", id, { amount: currentOrder.amount, sessionId: currentOrder.sessionId });
     return payment.toObject();
   });
   res.json({ payment: result, receipt: await receiptFor(access.schoolId, result) });
@@ -243,29 +278,26 @@ export async function listFeeStudents(req, res) {
   res.json({ students: matchingStudents.slice((currentPage - 1) * pageSize, currentPage * pageSize), page: currentPage, pageSize, total, pageCount });
 }
 
-export async function createFeeHead(req, res) {
-  const name = text(req.body.name, "name").slice(0, 80); const now = new Date();
-  const category = typeof req.body.category === "string" && req.body.category.trim() ? req.body.category.trim().slice(0, 40) : "general";
-  const description = typeof req.body.description === "string" ? req.body.description.trim().slice(0, 300) : "";
-  const head = await withMongoTransaction(async (session) => {
-    if (await FeeHead.exists({ schoolId: req.actor.schoolId, name: new RegExp("^" + name.replace(/[.*+?^{}()|[\]\\]/g, "\\$&") + "$", "i") }).session(session)) throw new AppError(409, "FEE_HEAD_EXISTS", "Fee head already exists.");
-    const [doc] = await FeeHead.create([{ id: await nextId("fee_heads", session), schoolId: req.actor.schoolId, name, category, description, isActive: true, createdAt: now, updatedAt: now }], { session });
-    await audit(session, req, "fee.head.created", "fee_head", doc.id, { name, category }); return doc.toObject();
-  });
-  res.status(201).json({ head });
+export async function prepareHead(req, session, apply) {
+  const schoolId = req.actor.schoolId;
+  const id = req.params.id;
+  const existing = id && await FeeHead.findOne({ schoolId, id }, null, { session }).lean();
+  if (id && !existing) throw new AppError(404, "FEE_HEAD_NOT_FOUND", "Fee head not found.");
+  const name = text(req.body.name ?? existing?.name, "name").slice(0, 80);
+  const isActive = req.body.isActive ?? existing?.isActive ?? true;
+  if (typeof isActive !== "boolean") throw new AppError(400, "INVALID_STATUS", "Choose an active status.");
+  if (await FeeHead.exists({ schoolId, ...(id ? { id: { $ne: id } } : {}), name }).collation({ locale: "en", strength: 2 }).session(session)) {
+    throw new AppError(409, "FEE_HEAD_EXISTS", "Fee head already exists.");
+  }
+  if (!apply) return { name, isActive, prior: existing?.name, version: existing?.updatedAt };
+  const now = new Date();
+  const target = id || await nextId("fee_heads", session);
+  await FeeHead.updateOne({ schoolId, id: target }, {
+    $set: { name, isActive, updatedAt: now }, $setOnInsert: { createdAt: now },
+  }, { session, upsert: !id });
+  await audit(session, req, id ? "fee.head.updated" : "fee.head.created", "fee_head", target, { name, isActive });
 }
-export async function updateFeeHead(req, res) {
-  const changes = {}; if (req.body.name !== undefined) changes.name = text(req.body.name, "name").slice(0, 80);
-  if (req.body.category !== undefined) changes.category = text(req.body.category, "category").slice(0, 40);
-  if (req.body.description !== undefined) changes.description = String(req.body.description ?? "").trim().slice(0, 300);
-  if (req.body.isActive !== undefined) { if (typeof req.body.isActive !== "boolean") throw new AppError(400, "VALIDATION_ERROR", "isActive must be a boolean."); changes.isActive = req.body.isActive; }
-  if (!Object.keys(changes).length) throw new AppError(400, "VALIDATION_ERROR", "Provide a name or active status.");
-  const head = await withMongoTransaction(async (session) => {
-    const doc = await FeeHead.findOneAndUpdate({ schoolId: req.actor.schoolId, id: req.params.id }, { $set: { ...changes, updatedAt: new Date() } }, { session, returnDocument: "after" }).lean();
-    if (!doc) throw new AppError(404, "FEE_HEAD_NOT_FOUND", "Fee head not found."); await audit(session, req, "fee.head.updated", "fee_head", doc.id, changes); return doc;
-  });
-  res.json({ head });
-}
+
 export function validateInstallments(input, total) {
   if (!Array.isArray(input) || !input.length || input.length > 24) throw new AppError(400, "INVALID_INSTALLMENTS", "Provide one to 24 installments.");
   const rows = input.map((row, i) => ({ name: text(row.name, "installments[" + i + "].name").slice(0, 80), amount: amount(row.amount, "installments[" + i + "].amount"), dueDate: text(row.dueDate, "installments[" + i + "].dueDate") }));
@@ -329,7 +361,7 @@ export function groupFeeInstallments(structures, feeHeadById) {
     return { ...group, amount, installmentName, feeHeadName: "Combined fees", feeHeadId: group.components[0].feeHeadId, structureId: group.components[0].structureId, frequency: group.components.length === 1 ? group.components[0].frequency : "combined" };
   }).sort((a, b) => a.dueDate.localeCompare(b.dueDate));
 }
-async function saveGroupedFeeStructure(req) {
+async function saveGroupedFeeStructure(req, session, apply) {
   const schoolId = req.actor.schoolId;
   const sessionId = text(req.body.sessionId, "sessionId");
   const requestedClassIds = Array.isArray(req.body.classIds) ? [...new Set(req.body.classIds.map((id) => text(id, "classIds")))] : [text(req.body.classId, "classId")];
@@ -344,6 +376,7 @@ async function saveGroupedFeeStructure(req) {
   if (!["draft", "active", "inactive"].includes(status)) throw new AppError(400, "INVALID_STRUCTURE_STATUS", "Choose draft, active, or inactive status.");
   const isActive = status === "active";
   const scheduleMode = req.body.scheduleMode === "custom" ? "custom" : "frequency";
+  if (!req.body.feeItems.length || req.body.feeItems.some(item => !item || typeof item !== "object")) throw new AppError(400, "ITEMS_REQUIRED", "Choose at least one fee head.");
   const items = Array.isArray(req.body.feeItems) && scheduleMode !== "custom"
     ? req.body.feeItems.map((item, index) => {
       const feeHeadId = text(item.feeHeadId, `feeItems[${index}].feeHeadId`);
@@ -352,143 +385,146 @@ async function saveGroupedFeeStructure(req) {
       return { feeHeadId, frequency, amount: amount(item.amount, `feeItems[${index}].amount`), installments: [] };
     })
     : validateStructureItems(req.body.feeItems);
-  return withMongoTransaction(async (session) => {
-    const academic = await AcademicSession.findOne({ schoolId, id: sessionId }, null, { session }).lean();
-    const classes = await SchoolClass.find({ schoolId, id: { $in: requestedClassIds } }, null, { session }).lean();
-    if (!academic || classes.length !== requestedClassIds.length) throw new AppError(404, "FEE_SCOPE_NOT_FOUND", "Session or one of the selected classes was not found.");
-    if (!validDate(academic.startDate) || !validDate(academic.endDate) || academic.startDate > academic.endDate) throw new AppError(409, "SESSION_DATES_INVALID", "Set valid start and end dates on the academic session before configuring fees.");
-    if (sectionId && (requestedClassIds.length !== 1 || !(await Section.exists({ schoolId, id: sectionId, academicSessionId: sessionId, classId }).session(session)))) throw new AppError(404, "SECTION_NOT_FOUND", "Section does not match the selected class and session.");
-    for (const item of items) {
-      if (!(await FeeHead.exists({ schoolId, id: item.feeHeadId, isActive: true }).session(session))) throw new AppError(404, "FEE_HEAD_NOT_FOUND", "Select an active fee head for every fee item.");
-    }
-    const scheduledItems = items.map((item) => {
-      const installments = scheduleMode === "custom" ? item.installments : buildFrequencySchedule({ amount: item.amount, frequency: item.frequency, startDate: effectiveDate || academic.startDate, endDate: academic.endDate });
-      const sessionAmount = installments.reduce((sum, installment) => sum + installment.amount, 0);
-      if (!Number.isSafeInteger(sessionAmount) || sessionAmount < 1) throw new AppError(400, "INVALID_FEE_TOTAL", "The scheduled fee total is invalid.");
-      return { ...item, amount: sessionAmount, installments: validateInstallments(installments, sessionAmount) };
-    });
-    const total = scheduledItems.reduce((sum, item) => sum + item.amount, 0);
-    if (!Number.isSafeInteger(total)) throw new AppError(400, "INVALID_FEE_TOTAL", "The structure total exceeds the supported amount.");
-    const currentGroup = req.params.id ? await FeeStructureGroup.findOne({ schoolId, id: req.params.id }, null, { session }).lean() : null;
-    const legacyStructure = req.params.id && !currentGroup ? await FeeStructure.findOne({ schoolId, id: req.params.id }, null, { session }).lean() : null;
-    const existing = currentGroup || legacyStructure;
-    if (req.params.id && !existing) throw new AppError(404, "FEE_STRUCTURE_NOT_FOUND", "Fee structure not found.");
-    if (existing && (existing.sessionId !== sessionId || existing.sectionId !== sectionId)) throw new AppError(409, "FEE_STRUCTURE_SCOPE_LOCKED", "A saved fee list cannot be moved to a different session or section.");
-    const existingGroupStructures = currentGroup?.structureIds?.length ? await FeeStructure.find({ schoolId, id: { $in: currentGroup.structureIds } }, null, { session }).lean() : [];
-    const existingItemByHead = new Map(existingGroupStructures.filter((structure) => structure.groupVersion === currentGroup?.version).map((structure) => [structure.feeHeadId, structure]));
-    const scheduleChanged = !currentGroup || scheduledItems.length !== existingItemByHead.size || scheduledItems.some((item) => {
-      const existingItem = existingItemByHead.get(item.feeHeadId);
-      return !existingItem || existingItem.amount !== item.amount || existingItem.frequency !== item.frequency
-        || existingItem.installments.length !== item.installments.length
-        || existingItem.installments.some((row, index) => row.name !== item.installments[index]?.name || row.amount !== item.installments[index]?.amount || row.dueDate !== item.installments[index]?.dueDate);
-    });
-    const priorObligations = scheduleChanged && (currentGroup || legacyStructure)
-      ? await FeeObligation.find({ schoolId, status: { $ne: "superseded" }, $or: [
-        ...(currentGroup ? [{ structureGroupId: currentGroup.id }] : []),
-        ...(legacyStructure ? [{ structureId: legacyStructure.id }] : []),
-      ] }, null, { session }).lean()
-      : [];
-    if (priorObligations.length) {
-      const priorPayments = await FeePayment.find({ schoolId, obligationId: { $in: priorObligations.map((item) => item.id) } }, "obligationId", { session }).lean();
-      ensureFeeScheduleCanBeRebuilt(priorObligations, priorPayments.map((payment) => payment.obligationId));
-    }
-    if (isActive) {
-      const conflictingGroups = await FeeStructureGroup.find({ schoolId, sessionId, isActive: true, ...(existing ? { id: { $ne: existing.id } } : {}) }, "id classIds classId sectionId").session(session).lean();
-      const requestedClasses = new Set(requestedClassIds);
-      if (conflictingGroups.some((group) => {
-        const overlappingClass = (group.classIds?.length ? group.classIds : [group.classId]).some((id) => requestedClasses.has(id));
-        return overlappingClass && (!sectionId || !group.sectionId || group.sectionId === sectionId);
-      })) throw new AppError(409, "FEE_STRUCTURE_EXISTS", "An active fee list already covers one of the selected classes or sections. Edit that list to add these fee heads, or deactivate it first.");
-      const conflictingLegacyStructures = await FeeStructure.find({ schoolId, sessionId, classId: { $in: requestedClassIds }, isActive: true, ...(existing && !currentGroup ? { id: { $ne: existing.id } } : {}) }, "id classId sectionId groupId").session(session).lean();
-      if (conflictingLegacyStructures.some((structure) => !structure.groupId && (!sectionId || !structure.sectionId || structure.sectionId === sectionId))) throw new AppError(409, "FEE_STRUCTURE_EXISTS", "An active fee list already covers one of the selected classes or sections. Edit that list to add these fee heads, or deactivate it first.");
-    }
-    const existingClassIds = currentGroup?.classIds?.length ? currentGroup.classIds : (currentGroup ? [currentGroup.classId] : legacyStructure ? [legacyStructure.classId] : []);
-    if (existing && existingClassIds.some((id) => !requestedClassIds.includes(id))) throw new AppError(409, "FEE_LIST_CLASSES_LOCKED", "This saved fee list already has assigned class scope. Create a new fee list for other classes so existing student dues remain unchanged.");
-    const version = (currentGroup?.version || 0) + 1;
-    const now = new Date();
-    const groupId = existing?.id || await nextId("fee_structure_groups", session);
-    if (currentGroup?.structureIds?.length) await FeeStructure.updateMany({ schoolId, id: { $in: currentGroup.structureIds } }, { $set: { isActive: false, updatedAt: now } }, { session });
-    if (legacyStructure) await FeeStructure.updateOne({ schoolId, id: legacyStructure.id }, { $set: { isActive: false, updatedAt: now } }, { session });
-    const structureIds = [];
-    const itemDocs = [];
-    for (const item of scheduledItems) {
-      for (const targetClassId of requestedClassIds) {
-        const id = await nextId("fee_structures", session);
-        const doc = { id, schoolId, sessionId, classId: targetClassId, sectionId, feeHeadId: item.feeHeadId, amount: item.amount, frequency: item.frequency, installments: item.installments, isActive, groupId, groupVersion: version, createdBy: existing?.createdBy || req.actor.appUserId, createdAt: existing?.createdAt || now, updatedAt: now };
-        await FeeStructure.create([doc], { session });
-        structureIds.push(id);
-        itemDocs.push(doc);
-      }
-    }
-    let regeneratedObligationCount = 0;
-    if (priorObligations.length) {
-      await FeeObligation.updateMany({ schoolId, id: { $in: priorObligations.map((item) => item.id) }, status: "pending" }, { $set: { status: "superseded" } }, { session });
-      const feeHeadRows = await FeeHead.find({ schoolId, id: { $in: scheduledItems.map((item) => item.feeHeadId) } }, "id name", { session }).lean();
-      const feeHeadNameById = new Map(feeHeadRows.map((head) => [head.id, head.name]));
-      const priorPlacements = [...new Map(priorObligations.map((item) => [item.placementId, item])).values()];
-      for (const prior of priorPlacements) {
-        const applicableStructures = itemDocs.filter((structure) => structure.classId === prior.classId && (!structure.sectionId || structure.sectionId === prior.sectionId));
-        for (const installment of groupFeeInstallments(applicableStructures, feeHeadNameById)) {
-          const assignmentKey = [sessionId, prior.studentId, groupId, version, installment.dueDate].map(encodeURIComponent).join("|");
-          await FeeObligation.create([{ id: await nextId("fee_obligations", session), schoolId, sessionId, studentId: prior.studentId, enrolmentId: prior.enrolmentId, placementId: prior.placementId, classId: prior.classId, sectionId: prior.sectionId, feeHeadId: installment.feeHeadId, feeHeadName: installment.feeHeadName, components: installment.components, structureId: null, structureGroupId: groupId, structureVersion: version, structureName: name, assignmentKey, frequency: installment.frequency, installmentName: installment.installmentName, amount: installment.amount, dueDate: installment.dueDate, status: "pending", createdBy: req.actor.appUserId, createdAt: now }], { session });
-          regeneratedObligationCount++;
-        }
-      }
-    }
-    const groupDoc = { id: groupId, schoolId, sessionId, classId, classIds: requestedClassIds, sectionId, name, description, effectiveDate, status, isActive, version, structureIds, createdBy: existing?.createdBy || req.actor.appUserId, createdAt: existing?.createdAt || now, updatedAt: now };
-    await FeeStructureGroup.replaceOne({ schoolId, id: groupId }, groupDoc, { upsert: true, session });
-    await audit(session, req, existing ? "fee.structure.updated" : "fee.structure.created", "fee_structure_group", groupId, { previous: currentGroup ? { name: currentGroup.name, status: currentGroup.status || (currentGroup.isActive ? "active" : "inactive"), version: currentGroup.version, supersededObligations: priorObligations.length } : legacyStructure ? { legacyStructureId: legacyStructure.id, isActive: legacyStructure.isActive } : null, next: { sessionId, classIds: requestedClassIds, sectionId, name, amount: total, itemCount: items.length, version, status, regeneratedObligations: regeneratedObligationCount } });
-    return { ...groupDoc, amount: total, feeItems: itemDocs };
-  });
-}
-export async function saveFeeStructure(req, res) {
-  if (Array.isArray(req.body.feeItems)) {
-    const structure = await saveGroupedFeeStructure(req, res);
-    return res.status(req.params.id ? 200 : 201).json({ structure });
+  if (new Set(items.map(item => item.feeHeadId)).size !== items.length) throw new AppError(400, "DUPLICATE_FEE_HEAD", "Choose each fee head once.");
+  const academic = await AcademicSession.findOne({ schoolId, id: sessionId }, null, { session }).lean();
+  const classes = await SchoolClass.find({ schoolId, id: { $in: requestedClassIds } }, null, { session }).lean();
+  if (!academic || classes.length !== requestedClassIds.length) throw new AppError(404, "FEE_SCOPE_NOT_FOUND", "Session or one of the selected classes was not found.");
+  if (!validDate(academic.startDate) || !validDate(academic.endDate) || academic.startDate > academic.endDate) throw new AppError(409, "SESSION_DATES_INVALID", "Set valid start and end dates on the academic session before configuring fees.");
+  if (sectionId && (requestedClassIds.length !== 1 || !(await Section.exists({ schoolId, id: sectionId, academicSessionId: sessionId, classId }).session(session)))) throw new AppError(404, "SECTION_NOT_FOUND", "Section does not match the selected class and session.");
+  for (const item of items) {
+    if (!(await FeeHead.exists({ schoolId, id: item.feeHeadId, isActive: true }).session(session))) throw new AppError(404, "FEE_HEAD_NOT_FOUND", "Select an active fee head for every fee item.");
   }
+  const scheduledItems = items.map((item) => {
+    const installments = scheduleMode === "custom" ? item.installments : buildFrequencySchedule({ amount: item.amount, frequency: item.frequency, startDate: effectiveDate || academic.startDate, endDate: academic.endDate });
+    const sessionAmount = installments.reduce((sum, installment) => sum + installment.amount, 0);
+    if (!Number.isSafeInteger(sessionAmount) || sessionAmount < 1) throw new AppError(400, "INVALID_FEE_TOTAL", "The scheduled fee total is invalid.");
+    return { ...item, amount: sessionAmount, installments: validateInstallments(installments, sessionAmount) };
+  });
+  const total = scheduledItems.reduce((sum, item) => sum + item.amount, 0);
+  if (!Number.isSafeInteger(total)) throw new AppError(400, "INVALID_FEE_TOTAL", "The structure total exceeds the supported amount.");
+  const currentGroup = req.params.id ? await FeeStructureGroup.findOne({ schoolId, id: req.params.id }, null, { session }).lean() : null;
+  const legacyStructure = req.params.id && !currentGroup ? await FeeStructure.findOne({ schoolId, id: req.params.id }, null, { session }).lean() : null;
+  const existing = currentGroup || legacyStructure;
+  if (legacyStructure?.groupId) throw new AppError(409, "GROUP_REQUIRED", "Update the complete fee list.");
+  if (req.params.id && !existing) throw new AppError(404, "FEE_STRUCTURE_NOT_FOUND", "Fee structure not found.");
+  if (existing && (existing.sessionId !== sessionId || existing.sectionId !== sectionId)) throw new AppError(409, "FEE_STRUCTURE_SCOPE_LOCKED", "A saved fee list cannot be moved to a different session or section.");
+  const existingGroupStructures = currentGroup?.structureIds?.length ? await FeeStructure.find({ schoolId, id: { $in: currentGroup.structureIds } }, null, { session }).lean() : [];
+  const existingItemByHead = new Map(existingGroupStructures.filter((structure) => structure.groupVersion === currentGroup?.version).map((structure) => [structure.feeHeadId, structure]));
+  const scheduleChanged = !currentGroup || scheduledItems.length !== existingItemByHead.size || scheduledItems.some((item) => {
+    const existingItem = existingItemByHead.get(item.feeHeadId);
+    return !existingItem || existingItem.amount !== item.amount || existingItem.frequency !== item.frequency
+      || existingItem.installments.length !== item.installments.length
+      || existingItem.installments.some((row, index) => row.name !== item.installments[index]?.name || row.amount !== item.installments[index]?.amount || row.dueDate !== item.installments[index]?.dueDate);
+  });
+  const priorObligations = scheduleChanged && (currentGroup || legacyStructure)
+    ? await FeeObligation.find({ schoolId, status: { $ne: "superseded" }, $or: [
+      ...(currentGroup ? [{ structureGroupId: currentGroup.id }] : []),
+      ...(legacyStructure ? [{ structureId: legacyStructure.id }] : []),
+    ] }, null, { session }).lean()
+    : [];
+  if (priorObligations.some(row => row.concession)) throw new AppError(409, "CONCESSION_EXISTS", "This schedule has approved concessions.");
+  if (priorObligations.length) {
+    if (await FeeGatewayOrder.exists({ schoolId, obligationId: { $in: priorObligations.map(row => row.id) }, status: "created", expiresAt: { $gt: new Date() } }).session(session)) {
+      throw new AppError(409, "CHECKOUT_ACTIVE", "Wait for pending checkouts before changing the schedule.");
+    }
+    const priorPayments = await FeePayment.find({ schoolId, obligationId: { $in: priorObligations.map((item) => item.id) } }, "obligationId", { session }).lean();
+    ensureFeeScheduleCanBeRebuilt(priorObligations, priorPayments.map((payment) => payment.obligationId));
+  }
+  if (isActive) {
+    const conflictingGroups = await FeeStructureGroup.find({ schoolId, sessionId, isActive: true, ...(existing ? { id: { $ne: existing.id } } : {}) }, "id classIds classId sectionId").session(session).lean();
+    const requestedClasses = new Set(requestedClassIds);
+    if (conflictingGroups.some((group) => {
+      const overlappingClass = (group.classIds?.length ? group.classIds : [group.classId]).some((id) => requestedClasses.has(id));
+      return overlappingClass && (!sectionId || !group.sectionId || group.sectionId === sectionId);
+    })) throw new AppError(409, "FEE_STRUCTURE_EXISTS", "An active fee list already covers one of the selected classes or sections. Edit that list to add these fee heads, or deactivate it first.");
+    const conflictingLegacyStructures = await FeeStructure.find({ schoolId, sessionId, classId: { $in: requestedClassIds }, isActive: true, ...(existing && !currentGroup ? { id: { $ne: existing.id } } : {}) }, "id classId sectionId groupId").session(session).lean();
+    if (conflictingLegacyStructures.some((structure) => !structure.groupId && (!sectionId || !structure.sectionId || structure.sectionId === sectionId))) throw new AppError(409, "FEE_STRUCTURE_EXISTS", "An active fee list already covers one of the selected classes or sections. Edit that list to add these fee heads, or deactivate it first.");
+  }
+  const existingClassIds = currentGroup?.classIds?.length ? currentGroup.classIds : (currentGroup ? [currentGroup.classId] : legacyStructure ? [legacyStructure.classId] : []);
+  if (!requestedClassIds.length) throw new AppError(400, "CLASS_REQUIRED", "Choose at least one class.");
+  if (existing && existingClassIds.some((id) => !requestedClassIds.includes(id))) throw new AppError(409, "FEE_LIST_CLASSES_LOCKED", "This saved fee list already has assigned class scope. Create a new fee list for other classes so existing student dues remain unchanged.");
+  if (!apply) return { name, status, classIds: requestedClassIds, sectionId, items: scheduledItems,
+    amount: scheduledItems.reduce((sum, item) => sum + item.amount, 0), version: existing?.updatedAt, affected: priorObligations.length };
+  const version = (currentGroup?.version || 0) + 1;
+  const now = new Date();
+  const groupId = existing?.id || await nextId("fee_structure_groups", session);
+  if (currentGroup?.structureIds?.length) await FeeStructure.updateMany({ schoolId, id: { $in: currentGroup.structureIds } }, { $set: { isActive: false, updatedAt: now } }, { session });
+  if (legacyStructure) await FeeStructure.updateOne({ schoolId, id: legacyStructure.id }, { $set: { isActive: false, updatedAt: now } }, { session });
+  const structureIds = [];
+  const itemDocs = [];
+  for (const item of scheduledItems) {
+    for (const targetClassId of requestedClassIds) {
+      const id = await nextId("fee_structures", session);
+      const doc = { id, schoolId, sessionId, classId: targetClassId, sectionId, feeHeadId: item.feeHeadId, amount: item.amount, frequency: item.frequency, installments: item.installments, isActive, groupId, groupVersion: version, createdBy: existing?.createdBy || req.actor.appUserId, createdAt: existing?.createdAt || now, updatedAt: now };
+      await FeeStructure.create([doc], { session });
+      structureIds.push(id);
+      itemDocs.push(doc);
+    }
+  }
+  let regeneratedObligationCount = 0;
+  if (priorObligations.length) {
+    await FeeObligation.updateMany({ schoolId, id: { $in: priorObligations.map((item) => item.id) }, status: "pending" }, { $set: { status: "superseded" } }, { session });
+    const feeHeadRows = await FeeHead.find({ schoolId, id: { $in: scheduledItems.map((item) => item.feeHeadId) } }, "id name", { session }).lean();
+    const feeHeadNameById = new Map(feeHeadRows.map((head) => [head.id, head.name]));
+    const priorPlacements = [...new Map(priorObligations.map((item) => [item.placementId, item])).values()];
+    for (const prior of priorPlacements) {
+      const applicableStructures = itemDocs.filter((structure) => structure.classId === prior.classId && (!structure.sectionId || structure.sectionId === prior.sectionId));
+      for (const installment of groupFeeInstallments(applicableStructures, feeHeadNameById)) {
+        const assignmentKey = [sessionId, prior.studentId, groupId, version, installment.dueDate].map(encodeURIComponent).join("|");
+        await FeeObligation.create([{ id: await nextId("fee_obligations", session), schoolId, sessionId, studentId: prior.studentId, enrolmentId: prior.enrolmentId, placementId: prior.placementId, classId: prior.classId, sectionId: prior.sectionId, feeHeadId: installment.feeHeadId, feeHeadName: installment.feeHeadName, components: installment.components, structureId: null, structureGroupId: groupId, structureVersion: version, structureName: name, assignmentKey, frequency: installment.frequency, installmentName: installment.installmentName, amount: installment.amount, dueDate: installment.dueDate, status: "pending", createdBy: req.actor.appUserId, createdAt: now }], { session });
+        regeneratedObligationCount++;
+      }
+    }
+  }
+  const groupDoc = { id: groupId, schoolId, sessionId, classId, classIds: requestedClassIds, sectionId, name, description, effectiveDate, status, isActive, version, structureIds, createdBy: existing?.createdBy || req.actor.appUserId, createdAt: existing?.createdAt || now, updatedAt: now };
+  await FeeStructureGroup.replaceOne({ schoolId, id: groupId }, groupDoc, { upsert: true, session });
+  await audit(session, req, existing ? "fee.structure.updated" : "fee.structure.created", "fee_structure_group", groupId, { previous: currentGroup ? { name: currentGroup.name, status: currentGroup.status || (currentGroup.isActive ? "active" : "inactive"), version: currentGroup.version, supersededObligations: priorObligations.length } : legacyStructure ? { legacyStructureId: legacyStructure.id, isActive: legacyStructure.isActive } : null, next: { sessionId, classIds: requestedClassIds, sectionId, name, amount: total, itemCount: items.length, version, status, regeneratedObligations: regeneratedObligationCount } });
+  return { ...groupDoc, amount: total, feeItems: itemDocs };
+}
+
+export async function prepareStructure(req, session, apply) {
+  if (Array.isArray(req.body.feeItems)) return saveGroupedFeeStructure(req, session, apply);
   const schoolId = req.actor.schoolId; const sessionId = text(req.body.sessionId, "sessionId"); const classId = text(req.body.classId, "classId"); const feeHeadId = text(req.body.feeHeadId, "feeHeadId");
   const sectionId = req.body.sectionId ? String(req.body.sectionId) : null; const total = amount(req.body.amount); const frequency = String(req.body.frequency || "");
   if (!FREQUENCIES.includes(frequency)) throw new AppError(400, "INVALID_FREQUENCY", "Select a supported fee frequency.");
   const installments = validateInstallments(req.body.installments, total);
-  const structure = await withMongoTransaction(async (session) => {
-    // A MongoDB session cannot run parallel operations. Keep every operation
-    // using this transaction session sequential to avoid transaction-number
-    // conflicts on replica-set deployments.
-    const academic = await AcademicSession.findOne({ schoolId, id: sessionId }, null, { session }).lean();
-    const klass = await SchoolClass.findOne({ schoolId, id: classId }, null, { session }).lean();
-    const head = await FeeHead.findOne({ schoolId, id: feeHeadId, isActive: true }, null, { session }).lean();
-    if (!academic || !klass || !head) throw new AppError(404, "FEE_SCOPE_NOT_FOUND", "Session, class, or active fee head not found.");
-    if (sectionId && !(await Section.exists({ schoolId, id: sectionId, academicSessionId: sessionId, classId }).session(session))) throw new AppError(404, "SECTION_NOT_FOUND", "Section does not match this class and session.");
-    const existing = req.params.id ? await FeeStructure.findOne({ schoolId, id: req.params.id }, null, { session }).lean() : null;
-    if (req.params.id && !existing) throw new AppError(404, "FEE_STRUCTURE_NOT_FOUND", "Fee structure not found.");
-    if (existing && (existing.sessionId !== sessionId || existing.classId !== classId || existing.sectionId !== sectionId)) throw new AppError(409, "FEE_STRUCTURE_SCOPE_LOCKED", "A saved fee structure cannot be moved to a different session, class, or section.");
-    if (req.body.isActive !== undefined && typeof req.body.isActive !== "boolean") throw new AppError(400, "VALIDATION_ERROR", "isActive must be a boolean.");
-    if (req.body.isActive !== false && await FeeStructure.exists({ schoolId, sessionId, classId, sectionId, feeHeadId, isActive: true, ...(existing ? { id: { $ne: existing.id } } : {}) }).session(session)) throw new AppError(409, "FEE_STRUCTURE_EXISTS", "This fee head is already active for this class and section. Add it to the existing class fee list instead of creating a duplicate.");
-    const id = existing?.id || await nextId("fee_structures", session); const now = new Date();
-    const doc = { id, schoolId, sessionId, classId, sectionId, feeHeadId, amount: total, frequency, installments, isActive: req.body.isActive === undefined ? (existing?.isActive ?? true) : req.body.isActive, createdBy: existing?.createdBy || req.actor.appUserId, createdAt: existing?.createdAt || now, updatedAt: now };
-    await FeeStructure.replaceOne({ schoolId, id }, doc, { upsert: true, session });
-    await audit(session, req, existing ? "fee.structure.updated" : "fee.structure.created", "fee_structure", id, { sessionId, classId, feeHeadId, amount: total, frequency }); return doc;
-  });
-  res.status(req.params.id ? 200 : 201).json({ structure });
+  const academic = await AcademicSession.findOne({ schoolId, id: sessionId }, null, { session }).lean();
+  const klass = await SchoolClass.findOne({ schoolId, id: classId }, null, { session }).lean();
+  const head = await FeeHead.findOne({ schoolId, id: feeHeadId, isActive: true }, null, { session }).lean();
+  if (!academic || !klass || !head) throw new AppError(404, "FEE_SCOPE_NOT_FOUND", "Session, class, or active fee head not found.");
+  if (sectionId && !(await Section.exists({ schoolId, id: sectionId, academicSessionId: sessionId, classId }).session(session))) throw new AppError(404, "SECTION_NOT_FOUND", "Section does not match this class and session.");
+  const existing = req.params.id ? await FeeStructure.findOne({ schoolId, id: req.params.id }, null, { session }).lean() : null;
+  if (req.params.id && !existing) throw new AppError(404, "FEE_STRUCTURE_NOT_FOUND", "Fee structure not found.");
+  if (existing?.groupId) throw new AppError(409, "GROUP_REQUIRED", "Update the complete fee list.");
+  if (existing && (existing.sessionId !== sessionId || existing.classId !== classId || existing.sectionId !== sectionId)) throw new AppError(409, "FEE_STRUCTURE_SCOPE_LOCKED", "A saved fee structure cannot be moved to a different session, class, or section.");
+  if (req.body.isActive !== undefined && typeof req.body.isActive !== "boolean") throw new AppError(400, "VALIDATION_ERROR", "isActive must be a boolean.");
+  if (req.body.isActive !== false && await FeeStructure.exists({ schoolId, sessionId, classId, sectionId, feeHeadId, isActive: true, ...(existing ? { id: { $ne: existing.id } } : {}) }).session(session)) throw new AppError(409, "FEE_STRUCTURE_EXISTS", "This fee head is already active for this class and section. Add it to the existing class fee list instead of creating a duplicate.");
+  if (!apply) return { classIds: [classId], sectionId, amount: total, status: (req.body.isActive ?? existing?.isActive ?? true) ? "active" : "inactive",
+    items: [{ feeHeadId, frequency, amount: total, installments }], version: existing?.updatedAt };
+  const id = existing?.id || await nextId("fee_structures", session); const now = new Date();
+  const doc = { id, schoolId, sessionId, classId, sectionId, feeHeadId, amount: total, frequency, installments, isActive: req.body.isActive === undefined ? (existing?.isActive ?? true) : req.body.isActive, createdBy: existing?.createdBy || req.actor.appUserId, createdAt: existing?.createdAt || now, updatedAt: now };
+  await FeeStructure.replaceOne({ schoolId, id }, doc, { upsert: true, session });
+  await audit(session, req, existing ? "fee.structure.updated" : "fee.structure.created", "fee_structure", id, { sessionId, classId, feeHeadId, amount: total, frequency }); return doc;
 }
 export async function assignClassFees(req, res) {
   const schoolId = req.actor.schoolId; const sessionId = text(req.body.sessionId, "sessionId");
-  const structureId = text(req.body.structureId, "structureId");
-  const group = await FeeStructureGroup.findOne({ schoolId, id: structureId, sessionId, isActive: true }).lean();
-  const structures = group
-    ? await FeeStructure.find({ schoolId, id: { $in: group.structureIds }, groupId: group.id, groupVersion: group.version, isActive: true }).lean()
-    : await FeeStructure.find({ schoolId, id: structureId, sessionId, isActive: true }).lean();
-  if (!structures.length) throw new AppError(404, "FEE_STRUCTURE_NOT_FOUND", "Active structure not found.");
-  const feeHeads = await FeeHead.find({ schoolId, id: { $in: structures.map((item) => item.feeHeadId) }, isActive: true }, "id name").lean();
-  const feeHeadById = new Map(feeHeads.map((head) => [head.id, head]));
-  if (structures.some((item) => !feeHeadById.has(item.feeHeadId))) throw new AppError(409, "FEE_HEAD_INACTIVE", "Activate every fee head in the structure before assigning it.");
-  const allPlacements = await StudentPlacement.find({ schoolId, sessionId, ...(group?.sectionId || structures[0].sectionId ? { sectionId: group?.sectionId || structures[0].sectionId } : {}) }).sort({ startsOn: -1, id: -1 }).lean();
-  const enrolments = await StudentEnrolment.find({ schoolId, id: { $in: allPlacements.map((p) => p.enrolmentId) }, status: "active" }).lean(); const enrolmentMap = new Map(enrolments.map((e) => [e.id, e]));
-  const classIds = group?.classIds?.length ? group.classIds : [group?.classId || structures[0].classId];
-  const sectionId = group ? group.sectionId : structures[0].sectionId;
-  const seenStudents = new Set();
-  const placements = allPlacements.filter((p) => { const enrolment = enrolmentMap.get(p.enrolmentId); if (!enrolment || seenStudents.has(enrolment.studentId)) return false; return classIds.includes(p.classId) && (!sectionId || p.sectionId === sectionId); }).filter((p) => { const enrolment = enrolmentMap.get(p.enrolmentId); if (seenStudents.has(enrolment.studentId)) return false; seenStudents.add(enrolment.studentId); return true; });
   const result = await withMongoTransaction(async (session) => {
+    await guard(schoolId, sessionId, session, req.actor, "assign");
+    const structureId = text(req.body.structureId, "structureId");
+    const group = await FeeStructureGroup.findOne({ schoolId, id: structureId, sessionId, isActive: true }).session(session).lean();
+    const structures = group
+      ? await FeeStructure.find({ schoolId, id: { $in: group.structureIds }, groupId: group.id, groupVersion: group.version, isActive: true }).session(session).lean()
+      : await FeeStructure.find({ schoolId, id: structureId, sessionId, groupId: null, isActive: true }).session(session).lean();
+    if (!structures.length) throw new AppError(404, "FEE_STRUCTURE_NOT_FOUND", "Active structure not found.");
+    const feeHeads = await FeeHead.find({ schoolId, id: { $in: structures.map((item) => item.feeHeadId) }, isActive: true }, "id name").session(session).lean();
+    const feeHeadById = new Map(feeHeads.map((head) => [head.id, head]));
+    if (structures.some((item) => !feeHeadById.has(item.feeHeadId))) throw new AppError(409, "FEE_HEAD_INACTIVE", "Activate every fee head in the structure before assigning it.");
+    const allPlacements = await StudentPlacement.find({ schoolId, sessionId, endsBefore: null, ...(group?.sectionId || structures[0].sectionId ? { sectionId: group?.sectionId || structures[0].sectionId } : {}) }).sort({ startsOn: -1, id: -1 }).session(session).lean();
+    const enrolments = await StudentEnrolment.find({ schoolId, id: { $in: allPlacements.map((p) => p.enrolmentId) }, status: "active" }).session(session).lean(); const enrolmentMap = new Map(enrolments.map((e) => [e.id, e]));
+    const classIds = group?.classIds?.length ? group.classIds : [group?.classId || structures[0].classId];
+    const sectionId = group ? group.sectionId : structures[0].sectionId;
+    const seenStudents = new Set();
+    const placements = allPlacements.filter((p) => { const enrolment = enrolmentMap.get(p.enrolmentId); if (!enrolment || seenStudents.has(enrolment.studentId)) return false; return classIds.includes(p.classId) && (!sectionId || p.sectionId === sectionId); }).filter((p) => { const enrolment = enrolmentMap.get(p.enrolmentId); if (seenStudents.has(enrolment.studentId)) return false; seenStudents.add(enrolment.studentId); return true; });
     let assigned = 0; let existing = 0; let consolidated = 0;
     for (const p of placements) { const e = enrolmentMap.get(p.enrolmentId); if (!e) continue;
       const applicableStructures = structures.filter((structure) => structure.classId === p.classId && (!structure.sectionId || structure.sectionId === p.sectionId));
@@ -519,6 +555,7 @@ export async function assignIndividualFee(req, res) {
   if (!FREQUENCIES.includes(frequency)) throw new AppError(400, "INVALID_FREQUENCY", "Select a supported fee frequency.");
   if (!validDate(dueDate)) throw new AppError(400, "INVALID_DUE_DATE", "Use a valid YYYY-MM-DD due date.");
   const obligation = await withMongoTransaction(async (session) => {
+    await guard(schoolId, sessionId, session, req.actor, "assign");
     const { placement, enrolment } = await resolvePlacement(schoolId, sessionId, placementId, session);
     if (enrolment.status !== "active") throw new AppError(409, "STUDENT_NOT_ACTIVE", "Fees can only be assigned to a currently enrolled student.");
     const head = await FeeHead.findOne({ schoolId, id: feeHeadId, isActive: true }, null, { session }).lean();
@@ -534,21 +571,22 @@ export async function assignStudentFeeStructure(req, res) {
   const schoolId = req.actor.schoolId;
   const sessionId = text(req.body.sessionId, "sessionId");
   const placementId = text(req.body.placementId, "placementId");
-  const structureId = text(req.body.structureId, "structureId");
-  const { placement, enrolment } = await resolvePlacement(schoolId, sessionId, placementId, null);
-  if (enrolment.status !== "active") throw new AppError(409, "STUDENT_NOT_ACTIVE", "Fees can only be assigned to a currently enrolled student.");
-  const group = await FeeStructureGroup.findOne({ schoolId, id: structureId, sessionId, isActive: true }).lean();
-  const structures = group
-    ? await FeeStructure.find({ schoolId, id: { $in: group.structureIds }, groupId: group.id, groupVersion: group.version, isActive: true }).lean()
-    : await FeeStructure.find({ schoolId, id: structureId, sessionId, isActive: true }).lean();
-  if (!structures.length) throw new AppError(404, "FEE_STRUCTURE_NOT_FOUND", "Active fee structure not found.");
-  const classIds = group?.classIds?.length ? group.classIds : [group?.classId || structures[0].classId];
-  const sectionId = group ? group.sectionId : structures[0].sectionId;
-  if (!classIds.includes(placement.classId) || (sectionId && placement.sectionId !== sectionId)) throw new AppError(409, "FEE_STRUCTURE_SCOPE_MISMATCH", "The selected structure does not apply to this student's current class and section.");
-  const heads = await FeeHead.find({ schoolId, id: { $in: structures.map((structure) => structure.feeHeadId) }, isActive: true }, "id name").lean();
-  const headById = new Map(heads.map((head) => [head.id, head]));
-  if (structures.some((structure) => !headById.has(structure.feeHeadId))) throw new AppError(409, "FEE_HEAD_INACTIVE", "Activate every fee head in the structure before assigning it.");
   const result = await withMongoTransaction(async (session) => {
+    await guard(schoolId, sessionId, session, req.actor, "assign");
+    const structureId = text(req.body.structureId, "structureId");
+    const { placement, enrolment } = await resolvePlacement(schoolId, sessionId, placementId, session);
+    if (enrolment.status !== "active") throw new AppError(409, "STUDENT_NOT_ACTIVE", "Fees can only be assigned to a currently enrolled student.");
+    const group = await FeeStructureGroup.findOne({ schoolId, id: structureId, sessionId, isActive: true }).session(session).lean();
+    const structures = group
+      ? await FeeStructure.find({ schoolId, id: { $in: group.structureIds }, groupId: group.id, groupVersion: group.version, isActive: true }).session(session).lean()
+      : await FeeStructure.find({ schoolId, id: structureId, sessionId, groupId: null, isActive: true }).session(session).lean();
+    if (!structures.length) throw new AppError(404, "FEE_STRUCTURE_NOT_FOUND", "Active fee structure not found.");
+    const classIds = group?.classIds?.length ? group.classIds : [group?.classId || structures[0].classId];
+    const sectionId = group ? group.sectionId : structures[0].sectionId;
+    if (!classIds.includes(placement.classId) || (sectionId && placement.sectionId !== sectionId)) throw new AppError(409, "FEE_STRUCTURE_SCOPE_MISMATCH", "The selected structure does not apply to this student's current class and section.");
+    const heads = await FeeHead.find({ schoolId, id: { $in: structures.map((structure) => structure.feeHeadId) }, isActive: true }, "id name").session(session).lean();
+    const headById = new Map(heads.map((head) => [head.id, head]));
+    if (structures.some((structure) => !headById.has(structure.feeHeadId))) throw new AppError(409, "FEE_HEAD_INACTIVE", "Activate every fee head in the structure before assigning it.");
     let assigned = 0;
     let existing = 0;
     for (const item of groupFeeInstallments(structures.filter((structure) => structure.classId === placement.classId && (!structure.sectionId || structure.sectionId === placement.sectionId)), headById)) {
@@ -590,8 +628,9 @@ export async function collectFee(req, res) {
     }
     const obligation = await FeeObligation.findOne({ schoolId, id: requestedObligationId }, null, { session }).lean();
     if (!obligation) throw new AppError(404, "FEE_OBLIGATION_NOT_FOUND", "Installment not found.");
+    await guard(schoolId, obligation.sessionId, session, req.actor, "collect");
     if (obligation.status !== "pending") throw new AppError(409, "INSTALLMENT_ALREADY_PAID", "Installment is already paid.");
-    if (await FeePayment.exists({ schoolId, activePaymentKey: obligation.id }).session(session)) throw new AppError(409, "INSTALLMENT_PAYMENT_PENDING", "A payment is already recorded for this installment.");
+    if (await FeePayment.exists({ status: { $in: ["confirmed", "pending-clearance"] }, schoolId, obligationId: obligation.id }).session(session)) throw new AppError(409, "INSTALLMENT_PAYMENT_PENDING", "A payment is already recorded for this installment.");
     const paid = requireFullInstallmentPayment(requestedAmount, obligation.amount);
     if (!(await Student.exists({ schoolId, id: obligation.studentId }).session(session))) throw new AppError(404, "STUDENT_NOT_FOUND", "Student not found.");
     const receiptSeq = await nextId("fee_receipts", session); const id = await nextId("fee_payments", session); const status = method === "cheque" ? "pending-clearance" : "confirmed";
@@ -612,6 +651,7 @@ export async function clearFeeCheque(req, res) {
   const payment = await withMongoTransaction(async (session) => {
     const doc = await FeePayment.findOne({ schoolId: req.actor.schoolId, id: req.params.id }, null, { session }).lean();
     if (!doc) throw new AppError(404, "PAYMENT_NOT_FOUND", "Payment not found.");
+    await guard(req.actor.schoolId, doc.sessionId, session, req.actor, "clear");
     if (doc.method !== "cheque" || doc.status !== "pending-clearance") throw new AppError(409, "CHEQUE_STATE_INVALID", "Cheque is not awaiting clearance.");
     const obligation = await FeeObligation.findOne({ schoolId: req.actor.schoolId, id: doc.obligationId }, null, { session }).lean();
     if (!obligation || obligation.status !== "pending") throw new AppError(409, "INSTALLMENT_STATE_INVALID", "Installment is not pending.");
@@ -665,7 +705,7 @@ export async function listFeeReports(req, res) {
   const statusByStudent = new Map();
   for (const obligation of obligations) {
     const counts = statusByStudent.get(obligation.studentId) || { paid: 0, pending: 0 };
-    counts[obligation.status]++;
+    counts[obligation.status] = (counts[obligation.status] || 0) + 1;
     statusByStudent.set(obligation.studentId, counts);
   }
   const pendingCheques = payments.filter((payment) => payment.method === "cheque" && payment.status === "pending-clearance");

@@ -129,6 +129,7 @@ after(async () => {
 });
 
 test("teacher is denied fee reads and writes before a database call", async () => {
+  assert.equal((await fetch(base + "/fees/summary")).status, 403);
   const read = await fetch(base + "/fees/workspace");
   const write = await fetch(base + "/fees/heads", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Tuition" }) });
   const assign = await fetch(base + "/fees/assignments/student-structure", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({}) });
@@ -137,6 +138,7 @@ test("teacher is denied fee reads and writes before a database call", async () =
   assert.equal(assign.status, 403);
 });
 
+<<<<<<< HEAD
 test("fee role policy separates setup management from collection", async () => {
   const adminManage = await fetch(base + "/fees/heads", { method: "POST", headers: { "content-type": "application/json", "x-test-role": "admin" }, body: "{}" });
   const adminCollect = await fetch(base + "/fees/payments", { method: "POST", headers: { "content-type": "application/json", "x-test-role": "admin" }, body: JSON.stringify({ idempotencyKey: "admin-test", method: "online", paymentDate: "2026-12-21", obligationId: "due_1", amount: 100 }) });
@@ -187,4 +189,14 @@ test("Razorpay webhook signature verification uses timing-safe HMAC-SHA256", () 
   assert.equal(verifyRazorpayWebhookSignature(payload, sig, secret), true);
   assert.equal(verifyRazorpayWebhookSignature(payload, "deadbeef", secret), false);
   assert.equal(verifyRazorpayWebhookSignature(payload, sig, ""), false);
+=======
+test("admin can reach summary validation but cannot lock sessions or grant permissions", async () => {
+  const headers = { "x-test-role": "admin" };
+  const response = await fetch(base + "/fees/summary", { headers });
+  assert.equal(response.status, 400);
+  for (const route of ["lock", "permissions"]) {
+    const write = await fetch(base + "/fees/" + route, { method: "PUT", headers });
+    assert.equal(write.status, 403);
+  }
+>>>>>>> f6d66f7988da76d77abb51b293564ee644fb50bc
 });

@@ -1,8 +1,10 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ModuleNavigation } from "@/components/layout/ModuleNavigation.jsx";
 import { useWorkspaceStore } from "@/stores/workspaceStore.js";
 import { BookOpen, GraduationCap, LayoutDashboard, Landmark, Settings, UsersRound } from "lucide-react";
+import { fetchFinanceAccess } from "@/api/fees.api.js";
 import { fetchSchoolSettings } from "@/api/admin.api.js";
 import { loadSchoolSetup } from "@/api/setup.api.js";
 import { AppShell } from "@/components/layout/AppShell.jsx";
@@ -57,13 +59,14 @@ const pages = {
   "admin-timetable": { label: "Timetable & lessons", group: "academics", roles: ["principal"] },
   "portal-attendance": { label: "Attendance", group: "academics", roles: ["parent", "student"] },
   finance: { label: "Finance overview", breadcrumb: "Overview", group: "finance", roles: ["accounts", "principal", "admin"] },
-  "finance/collect": { label: "Collect fees & receipts", breadcrumb: "Collect fees", group: "finance", roles: ["accounts", "principal"] },
+  "finance/collect": { label: "Collect fees & receipts", breadcrumb: "Collect fees", group: "finance", roles: ["accounts"] },
   "finance/structures": { label: "Fee structures & heads", breadcrumb: "Fee structures", group: "finance", roles: ["accounts", "principal", "admin"] },
   "finance/students": { label: "Student fee ledgers", breadcrumb: "Student ledgers", group: "finance", roles: ["accounts", "principal", "admin"] },
   "finance/dues": { label: "Outstanding dues", breadcrumb: "Outstanding dues", group: "finance", roles: ["accounts", "principal", "admin"] },
   "finance/verification": { label: "Online payment verification", breadcrumb: "Payment verification", group: "finance", roles: ["accounts", "principal", "admin"] },
   "finance/settings": { label: "Fee settings & concessions", breadcrumb: "Fee settings", group: "finance", roles: ["principal", "admin"] },
   "finance/reports": { label: "Collection reports", breadcrumb: "Reports", group: "finance", roles: ["accounts", "principal", "admin"] },
+  "finance/controls": { label: "Requests & audit", breadcrumb: "Requests & audit", group: "finance", roles: ["accounts", "principal", "admin"] },
   rooms: { label: "Labs & rooms", group: "campus", roles: ["admin"] },
   settings: { label: "School profile", breadcrumb: "School profile", group: "admin", roles: ["admin"] },
   users: { label: "Users & access", breadcrumb: "Users & access", group: "admin", roles: ["admin"] },
@@ -141,7 +144,13 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
   const isPrincipal = user.roles.includes("principal");
   const isManager = isAdmin || isPrincipal;
   const isTeacher = user.roles.includes("teacher");
-  const allowed = Object.entries(pages).filter(([, page]) => page.roles.some((role) => user.roles.includes(role)));
+  const access = useQuery({
+    queryKey: ["finance-access", token],
+    queryFn: ({ signal }) => fetchFinanceAccess(token, signal),
+    enabled: isManager,
+  });
+  const allowed = Object.entries(pages).filter(([id, page]) => page.roles.some((role) => user.roles.includes(role))
+    || (id === "finance/collect" && isManager && access.data?.permissions.includes("collect")));
   const defaultPage = isAdmin ? "overview" : isPrincipal ? "staff" : isTeacher ? "teaching" : user.roles.includes("accounts") ? "finance" : user.roles.includes("student") ? "student-overview" : allowed[0]?.[0];
   const routerLocation = useLocation();
   const routerNavigate = useNavigate();
@@ -204,7 +213,7 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
     if (
       (group.id === "people" && isManager) ||
       (group.id === "academics" && (isManager || isTeacher || user.roles.includes("student"))) ||
-      (group.id === "finance" && (user.roles.includes("accounts") || isManager))
+      (group.id === "finance" && !isManager)
     ) {
       return groupPages.map(([id, config]) => ({
         id,
@@ -338,7 +347,14 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
       onRetry={() => { setSchoolError(""); setSchoolRetry((value) => value + 1); }} onNavigate={navigate} />;
   } else if (page === "finance" || page.startsWith("finance/")) {
     const financeSection = page === "finance" ? "dashboard" : page.slice("finance/".length);
-    content = <FeesPage token={token} roles={user.roles} section={financeSection} onNavigate={navigate} />;
+    const financeTabs = allowed.filter(([, config]) => config.group === "finance")
+      .map(([id, config]) => ({ id, label: config.breadcrumb }));
+    content = <div className="space-y-4">
+      {isManager && <ModuleNavigation label="Finance" items={financeTabs} current={page}
+        onSelect={(id) => navigate({ page: id })} />}
+      <FeesPage key={session?.id} workspaceSessionId={session?.id} token={token}
+        section={financeSection} onNavigate={navigate} />
+    </div>;
   } else if (page === "admin-admissions") {
     content = <AdmissionsPage roles={user.roles} limits={user.limits} token={token} onEnrolled={isManager?admin.retry:undefined} isAdmin={isPrincipal} onNavigate={navigate}
       onOpenStudent={allowed.some(([id]) => id === "students") ? (student) => navigate({ page: "students", student }) : undefined} />;
