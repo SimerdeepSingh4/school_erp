@@ -347,7 +347,10 @@ export function AttendanceReportsPage({ token, data, session }) {
             {Object.entries(selectedStudent.days)
               .sort(([left], [right]) => left.localeCompare(right))
               .map(([day, status]) => (
-                <p key={day} className="rounded-lg border border-border px-3 py-2">
+                <p
+                  key={day}
+                  className={`rounded-lg border px-3 py-2 ${status === "P" ? "border-success/30 bg-success-surface text-success" : "border-destructive/30 bg-error-surface text-destructive"}`}
+                >
                   <span className="font-semibold">{day}</span> · {status === "P" ? "Present" : "Absent"}
                 </p>
               ))}

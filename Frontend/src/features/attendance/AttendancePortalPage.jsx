@@ -5,6 +5,13 @@ import { StudentAttendance } from "./StudentAttendance.jsx";
 import { Button } from "@/components/ui/button.jsx";
 import { DataState, Panel, WorkspaceTable } from "@/components/ui/workspace.jsx";
 
+const statusStyle = {
+  present: "bg-success-surface text-success",
+  absent: "bg-error-surface text-destructive",
+  late: "bg-warning-surface text-warning",
+  excused: "bg-info-surface text-info",
+};
+
 export function AttendancePortalPage({ token, role }) {
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
   const [period, setPeriod] = useState("month");
@@ -82,7 +89,7 @@ export function AttendancePortalPage({ token, role }) {
       </div>
       {loading ? <DataState kind="loading">Loading attendance…</DataState> : error ? <DataState kind="error" onRetry={() => setAttempt((value) => value + 1)}>{error}</DataState> : records.length === 0 ? <DataState>{emptyMessage}</DataState> :
         <div className="overflow-x-auto"><WorkspaceTable><thead><tr><th>Date</th>{role === "parent" && <th>Student</th>}<th>Class</th><th>Section</th><th>Status</th></tr></thead><tbody>
-          {records.map((record, index) => <tr key={`${record.studentId}-${record.date}-${index}`}><td>{record.date}</td>{role === "parent" && <td>{record.displayName}</td>}<td>{record.class}</td><td>{record.section}</td><td className="capitalize">{record.status}</td></tr>)}
+          {records.map((record, index) => <tr key={`${record.studentId}-${record.date}-${index}`}><td>{record.date}</td>{role === "parent" && <td>{record.displayName}</td>}<td>{record.class}</td><td>{record.section}</td><td><span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold capitalize ${statusStyle[record.status] ?? "bg-muted text-muted-foreground"}`}>{record.status}</span></td></tr>)}
         </tbody></WorkspaceTable></div>}
     </Panel>
   </div>;

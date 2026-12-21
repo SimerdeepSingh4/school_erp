@@ -149,7 +149,7 @@ export function StudentOverview({ token, user, dashboard, onRefresh, onNavigate 
               <span>{total ? present + " present · " + absent + " absent" : "No marked days yet"}</span>
             </div>
             <div className="my-2 flex gap-1" aria-hidden="true">{[...marks].reverse().map((day, index) =>
-              <span key={index} className={`h-2 flex-1 rounded-sm ${day.mark === "present" ? "bg-lime" : day.mark === "absent" ? "bg-white/50" : "border border-white/50"}`} />)}</div>
+              <span key={index} className={`h-2 flex-1 rounded-sm ${day.mark === "present" ? "bg-lime" : day.mark === "absent" ? "bg-destructive" : "border border-white/50"}`} />)}</div>
             {marks.length > 0 && <p className="text-xs">Last {marks.length} records · {marks.length - total} unmarked</p>}
           </div>}
       </section>

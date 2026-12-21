@@ -3,6 +3,7 @@ import { CheckSquare } from "lucide-react";
 import {
   correctAdminAttendance,
   fetchAdminRegister,
+  fetchMonthlyStudentReport,
   grantTeacherPermission,
   listTeacherPermissions,
   revokeTeacherPermission,
@@ -37,9 +38,10 @@ const columns = [
 export function AdminAttendancePage({ token, data, session }) {
   const today = getSchoolToday();
   const [sessionId, setSessionId] = useState(session?.id ?? data.sessions[0]?.id ?? "");
-  const [classId, setClassId] = useState(data.classes[0]?.id ?? "");
+  const [classId, setClassId] = useState("");
   const [sectionId, setSectionId] = useState("");
   const [date, setDate] = useState(today);
+  const [historyMonth, setHistoryMonth] = useState(today.slice(0, 7));
   const [presentMap, setPresentMap] = useState({});
   const [registerState, setRegisterState] = useState({
     key: "",
@@ -55,6 +57,8 @@ export function AdminAttendancePage({ token, data, session }) {
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
+  const [historyRows, setHistoryRows] = useState([]);
+  const [historyState, setHistoryState] = useState({ key: "", loading: false, error: "" });
 
   const sectionOptions = useMemo(
     () =>
@@ -69,13 +73,17 @@ export function AdminAttendancePage({ token, data, session }) {
     (section) => section.id === sectionId,
   )
     ? sectionId
-    : (sectionOptions[0]?.id ?? "");
+    : (classId ? (sectionOptions[0]?.id ?? "") : "");
   const requestKey =
     activeSectionId && sessionId && date
       ? `${sessionId}:${activeSectionId}:${date}:${reloadKey}`
       : "";
   const loading =
     Boolean(requestKey) && registerState.key !== requestKey;
+  const historyKey = activeSectionId && sessionId
+    ? `${sessionId}:${activeSectionId}:${historyMonth}:${reloadKey}`
+    : "";
+  const historyLoading = Boolean(historyKey) && historyState.key !== historyKey;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -110,7 +118,10 @@ export function AdminAttendancePage({ token, data, session }) {
         setPresentMap(nextMap);
         setRegisterState({
           key: requestKey,
-          students: result.students ?? [],
+          students: (result.students ?? []).map((student) => ({
+            ...student,
+            displayName: student.displayName || student.fullName || student.name || "",
+          })),
           register: result.register ?? null,
           records: result.records ?? [],
           corrections: result.corrections ?? [],
@@ -131,6 +142,31 @@ export function AdminAttendancePage({ token, data, session }) {
       });
     return () => controller.abort();
   }, [activeSectionId, date, reloadKey, requestKey, sessionId, token]);
+
+  useEffect(() => {
+    if (!activeSectionId || !sessionId || !historyMonth) return;
+    const controller = new AbortController();
+    fetchMonthlyStudentReport(token, {
+      academicSessionId: sessionId,
+      sectionId: activeSectionId,
+      month: historyMonth,
+      signal: controller.signal,
+    })
+      .then(({ students = [] }) => {
+        if (controller.signal.aborted) return;
+        setHistoryRows(students.map((student) => ({
+          ...student,
+          displayName: student.displayName || student.fullName || student.name || "",
+        })));
+        setHistoryState({ key: historyKey, loading: false, error: "" });
+      })
+      .catch((failure) => {
+        if (controller.signal.aborted) return;
+        setHistoryRows([]);
+        setHistoryState({ key: historyKey, loading: false, error: failure.message || "Unable to load student attendance history." });
+      });
+    return () => controller.abort();
+  }, [activeSectionId, historyKey, historyMonth, sessionId, token]);
 
   const selectedSection = sectionOptions.find(
     (section) => section.id === activeSectionId,
@@ -268,6 +304,7 @@ export function AdminAttendancePage({ token, data, session }) {
                 setSectionId("");
               }}
             >
+              <option value="">All classes</option>
               {data.classes.map((item) => (
                 <option key={item.id} value={item.id}>
                   {item.name}
@@ -281,6 +318,7 @@ export function AdminAttendancePage({ token, data, session }) {
               value={activeSectionId}
               onChange={(event) => setSectionId(event.target.value)}
             >
+              {!classId && <option value="">Choose a class first</option>}
               {sectionOptions.map((item) => (
                 <option key={item.id} value={item.id}>
                   {item.name}
@@ -334,6 +372,8 @@ export function AdminAttendancePage({ token, data, session }) {
           <DataState kind="error" onRetry={() => setReloadKey((value) => value + 1)}>
             {registerState.error}
           </DataState>
+        ) : !activeSectionId ? (
+          <DataState>Select a class and section to load its attendance register.</DataState>
         ) : !registerState.students.length ? (
           <DataState>No eligible students found for this section and date.</DataState>
         ) : (
@@ -393,6 +433,49 @@ export function AdminAttendancePage({ token, data, session }) {
           </>
         )}
       </Panel>
+
+      {activeSectionId && (
+        <Panel title="Student attendance by date" description="Present is green and absent is red. Unmarked dates have no recorded attendance.">
+          <div className="flex flex-wrap items-end gap-3 border-b border-border p-4">
+            <label className="grid gap-1.5 text-sm font-semibold">
+              Month
+              <input
+                type="month"
+                value={historyMonth}
+                max={today.slice(0, 7)}
+                onChange={(event) => setHistoryMonth(event.target.value || today.slice(0, 7))}
+                className="h-11 rounded-lg border border-input bg-card px-3 text-base font-normal"
+              />
+            </label>
+          </div>
+          {historyLoading || historyState.loading ? (
+            <DataState kind="loading">Loading student attendance history…</DataState>
+          ) : historyState.error ? (
+            <DataState kind="error">{historyState.error}</DataState>
+          ) : !historyRows.length ? (
+            <DataState>No students found for this section and month.</DataState>
+          ) : (
+            <div className="space-y-3 p-4">
+              {historyRows.map((student) => (
+                <section key={student.studentId} className="rounded-lg border border-border p-3">
+                  <h3 className="mb-2 font-semibold">
+                    {student.displayName || student.fullName || registerState.students.find((item) => item.studentId === student.studentId)?.displayName || `Student ${student.admissionNumber || student.studentId}`}
+                  </h3>
+                  <div className="grid grid-cols-7 gap-1.5 sm:grid-cols-10 lg:grid-cols-15">
+                    {Object.entries(student.days ?? {}).sort(([left], [right]) => left.localeCompare(right)).map(([day, status]) => (
+                      <div key={day} title={`${day}: ${status === "P" ? "Present" : "Absent"}`} className={`grid min-h-12 place-items-center rounded-md border px-1 text-center text-xs font-semibold ${status === "P" ? "border-success/30 bg-success-surface text-success" : "border-destructive/30 bg-error-surface text-destructive"}`}>
+                        <span>{day}</span>
+                        <span>{status}</span>
+                      </div>
+                    ))}
+                    {!Object.keys(student.days ?? {}).length && <p className="col-span-full text-sm text-muted-foreground">No attendance recorded this month.</p>}
+                  </div>
+                </section>
+              ))}
+            </div>
+          )}
+        </Panel>
+      )}
 
       <Panel title="Teacher editing permission">
         <div className="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
