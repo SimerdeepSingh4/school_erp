@@ -76,7 +76,7 @@ export function createMongoApp({ verifyToken, provisionAuthUser, onResetTokenIss
   app.use("/api/v1/admissions", createMongoAdmissionsRouter({ requireAuth }));
   app.use("/api/v1/students", createMongoStudentsRouter({ requireAuth }));
   app.use("/api/v1/teacher", createMongoTeacherRouter({ requireAuth }));
-  app.use("/api/v1/leaves", createMongoLeaveRouter({ requireAuth }));
+  app.use("/api/v1/leaves", createMongoLeaveRouter({ requireAuth, identityAuth  }));
   app.use("/api/v1/operations", createMongoOperationsRouter({ requireAuth }));
   app.use("/api/v1/attendance", createMongoAttendanceRouter({ requireAuth, identityAuth }));
   app.use("/api/v1/student", createMongoStudentDashboardRouter({ identityAuth }));
