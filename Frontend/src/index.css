@@ -114,6 +114,18 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+@keyframes teacher-announcement-marquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+
+.teacher-announcement-marquee {
+  display: inline-flex;
+  min-width: max-content;
+  animation: teacher-announcement-marquee 34s linear infinite;
+}
+
 @media print { body:has([data-print]) * { visibility: hidden; } body:has([data-print]) [data-print], body:has([data-print]) [data-print] * { visibility: visible; } [data-print] { position: absolute; inset: 1cm auto auto 1cm; } }
 .management :is(input:not([type=checkbox]), select, textarea), .management + section details input:not([type=checkbox]) {
   display: block;

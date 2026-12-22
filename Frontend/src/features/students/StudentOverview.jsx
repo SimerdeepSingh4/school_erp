@@ -6,6 +6,7 @@ import { fetchStudentTimetable } from "@/api/timetable.api.js";
 import { fetchStudentPublications } from "@/api/academics.api.js";
 import { Button } from "@/components/ui/button.jsx";
 import { DataState, Panel, StatusPill } from "@/components/ui/workspace.jsx";
+import { AnnouncementMarquee } from "@/features/operations/AnnouncementMarquee.jsx";
 
 const schoolDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" });
 const schoolTime = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit" });
@@ -122,6 +123,7 @@ export function StudentOverview({ token, user, dashboard, onRefresh, onNavigate 
     onClick={() => onNavigate({ page })}>{label}<ArrowUpRight size={15} aria-hidden="true" /></Button>;
 
   return <div className="mx-auto max-w-7xl space-y-4 text-sm [overflow-wrap:anywhere]">
+    <AnnouncementMarquee token={token} onNavigate={onNavigate} />
     <header className="flex flex-wrap items-center justify-between gap-3">
       <div>
         <p className="mb-1 flex items-center gap-2 font-semibold text-primary"><CalendarDays size={16} aria-hidden="true" />
