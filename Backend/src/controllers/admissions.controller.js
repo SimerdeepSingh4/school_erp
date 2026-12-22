@@ -409,6 +409,48 @@ export async function getApplication(req, res) {
   res.json({ ...app, application: app });
 }
 
+export async function getApplicationReview(req, res) {
+  const applicationId = assertNonEmpty(String(req.params.applicationId ?? ""), "applicationId");
+  const schoolId = req.actor.schoolId;
+  const application = await AdmissionApplication.findOne({ id: applicationId, schoolId }).lean();
+  if (!application) {
+    throw new AppError(404, "APPLICATION_NOT_FOUND", "Admission application not found.");
+  }
+
+  const [matches, events] = await Promise.all([
+    AdmissionApplication.find({
+      schoolId,
+      id: { $ne: applicationId },
+      studentName: application.studentName,
+      dateOfBirth: application.dateOfBirth,
+    })
+      .select("applicationReference studentName dateOfBirth status submittedAt")
+      .sort({ submittedAt: -1, id: -1 })
+      .lean(),
+    AuditEvent.find({ schoolId, targetType: "admission_application", targetId: applicationId })
+      .sort({ createdAt: 1, id: 1 })
+      .lean(),
+  ]);
+
+  res.json({
+    matches: matches.map((match) => ({
+      kind: "Same name and birth date",
+      reference: match.applicationReference,
+      status: match.status,
+      submittedAt: match.submittedAt,
+    })),
+    history: events.map((event) => ({
+      created_at: event.createdAt,
+      actor: event.actorUserId || "Public applicant",
+      metadata: {
+        previous: event.metadata?.previous ?? "",
+        status: event.metadata?.status ?? event.action,
+        reason: event.metadata?.reason ?? "",
+      },
+    })),
+  });
+}
+
 export async function deleteApplication(req, res) {
   const schoolId = req.actor.schoolId;
   const applicationId = assertNonEmpty(String(req.params.applicationId ?? ""), "applicationId");

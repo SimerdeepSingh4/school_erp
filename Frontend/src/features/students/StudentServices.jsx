@@ -415,6 +415,7 @@ export function StudentsPage({ token, onChanged, roles = [], limits = [], initia
   const [term, setTerm] = useState(initialStudent?.admissionNumber || "");
   const [linkedId, setLinkedId] = useState(initialStudent?.id);
   const [id, setId] = useState("");
+  const [statusTab, setStatusTab] = useState("all");
   const [revision, setRevision] = useState(0);
   const listQuery = linkedId ? "studentId=" + encodeURIComponent(linkedId) : "q=" + encodeURIComponent(term);
   const list = useRecords("/api/v1/students?" + listQuery, token, revision);
@@ -423,9 +424,17 @@ export function StudentsPage({ token, onChanged, roles = [], limits = [], initia
     setTerm(value);
   }
   const options = useRecords("/api/v1/admissions/options", token);
-  const rows = list.data?.students || [];
+  const allRows = list.data?.students || [];
+  const activeCount = allRows.filter((record) => record.status === "active").length;
+  const withdrawnCount = allRows.filter((record) => record.status === "withdrawn" || record.status === "transferred").length;
+  const alumniCount = allRows.filter((record) => record.status === "graduated" || record.status === "alumni").length;
+  const rows = allRows.filter((record) => {
+    if (statusTab === "active") return record.status === "active";
+    if (statusTab === "withdrawn") return record.status === "withdrawn" || record.status === "transferred";
+    if (statusTab === "alumni") return record.status === "graduated" || record.status === "alumni";
+    return true;
+  });
   const student = rows.find((s) => s.studentId === id) || rows[0];
-  const activeCount = rows.filter((record) => record.status === "active").length;
   const canImportPreview = roles.includes("principal") && !limits.includes("students.import_preview");
   return (
     <main className="management space-y-5">
@@ -474,7 +483,33 @@ export function StudentsPage({ token, onChanged, roles = [], limits = [], initia
           title="Student roster"
           description={list.data ? `Showing ${rows.length} matching student${rows.length === 1 ? "" : "s"}` : "Loading student records"}
         >
-          <div className="border-b border-border p-3">
+          <div className="space-y-3 border-b border-border p-3">
+            <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Student archive status">
+              {[
+                { id: "all", label: `All (${allRows.length})` },
+                { id: "active", label: `Active (${activeCount})` },
+                { id: "withdrawn", label: `Withdrawn / TC (${withdrawnCount})` },
+                { id: "alumni", label: `Alumni (${alumniCount})` },
+              ].map((tabItem) => (
+                <button
+                  key={tabItem.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={statusTab === tabItem.id}
+                  onClick={() => {
+                    setStatusTab(tabItem.id);
+                    setId("");
+                  }}
+                  className={`rounded-md border px-2.5 py-1 text-xs font-semibold transition-colors ${
+                    statusTab === tabItem.id
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : "border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground"
+                  }`}
+                >
+                  {tabItem.label}
+                </button>
+              ))}
+            </div>
             <label className="workspace-search min-w-44" htmlFor="student-directory-search">
               <Search size={16} aria-hidden="true" className="shrink-0 text-muted-foreground" />
               <input
@@ -517,7 +552,7 @@ export function StudentsPage({ token, onChanged, roles = [], limits = [], initia
                   </td>
                   <td className="text-xs">{record.session}</td>
                   <td className="whitespace-nowrap text-xs font-semibold">{record.class} {record.section}</td>
-                  <td><StatusPill tone={record.status === "active" ? "success" : "muted"}>{record.status === "active" ? "Active" : "Inactive"}</StatusPill></td>
+                  <td><StatusPill tone={record.status === "active" ? "success" : record.status === "graduated" || record.status === "alumni" ? "info" : "warning"}>{record.status === "active" ? "Active" : record.status === "graduated" || record.status === "alumni" ? "Alumni" : record.status === "transferred" ? "Transferred" : "Withdrawn / TC"}</StatusPill></td>
                 </tr>
               );
             })}

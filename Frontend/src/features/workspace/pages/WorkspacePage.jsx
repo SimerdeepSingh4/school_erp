@@ -30,7 +30,15 @@ const ExamsPage = lazy(() => import("@/features/assessment/ExamsPage.jsx"));
 import { TimetablePage } from "@/features/timetable/TimetablePage.jsx";
 import { TeacherClassesPage } from "@/features/school-setup/TeacherClassesPage.jsx";
 import { AdminOverview } from "./AdminOverview.jsx";
+import { PrincipalOverview } from "./PrincipalOverview.jsx";
 import { SchoolSettings } from "./SchoolSettings.jsx";
+import { AdminExportsPanel } from "./AdminExportsPanel.jsx";
+import { AdminCommunicationsPanel } from "./AdminCommunicationsPanel.jsx";
+import { AdminSecurityPanel } from "./AdminSecurityPanel.jsx";
+import { AdminRoleMatrixPanel } from "./AdminRoleMatrixPanel.jsx";
+import { AnnouncementsPage } from "@/features/operations/AnnouncementsPage.jsx";
+import { SubstitutionsPage } from "@/features/operations/SubstitutionsPage.jsx";
+import { ConductPtmPage } from "@/features/operations/ConductPtmPage.jsx";
 import { StaffDirectory } from "./StaffDirectory.jsx";
 
 const SchoolSetupPage = lazy(async () => ({ default: (await import("@/features/school-setup/SchoolSetupPage.jsx")).SchoolSetupPage }));
@@ -38,6 +46,7 @@ const SchoolSetupPage = lazy(async () => ({ default: (await import("@/features/s
 const pages = {
   "student-overview": { label: "Overview", group: "student-overview", roles: ["student"] },
   overview: { label: "School overview", breadcrumb: "Overview", group: "overview", roles: ["admin"] },
+  "principal-overview": { label: "Overview", breadcrumb: "Overview", group: "overview", roles: ["principal"] },
   operations: { label: "School operations", breadcrumb: "Operations", group: "overview", roles: ["admin"] },
   staff: { label: "Staff directory", group: "people", roles: ["admin", "principal"] },
   "admin-admissions": { label: "Admissions", group: "people", roles: ["principal", "admissions", "registrar"] },
@@ -61,6 +70,9 @@ const pages = {
   results: { label: "Results & marks", group: "academics", roles: ["principal", "teacher", "student"] },
   timetable: { label: "My timetable", group: "academics", roles: ["teacher", "student"] },
   "admin-timetable": { label: "Timetable & lessons", group: "academics", roles: ["principal"] },
+  substitutions: { label: "Substitutions", group: "academics", roles: ["principal"] },
+  announcements: { label: "Announcements", group: "academics", roles: ["principal", "admin", "teacher", "parent", "student"] },
+  conduct: { label: "Discipline & PTM", group: "academics", roles: ["principal", "teacher"] },
   "portal-attendance": { label: "Attendance", group: "academics", roles: ["parent", "student"] },
   finance: { label: "Finance overview", breadcrumb: "Overview", group: "finance", roles: ["accounts", "principal", "admin"] },
   "finance/collect": { label: "Collect fees & receipts", breadcrumb: "Collect fees", group: "finance", roles: ["accounts"] },
@@ -75,6 +87,10 @@ const pages = {
   settings: { label: "School profile", breadcrumb: "School profile", group: "admin", roles: ["admin"] },
   users: { label: "Users & access", breadcrumb: "Users & access", group: "admin", roles: ["admin"] },
   audit: { label: "Audit history", breadcrumb: "Audit history", group: "admin", roles: ["admin"] },
+  exports: { label: "Data exports & backup", breadcrumb: "Data exports", group: "admin", roles: ["admin"] },
+  communications: { label: "Communication settings", breadcrumb: "Communications", group: "admin", roles: ["admin"] },
+  security: { label: "Security & sessions", breadcrumb: "Security & sessions", group: "admin", roles: ["admin"] },
+  "role-matrix": { label: "Role permissions", breadcrumb: "Role permissions", group: "admin", roles: ["admin"] },
 };
 
 const sections = [
@@ -155,7 +171,7 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
   });
   const allowed = Object.entries(pages).filter(([id, page]) => page.roles.some((role) => user.roles.includes(role))
     || (id === "finance/collect" && isManager && access.data?.permissions.includes("collect")));
-  const defaultPage = isAdmin ? "overview" : isPrincipal ? "staff" : isTeacher ? "teaching" : user.roles.includes("accounts") ? "finance" : user.roles.includes("student") ? "student-overview" : allowed[0]?.[0];
+  const defaultPage = isAdmin ? "overview" : isPrincipal ? "principal-overview" : isTeacher ? "teaching" : user.roles.includes("accounts") ? "finance" : user.roles.includes("student") ? "student-overview" : allowed[0]?.[0];
   const routerLocation = useLocation();
   const routerNavigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -276,6 +292,8 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
 
   if (page === "student-overview") {
     content = <StudentOverview token={token} user={user} onNavigate={navigate} />;
+  } else if (page === "principal-overview") {
+    content = <PrincipalOverview token={token} schoolName={schoolName} user={user} onNavigate={navigate} />;
   } else if (page === "overview" || page === "operations") {
     content = admin.data ? <AdminOverview token={token} data={admin.data} schoolName={schoolName} session={session} operations={page === "operations"} onNavigate={navigate} /> : adminLoading;
   } else if (page === "setup" || page === "rooms" || page === "subjects") {
@@ -354,9 +372,27 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
     content = <AttendanceAccountLinksPage token={token} />;
   } else if (page === "leaves") {
     content = isPrincipal ? <LeaveRequestsPage token={token} isPrincipal /> : <TeacherLeavePage token={token} />;
+  } else if (page === "announcements") {
+    content = <AnnouncementsPage token={token} canPublish={isManager} />;
+  } else if (page === "substitutions") {
+    content = <SubstitutionsPage token={token} session={session} staff={admin.data?.staff ?? []} />;
+  } else if (page === "conduct") {
+    content = <ConductPtmPage token={token} isPrincipal={isPrincipal} />;
   } else if (page === "settings" || page === "users" || page === "audit") {
     content = <SchoolSettings token={token} currentUserId={user.id} school={school} error={schoolError} tab={page} onSave={setSchool}
       onRetry={() => { setSchoolError(""); setSchoolRetry((value) => value + 1); }} onNavigate={navigate} />;
+  } else if (page === "exports" || page === "communications" || page === "security" || page === "role-matrix") {
+    const adminControlTabs = allowed.filter(([, config]) => config.group === "admin")
+      .map(([id, config]) => ({ id, label: config.breadcrumb }));
+    content = (
+      <div className="space-y-4">
+        <ModuleNavigation label="Admin controls" items={adminControlTabs} current={page} onSelect={(id) => navigate({ page: id })} />
+        {page === "exports" && <AdminExportsPanel token={token} />}
+        {page === "communications" && <AdminCommunicationsPanel token={token} />}
+        {page === "security" && <AdminSecurityPanel token={token} />}
+        {page === "role-matrix" && <AdminRoleMatrixPanel token={token} />}
+      </div>
+    );
   } else if (page === "finance" || page.startsWith("finance/")) {
     const financeSection = page === "finance" ? "dashboard" : page.slice("finance/".length);
     const financeTabs = allowed.filter(([, config]) => config.group === "finance")

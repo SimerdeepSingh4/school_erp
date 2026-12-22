@@ -1,5 +1,5 @@
 export function cleanName(name) {
-  return name.trim().replace(/\s+/g, " ");
+  return String(name ?? "").trim().replace(/\s+/g, " ");
 }
 
 export function splitNames(text) {

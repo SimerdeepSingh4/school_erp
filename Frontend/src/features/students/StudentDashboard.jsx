@@ -14,6 +14,7 @@ import {
   LayoutDashboard,
   Library,
   Printer,
+  UserCircle2,
 } from "lucide-react";
 import { apiRequest } from "@/api/client.js";
 import {
@@ -31,6 +32,9 @@ import { AttendancePortalPage } from "@/features/attendance/AttendancePortalPage
 import ExamsPage from "@/features/assessment/ExamsPage.jsx";
 import { TimetablePage } from "@/features/timetable/TimetablePage.jsx";
 import { StudentApplyLeavePage } from "@/features/leaves/StudentApplyLeavePage.jsx";
+import { StudentProfileTab } from "./StudentProfileTab.jsx";
+import { StudentCalendarTab } from "./StudentCalendarTab.jsx";
+import { StudentNotificationsTab } from "./StudentNotificationsTab.jsx";
 import { AppShell } from "@/components/layout/AppShell.jsx";
 import { Button } from "@/components/ui/button.jsx";
 import { DataState, Panel, StatusPill, WorkspaceTable } from "@/components/ui/workspace.jsx";
@@ -49,6 +53,9 @@ const STUDENT_TABS = [
   { id: "exams", label: "Exams", icon: CalendarDays },
   { id: "results", label: "Results & report card", icon: GraduationCap },
   { id: "library", label: "Library & certificates", icon: Library },
+  { id: "calendar", label: "School calendar", icon: CalendarDays },
+  { id: "notifications", label: "Notifications", icon: Bell },
+  { id: "profile", label: "Profile & security", icon: UserCircle2 },
 ];
 
 function setPrintTitle(nextTitle) {
@@ -646,6 +653,9 @@ export default function StudentDashboard({ user, token, initialSchool, onSignOut
         {activeTab === "exams" && <ExamsPage token={token} role="student" />}
         {activeTab === "results" && <StudentResultsTab token={token} student={data?.student} attendanceSummary={attendanceSummary} />}
         {activeTab === "library" && <StudentLibraryTab token={token} />}
+        {activeTab === "calendar" && <StudentCalendarTab token={token} />}
+        {activeTab === "notifications" && <StudentNotificationsTab token={token} onNavigate={handleNavigate} />}
+        {activeTab === "profile" && <StudentProfileTab token={token} />}
 
         {activeTab === "dashboard" && (
           error ? <DataState kind="error" onRetry={reload}>{error}</DataState> :

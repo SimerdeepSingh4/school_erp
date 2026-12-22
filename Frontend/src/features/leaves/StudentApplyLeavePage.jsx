@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Download, Paperclip, X } from "lucide-react";
-import { downloadStudentLeaveAttachment, fetchStudentLeaves, submitStudentLeave } from "@/api/leaves.api.js";
+import { cancelStudentLeave, downloadStudentLeaveAttachment, fetchStudentLeaves, submitStudentLeave } from "@/api/leaves.api.js";
 import { Button } from "@/components/ui/button.jsx";
 import { DataState, Panel, StatusPill, WorkspaceTable } from "@/components/ui/workspace.jsx";
 
@@ -37,6 +37,7 @@ function countDays(startDate, endDate) {
 const statusTone = (status) => {
   if (status === "approved") return "success";
   if (status === "rejected") return "error";
+  if (status === "cancelled") return "muted";
   return "warning";
 };
 
@@ -51,9 +52,11 @@ export function StudentApplyLeavePage({ token }) {
 
   const [startDate, setStartDate] = useState(todayIso());
   const [endDate, setEndDate] = useState(todayIso());
+  const [leaveType, setLeaveType] = useState("personal");
   const [reason, setReason] = useState("");
   const [file, setFile] = useState(null);
   const [downloadingId, setDownloadingId] = useState("");
+  const [cancellingId, setCancellingId] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const fileInputRef = useRef(null);
 
@@ -84,12 +87,20 @@ export function StudentApplyLeavePage({ token }) {
       setError("Please select both a start date and an end date.");
       return;
     }
+    if (startDate < todayIso()) {
+      setError("Start date cannot be in the past.");
+      return;
+    }
     if (endDate < startDate) {
       setError("End date cannot be before start date.");
       return;
     }
-    if (!reason.trim()) {
-      setError("Please enter a reason for your leave.");
+    if (!reason.trim() || reason.trim().length < 5) {
+      setError("Please enter a reason (at least 5 characters).");
+      return;
+    }
+    if (leaveType === "medical" && countDays(startDate, endDate) >= 3 && !file) {
+      setError("A medical certificate is required for medical leave of 3 or more days.");
       return;
     }
 
@@ -107,6 +118,7 @@ export function StudentApplyLeavePage({ token }) {
       const res = await submitStudentLeave(token, {
         startDate,
         endDate,
+        leaveType,
         reason: reason.trim(),
         ...(attachment ? { attachment } : {}),
       });
@@ -162,6 +174,21 @@ export function StudentApplyLeavePage({ token }) {
     }
   }
 
+  async function handleCancel(leaveId) {
+    setCancellingId(leaveId);
+    setError("");
+    setNotice("");
+    try {
+      const res = await cancelStudentLeave(token, leaveId);
+      setLeaves((prev) => prev.map((l) => (l.id === leaveId ? res.leave : l)));
+      setNotice("Leave request cancelled.");
+    } catch (err) {
+      setError(err.message || "Could not cancel leave request.");
+    } finally {
+      setCancellingId("");
+    }
+  }
+
   const days = countDays(startDate, endDate);
 
   return (
@@ -170,12 +197,26 @@ export function StudentApplyLeavePage({ token }) {
         title="Apply for leave"
         description="Submit your leave dates and reason. It will be sent to your class teachers and principal."
       >
-        <form onSubmit={handleSubmit} className="grid gap-4 p-4 sm:grid-cols-2">
+        <form onSubmit={handleSubmit} className="grid gap-4 p-4 sm:grid-cols-3">
+          <label className="grid gap-1 text-sm font-semibold">
+            Leave type
+            <select
+              value={leaveType}
+              onChange={(event) => setLeaveType(event.target.value)}
+              className="h-11 rounded-md border border-input bg-background px-3 font-normal"
+            >
+              <option value="personal">Personal</option>
+              <option value="medical">Sick / Medical</option>
+              <option value="family">Family</option>
+              <option value="other">Other</option>
+            </select>
+          </label>
           <label className="grid gap-1 text-sm font-semibold">
             From date
             <input
               type="date"
               required
+              min={todayIso()}
               value={startDate}
               onChange={(event) => {
                 const value = event.target.value;
@@ -196,11 +237,12 @@ export function StudentApplyLeavePage({ token }) {
               className="h-11 rounded-md border border-input bg-background px-3 font-normal"
             />
           </label>
-          <label className="grid gap-1 text-sm font-semibold sm:col-span-2">
+          <label className="grid gap-1 text-sm font-semibold sm:col-span-3">
             Reason
             <textarea
               required
               rows={3}
+              minLength={5}
               maxLength={1000}
               value={reason}
               onChange={(event) => setReason(event.target.value)}
@@ -208,9 +250,9 @@ export function StudentApplyLeavePage({ token }) {
               className="rounded-md border border-input bg-background px-3 py-2 font-normal"
             />
           </label>
-          <div className="grid gap-1 text-sm sm:col-span-2">
+          <div className="grid gap-1 text-sm sm:col-span-3">
             <label htmlFor="leave-document" className="font-semibold">
-              Supporting document (optional)
+              Supporting document {leaveType === "medical" && days >= 3 ? "(required for 3+ day medical leave)" : "(optional)"}
             </label>
             <input
               id="leave-document"
@@ -245,16 +287,16 @@ export function StudentApplyLeavePage({ token }) {
             )}
           </div>
           {error && (
-            <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive sm:col-span-2">
+            <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive sm:col-span-3">
               {error}
             </p>
           )}
           {notice && (
-            <p role="status" className="rounded-md bg-success-surface p-3 text-sm text-success sm:col-span-2">
+            <p role="status" className="rounded-md bg-success-surface p-3 text-sm text-success sm:col-span-3">
               {notice}
             </p>
           )}
-          <div className="flex flex-wrap items-center justify-between gap-3 sm:col-span-2">
+          <div className="flex flex-wrap items-center justify-between gap-3 sm:col-span-3">
             <span className="text-sm text-muted-foreground">
               {days > 0 ? `${days} day${days === 1 ? "" : "s"} requested` : "Select valid dates"}
             </span>
@@ -316,14 +358,24 @@ export function StudentApplyLeavePage({ token }) {
                   </StatusPill>
                 </td>
                 <td className="text-xs text-muted-foreground">
-                  {leave.reviewedByName ? (
+                  {leave.status === "pending" ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={cancellingId === leave.id}
+                      onClick={() => handleCancel(leave.id)}
+                    >
+                      {cancellingId === leave.id ? "Cancelling…" : "Cancel"}
+                    </Button>
+                  ) : leave.reviewedByName ? (
                     <>
                       <span className="font-semibold text-foreground">{leave.reviewedByName}</span>
                       {leave.reviewedByRole ? ` (${leave.reviewedByRole})` : ""}
                       {leave.decisionNote && <span className="block">{leave.decisionNote}</span>}
                     </>
                   ) : (
-                    "Pending review"
+                    leave.status === "cancelled" ? "Cancelled by you" : "Pending review"
                   )}
                 </td>
               </tr>

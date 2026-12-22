@@ -12,6 +12,13 @@ export function submitStudentLeave(token, payload) {
   });
 }
 
+export function cancelStudentLeave(token, leaveId) {
+  return apiRequest(`/api/v1/student/leaves/${encodeURIComponent(leaveId)}`, {
+    method: "DELETE",
+    token,
+  });
+}
+
 export function fetchLeaveRequests(token, { status, sessionId, classId, sectionId } = {}, signal) {
   const params = new URLSearchParams();
   if (status) params.set("status", status);

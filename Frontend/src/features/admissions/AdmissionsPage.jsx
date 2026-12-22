@@ -1,8 +1,11 @@
 import { ActionForm } from "@/features/students/StudentServices.jsx";
 import { write } from "@/features/students/records.js";
 import { IntakeTools, ReviewRecord } from "./IntakeTools.jsx";
+import { DocumentChecklist } from "./DocumentChecklist.jsx";
+import { InquiriesPanel } from "./InquiriesPanel.jsx";
+import { SeatAvailabilityPanel } from "./SeatAvailabilityPanel.jsx";
 import { useEffect, useRef, useState } from "react";
-import { CheckCircle2, ExternalLink, Search, UserCheck, UsersRound } from "lucide-react";
+import { CheckCircle2, ExternalLink, MessageSquare, Search, UserCheck, UsersRound } from "lucide-react";
 import {
   approveAdmissionApplication,
   deleteAdmissionApplication,
@@ -262,6 +265,12 @@ function ApplicantDetails({
         canIssueCode={canIssueCode}
         token={token}
         application={application}
+      />
+      <DocumentChecklist
+        key={`docs-${application.id}`}
+        token={token}
+        applicationId={application.id}
+        canReview={canDecide}
       />
       {canDecide && !isEnrolled && application.status !== "withdrawn" && (
         <section aria-labelledby="review-decision-heading" className="space-y-2 border-t border-border pt-3">
@@ -540,6 +549,7 @@ export function AdmissionsPage({ token, onEnrolled, isAdmin = false, roles = [],
   const [intake, setIntake] = useState("");
   const [missing, setMissing] = useState(false);
   const [statusFilter, setStatusFilter] = useState("all");
+  const [crmTab, setCrmTab] = useState("applications");
   const [busyAction, setBusyAction] = useState("");
   const [feedback, setFeedback] = useState(null);
   const [rejectTarget, setRejectTarget] = useState(null);
@@ -732,6 +742,47 @@ export function AdmissionsPage({ token, onEnrolled, isAdmin = false, roles = [],
         />
       )}
 
+      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Admissions workspace sections">
+        {[
+          { id: "applications", label: "Applications", icon: UserCheck },
+          { id: "inquiries", label: "Inquiries CRM", icon: MessageSquare },
+          { id: "seats", label: "Seats & waitlist", icon: UsersRound },
+        ].map(({ id: tabId, label, icon: Icon }) => {
+          const active = crmTab === tabId;
+          return (
+            <button
+              key={tabId}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setCrmTab(tabId)}
+              className={cn(
+                "inline-flex min-h-10 items-center gap-1.5 rounded-lg border px-3.5 text-sm font-semibold transition-colors",
+                active
+                  ? "border-primary bg-primary text-primary-foreground"
+                  : "border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground",
+              )}
+            >
+              <Icon size={15} aria-hidden="true" />
+              {label}
+            </button>
+          );
+        })}
+      </div>
+
+      {crmTab === "inquiries" && (
+        <InquiriesPanel
+          token={token}
+          canManage={officer}
+          isPrincipal={roles.includes("principal")}
+          options={options}
+        />
+      )}
+
+      {crmTab === "seats" && <SeatAvailabilityPanel token={token} />}
+
+      {crmTab === "applications" && (
+      <>
       {(canIntake || isAdmin) && (
         <IntakeTools
           canIntake={canIntake}
@@ -912,6 +963,8 @@ export function AdmissionsPage({ token, onEnrolled, isAdmin = false, roles = [],
           )}
         </Panel>
       </WorkspaceColumns>
+      </>
+      )}
 
       {rejectTarget && (
         <ModalDialog

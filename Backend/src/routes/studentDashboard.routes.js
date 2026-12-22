@@ -3,7 +3,8 @@ import { listStudentReleasedResults } from "../controllers/assessment.controller
 import { getStudentDashboard, getStudentMe } from "../controllers/attendance.controller.js";
 import { listStudentLessonMaterials } from "../controllers/timetable.controller.js";
 import { createStudentRazorpayOrder, getStudentFeeReceipt, getStudentFeeSummary, updateStudentGatewayOrderStatus, verifyStudentRazorpayPayment } from "../controllers/fees.controller.js";
-import { createStudentLeave, downloadStudentLeaveAttachment, listStudentLeaves } from "../controllers/leave.controller.js";
+import { cancelStudentLeave, createStudentLeave, downloadStudentLeaveAttachment, listStudentLeaves } from "../controllers/leave.controller.js";
+import { changeStudentPassword, getStudentCalendar, getStudentNotifications, getStudentProfile } from "../controllers/studentPortalExtras.controller.js";
 import {
   LibraryCopy,
   LibraryLoan,
@@ -84,7 +85,12 @@ export function createMongoStudentDashboardRouter({ identityAuth }) {
   router.get("/services", getStudentServices);
   router.get("/leaves", listStudentLeaves);
   router.post("/leaves", createStudentLeave);
+  router.delete("/leaves/:leaveId", cancelStudentLeave);
   router.get("/leaves/:leaveId/attachment", downloadStudentLeaveAttachment);
+  router.get("/profile", getStudentProfile);
+  router.post("/profile/password", changeStudentPassword);
+  router.get("/calendar", getStudentCalendar);
+  router.get("/notifications", getStudentNotifications);
 
   return router;
 }
