@@ -1,4 +1,5 @@
 import { attendanceAccounts, changeAttendanceLink } from "../controllers/attendanceAccounts.controller.js";
+import { getPrincipalOverview } from "../controllers/principalOverview.controller.js";
 import { Router } from "express";
 import {
   createSchoolUser,
@@ -10,6 +11,17 @@ import {
   updateSchoolSettings,
   updateUserStatus,
 } from "../controllers/admin.controller.js";
+import {
+  exportDataset,
+  forceRevokeSession,
+  getCommunicationSettings,
+  getExportSummary,
+  getRolePermissions,
+  getSecuritySettings,
+  updateCommunicationSettings,
+  updateRolePermissions,
+  updateSecuritySettings,
+} from "../controllers/adminControls.controller.js";
 import { requireRole } from "../middleware/requireRole.js";
 import { AppError } from "../middleware/requestContext.js";
 
@@ -29,6 +41,7 @@ export function createMongoAdminRouter({ requireAuth, provisionAuthUser } = {}) 
   const router = Router();
   router.use(requireAuth);
 
+  router.get("/principal-overview", requireRole("principal"), getPrincipalOverview);
   router.get("/attendance-account-links", requireRole("principal"), attendanceAccounts);
   router.put(["/attendance-account-links","/attendance-student-account-links"], requireRole("principal"), changeAttendanceLink);
   router.delete("/attendance-student-account-links/:accountId/:studentId", requireRole("principal"), changeAttendanceLink);
@@ -157,6 +170,23 @@ export function createMongoAdminRouter({ requireAuth, provisionAuthUser } = {}) 
       return next(error);
     }
   });
+
+  // Data Export & Backup Center
+  router.get("/exports/summary", getExportSummary);
+  router.get("/exports/:dataset", exportDataset);
+
+  // Notification / Communication Settings
+  router.get("/communications", getCommunicationSettings);
+  router.put("/communications", updateCommunicationSettings);
+
+  // Global Security & Session Controls
+  router.get("/security", getSecuritySettings);
+  router.put("/security", updateSecuritySettings);
+  router.post("/security/sessions/:sessionId/revoke", forceRevokeSession);
+
+  // Custom Role / Permission Matrix
+  router.get("/role-permissions", getRolePermissions);
+  router.put("/role-permissions", updateRolePermissions);
 
   return router;
 }

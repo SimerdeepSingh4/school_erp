@@ -13,11 +13,17 @@ const leaveRequestSchema = new mongoose.Schema(
     sectionId: { type: String, default: null },
     startDate: { type: String, required: true },
     endDate: { type: String, required: true },
+    leaveType: {
+      type: String,
+      required: true,
+      enum: ["medical", "family", "personal", "other"],
+      default: "personal",
+    },
     reason: { type: String, required: true },
     status: {
       type: String,
       required: true,
-      enum: ["pending", "approved", "rejected"],
+      enum: ["pending", "approved", "rejected", "cancelled"],
       default: "pending",
     },
     decisionNote: { type: String, default: "" },

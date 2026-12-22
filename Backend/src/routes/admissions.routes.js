@@ -9,6 +9,7 @@ import {
   deleteApplication,
   enrolApplication,
   getApplication,
+  getApplicationReview,
   listApplications,
   listIntakes,
   listOptions,
@@ -16,6 +17,16 @@ import {
   updateApplicationStatus,
   upsertIntake,
 } from "../controllers/admissions.controller.js";
+import {
+  createInquiry,
+  deleteInquiry,
+  downloadApplicationDocument,
+  getApplicationDocuments,
+  getSeatAvailability,
+  listInquiries,
+  updateApplicationDocument,
+  updateInquiry,
+} from "../controllers/admissionsCrm.controller.js";
 
 export function createMongoAdmissionsRouter({ requireAuth }) {
   const router = Router();
@@ -31,6 +42,20 @@ export function createMongoAdmissionsRouter({ requireAuth }) {
   router.post("/applications/:id/status-access", requireRole("principal", "admissions"), requireAction("admissions.status_code"), issueStatusAccess);
   router.get("/intakes", requireRole("principal", "admissions", "registrar"), listIntakes);
   router.put("/intakes", requireRole("principal"), upsertIntake);
+
+  // Admission Inquiry / Follow-up CRM
+  router.get("/inquiries", requireRole("principal", "admissions", "registrar"), listInquiries);
+  router.post("/inquiries", requireRole("principal", "admissions"), createInquiry);
+  router.patch("/inquiries/:inquiryId", requireRole("principal", "admissions"), updateInquiry);
+  router.delete("/inquiries/:inquiryId", requireRole("principal"), deleteInquiry);
+
+  // Waitlist & Seat Availability
+  router.get("/seat-availability", requireRole("principal", "admissions", "registrar"), getSeatAvailability);
+
+  // Document Verification Checklist
+  router.get("/applications/:applicationId/documents", requireRole("principal", "admissions", "registrar"), getApplicationDocuments);
+  router.put("/applications/:applicationId/documents", requireRole("principal", "admissions", "registrar"), updateApplicationDocument);
+  router.get("/applications/:applicationId/documents/:docId/download", requireRole("principal", "admissions", "registrar"), downloadApplicationDocument);
   router.post(
     "/walk-in",
     requireRole("principal", "admissions"),
@@ -42,6 +67,12 @@ export function createMongoAdmissionsRouter({ requireAuth }) {
     requireRole("principal", "admissions", "registrar"),
     requireAction("admissions.review"),
     listApplications,
+  );
+  router.get(
+    "/applications/:applicationId/review",
+    requireRole("principal", "admissions", "registrar"),
+    requireAction("admissions.review"),
+    getApplicationReview,
   );
   router.get(
     "/applications/:applicationId",

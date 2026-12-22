@@ -63,7 +63,9 @@ export function schoolGradeKey(name) {
 }
 
 export function compareSchoolClasses(left, right) {
-  const leftOrder = gradeOrder.get(schoolGradeKey(left.name)) ?? grades.length;
-  const rightOrder = gradeOrder.get(schoolGradeKey(right.name)) ?? grades.length;
-  return leftOrder - rightOrder || left.name.localeCompare(right.name, undefined, { numeric: true });
+  const leftName = left?.name ?? "";
+  const rightName = right?.name ?? "";
+  const leftOrder = gradeOrder.get(schoolGradeKey(leftName)) ?? grades.length;
+  const rightOrder = gradeOrder.get(schoolGradeKey(rightName)) ?? grades.length;
+  return leftOrder - rightOrder || leftName.localeCompare(rightName, undefined, { numeric: true });
 }

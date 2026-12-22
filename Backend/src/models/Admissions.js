@@ -91,6 +91,32 @@ const admissionApplicationSchema = new mongoose.Schema(
     testCompletedAt: { type: Date, default: null },
     statusTokenHash: { type: String, default: null },
     statusTokenExpires: { type: Date, default: null },
+    documentsChecklist: {
+      type: [
+        new mongoose.Schema(
+          {
+            id: { type: String, required: true },
+            name: { type: String, required: true },
+            required: { type: Boolean, default: true },
+            status: {
+              type: String,
+              enum: ["pending", "submitted", "verified", "rejected"],
+              default: "pending",
+            },
+            fileObjectKey: { type: String, default: null },
+            fileName: { type: String, default: null },
+            contentType: { type: String, default: null },
+            sizeBytes: { type: Number, default: null },
+            note: { type: String, default: "" },
+            verifiedByName: { type: String, default: null },
+            verifiedAt: { type: Date, default: null },
+            updatedAt: { type: Date, default: () => new Date() },
+          },
+          { _id: false },
+        ),
+      ],
+      default: [],
+    },
     submittedAt: { type: Date, required: true, default: () => new Date() },
     updatedAt: { type: Date, required: true, default: () => new Date() },
   },

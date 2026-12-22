@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Building2, History, Shield } from "lucide-react";
+import { Building2, Download, History, Lock, Mail, Shield, SlidersHorizontal } from "lucide-react";
 import { updateSchoolSettings } from "@/api/admin.api.js";
 import { Button } from "@/components/ui/button.jsx";
 import { DataState, Panel } from "@/components/ui/workspace.jsx";
@@ -13,6 +13,10 @@ const adminTabs = [
   { id: "settings", label: "School profile", icon: Building2 },
   { id: "users", label: "Users & access", icon: Shield },
   { id: "audit", label: "Audit history", icon: History },
+  { id: "exports", label: "Data exports", icon: Download },
+  { id: "communications", label: "Communications", icon: Mail },
+  { id: "security", label: "Security & sessions", icon: Lock },
+  { id: "role-matrix", label: "Role permissions", icon: SlidersHorizontal },
 ];
 
 function formatDate(value) {

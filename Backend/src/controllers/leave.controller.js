@@ -14,6 +14,22 @@ import {
 import { resolveCurrentStudentForSubject } from "./attendance.controller.js";
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const LEAVE_TYPES = new Set(["medical", "family", "personal", "other"]);
+
+function todayIsoIST() {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+}
+
+function countLeaveDays(startDate, endDate) {
+  const start = new Date(`${startDate}T00:00:00Z`);
+  const end = new Date(`${endDate}T00:00:00Z`);
+  return Math.floor((end - start) / 86_400_000) + 1;
+}
 const ALLOWED_ATTACHMENT_TYPES = new Set([
   "application/pdf",
   "image/jpeg",
@@ -102,6 +118,7 @@ function serializeLeave(doc, maps = {}) {
     sectionName: section?.name ?? null,
     startDate: doc.startDate,
     endDate: doc.endDate,
+    leaveType: doc.leaveType || "personal",
     reason: doc.reason,
     status: doc.status,
     decisionNote: doc.decisionNote || "",
@@ -216,11 +233,17 @@ export async function createStudentLeave(req, res) {
       { field: "endDate", message: "End date must be on or after start date." },
     ]);
   }
+  if (startDate < todayIsoIST()) {
+    throw new AppError(400, "VALIDATION_ERROR", "Start date cannot be in the past.", [
+      { field: "startDate", message: "Select today or a future date." },
+    ]);
+  }
 
+  const leaveType = LEAVE_TYPES.has(req.body?.leaveType) ? req.body.leaveType : "personal";
   const reason = typeof req.body?.reason === "string" ? req.body.reason.trim() : "";
-  if (!reason) {
-    throw new AppError(400, "VALIDATION_ERROR", "Please provide a reason for your leave.", [
-      { field: "reason", message: "Reason is required." },
+  if (!reason || reason.length < 5) {
+    throw new AppError(400, "VALIDATION_ERROR", "Please provide a clear reason (at least 5 characters).", [
+      { field: "reason", message: "Enter at least 5 characters." },
     ]);
   }
   if (reason.length > 1000) {
@@ -229,9 +252,33 @@ export async function createStudentLeave(req, res) {
     ]);
   }
 
+  const overlapping = await LeaveRequest.findOne({
+    schoolId: resolved.access.schoolId,
+    studentId: resolved.student.id,
+    status: { $in: ["pending", "approved"] },
+    startDate: { $lte: endDate },
+    endDate: { $gte: startDate },
+  }).lean();
+  if (overlapping) {
+    throw new AppError(
+      409,
+      "LEAVE_OVERLAP",
+      `You already have a ${overlapping.status} leave from ${overlapping.startDate} to ${overlapping.endDate}.`,
+    );
+  }
+
   const now = new Date();
   const id = await nextId("leave_requests");
   const parsedAttachment = parseAttachmentPayload(req.body?.attachment);
+  const days = countLeaveDays(startDate, endDate);
+  if (leaveType === "medical" && days >= 3 && !parsedAttachment) {
+    throw new AppError(
+      400,
+      "VALIDATION_ERROR",
+      "A medical certificate is required for medical leave of 3 or more days.",
+      [{ field: "attachment", message: "Upload a medical certificate (PDF/JPG/PNG/WebP)." }],
+    );
+  }
   let attachmentObjectKey = null;
 
   if (parsedAttachment) {
@@ -251,6 +298,7 @@ export async function createStudentLeave(req, res) {
       sectionId: resolved.placement.sectionId,
       startDate,
       endDate,
+      leaveType,
       reason,
       status: "pending",
       decisionNote: "",
@@ -457,4 +505,42 @@ export async function downloadLeaveAttachment(req, res) {
   }
 
   await sendLeaveAttachment(res, leave);
+}
+
+export async function cancelStudentLeave(req, res) {
+  const resolved = await resolveCurrentStudentForSubject(req.identity.subject);
+  if (!resolved) {
+    throw new AppError(
+      403,
+      "STUDENT_ACCESS_REQUIRED",
+      "An activated student account with a current placement is required.",
+    );
+  }
+  const leaveId = String(req.params.leaveId ?? "").trim();
+  const existing = await LeaveRequest.findOne({
+    schoolId: resolved.access.schoolId,
+    studentId: resolved.student.id,
+    id: leaveId,
+  }).lean();
+  if (!existing) {
+    throw new AppError(404, "NOT_FOUND", "Leave request not found.");
+  }
+  if (existing.status !== "pending") {
+    throw new AppError(409, "INVALID_STATUS", "Only pending leave requests can be cancelled.");
+  }
+
+  const updated = await LeaveRequest.findOneAndUpdate(
+    { schoolId: resolved.access.schoolId, studentId: resolved.student.id, id: leaveId, status: "pending" },
+    { $set: { status: "cancelled", updatedAt: new Date() } },
+    { returnDocument: "after" },
+  ).lean();
+
+  res.status(200).json({
+    leave: serializeLeave(updated, {
+      students: new Map([[resolved.student.id, resolved.student]]),
+      classes: new Map([[resolved.cls?.id, resolved.cls]]),
+      sections: new Map([[resolved.section?.id, resolved.section]]),
+      sessions: new Map([[resolved.session?.id, resolved.session]]),
+    }),
+  });
 }
