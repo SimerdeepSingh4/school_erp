@@ -1,18 +1,96 @@
+
 import { Router } from "express";
 import { requireRole } from "../middleware/requireRole.js";
-import { downloadLeaveAttachment, listTeacherLeaveInbox, listLeaveRequests, listTeacherLeaveRequests, createTeacherLeaveRequest, reviewLeaveRequest } from "../controllers/leave.controller.js";
 
-export function createMongoLeaveRouter({ requireAuth }) {
+import {
+  downloadLeaveAttachment,
+  downloadStudentLeaveAttachment,
+  listTeacherLeaveInbox,
+  listLeaveRequests,
+  listTeacherLeaveRequests,
+  listStudentLeaves,
+  createTeacherLeaveRequest,
+  createStudentLeave,
+  reviewLeaveRequest,
+  cancelStudentLeave,
+} from "../controllers/leave.controller.js";
+
+export function createMongoLeaveRouter({ requireAuth, identityAuth }) {
   const router = Router();
-  router.use(requireAuth);
-  router.use(requireRole("teacher", "principal"));
 
-  router.get("/", listLeaveRequests);
-  router.get("/mine", requireRole("teacher"), listTeacherLeaveRequests);
-  router.post("/mine", requireRole("teacher"), createTeacherLeaveRequest);
-  router.get("/teacher-inbox", requireRole("principal"), listTeacherLeaveInbox);
-  router.patch("/:leaveId", reviewLeaveRequest);
-  router.get("/:leaveId/attachment", downloadLeaveAttachment);
+  // Every leave route first requires a valid authenticated actor.
+  router.use(requireAuth);
+
+  // Teacher: own leave applications and history.
+  router.get(
+    "/mine",
+    requireRole("teacher"),
+    listTeacherLeaveRequests
+  );
+
+  router.post(
+    "/mine",
+    requireRole("teacher"),
+    createTeacherLeaveRequest
+  );
+
+  // Principal: teacher leave inbox.
+  router.get(
+    "/teacher-inbox",
+    requireRole("principal"),
+    listTeacherLeaveInbox
+  );
+
+  // Teacher / Principal: student leave inbox and review.
+  router.get(
+    "/",
+    requireRole("teacher", "principal"),
+    listLeaveRequests
+  );
+
+  router.patch(
+    "/:leaveId",
+    requireRole("teacher", "principal"),
+    reviewLeaveRequest
+  );
+
+  router.get(
+    "/:leaveId/attachment",
+    requireRole("teacher", "principal"),
+    downloadLeaveAttachment
+  );
+
+  // Student routes need both:
+  // requireAuth -> req.actor (role and school authorization)
+  // identityAuth -> req.identity.subject (student auth identity)
+
+  router.get(
+    "/student/mine",
+    identityAuth,
+    requireRole("student"),
+    listStudentLeaves
+  );
+
+  router.post(
+    "/student/mine",
+    identityAuth,
+    requireRole("student"),
+    createStudentLeave
+  );
+
+  router.patch(
+    "/student/:leaveId/cancel",
+    identityAuth,
+    requireRole("student"),
+    cancelStudentLeave
+  );
+
+  router.get(
+    "/student/:leaveId/attachment",
+    identityAuth,
+    requireRole("student"),
+    downloadStudentLeaveAttachment
+  );
 
   return router;
 }
