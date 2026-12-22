@@ -1,11 +1,12 @@
 import { ExamPreset } from "../../models/ExamPreset.js";
-import { AcademicSession, AppUser, RoleGrant, ExamResult, ExamResultSubject, Room, School, SchoolClass, Section,
+import { AcademicSession, AppUser, RoleGrant, ExamResult, ExamResultSubject, Room, School, SchoolCalendarEvent, SchoolClass, Section,
   StaffIdentity, Student, StudentEnrolment, StudentPlacement, Subject, TeacherAssignment } from "../../models/index.js";
 import { AppError } from "../../middleware/requestContext.js";
 import { nextId, nextIds, withMongoTransaction } from "../../config/db.js";
 import { resolveCurrentStudentForSubject } from "../../controllers/attendance.controller.js";
 import { checkConflicts, ensure, nameOf, schemeOf, settingsOf } from "./rules.js";
 import { buildSeatingPlan } from "./seating.js";
+import { expandHolidayDates } from "./calendarSync.js";
 
 const unique = values => [...new Set(values)];
 const conflict = () => new AppError(409, "EXAM_CHANGED", "This record changed. Reload it before saving.");
@@ -85,10 +86,18 @@ export async function examPlan(input, schoolId, session) {
 export async function manageExams(req, res) {
   const schoolId = req.actor.schoolId;
   const sessionId = nameOf(req.query.sessionId);
-  const exams = await ExamResult.find({ schoolId, sessionId }).select("+sheet +publishedSheet").sort({ createdAt: -1 }).lean();
-  const tasks = await ExamResultSubject.find({ schoolId, sessionId }).lean();
-  const school = await School.findOne({ id: schoolId }, "name").lean();
-  res.json({ school: school?.name, exams: exams.map(exam => ({ ...exam, tasks: tasks.filter(t => t.resultId === exam.id) })) });
+  const [exams, tasks, school, holidayEvents] = await Promise.all([
+    ExamResult.find({ schoolId, sessionId }).select("+sheet +publishedSheet").sort({ createdAt: -1 }).lean(),
+    ExamResultSubject.find({ schoolId, sessionId }).lean(),
+    School.findOne({ id: schoolId }, "name").lean(),
+    SchoolCalendarEvent.find({ schoolId, sessionId, kind: "holiday" }).lean(),
+  ]);
+  const schoolHolidays = expandHolidayDates(holidayEvents);
+  res.json({
+    school: school?.name,
+    schoolHolidays,
+    exams: exams.map(exam => ({ ...exam, tasks: tasks.filter(t => t.resultId === exam.id) })),
+  });
 }
 
 const clock = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -253,6 +262,15 @@ export async function saveSheet(req, res) {
       return { date, taskId: task.id, sectionId: task.sectionId, subjectId: task.subjectId, start, end, roomId, invigilatorId };
     });
     ensure(!publish || (tasks.length && scheduled.size === tasks.length), "Schedule all papers before publishing.");
+    if (publish) {
+      const holidayEvents = await SchoolCalendarEvent.find({ schoolId, sessionId: exam.sessionId, kind: "holiday" }).session(session).lean();
+      const holidayMap = new Map(expandHolidayDates(holidayEvents).map((h) => [h.date, h.title]));
+      for (const item of sheet) {
+        if (item.kind) continue;
+        const holidayTitle = holidayMap.get(item.date);
+        ensure(!holidayTitle, `Cannot publish an exam on school holiday "${holidayTitle}" (${item.date}).`);
+      }
+    }
     for (const [model, field] of [[Section, "sectionId"], [Room, "roomId"], [StaffIdentity, "invigilatorId"]]) {
       const ids = unique(sheet.map(s => s[field]).filter(Boolean));
       if (!ids.length) continue;

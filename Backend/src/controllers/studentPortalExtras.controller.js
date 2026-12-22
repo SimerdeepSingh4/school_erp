@@ -15,6 +15,7 @@ import {
 } from "../models/index.js";
 import { resolveCurrentStudentForSubject } from "./attendance.controller.js";
 import { assertValidPassword } from "./auth.controller.js";
+import { deriveExamRangeEvents } from "../modules/exams/calendarSync.js";
 
 export async function getStudentProfile(req, res) {
   const resolved = await resolveCurrentStudentForSubject(req.identity.subject);
@@ -124,25 +125,40 @@ export async function getStudentCalendar(req, res) {
   }
 
   const { access, placement } = resolved;
-  const events = await SchoolCalendarEvent.find({
-    schoolId: access.schoolId,
-    sessionId: placement.sessionId,
-    visibleToStudents: true,
-    $or: [{ sectionId: null }, { sectionId: placement.sectionId }],
-  })
-    .sort({ eventDate: 1, startsAt: 1 })
-    .lean();
+  const [storedEvents, publishedExams] = await Promise.all([
+    SchoolCalendarEvent.find({
+      schoolId: access.schoolId,
+      sessionId: placement.sessionId,
+      visibleToStudents: true,
+      $or: [{ sectionId: null }, { sectionId: placement.sectionId }],
+    })
+      .sort({ eventDate: 1, startsAt: 1 })
+      .lean(),
+    ExamResult.find({
+      schoolId: access.schoolId,
+      sessionId: placement.sessionId,
+      "publishedSheet.0": { $exists: true },
+    })
+      .select("+publishedSheet")
+      .lean(),
+  ]);
 
-  res.set("Cache-Control", "no-store").json({
-    events: events.map((e) => ({
+  const examEvents = deriveExamRangeEvents(publishedExams, { sectionId: placement.sectionId });
+  const events = [
+    ...storedEvents.map((e) => ({
       id: e.id,
       title: e.title,
       kind: e.kind,
       eventDate: e.eventDate,
+      endDate: e.endDate ?? null,
       startsAt: e.startsAt,
       endsAt: e.endsAt,
+      description: e.description ?? "",
     })),
-  });
+    ...examEvents,
+  ].sort((a, b) => (a.eventDate || "").localeCompare(b.eventDate || "") || (a.startsAt || "").localeCompare(b.startsAt || ""));
+
+  res.set("Cache-Control", "no-store").json({ events });
 }
 
 export async function getStudentNotifications(req, res) {

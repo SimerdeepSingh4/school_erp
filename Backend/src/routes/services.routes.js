@@ -13,14 +13,17 @@ import {
   createLibraryCopy,
   getManagementDashboard,
   getPolicy,
+  importGoogleHolidays,
   issueCertificate,
   issueLibraryLoan,
   listCalendarEvents,
+  previewGoogleHolidays,
   sectionReport,
   removeCalendarEvent,
   listLibraryCopies,
   listStudentCertificates,
   returnLibraryLoan,
+  updateCalendarEvent,
   updatePolicy,
 } from "../controllers/services.controller.js";
 
@@ -54,9 +57,16 @@ export function createMongoServicesRouter({ requireAuth }) {
   );
 
   router.get("/reports", requireRole("admin", "principal"), sectionReport);
-  router.delete("/calendar/:id", requireRole("admin"), removeCalendarEvent);
-  router.get("/calendar", requireRole("admin", "principal", "teacher"), listCalendarEvents);
-  router.post("/calendar", requireRole("admin"), createCalendarEvent);
+  router.get(
+    "/calendar",
+    requireRole("principal", "admin", "teacher", "accounts", "registrar", "admissions", "librarian", "parent", "student"),
+    listCalendarEvents,
+  );
+  router.get("/calendar/holidays/preview", requireRole("principal", "admin"), previewGoogleHolidays);
+  router.post("/calendar/holidays/import", requireRole("principal", "admin"), importGoogleHolidays);
+  router.post("/calendar", requireRole("principal", "admin"), createCalendarEvent);
+  router.patch("/calendar/:id", requireRole("principal", "admin"), updateCalendarEvent);
+  router.delete("/calendar/:id", requireRole("principal", "admin"), removeCalendarEvent);
 
   router.get("/dashboard", requireRole("admin", "principal"), getManagementDashboard);
 

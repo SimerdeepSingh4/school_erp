@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { CalendarDays, ClipboardList, LayoutTemplate, Plus, Printer } from "lucide-react";
+import { CalendarClock, CalendarDays, ClipboardList, LayoutTemplate, MapPin, Plus, Printer, ShieldCheck } from "lucide-react";
 import { generateSchemeExams, getExams, getPresets, getSheets, getStaffSheets } from "@/api/exams.api.js";
 import { toggleAdminResultWindow } from "@/api/assessment.api.js";
 import { Button } from "@/components/ui/button.jsx";
@@ -179,40 +179,475 @@ function AllClassSheets({ token, session, embedded = false }) {
   );
 }
 
+function istTodayIso() {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+}
+
+function daysUntilLabel(dateStr, todayIso) {
+  if (!dateStr) return "";
+  const a = Date.parse(`${dateStr}T00:00:00Z`);
+  const b = Date.parse(`${todayIso}T00:00:00Z`);
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return "";
+  const diff = Math.round((a - b) / 86400000);
+  if (diff === 0) return "Today";
+  if (diff === 1) return "Tomorrow";
+  if (diff > 1) return `In ${diff} days`;
+  return "Completed";
+}
+
+function formatDayHeading(dateStr) {
+  if (!dateStr) return "Date unset";
+  const d = new Date(`${dateStr}T00:00:00Z`);
+  if (Number.isNaN(d.getTime())) return dateStr;
+  return d.toLocaleDateString("en-GB", {
+    timeZone: "UTC",
+    weekday: "long",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+function isLeaveRow(r) {
+  return r.subject === "Holiday" || r.subject === "Preparation leave";
+}
+
+function deduplicateExamRows(rows) {
+  const leaveSeen = new Set();
+  const out = [];
+  for (const r of rows) {
+    if (isLeaveRow(r)) {
+      const key = `${r.date}::${r.subject}`;
+      if (leaveSeen.has(key)) continue;
+      leaveSeen.add(key);
+      out.push({ ...r, section: "All classes" });
+    } else {
+      out.push(r);
+    }
+  }
+  return out;
+}
+
+function mergeRowsByPaper(rows) {
+  const map = new Map();
+  for (const r of rows) {
+    if (isLeaveRow(r)) {
+      const key = `leave::${r.date}::${r.subject}`;
+      if (!map.has(key)) map.set(key, { ...r, sections: ["All classes"] });
+      continue;
+    }
+    const key = `${r.date}::${r.start || ""}::${r.end || ""}::${r.subject}::${r.room || ""}::${r.duty ? "1" : "0"}`;
+    if (!map.has(key)) {
+      map.set(key, { ...r, sections: r.section ? [r.section] : [] });
+    } else {
+      const entry = map.get(key);
+      if (r.section && !entry.sections.includes(r.section)) entry.sections.push(r.section);
+    }
+  }
+  return Array.from(map.values()).sort(
+    (a, b) =>
+      (a.date + (a.start || "")).localeCompare(b.date + (b.start || "")) ||
+      (b.duty ? 1 : 0) - (a.duty ? 1 : 0) ||
+      (a.subject || "").localeCompare(b.subject || ""),
+  );
+}
+
+function GroupedPaperRow({ row, showDate = false }) {
+  const leave = isLeaveRow(row);
+  const d = row.date ? new Date(`${row.date}T00:00:00Z`) : null;
+  const valid = d && !Number.isNaN(d.getTime());
+  const dayShort = valid ? d.toLocaleDateString("en-GB", { timeZone: "UTC", weekday: "short" }) : "";
+  const dayNum = valid ? d.toLocaleDateString("en-GB", { timeZone: "UTC", day: "2-digit" }) : "";
+  const monthShort = valid ? d.toLocaleDateString("en-GB", { timeZone: "UTC", month: "short" }) : "";
+  const sections = row.sections ?? (row.section ? [row.section] : []);
+
+  return (
+    <li
+      className={`flex flex-wrap items-center gap-3 px-3 py-2.5 sm:flex-nowrap ${
+        row.duty
+          ? "border-l-4 border-l-primary bg-accent/20"
+          : leave
+            ? "bg-muted/25 italic"
+            : ""
+      }`}
+    >
+      {showDate ? (
+        <div className="flex w-13 shrink-0 flex-col items-center justify-center rounded-lg border border-border bg-card py-1 text-center leading-tight">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{dayShort}</span>
+          <span className="text-base font-bold tabular-nums">{dayNum || "—"}</span>
+          <span className="text-[10px] font-semibold uppercase text-muted-foreground">{monthShort}</span>
+        </div>
+      ) : (
+        <div className="w-24 shrink-0 text-xs font-bold tabular-nums text-primary">
+          {leave ? "All day" : row.start && row.end ? `${row.start}–${row.end}` : "—"}
+        </div>
+      )}
+
+      <div className="min-w-0 flex-1 space-y-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <strong className="text-sm font-bold">{row.subject}</strong>
+          {row.duty && <StatusPill tone="success">Invigilation duty</StatusPill>}
+          {leave && <StatusPill tone="muted">{row.subject === "Holiday" ? "School closed" : "Prep leave"}</StatusPill>}
+          {showDate && row.start && !leave && (
+            <span className="text-xs font-semibold tabular-nums text-primary">{row.start}–{row.end}</span>
+          )}
+        </div>
+        {!leave && sections.length > 0 && (
+          <div className="flex flex-wrap gap-1">
+            {[...sections].sort().map((sec) => (
+              <span key={sec} className="rounded bg-muted px-2 py-0.5 text-[11px] font-medium text-foreground">
+                {sec}
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {!leave && (
+        <div className="shrink-0 text-right text-xs">
+          {row.room ? (
+            <span className="inline-block rounded-md border border-border bg-card px-2 py-1 font-semibold">
+              {row.room}
+            </span>
+          ) : (
+            <span className="text-muted-foreground">Room TBA</span>
+          )}
+        </div>
+      )}
+    </li>
+  );
+}
+
+function GroupedPaperList({ rows, groupBy, todayIso }) {
+  if (groupBy === "class") {
+    const classMap = new Map();
+    for (const r of rows) {
+      const label = isLeaveRow(r) ? "Holidays & preparation leaves" : (r.section || "General");
+      if (!classMap.has(label)) classMap.set(label, []);
+      classMap.get(label).push(r);
+    }
+    const entries = Array.from(classMap.entries()).sort(([a], [b]) => {
+      if (a === "Holidays & preparation leaves") return 1;
+      if (b === "Holidays & preparation leaves") return -1;
+      return a.localeCompare(b, undefined, { numeric: true });
+    });
+    return (
+      <div className="space-y-3 p-4">
+        {entries.map(([label, items]) => (
+          <section key={label} className="overflow-hidden rounded-lg border border-border">
+            <header className="flex flex-wrap items-center justify-between gap-2 border-b bg-muted/50 px-3 py-2">
+              <h3 className="text-sm font-bold">{label}</h3>
+              <span className="text-xs font-medium text-muted-foreground">
+                {items.length} {items.length === 1 ? "entry" : "entries"}
+              </span>
+            </header>
+            <ol className="divide-y divide-border">
+              {[...items]
+                .sort((a, b) => (a.date + (a.start || "")).localeCompare(b.date + (b.start || "")))
+                .map((row, i) => (
+                  <GroupedPaperRow key={i} row={row} showDate />
+                ))}
+            </ol>
+          </section>
+        ))}
+      </div>
+    );
+  }
+
+  if (groupBy === "type") {
+    const duties = mergeRowsByPaper(rows.filter((r) => r.duty && !isLeaveRow(r)));
+    const papers = mergeRowsByPaper(rows.filter((r) => !r.duty && !isLeaveRow(r)));
+    const leaves = mergeRowsByPaper(rows.filter(isLeaveRow));
+    const groups = [
+      { id: "duty", title: "Invigilation duties", tone: "success", items: duties },
+      { id: "papers", title: "My class papers", tone: "muted", items: papers },
+      { id: "leaves", title: "Holidays & preparation leaves", tone: "muted", items: leaves },
+    ].filter((g) => g.items.length > 0);
+
+    return (
+      <div className="space-y-3 p-4">
+        {groups.map((g) => (
+          <section key={g.id} className="overflow-hidden rounded-lg border border-border">
+            <header className="flex flex-wrap items-center justify-between gap-2 border-b bg-muted/50 px-3 py-2">
+              <h3 className="text-sm font-bold">{g.title}</h3>
+              <StatusPill tone={g.tone}>{g.items.length}</StatusPill>
+            </header>
+            <ol className="divide-y divide-border">
+              {g.items.map((row, i) => (
+                <GroupedPaperRow key={i} row={row} showDate />
+              ))}
+            </ol>
+          </section>
+        ))}
+      </div>
+    );
+  }
+
+  // Default: Group by Date (merging identical papers across sections)
+  const dateMap = new Map();
+  for (const r of rows) {
+    const key = r.date || "unset";
+    if (!dateMap.has(key)) dateMap.set(key, []);
+    dateMap.get(key).push(r);
+  }
+  const dateEntries = Array.from(dateMap.entries()).sort(([a], [b]) => a.localeCompare(b));
+
+  return (
+    <div className="space-y-3 p-4">
+      {dateEntries.map(([dateStr, items]) => {
+        const merged = mergeRowsByPaper(items);
+        const countdown = daysUntilLabel(dateStr, todayIso);
+        const isHolidayOnly = merged.every(isLeaveRow);
+        return (
+          <section key={dateStr} className="overflow-hidden rounded-lg border border-border">
+            <header className="flex flex-wrap items-center justify-between gap-2 border-b bg-muted/50 px-3 py-2">
+              <h3 className="text-sm font-bold">{formatDayHeading(dateStr)}</h3>
+              <div className="flex items-center gap-2">
+                {!isHolidayOnly && countdown && (
+                  <StatusPill tone={countdown === "Today" || countdown === "Tomorrow" ? "success" : "muted"}>
+                    {countdown}
+                  </StatusPill>
+                )}
+                <span className="text-xs font-medium text-muted-foreground">
+                  {merged.length} {merged.length === 1 ? "item" : "items"}
+                </span>
+              </div>
+            </header>
+            <ol className="divide-y divide-border">
+              {merged.map((row, i) => (
+                <GroupedPaperRow key={i} row={row} showDate={false} />
+              ))}
+            </ol>
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
 function Published({ token, role, session }) {
   const [view, setView] = useState("mine");
+  const [filter, setFilter] = useState("all"); // "all" | "duty" | "classes" | "leave"
+  const [groupBy, setGroupBy] = useState("date"); // "date" | "class" | "type"
   const isTeacher = role === "teacher";
-  const query = useQuery({ queryKey: ["sheets", token, role, session?.id], gcTime: 0,
+  const todayIso = istTodayIso();
+  const query = useQuery({
+    queryKey: ["sheets", token, role, session?.id],
+    gcTime: 0,
     enabled: !isTeacher || view === "mine",
-    queryFn: ({ signal }) => getSheets(token, role, session?.id, signal) });
-  return <div className="space-y-4">
-    <PageHeader title="Exam date sheets" context={query.data?.school} actions={(!isTeacher || view === "mine") && query.data?.exams.length > 0 &&
-      <Button variant="outline" onClick={() => window.print()}><Printer /> Print / Save PDF</Button>} />
-    {isTeacher && (
-      <nav aria-label="Date sheet views" className="flex flex-wrap gap-2 border-b pb-3">
-        <Button variant={view === "mine" ? "default" : "ghost"} aria-current={view === "mine" ? "page" : undefined} onClick={() => setView("mine")}>
-          My schedule &amp; duties
-        </Button>
-        <Button variant={view === "all" ? "default" : "ghost"} aria-current={view === "all" ? "page" : undefined} onClick={() => setView("all")}>
-          All classes (PDF)
-        </Button>
-      </nav>
-    )}
-    {isTeacher && view === "all" ? (
-      <AllClassSheets token={token} session={session} embedded />
-    ) : query.isError ? <DataState kind="error" onRetry={query.refetch}>Could not load exams.</DataState> :
-      query.isPending ? <DataState kind="loading">Loading exams…</DataState> :
-        !query.data.exams.length ? <DataState>No date sheets published yet.</DataState> :
-          <div className="exam-print space-y-4">{query.data.exams.map(exam => <Panel key={exam.id} title={exam.name} description={query.data.school}>
-            {exam.mySeat && (
-              <div className="mx-4 mt-3 rounded-lg border border-primary/30 bg-accent/40 px-3 py-2 text-sm">
-                <strong>Your exam seat:</strong> {exam.mySeat.roomName} ({exam.mySeat.roomCode}) · Bench {exam.mySeat.benchLabel} · Seat #{exam.mySeat.seatNumber}
+    queryFn: ({ signal }) => getSheets(token, role, session?.id, signal),
+  });
+
+  const exams = query.data?.exams ?? [];
+  const allRows = exams.flatMap((e) => deduplicateExamRows(e.rows ?? []));
+  const totalPapers = allRows.filter((r) => !isLeaveRow(r)).length;
+  const totalDuties = allRows.filter((r) => r.duty && !isLeaveRow(r)).length;
+  const totalLeaves = allRows.filter(isLeaveRow).length;
+  const upcomingDates = allRows
+    .filter((r) => !isLeaveRow(r) && r.date >= todayIso)
+    .map((r) => r.date)
+    .sort();
+  const nextDate = upcomingDates[0] || "";
+  const nextDateFormatted = nextDate
+    ? new Date(`${nextDate}T00:00:00Z`).toLocaleDateString("en-GB", { timeZone: "UTC", day: "numeric", month: "short" })
+    : "—";
+
+  const filterRow = (r) => {
+    if (filter === "duty") return Boolean(r.duty) && !isLeaveRow(r);
+    if (filter === "classes") return !r.duty && !isLeaveRow(r);
+    if (filter === "leave") return isLeaveRow(r);
+    return true;
+  };
+
+  function handlePrintMine() {
+    const prev = globalThis.document.title;
+    globalThis.document.title = isTeacher ? "Exam_Schedule_And_Duties" : "My_Exam_Date_Sheet";
+    window.print();
+    setTimeout(() => {
+      globalThis.document.title = prev;
+    }, 500);
+  }
+
+  return (
+    <div className="space-y-4">
+      <PageHeader
+        title="Exam date sheets"
+        context={query.data?.school}
+        actions={
+          (!isTeacher || view === "mine") && exams.length > 0 && (
+            <Button variant="outline" onClick={handlePrintMine}>
+              <Printer size={15} /> Print / Save PDF
+            </Button>
+          )
+        }
+      />
+
+      {isTeacher && (
+        <nav aria-label="Date sheet views" className="flex flex-wrap gap-2 border-b pb-3">
+          <Button
+            variant={view === "mine" ? "default" : "ghost"}
+            aria-current={view === "mine" ? "page" : undefined}
+            onClick={() => setView("mine")}
+          >
+            My schedule &amp; duties
+          </Button>
+          <Button
+            variant={view === "all" ? "default" : "ghost"}
+            aria-current={view === "all" ? "page" : undefined}
+            onClick={() => setView("all")}
+          >
+            All classes (PDF)
+          </Button>
+        </nav>
+      )}
+
+      {isTeacher && view === "all" ? (
+        <AllClassSheets token={token} session={session} embedded />
+      ) : query.isError ? (
+        <DataState kind="error" onRetry={query.refetch}>Could not load exams.</DataState>
+      ) : query.isPending ? (
+        <DataState kind="loading">Loading exams…</DataState>
+      ) : !exams.length ? (
+        <DataState>No date sheets published yet.</DataState>
+      ) : (
+        <>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div className="flex items-center justify-between rounded-xl border border-rail bg-rail p-4 text-rail-foreground">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wide text-lime">
+                  {isTeacher ? "Invigilation duties" : "Scheduled papers"}
+                </p>
+                <strong className="mt-1 block text-3xl font-bold tabular-nums">
+                  {isTeacher ? totalDuties : totalPapers}
+                </strong>
+                <p className="text-xs text-rail-foreground/80">
+                  {exams.length} published {exams.length === 1 ? "exam" : "exams"}
+                </p>
               </div>
-            )}
-            <div className="px-4"><PaperList rows={exam.rows} /></div>
-            {exam.notice && <div className="mx-4 mb-4 rounded-md border border-border bg-muted/20 p-3 text-xs"><p className="font-bold uppercase tracking-wide">Important Notice / Instructions</p><p className="mt-1 whitespace-pre-line">{exam.notice}</p></div>}
-          </Panel>)}</div>}
-  </div>;
+              <ShieldCheck size={22} className="text-lime" aria-hidden="true" />
+            </div>
+
+            <div className="flex items-center justify-between rounded-xl border border-border bg-card p-4">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  {isTeacher ? "Total papers" : "Exam days"}
+                </p>
+                <strong className="mt-1 block text-3xl font-bold tabular-nums">{totalPapers}</strong>
+                <p className="text-xs text-muted-foreground">
+                  {isTeacher ? `${totalPapers - totalDuties} class paper(s) · ${totalDuties} duty` : "Across published schedules"}
+                </p>
+              </div>
+              <CalendarDays size={22} className="text-primary" aria-hidden="true" />
+            </div>
+
+            <div className="flex items-center justify-between rounded-xl border border-border bg-warm p-4">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Next upcoming</p>
+                <strong className="mt-1 block text-2xl font-bold tabular-nums">{nextDateFormatted}</strong>
+                <p className="text-xs font-medium text-primary">
+                  {nextDate ? daysUntilLabel(nextDate, todayIso) : "No upcoming dates"}
+                </p>
+              </div>
+              <CalendarClock size={22} className="text-primary" aria-hidden="true" />
+            </div>
+          </div>
+
+          {isTeacher && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-3">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {[
+                  { id: "all", label: `All (${allRows.length})` },
+                  { id: "duty", label: `Invigilation duties (${totalDuties})` },
+                  { id: "classes", label: `My classes (${totalPapers - totalDuties})` },
+                  { id: "leave", label: `Holidays (${totalLeaves})` },
+                ].map((item) => (
+                  <Button
+                    key={item.id}
+                    type="button"
+                    size="sm"
+                    variant={filter === item.id ? "default" : "outline"}
+                    onClick={() => setFilter(item.id)}
+                  >
+                    {item.label}
+                  </Button>
+                ))}
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-muted-foreground">
+                <span>Group by:</span>
+                {[
+                  { id: "date", label: "Date" },
+                  { id: "class", label: "Class" },
+                  { id: "type", label: "Type" },
+                ].map((g) => (
+                  <Button
+                    key={g.id}
+                    type="button"
+                    size="sm"
+                    variant={groupBy === g.id ? "secondary" : "ghost"}
+                    onClick={() => setGroupBy(g.id)}
+                  >
+                    {g.label}
+                  </Button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="exam-print space-y-4">
+            {exams.map((exam) => {
+              const deduped = deduplicateExamRows(exam.rows ?? []);
+              const rows = isTeacher ? deduped.filter(filterRow) : deduped;
+              const examDutyCount = deduped.filter((r) => r.duty && !isLeaveRow(r)).length;
+              return (
+                <Panel
+                  key={exam.id}
+                  title={exam.name}
+                  description={query.data?.school}
+                  action={
+                    isTeacher && examDutyCount > 0 ? (
+                      <StatusPill tone="success">
+                        {examDutyCount} {examDutyCount === 1 ? "duty" : "duties"}
+                      </StatusPill>
+                    ) : null
+                  }
+                >
+                  {exam.mySeat && (
+                    <div className="mx-4 mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-primary/30 bg-accent/40 px-3 py-2.5 text-sm">
+                      <MapPin size={16} className="shrink-0 text-primary" aria-hidden="true" />
+                      <span>
+                        <strong>Your exam seat:</strong> {exam.mySeat.roomName} ({exam.mySeat.roomCode}) · Bench{" "}
+                        {exam.mySeat.benchLabel} · Seat #{exam.mySeat.seatNumber}
+                      </span>
+                    </div>
+                  )}
+                  {rows.length ? (
+                    isTeacher ? (
+                      <GroupedPaperList rows={rows} groupBy={groupBy} todayIso={todayIso} />
+                    ) : (
+                      <div className="px-4 py-1"><PaperList rows={rows} /></div>
+                    )
+                  ) : (
+                    <DataState>No entries match this filter.</DataState>
+                  )}
+                  {exam.notice && (
+                    <div className="mx-4 mb-4 rounded-lg border border-border bg-muted/25 p-3 text-xs">
+                      <p className="font-bold uppercase tracking-wide">Important Notice / Instructions</p>
+                      <p className="mt-1 whitespace-pre-line">{exam.notice}</p>
+                    </div>
+                  )}
+                </Panel>
+              );
+            })}
+          </div>
+        </>
+      )}
+    </div>
+  );
 }
 
 function PrincipalExams({ token, session, data, school }) {
@@ -251,7 +686,7 @@ function PrincipalExams({ token, session, data, school }) {
     {error && <DataState kind="error">{error}</DataState>}
     {notice && <p role="status" className="rounded-lg bg-success-surface p-3 text-success">{notice}</p>}
     {editor ? editor.kind === "twoTerms" ? <TwoTerms {...common} /> : editor.kind === "scheme" ? <SchemeForm {...common} templates={templates} scheme={editor.scheme} /> :
-      editor.kind === "sheet" ? <DateSheet {...common} exam={editor.exam} back={cancel} /> :
+      editor.kind === "sheet" ? <DateSheet {...common} exam={editor.exam} schoolHolidays={exams.data?.schoolHolidays ?? []} back={cancel} /> :
         editor.kind === "seating" ? <SeatingPlan exam={editor.exam} token={token} back={cancel} /> :
           editor.kind === "print" ? <ExamPrint {...common} school={exams.data?.school || school} exam={editor.exam} cards={editor.cards} back={cancel} /> :
             <ExamForm {...common} /> :

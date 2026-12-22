@@ -38,6 +38,7 @@ import { AdminCommunicationsPanel } from "./AdminCommunicationsPanel.jsx";
 import { AdminSecurityPanel } from "./AdminSecurityPanel.jsx";
 import { AdminRoleMatrixPanel } from "./AdminRoleMatrixPanel.jsx";
 import { AnnouncementsPage } from "@/features/operations/AnnouncementsPage.jsx";
+import { SchoolCalendarPage } from "@/features/operations/SchoolCalendarPage.jsx";
 import { SubstitutionsPage } from "@/features/operations/SubstitutionsPage.jsx";
 import { ConductPtmPage } from "@/features/operations/ConductPtmPage.jsx";
 import { StaffDirectory } from "./StaffDirectory.jsx";
@@ -73,6 +74,7 @@ const pages = {
   timetable: { label: "My timetable", group: "academics", roles: ["teacher", "student"] },
   "admin-timetable": { label: "Timetable & lessons", group: "academics", roles: ["principal"] },
   substitutions: { label: "Substitutions", group: "academics", roles: ["principal"] },
+  calendar: { label: "School calendar", group: "academics", roles: ["principal", "admin", "teacher", "accounts", "registrar", "admissions", "librarian", "parent", "student"] },
   announcements: { label: "Announcements", group: "academics", roles: ["principal", "admin", "teacher", "parent", "student"] },
   conduct: { label: "Discipline & PTM", group: "academics", roles: ["principal", "teacher"] },
   "portal-attendance": { label: "Attendance", group: "academics", roles: ["parent", "student"] },
@@ -234,7 +236,7 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
     const groupPages = allowed.filter(([, config]) => config.group === group.id);
     if (
       (group.id === "people" && isManager) ||
-      (group.id === "academics" && (isManager || isTeacher || user.roles.includes("student"))) ||
+      (group.id === "academics" && (isManager || isTeacher || user.roles.includes("student") || groupPages.length > 1)) ||
       (group.id === "finance" && !isManager)
     ) {
       return groupPages.map(([id, config]) => ({
@@ -380,6 +382,8 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
     content = <AttendanceAccountLinksPage token={token} />;
   } else if (page === "leaves") {
     content = isPrincipal ? <LeaveRequestsPage token={token} isPrincipal /> : <TeacherLeavePage token={token} />;
+  } else if (page === "calendar") {
+    content = <SchoolCalendarPage token={token} session={session} canManage={isPrincipal || isAdmin} />;
   } else if (page === "announcements") {
     content = <AnnouncementsPage token={token} canPublish={isManager} />;
   } else if (page === "substitutions") {

@@ -132,10 +132,20 @@ export async function getFeeWorkspace(req, res) {
   res.json({ permissions: await policy(req.actor), locked, session, sessions, classes, sections, heads, structures, obligations: obligations.map((o) => ({ ...o, student: byStudent.get(o.studentId) || null })), payments: payments.map((p) => ({ ...p, student: byStudent.get(p.studentId) || null, collectorName: (users.find((u) => u.id === p.collectedBy) || {}).fullName || "" })), school, totals, onlinePaymentsConfigured: Boolean(config.RAZORPAY_KEY_ID && config.RAZORPAY_KEY_SECRET), razorpayKeyId: config.RAZORPAY_KEY_ID });
 }
 
+async function resolveActiveStudentPlacement(schoolId, studentId) {
+  const enrolments = await StudentEnrolment.find({ schoolId, studentId, status: "active" }).sort({ enrolledAt: -1, id: -1 }).lean();
+  if (!enrolments.length) return { enrolment: null, placement: null };
+  const enrolmentIds = enrolments.map((e) => e.id);
+  const placement = await StudentPlacement.findOne({ schoolId, enrolmentId: { $in: enrolmentIds }, endsBefore: null }).sort({ startsOn: -1, id: -1 }).lean();
+  if (!placement) return { enrolment: null, placement: null };
+  const enrolment = enrolments.find((e) => e.id === placement.enrolmentId) || null;
+  return { enrolment, placement };
+}
+
 export async function getStudentFeeSummary(req, res) {
   const access = await StudentAccess.findOne({ authSubject: req.identity.subject, activatedAt: { $ne: null }, revokedAt: null }).lean();
   if (!access) throw new AppError(403, "STUDENT_ACCESS_REQUIRED", "Activated student access is required.");
-  const placement = await StudentPlacement.findOne({ schoolId: access.schoolId, studentId: access.studentId, endsBefore: null }).sort({ startsOn: -1, id: -1 }).lean();
+  const { placement } = await resolveActiveStudentPlacement(access.schoolId, access.studentId);
   if (!placement) throw new AppError(403, "STUDENT_ACCESS_REQUIRED", "A current student placement is required.");
   const obligations = await FeeObligation.find({ schoolId: access.schoolId, studentId: access.studentId, sessionId: placement.sessionId, status: { $ne: "superseded" } }).sort({ dueDate: 1, feeHeadName: 1 }).lean();
   const payments = obligations.length ? await FeePayment.find({ schoolId: access.schoolId, sessionId: placement.sessionId, studentId: access.studentId, obligationId: { $in: obligations.map((row) => row.id) }, status: { $in: ["confirmed", "pending-clearance", "bounced", "failed"] } }).sort({ createdAt: -1 }).lean() : [];
@@ -158,9 +168,8 @@ async function currentFeeStudent(subject) {
   if (!access) throw new AppError(403, "STUDENT_ACCESS_REQUIRED", "Activated student access is required.");
   const student = await Student.findOne({ schoolId: access.schoolId, id: access.studentId }).lean();
   if (!student) throw new AppError(403, "STUDENT_ACCESS_REQUIRED", "Student account is unavailable.");
-  const placement = await StudentPlacement.findOne({ schoolId: access.schoolId, studentId: student.id, endsBefore: null }).sort({ startsOn: -1, id: -1 }).lean();
+  const { placement, enrolment } = await resolveActiveStudentPlacement(access.schoolId, student.id);
   if (!placement) throw new AppError(403, "STUDENT_ACCESS_REQUIRED", "A current student placement is required.");
-  const enrolment = await StudentEnrolment.findOne({ schoolId: access.schoolId, id: placement.enrolmentId, studentId: student.id, status: "active" }).lean();
   if (!enrolment) throw new AppError(403, "STUDENT_ACCESS_REQUIRED", "An active enrolment is required.");
   return { access, student, placement, enrolment };
 }

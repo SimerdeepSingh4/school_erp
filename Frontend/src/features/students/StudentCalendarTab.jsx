@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { CalendarDays } from "lucide-react";
 import { apiRequest } from "@/api/client.js";
-import { DataState, Panel, StatusPill } from "@/components/ui/workspace.jsx";
+import { DataState, Panel } from "@/components/ui/workspace.jsx";
+import { SchoolCalendarView } from "@/features/operations/SchoolCalendarView.jsx";
 
 export function StudentCalendarTab({ token }) {
   const [events, setEvents] = useState([]);
@@ -30,30 +30,11 @@ export function StudentCalendarTab({ token }) {
   if (error) return <Panel><DataState kind="error">{error}</DataState></Panel>;
 
   return (
-    <Panel title="School calendar & events" description="Holidays, events, and important notices for your current session.">
-      {events.length ? (
-        <ul className="divide-y divide-border">
-          {events.map((event) => (
-            <li key={event.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm">
-              <div className="flex items-center gap-3">
-                <CalendarDays size={18} className="shrink-0 text-primary" aria-hidden="true" />
-                <div>
-                  <p className="font-semibold">{event.title}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {event.eventDate}
-                    {event.startsAt ? ` · ${event.startsAt}${event.endsAt ? `–${event.endsAt}` : ""}` : ""}
-                  </p>
-                </div>
-              </div>
-              <StatusPill tone={event.kind === "event" ? "primary" : event.kind === "notice" ? "warning" : "muted"}>
-                {event.kind}
-              </StatusPill>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <DataState>No calendar events have been published for your session yet.</DataState>
-      )}
-    </Panel>
+    <SchoolCalendarView
+      events={events}
+      canManage={false}
+      title="School calendar & events"
+      description="Holidays, exams, PTMs, events, and important notices for your current session."
+    />
   );
 }

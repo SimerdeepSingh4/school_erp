@@ -19,6 +19,11 @@ import {
 } from "../models/index.js";
 import { nextId, withMongoTransaction } from "../config/db.js";
 import { AppError } from "../middleware/requestContext.js";
+import {
+  deriveExamRangeEvents,
+  fetchGoogleHolidays,
+  GOOGLE_HOLIDAY_PRESETS,
+} from "../modules/exams/calendarSync.js";
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -420,34 +425,181 @@ export async function listStudentCertificates(req, res) {
   res.json({ certificates });
 }
 
+const CALENDAR_KINDS = ["holiday", "exam", "event", "ptm", "activity", "notice", "period"];
+
+function formatCalendarEvent(e) {
+  return {
+    ...e,
+    endDate: e.endDate ?? null,
+    description: e.description ?? "",
+    event_date: e.eventDate,
+    end_date: e.endDate ?? null,
+    starts_at: e.startsAt,
+    ends_at: e.endsAt,
+    visible_to_students: e.visibleToStudents,
+  };
+}
+
 export async function listCalendarEvents(req, res) {
-  const filter = { schoolId: req.actor.schoolId };
-  if (req.query?.sessionId) filter.sessionId = String(req.query.sessionId).trim();
-  const events = await SchoolCalendarEvent.find(filter)
-    .sort({ eventDate: 1, startsAt: 1, id: 1 })
-    .lean();
-  res.json({ events:events.map(e=>({...e,event_date:e.eventDate,starts_at:e.startsAt,ends_at:e.endsAt,visible_to_students:e.visibleToStudents})) });
+  const { schoolId, roles = [] } = req.actor;
+  const isStaff = roles.some((r) => ["principal", "admin", "teacher", "accounts", "registrar", "admissions", "librarian"].includes(r));
+  const sessions = await AcademicSession.find({ schoolId }).sort({ startDate: -1 }).lean();
+  const requestedSessionId = typeof req.query?.sessionId === "string" ? req.query.sessionId.trim() : "";
+  const activeSession = requestedSessionId
+    ? sessions.find((s) => s.id === requestedSessionId)
+    : (sessions.find((s) => s.isCurrent) ?? sessions[0]);
+
+  const filter = { schoolId };
+  if (activeSession) filter.sessionId = activeSession.id;
+  else if (requestedSessionId) filter.sessionId = requestedSessionId;
+  if (!isStaff) filter.visibleToStudents = true;
+
+  const [storedEvents, publishedExams] = await Promise.all([
+    SchoolCalendarEvent.find(filter)
+      .sort({ eventDate: 1, startsAt: 1, id: 1 })
+      .lean(),
+    activeSession
+      ? ExamResult.find({ schoolId, sessionId: activeSession.id, "publishedSheet.0": { $exists: true } })
+          .select("+publishedSheet")
+          .lean()
+      : [],
+  ]);
+
+  const examEvents = deriveExamRangeEvents(publishedExams);
+  const events = [...storedEvents.map(formatCalendarEvent), ...examEvents].sort(
+    (a, b) => (a.eventDate || "").localeCompare(b.eventDate || "") || (a.startsAt || "").localeCompare(b.startsAt || ""),
+  );
+
+  res.set("Cache-Control", "no-store").json({
+    session: activeSession ? { id: activeSession.id, name: activeSession.name, status: activeSession.status } : null,
+    sessions: sessions.map((s) => ({ id: s.id, name: s.name, isCurrent: Boolean(s.isCurrent), status: s.status })),
+    events,
+  });
+}
+
+export async function previewGoogleHolidays(req, res) {
+  const { schoolId } = req.actor;
+  const source = typeof req.query?.source === "string" ? req.query.source.trim().toLowerCase() : "india";
+  const customUrl = typeof req.query?.url === "string" ? req.query.url.trim() : "";
+  const requestedSessionId = typeof req.query?.sessionId === "string" ? req.query.sessionId.trim() : "";
+
+  const sessions = await AcademicSession.find({ schoolId }).sort({ startDate: -1 }).lean();
+  const activeSession = requestedSessionId
+    ? sessions.find((s) => s.id === requestedSessionId)
+    : (sessions.find((s) => s.isCurrent) ?? sessions[0]);
+
+  const [feedHolidays, existing] = await Promise.all([
+    fetchGoogleHolidays({ source, customUrl }),
+    SchoolCalendarEvent.find({
+      schoolId,
+      kind: "holiday",
+      ...(activeSession ? { sessionId: activeSession.id } : {}),
+    })
+      .select("eventDate title")
+      .lean(),
+  ]);
+
+  const existingKeys = new Set(existing.map((e) => `${e.eventDate}::${e.title.trim().toLowerCase()}`));
+  const startBound = activeSession?.startDate || `${new Date().getFullYear()}-01-01`;
+  const endBound = activeSession?.endDate || `${new Date().getFullYear() + 1}-12-31`;
+
+  const holidays = feedHolidays
+    .filter((h) => h.eventDate >= startBound && h.eventDate <= endBound)
+    .map((h) => ({
+      ...h,
+      alreadyAdded: existingKeys.has(`${h.eventDate}::${h.title.trim().toLowerCase()}`),
+    }));
+
+  res.set("Cache-Control", "no-store").json({
+    session: activeSession ? { id: activeSession.id, name: activeSession.name, startDate: activeSession.startDate, endDate: activeSession.endDate } : null,
+    presets: Object.values(GOOGLE_HOLIDAY_PRESETS).map(({ id, label }) => ({ id, label })),
+    holidays,
+  });
+}
+
+export async function importGoogleHolidays(req, res) {
+  const { schoolId, appUserId } = req.actor;
+  const { sessionId, holidays = [] } = req.body ?? {};
+  if (!Array.isArray(holidays) || !holidays.length) {
+    throw new AppError(400, "VALIDATION_ERROR", "Select at least one holiday to import.");
+  }
+  if (holidays.length > 200) {
+    throw new AppError(400, "VALIDATION_ERROR", "Import up to 200 holidays at a time.");
+  }
+
+  const result = await withMongoTransaction(async (session) => {
+    const sess = sessionId
+      ? await AcademicSession.findOne({ id: String(sessionId), schoolId, status: { $ne: "closed" } }, null, { session }).lean()
+      : await AcademicSession.findOne({ schoolId, status: { $ne: "closed" } }, null, { session }).sort({ isCurrent: -1, startDate: -1 }).lean();
+    if (!sess) {
+      throw new AppError(409, "INVALID_SESSION", "Select an open academic session to import holidays.");
+    }
+
+    const existing = await SchoolCalendarEvent.find({ schoolId, sessionId: sess.id, kind: "holiday" })
+      .select("eventDate title")
+      .session(session)
+      .lean();
+    const seen = new Set(existing.map((e) => `${e.eventDate}::${e.title.trim().toLowerCase()}`));
+
+    const toInsert = [];
+    for (const h of holidays) {
+      const title = typeof h?.title === "string" ? h.title.trim().slice(0, 160) : "";
+      const eventDate = typeof h?.eventDate === "string" ? h.eventDate.trim() : "";
+      const endDate = typeof h?.endDate === "string" && h.endDate.trim() ? h.endDate.trim() : null;
+      if (!title || !ISO_DATE_RE.test(eventDate)) continue;
+      if (endDate && (!ISO_DATE_RE.test(endDate) || endDate < eventDate)) continue;
+      const key = `${eventDate}::${title.toLowerCase()}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      toInsert.push({
+        schoolId,
+        sessionId: sess.id,
+        title,
+        kind: "holiday",
+        eventDate,
+        endDate: endDate && endDate !== eventDate ? endDate : null,
+        startsAt: null,
+        endsAt: null,
+        description: typeof h?.description === "string" ? h.description.trim().slice(0, 400) : "Imported from Google Calendar",
+        sectionId: null,
+        teacherId: null,
+        roomId: null,
+        visibleToStudents: true,
+        createdBy: appUserId,
+        createdAt: new Date(),
+      });
+    }
+
+    if (!toInsert.length) return { importedCount: 0, skippedCount: holidays.length };
+    for (const row of toInsert) {
+      row.id = await nextId("school_calendar_events", session);
+    }
+    await SchoolCalendarEvent.insertMany(toInsert, { session });
+    return { importedCount: toInsert.length, skippedCount: holidays.length - toInsert.length };
+  });
+
+  res.status(201).json(result);
 }
 
 export async function createCalendarEvent(req, res) {
   const schoolId = req.actor.schoolId;
-  const { sessionId, title, date, kind, startsAt, endsAt, sectionId, teacherId, roomId } =
+  const { sessionId, title, date, endDate, kind, startsAt, endsAt, description, sectionId, teacherId, roomId } =
     req.body ?? {};
+  const cleanEnd = endDate && String(endDate).trim() ? String(endDate).trim() : null;
   if (
     !ISO_DATE_RE.test(String(date ?? "")) ||
+    (cleanEnd && (!ISO_DATE_RE.test(cleanEnd) || cleanEnd < String(date))) ||
     typeof title !== "string" ||
     !title.trim() ||
-    !["period", "event", "notice"].includes(kind)
+    !CALENDAR_KINDS.includes(kind)
   ) {
-    throw new AppError(400, "INVALID_EVENT", "Enter a title, event type and valid date.");
+    throw new AppError(400, "INVALID_EVENT", "Enter a title, valid event type, and valid date range.");
   }
 
   const event = await withMongoTransaction(async (session) => {
-    const sess = await AcademicSession.findOne(
-      { id: String(sessionId ?? ""), schoolId, status: { $ne: "closed" } },
-      null,
-      { session },
-    ).lean();
+    const sess = sessionId
+      ? await AcademicSession.findOne({ id: String(sessionId), schoolId, status: { $ne: "closed" } }, null, { session }).lean()
+      : await AcademicSession.findOne({ schoolId, status: { $ne: "closed" } }, null, { session }).sort({ isCurrent: -1, startDate: -1 }).lean();
     if (!sess) {
       throw new AppError(409, "INVALID_SESSION", "Event date must be within a writable session.");
     }
@@ -459,11 +611,13 @@ export async function createCalendarEvent(req, res) {
           id,
           schoolId,
           sessionId: sess.id,
-          title: title.trim(),
+          title: title.trim().slice(0, 160),
           kind,
-          eventDate: date,
-          startsAt: startsAt ?? null,
-          endsAt: endsAt ?? null,
+          eventDate: String(date),
+          endDate: cleanEnd && cleanEnd !== String(date) ? cleanEnd : null,
+          startsAt: startsAt ? String(startsAt).trim() : null,
+          endsAt: endsAt ? String(endsAt).trim() : null,
+          description: typeof description === "string" ? description.trim().slice(0, 1000) : "",
           sectionId: sectionId ?? null,
           teacherId: teacherId ?? null,
           roomId: roomId ?? null,
@@ -474,10 +628,54 @@ export async function createCalendarEvent(req, res) {
       ],
       { session },
     );
-    return created.toObject();
+    return formatCalendarEvent(created.toObject());
   });
 
   res.status(201).json({ event });
+}
+
+export async function updateCalendarEvent(req, res) {
+  const { schoolId } = req.actor;
+  const doc = await SchoolCalendarEvent.findOne({ schoolId, id: req.params.id });
+  if (!doc) throw new AppError(404, "EVENT_NOT_FOUND", "Calendar event not found.");
+
+  const { title, date, endDate, kind, startsAt, endsAt, description, visibleToStudents } = req.body ?? {};
+  if (title !== undefined) {
+    if (typeof title !== "string" || !title.trim()) {
+      throw new AppError(400, "INVALID_EVENT", "Title is required.");
+    }
+    doc.title = title.trim().slice(0, 160);
+  }
+  if (kind !== undefined) {
+    if (!CALENDAR_KINDS.includes(kind)) {
+      throw new AppError(400, "INVALID_EVENT", "Invalid event type.");
+    }
+    doc.kind = kind;
+  }
+  if (date !== undefined) {
+    if (!ISO_DATE_RE.test(String(date))) {
+      throw new AppError(400, "INVALID_EVENT", "Enter a valid start date.");
+    }
+    doc.eventDate = String(date);
+  }
+  if (endDate !== undefined) {
+    const cleanEnd = endDate && String(endDate).trim() ? String(endDate).trim() : null;
+    if (cleanEnd && (!ISO_DATE_RE.test(cleanEnd) || cleanEnd < doc.eventDate)) {
+      throw new AppError(400, "INVALID_EVENT", "End date must be on or after the start date.");
+    }
+    doc.endDate = cleanEnd && cleanEnd !== doc.eventDate ? cleanEnd : null;
+  } else if (doc.endDate && doc.endDate < doc.eventDate) {
+    doc.endDate = null;
+  }
+  if (startsAt !== undefined) doc.startsAt = startsAt ? String(startsAt).trim() : null;
+  if (endsAt !== undefined) doc.endsAt = endsAt ? String(endsAt).trim() : null;
+  if (description !== undefined) {
+    doc.description = typeof description === "string" ? description.trim().slice(0, 1000) : "";
+  }
+  if (visibleToStudents !== undefined) doc.visibleToStudents = Boolean(visibleToStudents);
+
+  await doc.save();
+  res.json({ event: formatCalendarEvent(doc.toObject()) });
 }
 
 export async function getManagementDashboard(req, res) {

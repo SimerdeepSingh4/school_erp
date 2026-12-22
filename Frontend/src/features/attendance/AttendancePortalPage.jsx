@@ -87,10 +87,32 @@ export function AttendancePortalPage({ token, role }) {
         </label>
         <Button type="button" variant="outline" onClick={() => setAttempt((value) => value + 1)}>Refresh</Button>
       </div>
-      {loading ? <DataState kind="loading">Loading attendance…</DataState> : error ? <DataState kind="error" onRetry={() => setAttempt((value) => value + 1)}>{error}</DataState> : records.length === 0 ? <DataState>{emptyMessage}</DataState> :
-        <div className="overflow-x-auto"><WorkspaceTable><thead><tr><th>Date</th>{role === "parent" && <th>Student</th>}<th>Class</th><th>Section</th><th>Status</th></tr></thead><tbody>
-          {records.map((record, index) => <tr key={`${record.studentId}-${record.date}-${index}`}><td>{record.date}</td>{role === "parent" && <td>{record.displayName}</td>}<td>{record.class}</td><td>{record.section}</td><td><span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold capitalize ${statusStyle[record.status] ?? "bg-muted text-muted-foreground"}`}>{record.status}</span></td></tr>)}
-        </tbody></WorkspaceTable></div>}
+      {loading ? <DataState kind="loading">Loading attendance…</DataState> : error ? <DataState kind="error" onRetry={() => setAttempt((value) => value + 1)}>{error}</DataState> : records.length === 0 ? <DataState>{emptyMessage}</DataState> : (
+        <WorkspaceTable
+          caption="Attendance records"
+          columns={[
+            { label: "Date" },
+            ...(role === "parent" ? [{ label: "Student" }] : []),
+            { label: "Class" },
+            { label: "Section" },
+            { label: "Status" },
+          ]}
+        >
+          {records.map((record, index) => (
+            <tr key={`${record.studentId}-${record.date}-${index}`}>
+              <td className="tabular-nums">{record.date}</td>
+              {role === "parent" && <td className="font-semibold">{record.displayName}</td>}
+              <td>{record.class}</td>
+              <td>{record.section}</td>
+              <td>
+                <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold capitalize ${statusStyle[record.status] ?? "bg-muted text-muted-foreground"}`}>
+                  {record.status}
+                </span>
+              </td>
+            </tr>
+          ))}
+        </WorkspaceTable>
+      )}
     </Panel>
   </div>;
 }

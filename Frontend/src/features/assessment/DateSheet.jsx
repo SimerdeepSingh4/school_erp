@@ -81,22 +81,62 @@ const classForSection = (data, sectionId) => {
 export function PaperList({ rows }) {
   return (
     <ol className="divide-y divide-border">
-      {[...rows].sort(order).map((row, i) => (
-        <li key={i} className="grid items-center gap-2 py-3 sm:grid-cols-[11rem_1fr_1fr]">
-          <div className="font-semibold">
-            {format(row.date)}
-            <p className="text-sm text-primary">{row.start && `${row.start}–${row.end}`}</p>
-          </div>
-          <div>
-            <strong>{row.subject}</strong>
-            <p>{row.section}</p>
-          </div>
-          <div>
-            {row.room}
-            {row.duty && <p className="font-semibold text-primary">Invigilation duty</p>}
-          </div>
-        </li>
-      ))}
+      {[...rows].sort(order).map((row, i) => {
+        const isLeave = row.subject === "Holiday" || row.subject === "Preparation leave";
+        const d = row.date ? new Date(`${row.date}T00:00:00Z`) : null;
+        const hasValidDate = d && !Number.isNaN(d.getTime());
+        const dayShort = hasValidDate ? d.toLocaleDateString("en-GB", { timeZone: "UTC", weekday: "short" }) : "";
+        const dayNum = hasValidDate ? d.toLocaleDateString("en-GB", { timeZone: "UTC", day: "2-digit" }) : "";
+        const monthShort = hasValidDate ? d.toLocaleDateString("en-GB", { timeZone: "UTC", month: "short" }) : "";
+
+        return (
+          <li
+            key={i}
+            className={`flex flex-wrap items-center gap-3 px-2 py-3 sm:flex-nowrap ${
+              row.duty
+                ? "border-l-4 border-l-primary bg-accent/20"
+                : isLeave
+                  ? "bg-muted/25 italic"
+                  : ""
+            }`}
+          >
+            <div className="flex w-14 shrink-0 flex-col items-center justify-center rounded-lg border border-border bg-card py-1.5 text-center leading-tight">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{dayShort}</span>
+              <span className="text-lg font-bold tabular-nums">{dayNum || "—"}</span>
+              <span className="text-[10px] font-semibold uppercase text-muted-foreground">{monthShort}</span>
+            </div>
+
+            <div className="min-w-0 flex-1 space-y-0.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <strong className="text-sm font-bold sm:text-base">
+                  {row.subject}
+                </strong>
+                {row.duty && <StatusPill tone="success">Invigilation duty</StatusPill>}
+                {isLeave && <StatusPill tone="muted">{row.subject}</StatusPill>}
+              </div>
+              <p className="text-xs text-muted-foreground sm:text-sm">
+                {row.section || "All sections"}
+                {row.start && !isLeave && (
+                  <span className="ml-2 font-semibold text-primary tabular-nums">
+                    · {row.start}–{row.end}
+                  </span>
+                )}
+              </p>
+            </div>
+
+            <div className="flex shrink-0 flex-col items-end gap-1 text-right text-xs sm:text-sm">
+              {row.room ? (
+                <span className="rounded-md border border-border bg-card px-2.5 py-1 font-semibold">
+                  {row.room}
+                </span>
+              ) : !isLeave ? (
+                <span className="text-xs text-muted-foreground">Room TBA</span>
+              ) : null}
+              {!hasValidDate && <span className="text-xs text-muted-foreground">{format(row.date)}</span>}
+            </div>
+          </li>
+        );
+      })}
     </ol>
   );
 }
@@ -329,8 +369,12 @@ export function ExamPrint({ exam, session, data, school, token, cards, back }) {
   );
 }
 
-export function DateSheet({ exam, data, token, run, busy, back }) {
+export function DateSheet({ exam, data, token, run, busy, back, schoolHolidays = [] }) {
   const minDate = todayIso();
+  const schoolHolidayMap = useMemo(
+    () => new Map(schoolHolidays.filter((h) => h?.date).map((h) => [h.date, h.title || "School Holiday"])),
+    [schoolHolidays],
+  );
 
   // Group all exam sections by Class so Principals schedule per Class, not per Section
   const classes = useMemo(() => {
@@ -434,9 +478,10 @@ export function DateSheet({ exam, data, token, run, busy, back }) {
       leaveDate = addDays(leaveDate, 1);
     }
 
-    const existingHolidayDates = new Set(
-      rows.filter((r) => r.kind === "Holiday" && r.date).map((r) => r.date),
-    );
+    const existingHolidayDates = new Set([
+      ...schoolHolidayMap.keys(),
+      ...rows.filter((r) => r.kind === "Holiday" && r.date).map((r) => r.date),
+    ]);
     const targetSectionIds = isHoliday
       ? [...new Set(classes.flatMap((c) => c.sectionIds))]
       : activeClass.sectionIds;
@@ -572,9 +617,10 @@ export function DateSheet({ exam, data, token, run, busy, back }) {
     const targetSecSet = new Set(targetSectionIds);
     const addedDateSet = new Set(dates);
 
-    const existingHolidayDates = new Set(
-      rows.filter((r) => r.kind === "Holiday" && r.date).map((r) => r.date),
-    );
+    const existingHolidayDates = new Set([
+      ...schoolHolidayMap.keys(),
+      ...rows.filter((r) => r.kind === "Holiday" && r.date).map((r) => r.date),
+    ]);
     const nextOpenDate = (d) => {
       let cand = addDays(d, 1);
       let guard = 0;
@@ -669,9 +715,10 @@ export function DateSheet({ exam, data, token, run, busy, back }) {
       return;
     }
 
-    const blockedDates = new Set(
-      rows.filter((r) => r.kind === "Holiday" && r.date).map((r) => r.date),
-    );
+    const blockedDates = new Set([
+      ...schoolHolidayMap.keys(),
+      ...rows.filter((r) => r.kind === "Holiday" && r.date).map((r) => r.date),
+    ]);
     blockedDates.add(date);
     const nextOpenDate = (d) => {
       let cand = addDays(d, 1);
@@ -778,6 +825,9 @@ export function DateSheet({ exam, data, token, run, busy, back }) {
         if (isSunday(a.date)) {
           addIssue(aKey, "Scheduled on Sunday");
         }
+        if (schoolHolidayMap.has(a.date)) {
+          addIssue(aKey, `School holiday: ${schoolHolidayMap.get(a.date)}`);
+        }
         for (const lv of uniqueLeaves) {
           if (lv.date === a.date) {
             addIssue(aKey, `Clashes with ${lv.kind}`);
@@ -794,7 +844,7 @@ export function DateSheet({ exam, data, token, run, busy, back }) {
       }
     }
     return issues;
-  }, [classes, rows, data.subjects, minDate]);
+  }, [classes, rows, data.subjects, minDate, schoolHolidayMap]);
 
   const classStats = useMemo(
     () =>
@@ -843,9 +893,10 @@ export function DateSheet({ exam, data, token, run, busy, back }) {
       return;
     }
     const step = Math.max(1, Number(gapDays) || 1);
-    const blockedHolidays = new Set(
-      rows.filter((r) => r.kind === "Holiday" && r.date).map((r) => r.date),
-    );
+    const blockedHolidays = new Set([
+      ...schoolHolidayMap.keys(),
+      ...rows.filter((r) => r.kind === "Holiday" && r.date).map((r) => r.date),
+    ]);
     const isBlocked = (date, classBlockedSet) =>
       (skipSundays && isSunday(date)) || blockedHolidays.has(date) || classBlockedSet.has(date);
 
@@ -1303,8 +1354,9 @@ export function DateSheet({ exam, data, token, run, busy, back }) {
                 {Array.from({ length: days }, (_, i) => {
                   const date = `${month}-${String(i + 1).padStart(2, "0")}`;
                   const isPast = date < minDate;
+                  const schoolHolidayTitle = schoolHolidayMap.get(date);
                   const dayRows = currentItems.filter((row) => row.date === date);
-                  const hasHoliday = dayRows.some((r) => r.kind === "Holiday");
+                  const hasHoliday = Boolean(schoolHolidayTitle) || dayRows.some((r) => r.kind === "Holiday");
                   const hasPrep = dayRows.some((r) => r.kind === "Preparation leave");
                   const clickable = !isPast && calendarMode !== "exam";
                   return (
@@ -1326,17 +1378,26 @@ export function DateSheet({ exam, data, token, run, busy, back }) {
                                 ? "bg-muted/30"
                                 : "bg-card"
                       } ${clickable ? "cursor-pointer hover:ring-2 hover:ring-primary/40" : ""}`}
-                      onDragOver={(e) => { if (!isPast) e.preventDefault(); }}
+                      onDragOver={(e) => { if (!isPast && !schoolHolidayTitle) e.preventDefault(); }}
                       onDrop={(e) => {
                         if (isPast) return;
                         e.preventDefault();
                         const row = currentItems[e.dataTransfer.getData("text/plain")];
                         if (!row) return;
+                        if (!row.kind && schoolHolidayTitle) {
+                          setFeedback(`Cannot schedule exam on school holiday: ${schoolHolidayTitle} (${date}).`);
+                          return;
+                        }
                         if (row.kind) patchClassLeave(row, { date });
                         else patchClassSubject(row.subjectId, { date });
                       }}
                     >
                       <span className="font-semibold">{i + 1}</span>
+                      {schoolHolidayTitle && (
+                        <p className="mt-1 rounded bg-warning-surface px-1.5 py-0.5 font-semibold text-warning" title={`School Calendar holiday: ${schoolHolidayTitle}`}>
+                          Holiday: {schoolHolidayTitle}
+                        </p>
+                      )}
                       {dayRows.map((row, j) => (
                         <p
                           key={j}
