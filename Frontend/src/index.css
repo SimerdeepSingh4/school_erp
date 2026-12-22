@@ -115,14 +115,26 @@
   }
 }
 
+.teacher-announcement-viewport {
+  isolation: isolate;
+  contain: paint;
+}
+
 @keyframes teacher-announcement-marquee {
   from { transform: translateX(0); }
   to { transform: translateX(-50%); }
 }
 
 .teacher-announcement-marquee {
-  display: inline-flex;
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  width: max-content;
+  max-width: none;
   min-width: max-content;
+  height: 3rem;
+  align-items: center;
   animation: teacher-announcement-marquee 34s linear infinite;
 }
 

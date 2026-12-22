@@ -45,13 +45,13 @@ export function AnnouncementMarquee({ token, onNavigate }) {
   ));
 
   return (
-    <section className="overflow-hidden rounded-xl border border-rail-active bg-rail text-rail-foreground" aria-label="School announcements">
+    <section className="min-w-0 max-w-full overflow-hidden rounded-xl border border-rail-active bg-rail text-rail-foreground" aria-label="School announcements">
       <div className="flex items-center gap-3 border-b border-rail-active px-4 py-2 text-xs font-bold uppercase tracking-wide text-lime">
         <Megaphone size={15} aria-hidden="true" />
         <span>Principal announcements</span>
         <Button type="button" size="sm" variant="ghost" className="ml-auto h-7 px-2 text-lime hover:bg-rail-active hover:text-lime" onClick={() => onNavigate({ page: "announcements" })}>View all</Button>
       </div>
-      <div className="relative overflow-hidden py-3" title="Pause on hover">
+      <div className="teacher-announcement-viewport relative h-12 w-full min-w-0 max-w-full overflow-hidden" title="Pause on hover">
         <div className="teacher-announcement-marquee motion-reduce:animate-none hover:[animation-play-state:paused]">
           {messages}
           <span aria-hidden="true" className="inline-flex">{messages}</span>
