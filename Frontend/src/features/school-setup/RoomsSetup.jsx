@@ -16,6 +16,21 @@ import { cn } from "@/lib/utils.js";
 import { CountStepper } from "./CountStepper.jsx";
 import { cleanName, nameKey, splitNames } from "./schoolSetupNames.js";
 
+const ROOM_TYPES = [
+  { id: "classroom", label: "Classroom" },
+  { id: "lab", label: "Lab" },
+  { id: "hall", label: "Hall" },
+  { id: "other", label: "Other" },
+];
+const ROOM_TYPE_LABEL = Object.fromEntries(ROOM_TYPES.map((t) => [t.id, t.label]));
+const guessRoomType = (name) => {
+  const lower = String(name || "").toLowerCase();
+  if (lower.includes("lab")) return "lab";
+  if (lower.includes("hall") || lower.includes("auditorium")) return "hall";
+  if (lower.includes("library") || lower.includes("staff") || lower.includes("music") || lower.includes("art")) return "other";
+  return "classroom";
+};
+
 const roomSuggestions = [
   "Science Lab",
   "Computer Lab",
@@ -32,8 +47,8 @@ const roomSuggestions = [
 const labelStyle = "grid gap-1.5 text-sm font-semibold";
 const tableColumns = [
   { label: "Room" },
+  { label: "Type" },
   { label: "Capacity", numeric: true },
-  { label: "Status" },
 ];
 
 function KpiCard({ title, value, status, footer, prominent, progress, icon: Icon }) {
@@ -93,6 +108,8 @@ function KpiCard({ title, value, status, footer, prominent, progress, icon: Icon
 
 function RoomEditForm({ room, busy, onSave, onCancel }) {
   const [name, setName] = useState(room.name || "");
+  const [roomType, setRoomType] = useState(room.roomType || "classroom");
+  const [location, setLocation] = useState(room.location || "");
   const [capacity, setCapacity] = useState(room.capacity != null ? String(room.capacity) : "");
   const [error, setError] = useState("");
 
@@ -118,6 +135,8 @@ function RoomEditForm({ room, busy, onSave, onCancel }) {
     }
     const err = await onSave(room.id, {
       name: trimmedName,
+      roomType,
+      location: location.trim() || null,
       capacity: parsedCapacity,
     });
     if (err) setError(err);
@@ -139,7 +158,28 @@ function RoomEditForm({ room, busy, onSave, onCancel }) {
         />
       </label>
       <label className="grid gap-1 text-xs font-semibold">
-        Seat capacity
+        Room type
+        <select
+          value={roomType}
+          onChange={(event) => setRoomType(event.target.value)}
+          className={fieldClass}
+        >
+          {ROOM_TYPES.map((t) => (
+            <option key={t.id} value={t.id}>{t.label}</option>
+          ))}
+        </select>
+      </label>
+      <label className="grid gap-1 text-xs font-semibold">
+        Building / floor (optional)
+        <input
+          value={location}
+          onChange={(event) => setLocation(event.target.value)}
+          placeholder="e.g. Block A · First floor"
+          className={fieldClass}
+        />
+      </label>
+      <label className="grid gap-1 text-xs font-semibold">
+        Seat capacity (optional)
         <input
           type="number"
           min={1}
@@ -147,7 +187,7 @@ function RoomEditForm({ room, busy, onSave, onCancel }) {
           step={1}
           value={capacity}
           onChange={(event) => setCapacity(event.target.value)}
-          placeholder="Optional"
+          placeholder="Leave blank if unset"
           className={fieldClass}
         />
       </label>
@@ -181,8 +221,6 @@ function RoomInspector({ room, busy, onUpdateRoom }) {
     return <DataState>Select a room to inspect its capacity or edit details.</DataState>;
   }
 
-  const hasCapacity = room.capacity != null;
-
   return (
     <div className="space-y-4">
       <div className="flex items-start justify-between gap-3">
@@ -193,12 +231,14 @@ function RoomInspector({ room, busy, onUpdateRoom }) {
           <div className="min-w-0">
             <h2 className="text-lg font-bold wrap-break-word">{room.name}</h2>
             <p className="text-xs text-muted-foreground">
-              {room.capacity != null ? `${room.capacity.toLocaleString()} seats` : "Seat capacity unset"}
+              {ROOM_TYPE_LABEL[room.roomType] || "Classroom"}
+              {room.location ? ` · ${room.location}` : ""}
+              {room.capacity != null ? ` · ${room.capacity.toLocaleString()} seats` : ""}
             </p>
           </div>
         </div>
-        <StatusPill tone={hasCapacity ? "success" : "warning"}>
-          {hasCapacity ? "Ready" : "Needs capacity"}
+        <StatusPill tone="muted">
+          {ROOM_TYPE_LABEL[room.roomType] || "Classroom"}
         </StatusPill>
       </div>
 
@@ -226,9 +266,13 @@ function RoomInspector({ room, busy, onUpdateRoom }) {
             )}
           </div>
           <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 rounded-lg border border-border bg-card p-3 text-sm">
+            <dt className="text-muted-foreground">Type</dt>
+            <dd className="font-semibold">{ROOM_TYPE_LABEL[room.roomType] || "Classroom"}</dd>
+            <dt className="text-muted-foreground">Building / floor</dt>
+            <dd>{room.location || <span className="text-muted-foreground">—</span>}</dd>
             <dt className="text-muted-foreground">Seat capacity</dt>
             <dd className="font-semibold tabular-nums">
-              {room.capacity != null ? `${room.capacity.toLocaleString()} seats` : "Unset"}
+              {room.capacity != null ? `${room.capacity.toLocaleString()} seats` : <span className="font-normal text-muted-foreground">Optional (unset)</span>}
             </dd>
             <dt className="text-muted-foreground">Room code</dt>
             <dd className="truncate font-mono text-xs text-muted-foreground">{room.code}</dd>
@@ -253,15 +297,19 @@ export function RoomsSetup({
   sectionsCount = 0,
   onSave,
   onUpdateRoom,
+  onAutoCreateFromSections,
   onOpenClasses,
   inputStyle,
   busy,
 }) {
   const [builderOpen, setBuilderOpen] = useState(rooms.length === 0);
-  const [prefix, setPrefix] = useState("Science Lab");
-  const [startNumber, setStartNumber] = useState("1");
-  const [count, setCount] = useState("2");
+  const [prefix, setPrefix] = useState("Room");
+  const [startNumber, setStartNumber] = useState("101");
+  const [count, setCount] = useState("5");
+  const [defaultType, setDefaultType] = useState("classroom");
   const [defaultCapacity, setDefaultCapacity] = useState("");
+  const [defaultLocation, setDefaultLocation] = useState("");
+  const [typeFilter, setTypeFilter] = useState("all");
   const [draft, setDraft] = useState([]);
   const [selectedRoomId, setSelectedRoomId] = useState("");
   const [directoryQuery, setDirectoryQuery] = useState("");
@@ -277,7 +325,7 @@ export function RoomsSetup({
     return { value: n };
   }
 
-  function appendEntries(names) {
+  function appendEntries(names, forcedType) {
     const capCheck = parseOptionalCapacity();
     if (capCheck.error) {
       setEntryError(capCheck.error);
@@ -286,6 +334,8 @@ export function RoomsSetup({
     const newRows = names.map((name) => ({
       id: crypto.randomUUID(),
       name,
+      roomType: forcedType || guessRoomType(name),
+      location: defaultLocation.trim(),
       capacity: capCheck.value != null ? String(capCheck.value) : "",
     }));
     setDraft((previous) => [...previous, ...newRows]);
@@ -311,6 +361,7 @@ export function RoomsSetup({
     }
     appendEntries(
       Array.from({ length }, (_, index) => `${roomPrefix} ${start + index}`),
+      defaultType,
     );
   }
 
@@ -323,7 +374,7 @@ export function RoomsSetup({
       input.focus();
       return;
     }
-    if (appendEntries(names)) {
+    if (appendEntries(names, defaultType)) {
       input.value = "";
     }
   }
@@ -360,6 +411,8 @@ export function RoomsSetup({
       taken.add(key);
       items.push({
         name: cleaned,
+        roomType: row.roomType || "classroom",
+        location: row.location?.trim() || null,
         capacity,
       });
     }
@@ -382,7 +435,9 @@ export function RoomsSetup({
 
   const search = directoryQuery.trim().toLowerCase();
   const filteredRooms = rooms.filter((room) => {
-    return !search || `${room.name} ${room.code}`.toLowerCase().includes(search);
+    const rType = room.roomType || "classroom";
+    if (typeFilter !== "all" && rType !== typeFilter) return false;
+    return !search || `${room.name} ${room.code} ${room.location || ""} ${rType}`.toLowerCase().includes(search);
   });
 
   const selectedRoom =
@@ -427,20 +482,23 @@ export function RoomsSetup({
                 onClick={() => setBuilderOpen(true)}
                 className="flex w-full items-center justify-between gap-2 rounded px-1.5 py-1 text-left font-medium hover:bg-card hover:text-primary focus-visible:outline-2 focus-visible:outline-ring"
               >
-                <span>Add labs &amp; special rooms</span>
+                <span>Add classrooms, labs &amp; halls</span>
                 <ArrowRight size={14} className="shrink-0 text-primary" aria-hidden="true" />
               </button>
             </li>
-            <li>
-              <button
-                type="button"
-                onClick={() => setBuilderOpen(true)}
-                className="flex w-full items-center justify-between gap-2 rounded px-1.5 py-1 text-left font-medium hover:bg-card hover:text-primary focus-visible:outline-2 focus-visible:outline-ring"
-              >
-                <span>Add labs, library & halls</span>
-                <ArrowRight size={14} className="shrink-0 text-primary" aria-hidden="true" />
-              </button>
-            </li>
+            {onAutoCreateFromSections && sectionsCount > 0 && (
+              <li>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={onAutoCreateFromSections}
+                  className="flex w-full items-center justify-between gap-2 rounded px-1.5 py-1 text-left font-medium hover:bg-card hover:text-primary focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50"
+                >
+                  <span>Auto-create rooms from sections</span>
+                  <ArrowRight size={14} className="shrink-0 text-primary" aria-hidden="true" />
+                </button>
+              </li>
+            )}
             {onOpenClasses && (
               <li>
                 <button
@@ -469,8 +527,8 @@ export function RoomsSetup({
       >
         {builderOpen && (
           <Panel
-            title="Add labs & special rooms"
-            description="Regular class rooms stay fixed by section. Add shared labs, library, auditorium, or numbered exam halls."
+            title="Add rooms"
+            description="Create spaces by name only — room type, floor, and seat capacity are all optional and shared across timetable and exam seating."
             action={
               rooms.length > 0 && (
                 <Button type="button" variant="ghost" size="sm" onClick={() => setBuilderOpen(false)}>
@@ -480,9 +538,44 @@ export function RoomsSetup({
             }
           >
             <div className="space-y-4 p-4 sm:p-5">
-              <div className="rounded-lg border border-border bg-muted/40 p-3">
-                <label className="grid max-w-xs gap-1 text-xs font-semibold">
-                  Default seat capacity (optional)
+              {onAutoCreateFromSections && sectionsCount > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-primary/25 bg-accent/30 p-3 text-sm">
+                  <div>
+                    <p className="font-semibold">Zero-friction setup from existing sections</p>
+                    <p className="text-xs text-muted-foreground">
+                      Generates one classroom per active section (e.g. Class 10 · A → Room 10-A) and links them as optional home rooms.
+                    </p>
+                  </div>
+                  <Button type="button" size="sm" disabled={busy} onClick={onAutoCreateFromSections}>
+                    <Building size={14} aria-hidden="true" /> Auto-create from sections ({sectionsCount})
+                  </Button>
+                </div>
+              )}
+
+              <div className="grid gap-3 rounded-lg border border-border bg-muted/40 p-3 sm:grid-cols-3">
+                <label className="grid gap-1 text-xs font-semibold">
+                  Default type
+                  <select
+                    value={defaultType}
+                    onChange={(event) => setDefaultType(event.target.value)}
+                    className="h-9 w-full rounded-lg border border-input bg-card px-2.5 text-sm font-normal focus-visible:outline-2 focus-visible:outline-ring"
+                  >
+                    {ROOM_TYPES.map((t) => (
+                      <option key={t.id} value={t.id}>{t.label}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="grid gap-1 text-xs font-semibold">
+                  Building / floor (optional)
+                  <input
+                    value={defaultLocation}
+                    onChange={(event) => setDefaultLocation(event.target.value)}
+                    placeholder="e.g. Block A"
+                    className="h-9 w-full rounded-lg border border-input bg-card px-2.5 text-sm font-normal focus-visible:outline-2 focus-visible:outline-ring"
+                  />
+                </label>
+                <label className="grid gap-1 text-xs font-semibold">
+                  Default capacity (optional)
                   <input
                     type="number"
                     min={1}
@@ -490,7 +583,7 @@ export function RoomsSetup({
                     step={1}
                     value={defaultCapacity}
                     onChange={(event) => setDefaultCapacity(event.target.value)}
-                    placeholder="e.g. 40"
+                    placeholder="Leave blank if unset"
                     className="h-9 w-full rounded-lg border border-input bg-card px-2.5 text-sm font-normal focus-visible:outline-2 focus-visible:outline-ring"
                   />
                 </label>
@@ -610,7 +703,7 @@ export function RoomsSetup({
                     {draft.map((row, index) => (
                       <div
                         key={row.id}
-                        className="grid items-end gap-2 rounded-lg border border-border bg-muted/30 p-2.5 sm:grid-cols-[minmax(0,1fr)_6rem_auto]"
+                        className="grid items-end gap-2 rounded-lg border border-border bg-muted/30 p-2.5 sm:grid-cols-[minmax(0,1fr)_8rem_6rem_auto]"
                       >
                         <label className="grid gap-1 text-xs font-semibold">
                           Name
@@ -629,6 +722,25 @@ export function RoomsSetup({
                             }}
                             className="h-9 w-full rounded-md border border-input bg-card px-2.5 text-sm font-normal"
                           />
+                        </label>
+                        <label className="grid gap-1 text-xs font-semibold">
+                          Type
+                          <select
+                            value={row.roomType || "classroom"}
+                            onChange={(event) => {
+                              const next = event.target.value;
+                              setDraft((current) =>
+                                current.map((item) =>
+                                  item.id === row.id ? { ...item, roomType: next } : item,
+                                ),
+                              );
+                            }}
+                            className="h-9 w-full rounded-md border border-input bg-card px-2 text-sm font-normal"
+                          >
+                            {ROOM_TYPES.map((t) => (
+                              <option key={t.id} value={t.id}>{t.label}</option>
+                            ))}
+                          </select>
                         </label>
                         <label className="grid gap-1 text-xs font-semibold">
                           Seats
@@ -716,6 +828,19 @@ export function RoomsSetup({
                 </button>
               )}
             </label>
+            <div className="flex flex-wrap gap-1">
+              {[{ id: "all", label: "All" }, ...ROOM_TYPES].map((t) => (
+                <Button
+                  key={t.id}
+                  type="button"
+                  size="sm"
+                  variant={typeFilter === t.id ? "default" : "outline"}
+                  onClick={() => setTypeFilter(t.id)}
+                >
+                  {t.label}
+                </Button>
+              ))}
+            </div>
           </div>
 
           <WorkspaceTable
@@ -743,6 +868,7 @@ export function RoomsSetup({
               ? filteredRooms.map((room) => {
                   const isSelected = selectedRoom?.id === room.id;
                   const hasCapacity = room.capacity != null;
+                  const rType = room.roomType || "classroom";
                   return (
                     <tr key={room.id} className={isSelected ? "bg-accent" : "hover:bg-muted"}>
                       <td>
@@ -755,14 +881,13 @@ export function RoomsSetup({
                         >
                           {room.name}
                         </button>
-                      </td>
-                      <td className="text-right font-semibold tabular-nums">
-                        {hasCapacity ? room.capacity.toLocaleString() : <span className="text-muted-foreground">—</span>}
+                        {room.location && <p className="text-xs text-muted-foreground">{room.location}</p>}
                       </td>
                       <td>
-                        <StatusPill tone={hasCapacity ? "success" : "warning"}>
-                          {hasCapacity ? "Ready" : "Unset"}
-                        </StatusPill>
+                        <StatusPill tone="muted">{ROOM_TYPE_LABEL[rType] || "Classroom"}</StatusPill>
+                      </td>
+                      <td className="text-right font-semibold tabular-nums">
+                        {hasCapacity ? room.capacity.toLocaleString() : <span className="font-normal text-muted-foreground">—</span>}
                       </td>
                     </tr>
                   );

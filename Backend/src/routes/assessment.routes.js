@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { admitRoster, generateSchemeExams, manageExams, presets, savePreset, saveSheet, studentSheets, teacherSheets } from "../modules/exams/exams.controller.js";
+import { admitRoster, generateSchemeExams, generateSeating, getSeating, getSeatingSheet, manageExams, presets, savePreset, saveSeating, saveSheet, staffSheets, studentSheets, teacherSheets } from "../modules/exams/exams.controller.js";
 import { requireRole } from "../middleware/requireRole.js";
 import { requireAction } from "../middleware/departmentAccess.js";
 import {
@@ -27,12 +27,25 @@ export function createMongoAssessmentRouter({ requireAuth, identityAuth }) {
 
   router.use(requireAuth);
   router.get("/teacher/exams", requireRole("teacher"), teacherSheets);
+  router.get(
+    "/staff/exams",
+    requireRole("admin", "principal", "teacher", "accounts", "registrar", "admissions", "librarian"),
+    staffSheets,
+  );
   router.get("/exams", requireRole("principal"), manageExams);
   router.get("/presets", requireRole("principal"), presets);
   router.post("/presets", requireRole("principal"), savePreset);
   router.post("/schemes/:schemeId/generate", requireRole("principal"), generateSchemeExams);
   router.put("/exams/:id/sheet", requireRole("principal"), saveSheet);
   router.get("/exams/:id/cards", requireRole("principal"), admitRoster);
+  router.get("/exams/:id/seating", requireRole("principal"), getSeating);
+  router.post("/exams/:id/seating/generate", requireRole("principal"), generateSeating);
+  router.put("/exams/:id/seating", requireRole("principal"), saveSeating);
+  router.get(
+    "/exams/:id/seating/sheet",
+    requireRole("admin", "principal", "teacher", "accounts", "registrar", "admissions", "librarian"),
+    getSeatingSheet,
+  );
   router.get("/admin/results", requireRole("admin", "principal"), listAdminResults);
   router.post("/admin/results", requireRole("principal"), createResult);
   router.get("/admin/results/:resultId/marksheet", requireRole("admin", "principal"), getAdminResultMarksheet);

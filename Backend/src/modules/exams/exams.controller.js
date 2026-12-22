@@ -5,6 +5,7 @@ import { AppError } from "../../middleware/requestContext.js";
 import { nextId, nextIds, withMongoTransaction } from "../../config/db.js";
 import { resolveCurrentStudentForSubject } from "../../controllers/attendance.controller.js";
 import { checkConflicts, ensure, nameOf, schemeOf, settingsOf } from "./rules.js";
+import { buildSeatingPlan } from "./seating.js";
 
 const unique = values => [...new Set(values)];
 const conflict = () => new AppError(409, "EXAM_CHANGED", "This record changed. Reload it before saving.");
@@ -234,8 +235,8 @@ export async function saveSheet(req, res) {
     const scheduled = new Set();
     const sheet = rows.map(row => {
       const date = row?.date;
-      ensure(typeof date === "string" && /^\d{4}-\d\d-\d\d$/.test(date) && date >= term.startDate && date <= term.endDate &&
-        Number.isFinite(Date.parse(date)) && new Date(date).toISOString().startsWith(date), "Use a valid date within this academic session.");
+      ensure(typeof date === "string" && /^\d{4}-\d\d-\d\d$/.test(date) && (!term?.startDate || date >= term.startDate) &&
+        Number.isFinite(Date.parse(date)) && new Date(date).toISOString().startsWith(date), "Use a valid exam date.");
       if (["Holiday", "Preparation leave"].includes(row.kind)) {
         ensure(tasks.some(t => t.sectionId === row.sectionId), "Unknown section.");
         return { kind: row.kind, date, sectionId: row.sectionId };
@@ -272,18 +273,322 @@ export async function saveSheet(req, res) {
       .select("+publishedSheet").session(session).lean();
     checkConflicts(sheet, others.flatMap(e => e.publishedSheet));
     exam.sheet = sheet;
+    exam.sheetNotice = typeof req.body?.notice === "string" ? req.body.notice.trim().slice(0, 1500) : "";
     exam.sheetVersion = version + 1;
     if (publish) exam.publishedSheet = sheet;
     exam.updatedAt = new Date();
     await exam.save({ session });
-    return { version: exam.sheetVersion, rows: sheet };
+    return { version: exam.sheetVersion, rows: sheet, notice: exam.sheetNotice };
   });
   res.json(saved);
 }
 
+async function loadExamStudentsWithRoll(schoolId, sessionId, sectionIds) {
+  if (!sectionIds.length) return [];
+  const [placements, sections, classes] = await Promise.all([
+    StudentPlacement.find({ schoolId, sectionId: { $in: sectionIds }, sessionId, endsBefore: null }).lean(),
+    Section.find({ schoolId, academicSessionId: sessionId, id: { $in: sectionIds } }).lean(),
+    SchoolClass.find({ schoolId }).sort({ sortOrder: 1, name: 1 }).lean(),
+  ]);
+  const enrolments = await StudentEnrolment.find({
+    schoolId,
+    academicSessionId: sessionId,
+    status: "active",
+    id: { $in: placements.map((p) => p.enrolmentId) },
+  }).lean();
+  const students = await Student.find(
+    { schoolId, id: { $in: enrolments.map((e) => e.studentId) } },
+    "id fullName admissionNumber -_id",
+  ).lean();
+
+  const classById = new Map(classes.map((c, idx) => [c.id, { name: c.name, order: idx }]));
+  const sectionById = new Map(sections.map((s) => [s.id, s]));
+  const placementByEnrolment = new Map(placements.map((p) => [p.enrolmentId, p.sectionId]));
+  const enrolmentByStudent = new Map(enrolments.map((e) => [e.studentId, e]));
+
+  const rows = [];
+  for (const s of students) {
+    const enrolment = enrolmentByStudent.get(s.id);
+    if (!enrolment) continue;
+    const sectionId = placementByEnrolment.get(enrolment.id);
+    const sec = sectionById.get(sectionId);
+    if (!sec) continue;
+    const cls = classById.get(sec.classId);
+    rows.push({
+      studentId: s.id,
+      admissionNumber: s.admissionNumber,
+      fullName: s.fullName,
+      classId: sec.classId,
+      className: cls?.name || "",
+      classOrder: cls?.order ?? 9999,
+      sectionId: sec.id,
+      sectionName: sec.name,
+    });
+  }
+
+  // Compute alphabetical rollNumber per section (matching app-wide convention)
+  const bySection = new Map();
+  for (const r of rows) {
+    if (!bySection.has(r.sectionId)) bySection.set(r.sectionId, []);
+    bySection.get(r.sectionId).push(r);
+  }
+  for (const list of bySection.values()) {
+    list.sort((a, b) => a.fullName.localeCompare(b.fullName) || a.admissionNumber.localeCompare(b.admissionNumber));
+    list.forEach((item, idx) => {
+      item.rollNumber = String(idx + 1);
+    });
+  }
+  return rows;
+}
+
+export async function getSeating(req, res) {
+  const { schoolId } = req.actor;
+  const exam = await ExamResult.findOne({ id: req.params.id, schoolId }).select("+seatingPlan").lean();
+  if (!exam) throw missing();
+
+  const [sectionIds, allRooms, school, classes] = await Promise.all([
+    ExamResultSubject.distinct("sectionId", { schoolId, resultId: exam.id }),
+    Room.find({ schoolId }).sort({ code: 1, name: 1 }).lean(),
+    School.findOne({ id: schoolId }, "name").lean(),
+    SchoolClass.find({ schoolId }).sort({ sortOrder: 1, name: 1 }).lean(),
+  ]);
+
+  const students = await loadExamStudentsWithRoll(schoolId, exam.sessionId, sectionIds);
+  const classOrder = new Map(classes.map((c, idx) => [c.id, idx]));
+  const summaryMap = new Map();
+  for (const s of students) {
+    if (!summaryMap.has(s.classId)) {
+      summaryMap.set(s.classId, { classId: s.classId, className: s.className, studentCount: 0, order: classOrder.get(s.classId) ?? 9999 });
+    }
+    summaryMap.get(s.classId).studentCount += 1;
+  }
+
+  res.set("Cache-Control", "no-store").json({
+    school: school?.name || "",
+    exam: {
+      id: exam.id,
+      title: exam.title,
+      sessionId: exam.sessionId,
+      seatingPublished: Boolean(exam.seatingPublished),
+      seatingVersion: exam.seatingVersion ?? 0,
+    },
+    rooms: allRooms.map((r) => ({
+      id: r.id,
+      name: r.name,
+      code: r.code,
+      roomType: r.roomType || "classroom",
+      capacity: r.capacity ?? null,
+      location: r.location || "",
+    })),
+    classes: Array.from(summaryMap.values())
+      .sort((a, b) => a.order - b.order || a.className.localeCompare(b.className))
+      .map(({ classId, className, studentCount }) => ({ classId, className, studentCount })),
+    totalStudents: students.length,
+    seatingPlan: exam.seatingPlan || null,
+  });
+}
+
+export async function generateSeating(req, res) {
+  const { schoolId } = req.actor;
+  const { mode = "interleave", seatsPerBench = 2, rooms: requestedRooms = [], classIds = [] } = req.body ?? {};
+  ensure(Array.isArray(requestedRooms) && requestedRooms.length > 0, "Select at least one exam room.");
+  ensure(["interleave", "shuffle", "sequential"].includes(mode), "Choose a valid seating arrangement mode.");
+
+  const saved = await withMongoTransaction(async (session) => {
+    const exam = await ExamResult.findOne({ id: req.params.id, schoolId }).session(session);
+    if (!exam) throw missing();
+
+    const roomIds = unique(requestedRooms.map((r) => nameOf(r?.roomId)));
+    const dbRooms = await Room.find({ schoolId, id: { $in: roomIds } }).session(session).lean();
+    ensure(dbRooms.length === roomIds.length, "One or more selected rooms are unavailable.");
+    const roomById = new Map(dbRooms.map((r) => [r.id, r]));
+
+    const selectedRooms = requestedRooms.map((r) => {
+      const room = roomById.get(nameOf(r.roomId));
+      const cap = Math.floor(Number(r.capacity ?? room.capacity ?? 30));
+      ensure(Number.isFinite(cap) && cap >= 1 && cap <= 500, `Enter a valid seat capacity (1–500) for ${room.name}.`);
+      return {
+        roomId: room.id,
+        roomName: room.name,
+        roomCode: room.code,
+        location: room.location || null,
+        capacity: cap,
+      };
+    });
+
+    const sectionIds = await ExamResultSubject.distinct("sectionId", { schoolId, resultId: exam.id }).session(session);
+    let students = await loadExamStudentsWithRoll(schoolId, exam.sessionId, sectionIds);
+    const chosenClassIds = Array.isArray(classIds) && classIds.length ? unique(classIds.map(nameOf)) : [];
+    if (chosenClassIds.length) {
+      const clsSet = new Set(chosenClassIds);
+      students = students.filter((s) => clsSet.has(s.classId));
+    }
+    ensure(students.length > 0, "No active students found for the selected classes.");
+
+    const plan = buildSeatingPlan({
+      students,
+      rooms: selectedRooms,
+      mode,
+      seatsPerBench: Number(seatsPerBench) === 1 ? 1 : 2,
+      classIds: chosenClassIds,
+    });
+
+    exam.seatingPlan = plan;
+    exam.seatingVersion = (exam.seatingVersion ?? 0) + 1;
+    exam.updatedAt = new Date();
+    await exam.save({ session });
+
+    return {
+      seatingPlan: plan,
+      seatingVersion: exam.seatingVersion,
+      seatingPublished: Boolean(exam.seatingPublished),
+    };
+  });
+
+  res.json(saved);
+}
+
+export async function saveSeating(req, res) {
+  const { schoolId } = req.actor;
+  const { assignments, unplaced = [], published, version } = req.body ?? {};
+  ensure(Number.isInteger(version), "Reload the seating plan before saving.");
+
+  const saved = await withMongoTransaction(async (session) => {
+    const exam = await ExamResult.findOne({ id: req.params.id, schoolId }).select("+seatingPlan").session(session);
+    if (!exam) throw missing();
+    if ((exam.seatingVersion ?? 0) !== version) throw conflict();
+
+    if (Array.isArray(assignments)) {
+      ensure(exam.seatingPlan, "Generate a seating plan first.");
+      const roomIds = unique(assignments.map((a) => a?.roomId).filter(Boolean));
+      const dbRooms = roomIds.length ? await Room.find({ schoolId, id: { $in: roomIds } }).session(session).lean() : [];
+      ensure(dbRooms.length === roomIds.length, "One or more rooms are invalid.");
+      const roomById = new Map(dbRooms.map((r) => [r.id, r]));
+
+      const seenStudents = new Set();
+      const seatCounter = new Map();
+      const benchSize = exam.seatingPlan.seatsPerBench === 1 ? 1 : 2;
+      const cleanedAssignments = assignments.map((a) => {
+        const studentId = nameOf(a?.studentId);
+        ensure(!seenStudents.has(studentId), "Each student can only be assigned to one seat.");
+        seenStudents.add(studentId);
+        const room = roomById.get(nameOf(a?.roomId));
+        const seatNumber = (seatCounter.get(room.id) ?? 0) + 1;
+        seatCounter.set(room.id, seatNumber);
+        const benchLabel = benchSize === 2
+          ? `B${Math.ceil(seatNumber / 2)}-${seatNumber % 2 === 1 ? "A" : "B"}`
+          : `S${String(seatNumber).padStart(2, "0")}`;
+        return {
+          roomId: room.id,
+          roomName: room.name,
+          roomCode: room.code,
+          seatNumber,
+          benchLabel,
+          studentId,
+          admissionNumber: String(a.admissionNumber || ""),
+          fullName: String(a.fullName || ""),
+          classId: String(a.classId || ""),
+          className: String(a.className || ""),
+          sectionId: String(a.sectionId || ""),
+          sectionName: String(a.sectionName || ""),
+          rollNumber: String(a.rollNumber || ""),
+        };
+      });
+
+      const cleanedUnplaced = (Array.isArray(unplaced) ? unplaced : [])
+        .filter((u) => u?.studentId && !seenStudents.has(u.studentId))
+        .map((u) => ({
+          studentId: String(u.studentId),
+          admissionNumber: String(u.admissionNumber || ""),
+          fullName: String(u.fullName || ""),
+          classId: String(u.classId || ""),
+          className: String(u.className || ""),
+          sectionId: String(u.sectionId || ""),
+          sectionName: String(u.sectionName || ""),
+          rollNumber: String(u.rollNumber || ""),
+        }));
+
+      exam.seatingPlan = {
+        ...exam.seatingPlan,
+        assignments: cleanedAssignments,
+        unplaced: cleanedUnplaced,
+        updatedAt: new Date().toISOString(),
+      };
+    }
+
+    if (typeof published === "boolean") {
+      ensure(!published || exam.seatingPlan?.assignments?.length > 0, "Generate a seating plan before publishing.");
+      exam.seatingPublished = published;
+    }
+
+    exam.seatingVersion = (exam.seatingVersion ?? 0) + 1;
+    exam.updatedAt = new Date();
+    await exam.save({ session });
+
+    return {
+      seatingPlan: exam.seatingPlan,
+      seatingVersion: exam.seatingVersion,
+      seatingPublished: Boolean(exam.seatingPublished),
+    };
+  });
+
+  res.json(saved);
+}
+
+export async function getSeatingSheet(req, res) {
+  const { schoolId, roles } = req.actor;
+  const isPrincipal = roles.includes("principal");
+  const exam = await ExamResult.findOne({ id: req.params.id, schoolId }).select("+seatingPlan").lean();
+  if (!exam || !exam.seatingPlan) throw missing();
+  if (!isPrincipal && !exam.seatingPublished) throw missing();
+
+  const [school, term] = await Promise.all([
+    School.findOne({ id: schoolId }, "name").lean(),
+    AcademicSession.findOne({ id: exam.sessionId, schoolId }, "name").lean(),
+  ]);
+
+  const byRoom = new Map();
+  for (const r of exam.seatingPlan.rooms ?? []) {
+    byRoom.set(r.roomId, { ...r, students: [] });
+  }
+  for (const a of exam.seatingPlan.assignments ?? []) {
+    if (!byRoom.has(a.roomId)) {
+      byRoom.set(a.roomId, {
+        roomId: a.roomId,
+        roomName: a.roomName,
+        roomCode: a.roomCode,
+        location: null,
+        capacity: 0,
+        students: [],
+      });
+    }
+    byRoom.get(a.roomId).students.push(a);
+  }
+
+  const rooms = Array.from(byRoom.values())
+    .filter((r) => r.students.length > 0)
+    .map((r) => ({
+      ...r,
+      students: r.students.sort((a, b) => a.seatNumber - b.seatNumber),
+    }));
+
+  res.set("Cache-Control", "no-store").json({
+    school: school?.name || "",
+    sessionName: term?.name || "",
+    exam: {
+      id: exam.id,
+      title: exam.title,
+      seatingPublished: Boolean(exam.seatingPublished),
+      seatsPerBench: exam.seatingPlan.seatsPerBench ?? 2,
+      mode: exam.seatingPlan.mode || "interleave",
+    },
+    rooms,
+  });
+}
+
 export async function admitRoster(req, res) {
   const schoolId = req.actor.schoolId;
-  const exam = await ExamResult.findOne({ id: req.params.id, schoolId }).select("+publishedSheet").lean();
+  const exam = await ExamResult.findOne({ id: req.params.id, schoolId }).select("+publishedSheet +seatingPlan").lean();
   if (!exam?.plan?.cards || (exam.plan.schedule && !exam.publishedSheet)) throw missing();
   const sectionIds = await ExamResultSubject.distinct("sectionId", { schoolId, resultId: exam.id });
   const placements = await StudentPlacement.find({ schoolId, sectionId: { $in: sectionIds }, sessionId: exam.sessionId, endsBefore: null }).lean();
@@ -292,12 +597,24 @@ export async function admitRoster(req, res) {
   const students = await Student.find({ schoolId, id: { $in: enrolments.map(e => e.studentId) } }, "id fullName admissionNumber -_id").lean();
   const section = new Map(placements.map(p => [p.enrolmentId, p.sectionId]));
   const sectionByStudent = new Map(enrolments.map(e => [e.studentId, section.get(e.id)]));
-  res.set("Cache-Control", "no-store").json({ students: students.map(s => ({ ...s, sectionId: sectionByStudent.get(s.id) })) });
+  const seatByStudent = new Map(
+    (exam.seatingPlan?.assignments ?? []).map((a) => [
+      a.studentId,
+      { roomName: a.roomName, roomCode: a.roomCode, seatNumber: a.seatNumber, benchLabel: a.benchLabel },
+    ]),
+  );
+  res.set("Cache-Control", "no-store").json({
+    students: students.map((s) => ({
+      ...s,
+      sectionId: sectionByStudent.get(s.id),
+      seat: seatByStudent.get(s.id) || null,
+    })),
+  });
 }
 
-async function published(schoolId, sessionId, allowed, teacherId) {
+async function published(schoolId, sessionId, allowed, teacherId, studentId = null) {
   const [exams, subjects, sections, classes, rooms, school] = await Promise.all([
-    ExamResult.find({ schoolId, sessionId, "publishedSheet.0": { $exists: true } }).select("+publishedSheet").lean(),
+    ExamResult.find({ schoolId, sessionId, "publishedSheet.0": { $exists: true } }).select("+publishedSheet +seatingPlan").lean(),
     Subject.find({ schoolId }).lean(), Section.find({ schoolId, academicSessionId: sessionId }).lean(),
     SchoolClass.find({ schoolId }).lean(), Room.find({ schoolId }).lean(), School.findOne({ id: schoolId }).lean(),
   ]);
@@ -307,7 +624,14 @@ async function published(schoolId, sessionId, allowed, teacherId) {
     const rows = exam.publishedSheet.filter(row => allowed.has(row.sectionId) || (teacherId && row.invigilatorId === teacherId))
       .map(row => ({ date: row.date, start: row.start, end: row.end, subject: row.kind || subject.get(row.subjectId),
         room: room.get(row.roomId), section: section.get(row.sectionId), duty: Boolean(teacherId && row.invigilatorId === teacherId) }));
-    return rows.length ? [{ id: exam.id, name: exam.title, rows }] : [];
+    if (!rows.length) return [];
+    const foundSeat = studentId && exam.seatingPublished
+      ? (exam.seatingPlan?.assignments ?? []).find((a) => a.studentId === studentId)
+      : null;
+    const mySeat = foundSeat
+      ? { roomName: foundSeat.roomName, roomCode: foundSeat.roomCode, seatNumber: foundSeat.seatNumber, benchLabel: foundSeat.benchLabel }
+      : null;
+    return [{ id: exam.id, name: exam.title, notice: exam.sheetNotice || "", mySeat, rows }];
   }) };
 }
 
@@ -315,7 +639,7 @@ export async function studentSheets(req, res) {
   const student = await resolveCurrentStudentForSubject(req.identity.subject);
   if (!student) throw missing();
   const { schoolId, sessionId, sectionId } = student.placement;
-  res.set("Cache-Control", "no-store").json(await published(schoolId, sessionId, new Set([sectionId])));
+  res.set("Cache-Control", "no-store").json(await published(schoolId, sessionId, new Set([sectionId]), null, student.student.id));
 }
 
 export async function teacherSheets(req, res) {
@@ -327,4 +651,103 @@ export async function teacherSheets(req, res) {
   const assignments = await TeacherAssignment.find({ schoolId, academicSessionId: sessionId, staffIdentityId: staff.id, isActive: true }).lean();
   const allowed = new Set(assignments.filter(a => (!a.startsOn || a.startsOn <= today) && (!a.endsOn || a.endsOn >= today)).map(a => a.sectionId));
   res.set("Cache-Control", "no-store").json(await published(schoolId, sessionId, allowed, staff.id));
+}
+
+export async function staffSheets(req, res) {
+  const { schoolId } = req.actor;
+  const requestedSessionId = typeof req.query.sessionId === "string" ? req.query.sessionId.trim() : "";
+  const allSessions = await AcademicSession.find({ schoolId }).sort({ startDate: -1 }).lean();
+  if (!allSessions.length) {
+    return res.set("Cache-Control", "no-store").json({ school: "", session: null, sessions: [], exams: [] });
+  }
+  const activeSession = requestedSessionId
+    ? allSessions.find((s) => s.id === requestedSessionId)
+    : (allSessions.find((s) => s.isCurrent) ?? allSessions[0]);
+  if (!activeSession) throw new AppError(404, "SESSION_NOT_FOUND", "Academic session not found.");
+
+  const [exams, subjects, sections, classes, rooms, school] = await Promise.all([
+    ExamResult.find({ schoolId, sessionId: activeSession.id, "publishedSheet.0": { $exists: true } })
+      .select("+publishedSheet")
+      .sort({ createdAt: -1 })
+      .lean(),
+    Subject.find({ schoolId }).lean(),
+    Section.find({ schoolId, academicSessionId: activeSession.id }).lean(),
+    SchoolClass.find({ schoolId }).sort({ sortOrder: 1, name: 1 }).lean(),
+    Room.find({ schoolId }).lean(),
+    School.findOne({ id: schoolId }, "name").lean(),
+  ]);
+
+  const subjectById = byId(subjects);
+  const roomById = byId(rooms);
+  const classById = new Map(classes.map((c, idx) => [c.id, { name: c.name, order: idx }]));
+  const sectionToClass = new Map(
+    sections.map((s) => {
+      const cls = classById.get(s.classId);
+      return [s.id, { classId: s.classId, className: cls?.name || s.name, order: cls?.order ?? 9999 }];
+    }),
+  );
+
+  const rowOrder = (a, b) => (a.date + (a.start || "")).localeCompare(b.date + (b.start || ""));
+
+  const formattedExams = exams
+    .map((exam) => {
+      const classMap = new Map();
+      for (const row of exam.publishedSheet ?? []) {
+        const clsInfo = sectionToClass.get(row.sectionId);
+        if (!clsInfo) continue;
+        if (!classMap.has(clsInfo.classId)) {
+          classMap.set(clsInfo.classId, {
+            classId: clsInfo.classId,
+            className: clsInfo.className,
+            order: clsInfo.order,
+            items: new Map(),
+          });
+        }
+        const entry = classMap.get(clsInfo.classId);
+        const key = row.kind ? `${row.kind}::${row.date}` : `${row.subjectId}::${row.date}::${row.start}`;
+        if (!entry.items.has(key)) {
+          entry.items.set(key, {
+            date: row.date,
+            start: row.start || "",
+            end: row.end || "",
+            kind: row.kind || "",
+            subject: row.kind || subjectById.get(row.subjectId) || "",
+            room: roomById.get(row.roomId) || "",
+          });
+        }
+      }
+
+      const classPages = Array.from(classMap.values())
+        .sort((a, b) => a.order - b.order || a.className.localeCompare(b.className))
+        .map((entry) => {
+          const sorted = Array.from(entry.items.values()).sort(rowOrder);
+          const examDates = sorted.filter((r) => !r.kind && r.date).map((r) => r.date).sort();
+          const firstExam = examDates[0];
+          const lastExam = examDates.at(-1);
+          const trimmed = firstExam && lastExam
+            ? sorted.filter((r) => !r.kind || (r.date >= firstExam && r.date <= lastExam))
+            : sorted;
+          return {
+            classId: entry.classId,
+            className: entry.className,
+            rows: trimmed,
+          };
+        });
+
+      return {
+        id: exam.id,
+        name: exam.title,
+        notice: exam.sheetNotice || "",
+        seatingPublished: Boolean(exam.seatingPublished),
+        classes: classPages,
+      };
+    })
+    .filter((exam) => exam.classes.length > 0);
+
+  res.set("Cache-Control", "no-store").json({
+    school: school?.name || "",
+    session: { id: activeSession.id, name: activeSession.name },
+    sessions: allSessions.map((s) => ({ id: s.id, name: s.name, isCurrent: Boolean(s.isCurrent) })),
+    exams: formattedExams,
+  });
 }

@@ -6,6 +6,11 @@ const roomSchema = new mongoose.Schema(
     schoolId: { type: String, required: true },
     name: { type: String, required: true, trim: true },
     code: { type: String, required: true, trim: true },
+    roomType: {
+      type: String,
+      enum: ["classroom", "lab", "hall", "other"],
+      default: "classroom",
+    },
     capacity: { type: Number, default: null },
     location: { type: String, default: null },
     bookingLockVersion: { type: Number, default: 0 },

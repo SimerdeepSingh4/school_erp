@@ -19,6 +19,7 @@ export const assignClassFees = (token, payload) => apiRequest("/api/v1/fees/assi
 export const assignIndividualFee = (token, payload) => apiRequest("/api/v1/fees/assignments/student", { method: "POST", token, body: JSON.stringify(payload) });
 export const assignStudentFeeStructure = (token, payload) => apiRequest("/api/v1/fees/assignments/student-structure", { method: "POST", token, body: JSON.stringify(payload) });
 export const collectFee = (token, payload) => apiRequest("/api/v1/fees/payments", { method: "POST", token, body: JSON.stringify(payload) });
+export const collectFeeBatch = (token, payload) => apiRequest("/api/v1/fees/payments/batch", { method: "POST", token, body: JSON.stringify(payload) });
 export const clearFeeCheque = (token, id) => apiRequest("/api/v1/fees/payments/" + encodeURIComponent(id) + "/clear-cheque", { method: "POST", token, body: "{}" });
 export const markFeeChequeBounced = (token, id, reason) => apiRequest("/api/v1/fees/payments/" + encodeURIComponent(id) + "/bounce-cheque", { method: "POST", token, body: JSON.stringify({ reason }) });
 export const fetchFeeReceipt = (token, id) => apiRequest("/api/v1/fees/receipts/" + encodeURIComponent(id), { token });
