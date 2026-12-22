@@ -64,7 +64,6 @@ export function TeacherLeavePage({ token }) {
   const [downloadingId, setDownloadingId] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [attempt, setAttempt] = useState(0);
 
   const fileInputRef = useRef(null);
 
@@ -88,7 +87,7 @@ export function TeacherLeavePage({ token }) {
       });
 
     return () => controller.abort();
-  }, [token, attempt]);
+  }, [token]);
 
   function handleFileChange(event) {
     const selected = event.target.files?.[0] || null;

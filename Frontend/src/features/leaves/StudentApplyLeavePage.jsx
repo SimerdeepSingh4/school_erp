@@ -58,7 +58,6 @@ export function StudentApplyLeavePage({ token }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [attempt, setAttempt] = useState(0);
 
   const [startDate, setStartDate] = useState(todayIso());
   const [endDate, setEndDate] = useState(todayIso());
@@ -92,7 +91,7 @@ export function StudentApplyLeavePage({ token }) {
       });
 
     return () => controller.abort();
-  }, [token, attempt]);
+  }, [token]);
 
   async function handleSubmit(event) {
     event.preventDefault();
