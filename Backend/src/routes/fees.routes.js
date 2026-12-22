@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { requireRole } from "../middleware/requireRole.js";
-import { assignClassFees, assignIndividualFee, assignStudentFeeStructure, clearFeeCheque, collectFee, getFeeReceipt, getFeeSummary, getFeeWorkspace, listFeeReports, listFeeStudents } from "../controllers/fees.controller.js";
+import { assignClassFees, assignIndividualFee, assignStudentFeeStructure, clearFeeCheque, collectFee, collectFeeBatch, getFeeReceipt, getFeeSummary, getFeeWorkspace, listFeeReports, listFeeStudents, markChequeBounced } from "../controllers/fees.controller.js";
 
 import { controls, decide, getAccess, lockSession, submit, updatePermissions } from "../controllers/feeControls.js";
 import { permit } from "../controllers/feePolicy.js";
@@ -29,6 +29,8 @@ export function createFeesRouter({ requireAuth }) {
   router.post("/assignments/student", permit("assign"), assignIndividualFee);
   router.post("/assignments/student-structure", permit("assign"), assignStudentFeeStructure);
   router.post("/payments", permit("collect"), collectFee);
+  router.post("/payments/batch", permit("collect"), collectFeeBatch);
   router.post("/payments/:id/clear-cheque", permit("clear"), clearFeeCheque);
+  router.post("/payments/:id/bounce-cheque", permit("clear"), markChequeBounced);
   return router;
 }

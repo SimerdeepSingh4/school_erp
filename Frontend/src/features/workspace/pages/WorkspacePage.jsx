@@ -68,7 +68,7 @@ const pages = {
   attendance: { label: "Attendance", group: "academics", roles: ["teacher"] },
   "academic-content": { label: "Assignments", group: "academics", roles: ["teacher", "student"] },
   "academic-notices": { label: "Academic notices", group: "academics", roles: ["teacher", "student"] },
-  exams: { label: "Exams", group: "academics", roles: ["principal", "teacher", "student"] },
+  exams: { label: "Exams", group: "academics", roles: ["principal", "admin", "teacher", "accounts", "registrar", "admissions", "librarian", "student"] },
   results: { label: "Results & marks", group: "academics", roles: ["principal", "teacher", "student"] },
   timetable: { label: "My timetable", group: "academics", roles: ["teacher", "student"] },
   "admin-timetable": { label: "Timetable & lessons", group: "academics", roles: ["principal"] },
@@ -247,7 +247,8 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
     const item = groupPages[0];
     if (!item) return [];
     const home = group.id === "people" && isManager ? "staff" : item[0];
-    return [{ ...group, destination: { page: home } }];
+    const label = group.id === "academics" && home === "exams" ? "Exam date sheets" : group.label;
+    return [{ ...group, label, destination: { page: home } }];
   });
 
   function navigate(destination) {
@@ -358,10 +359,11 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
       )
       : <AcademicPublicationsPage token={token} teacher={false} contentType="notice" />;
   } else if (page === "exams") {
+    const isOtherStaff = user.roles.some((r) => ["admin", "accounts", "registrar", "admissions", "librarian"].includes(r));
     content = isPrincipal && !admin.data ? adminLoading : isTeacher && !isPrincipal && !teacher.data
       ? teacher.error ? <DataState kind="error" onRetry={teacher.retry}>{teacher.error}</DataState> : <DataState kind="loading">Loading sessions…</DataState>
       : <Suspense fallback={<DataState kind="loading">Loading exams…</DataState>}>
-        <ExamsPage token={token} role={isPrincipal ? "principal" : isTeacher ? "teacher" : "student"}
+        <ExamsPage token={token} role={isPrincipal ? "principal" : isTeacher ? "teacher" : isOtherStaff ? "staff" : "student"}
           data={admin.data} session={session} school={schoolName} />
       </Suspense>;
   } else if (page === "results") {

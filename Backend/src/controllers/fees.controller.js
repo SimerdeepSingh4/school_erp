@@ -641,6 +641,108 @@ export async function collectFee(req, res) {
   });
   res.status(201).json({ payment, ...(payment.status === "confirmed" ? { receipt: await receiptFor(schoolId, payment) } : {}) });
 }
+export async function collectFeeBatch(req, res) {
+  const schoolId = req.actor.schoolId;
+  const baseKey = text(req.body.idempotencyKey, "idempotencyKey").slice(0, 80);
+  const method = String(req.body.method || "");
+  const paymentDate = text(req.body.paymentDate, "paymentDate");
+  if (!METHODS.includes(method)) throw new AppError(400, "INVALID_PAYMENT_METHOD", "Choose a supported payment method.");
+  if (!validDate(paymentDate)) throw new AppError(400, "INVALID_PAYMENT_DATE", "Use a valid YYYY-MM-DD payment date.");
+  if (method === "online") throw new AppError(409, "ONLINE_PAYMENT_UNAVAILABLE", "Online gateway is not configured; no payment was recorded.");
+  const reference = req.body.reference ? String(req.body.reference).trim().slice(0, 120) : null;
+  const bankName = req.body.bankName ? String(req.body.bankName).trim().slice(0, 120) : null;
+  if ((method === "upi" || method === "bank-transfer") && !reference) throw new AppError(400, "PAYMENT_REFERENCE_REQUIRED", "Enter the transaction reference.");
+  if ((method === "upi" || method === "bank-transfer") && req.body.referenceVerified !== true) throw new AppError(400, "PAYMENT_VERIFICATION_REQUIRED", "Verify the transaction in the bank or UPI record before confirming collection.");
+  const chequeDate = req.body.chequeDate ? String(req.body.chequeDate) : null;
+  if (method === "cheque" && (!reference || !bankName || !chequeDate || !validDate(chequeDate))) throw new AppError(400, "CHEQUE_DETAILS_REQUIRED", "Enter cheque number, bank name, and a valid cheque date.");
+
+  const rawIds = Array.isArray(req.body.obligationIds) ? req.body.obligationIds : [];
+  const obligationIds = [...new Set(rawIds.map((id) => String(id || "").trim()).filter(Boolean))];
+  if (!obligationIds.length) throw new AppError(400, "VALIDATION_ERROR", "Select at least one installment to collect.");
+
+  const result = await withMongoTransaction(async (session) => {
+    const obligations = await FeeObligation.find({ schoolId, id: { $in: obligationIds } }, null, { session }).lean();
+    if (obligations.length !== obligationIds.length) throw new AppError(404, "FEE_OBLIGATION_NOT_FOUND", "One or more selected installments were not found.");
+    const first = obligations[0];
+    if (obligations.some((o) => o.studentId !== first.studentId || o.sessionId !== first.sessionId)) {
+      throw new AppError(400, "VALIDATION_ERROR", "All selected installments must belong to the same student and academic session.");
+    }
+    await guard(schoolId, first.sessionId, session, req.actor, "collect");
+
+    const receiptSeq = await nextId("fee_receipts", session);
+    const sharedReceiptNumber = "FEE-" + new Date().getUTCFullYear() + "-" + String(receiptSeq).padStart(7, "0");
+    const status = method === "cheque" ? "pending-clearance" : "confirmed";
+    const remarks = typeof req.body.remarks === "string" ? req.body.remarks.trim().slice(0, 500) : "";
+    const now = new Date();
+    const createdPayments = [];
+
+    let batchIndex = 0;
+    for (const obligation of obligations) {
+      batchIndex += 1;
+      if (obligation.status !== "pending") throw new AppError(409, "INSTALLMENT_ALREADY_PAID", `Installment "${obligation.installmentName}" is already paid.`);
+      if (await FeePayment.exists({ status: { $in: ["confirmed", "pending-clearance"] }, schoolId, obligationId: obligation.id }).session(session)) {
+        throw new AppError(409, "INSTALLMENT_PAYMENT_PENDING", `A payment is already recorded for "${obligation.installmentName}".`);
+      }
+      const id = await nextId("fee_payments", session);
+      const data = {
+        id,
+        schoolId,
+        sessionId: obligation.sessionId,
+        obligationId: obligation.id,
+        activePaymentKey: obligation.id,
+        studentId: obligation.studentId,
+        enrolmentId: obligation.enrolmentId,
+        amount: obligation.amount,
+        method,
+        status,
+        reference,
+        bankName,
+        chequeDate,
+        paymentDate,
+        receiptNumber: obligations.length > 1 ? `${sharedReceiptNumber}-${batchIndex}` : sharedReceiptNumber,
+        batchReceiptNumber: sharedReceiptNumber,
+        idempotencyKey: `${baseKey}:${obligation.id}`,
+        remarks,
+        collectedBy: req.actor.appUserId,
+        verifiedBy: method === "upi" || method === "bank-transfer" ? req.actor.appUserId : null,
+        verifiedAt: method === "upi" || method === "bank-transfer" ? now : null,
+        createdAt: now,
+      };
+      const [doc] = await FeePayment.create([data], { session });
+      if (status === "confirmed") {
+        await FeeObligation.updateOne({ schoolId, id: obligation.id, status: "pending" }, { $set: { status: "paid", paidAt: now } }, { session });
+      }
+      createdPayments.push(doc.toObject());
+    }
+
+    const totalAmount = createdPayments.reduce((sum, p) => sum + Number(p.amount || 0), 0);
+    await audit(session, req, "fee.payment.batch_created", "fee_payment", createdPayments[0].id, {
+      receiptNumber: sharedReceiptNumber,
+      obligationIds,
+      amount: totalAmount,
+      method,
+      status,
+    });
+    return { payments: createdPayments, obligations, receiptNumber: sharedReceiptNumber, totalAmount, status };
+  });
+
+  let receipt = null;
+  if (result.status === "confirmed") {
+    const baseReceipt = await receiptFor(schoolId, result.payments[0]);
+    receipt = {
+      ...baseReceipt,
+      payment: { ...baseReceipt.payment, receiptNumber: result.receiptNumber, amount: result.totalAmount },
+      batchItems: result.obligations.map((o) => ({
+        id: o.id,
+        installmentName: o.installmentName,
+        feeHeadName: o.feeHeadName,
+        amount: o.amount,
+        components: o.components || [],
+      })),
+    };
+  }
+  res.status(201).json({ payment: result.payments[0], payments: result.payments, ...(receipt ? { receipt } : {}) });
+}
 export async function getFeeReceipt(req, res) {
   const payment = await FeePayment.findOne({ schoolId: req.actor.schoolId, id: req.params.id }).lean();
   if (!payment) throw new AppError(404, "RECEIPT_NOT_FOUND", "Receipt not found.");
@@ -666,6 +768,7 @@ export async function markChequeBounced(req, res) {
   const payment = await withMongoTransaction(async (session) => {
     const doc = await FeePayment.findOne({ schoolId: req.actor.schoolId, id: req.params.id }, null, { session }).lean();
     if (!doc) throw new AppError(404, "PAYMENT_NOT_FOUND", "Payment not found.");
+    await guard(req.actor.schoolId, doc.sessionId, session, req.actor, "clear");
     if (doc.method !== "cheque" || doc.status !== "pending-clearance") throw new AppError(409, "CHEQUE_STATE_INVALID", "Only a cheque awaiting clearance can be marked bounced.");
     const bouncedAt = new Date();
     const updated = await FeePayment.findOneAndUpdate(

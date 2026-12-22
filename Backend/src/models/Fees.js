@@ -48,9 +48,9 @@ const feePaymentSchema = new mongoose.Schema({
   id: { type: String, required: true, unique: true }, schoolId: { type: String, required: true }, sessionId: { type: String, required: true },
   obligationId: { type: String, required: true }, studentId: { type: String, required: true }, enrolmentId: { type: String, required: true },
   amount: { type: Number, required: true, min: 1 }, method: { type: String, required: true, enum: ["cash", "upi", "bank-transfer", "cheque", "online"] },
-  status: { type: String, required: true, enum: ["confirmed", "pending-clearance", "cancelled", "refunded"], default: "confirmed" },
+  status: { type: String, required: true, enum: ["confirmed", "pending-clearance", "cancelled", "refunded", "bounced"], default: "confirmed" },
   reference: { type: String, default: null }, bankName: { type: String, default: null }, chequeDate: { type: String, default: null }, paymentDate: { type: String, required: true },
-  receiptNumber: { type: String, required: true }, idempotencyKey: { type: String, required: true }, remarks: { type: String, default: "" },
+  receiptNumber: { type: String, required: true }, batchReceiptNumber: { type: String, default: null }, idempotencyKey: { type: String, required: true }, remarks: { type: String, default: "" },
   collectedBy: { type: String, required: true }, verifiedBy: { type: String, default: null }, verifiedAt: { type: Date, default: null }, activePaymentKey: { type: String, default: null }, clearanceReason: { type: String, default: null }, createdAt: { type: Date, required: true }, clearedAt: { type: Date, default: null }, bouncedAt: { type: Date, default: null },
 }, { collection: "fee_payments", versionKey: false });
 feePaymentSchema.index({ schoolId: 1, receiptNumber: 1 }, { unique: true, name: "schoolId_1_receiptNumber_1" });

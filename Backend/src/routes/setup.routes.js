@@ -9,6 +9,7 @@ import {
   createClassSetup,
   createRoom,
   createRoomsBulk,
+  createRoomsFromSections,
   createSection,
   createStaffIdentity,
   createStarterSubjectPreset,
@@ -27,6 +28,7 @@ import {
   saveSubjectPreset,
   setClassSubjects,
   updateClass,
+  updateRoom,
   updateSection,
   updateStaffIdentity,
 } from "../controllers/setup.controller.js";
@@ -64,6 +66,8 @@ export function createMongoSetupRouter({ requireAuth }) {
   router.post("/subject-presets/starter", requireRole("principal"), createStarterSubjectPreset);
   router.post("/rooms", requireRole("admin", "principal"), createRoom);
   router.post("/rooms/bulk", requireRole("admin", "principal"), createRoomsBulk);
+  router.post("/rooms/from-sections", requireRole("admin", "principal"), createRoomsFromSections);
+  router.patch("/rooms/:roomId", requireRole("admin", "principal"), updateRoom);
 
   router.get("/staff-identities", requireRole("admin", "principal"), listStaffIdentities);
   router.post("/staff-identities", requireRole("admin", "principal"), createStaffIdentity);

@@ -564,6 +564,19 @@ export async function updateSection(req, res) {
       sec.capacity = nextCapacity;
     }
 
+    if (req.body?.homeRoomId !== undefined) {
+      if (req.body.homeRoomId === null || req.body.homeRoomId === "") {
+        sec.homeRoomId = null;
+      } else {
+        const roomId = assertId(req.body.homeRoomId, "homeRoomId");
+        const exists = await Room.exists({ id: roomId, schoolId }).session(session);
+        if (!exists) {
+          throw new AppError(404, "ROOM_NOT_FOUND", "Room not found in this school.");
+        }
+        sec.homeRoomId = roomId;
+      }
+    }
+
     await sec.save({ session });
     return sec.toObject();
   });
@@ -608,10 +621,35 @@ export async function createSubject(req, res) {
   }
 }
 
+const VALID_ROOM_TYPES = ["classroom", "lab", "hall", "other"];
+function parseRoomType(raw, fallback = "classroom") {
+  if (raw === undefined || raw === null || String(raw).trim() === "") return fallback;
+  const val = String(raw).trim().toLowerCase();
+  if (!VALID_ROOM_TYPES.includes(val)) {
+    throw new AppError(400, "VALIDATION_ERROR", `roomType must be one of: ${VALID_ROOM_TYPES.join(", ")}.`);
+  }
+  return val;
+}
+function makeRoomCode(name) {
+  return String(name ?? "")
+    .normalize("NFKD")
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 40) || "ROOM";
+}
+function formatHomeRoomName(className, sectionName) {
+  const c = String(className ?? "").replace(/^class\s+/i, "").trim();
+  const s = String(sectionName ?? "").replace(/^section\s+/i, "").trim();
+  const label = [c, s].filter(Boolean).join("-");
+  return label ? `Room ${label}` : "Room";
+}
+
 export async function createRoom(req, res) {
   const schoolId = req.actor.schoolId;
   const name = assertNonEmpty(req.body?.name, "name");
-  const code = assertNonEmpty(req.body?.code ?? name.toUpperCase().replace(/\s+/g, "_"), "code");
+  const code = req.body?.code ? assertNonEmpty(req.body.code, "code") : makeRoomCode(name);
+  const roomType = parseRoomType(req.body?.roomType, "classroom");
   const capacity = parseOptionalNonNegativeInt(req.body?.capacity, "capacity");
   const location = req.body?.location ? String(req.body.location).trim() : null;
 
@@ -622,11 +660,45 @@ export async function createRoom(req, res) {
       schoolId,
       name,
       code,
+      roomType,
       capacity,
       location,
       createdAt: new Date(),
     });
     res.status(201).json(room.toObject());
+  } catch (err) {
+    mapMongoConflict(err, "ROOM_CONFLICT", "Room code already exists.");
+  }
+}
+
+export async function updateRoom(req, res) {
+  const schoolId = req.actor.schoolId;
+  const roomId = assertId(req.params.roomId, "roomId");
+
+  const room = await Room.findOne({ id: roomId, schoolId });
+  if (!room) {
+    throw new AppError(404, "ROOM_NOT_FOUND", "Room not found.");
+  }
+
+  if (req.body?.name !== undefined) {
+    room.name = assertNonEmpty(req.body.name, "name");
+  }
+  if (req.body?.code !== undefined) {
+    room.code = assertNonEmpty(req.body.code, "code");
+  }
+  if (req.body?.roomType !== undefined) {
+    room.roomType = parseRoomType(req.body.roomType, room.roomType || "classroom");
+  }
+  if (req.body?.capacity !== undefined) {
+    room.capacity = req.body.capacity === "" ? null : parseOptionalNonNegativeInt(req.body.capacity, "capacity");
+  }
+  if (req.body?.location !== undefined) {
+    room.location = req.body.location ? String(req.body.location).trim() : null;
+  }
+
+  try {
+    await room.save();
+    res.json(room.toObject());
   } catch (err) {
     mapMongoConflict(err, "ROOM_CONFLICT", "Room code already exists.");
   }
@@ -1071,12 +1143,13 @@ export async function createRoomsBulk(req, res) {
       for (let i = 0; i < items.length; i += 1) {
         const item = items[i] ?? {};
         const name = assertNonEmpty(item.name, `rooms[${i}].name`);
-        const code = assertNonEmpty(item.code ?? name.toUpperCase().replace(/\s+/g, "_"), `rooms[${i}].code`);
-        const capacity = parseOptionalNonNegativeInt(item.capacity, `rooms[${i}].capacity`);
+        const code = item.code ? assertNonEmpty(item.code, `rooms[${i}].code`) : makeRoomCode(name);
+        const roomType = parseRoomType(item.roomType, "classroom");
+        const capacity = item.capacity === "" ? null : parseOptionalNonNegativeInt(item.capacity, `rooms[${i}].capacity`);
         const location = item.location ? String(item.location).trim() : null;
         const id = await nextId("rooms", session);
         const [doc] = await Room.create(
-          [{ id, schoolId, name, code, capacity, location, createdAt: new Date() }],
+          [{ id, schoolId, name, code, roomType, capacity, location, createdAt: new Date() }],
           { session },
         );
         rooms.push(doc.toObject());
@@ -1087,6 +1160,97 @@ export async function createRoomsBulk(req, res) {
   } catch (err) {
     mapMongoConflict(err, "ROOM_CONFLICT", "Room code already exists.");
   }
+}
+
+export async function createRoomsFromSections(req, res) {
+  const schoolId = req.actor.schoolId;
+  const requestedSessionId = req.body?.academicSessionId ? assertId(req.body.academicSessionId, "academicSessionId") : null;
+  const linkSections = req.body?.linkSections !== false;
+  const defaultCapacity = req.body?.defaultCapacity === "" || req.body?.defaultCapacity === undefined || req.body?.defaultCapacity === null
+    ? null
+    : parseOptionalNonNegativeInt(req.body.defaultCapacity, "defaultCapacity");
+
+  const result = await withMongoTransaction(async (session) => {
+    const sessions = await AcademicSession.find({ schoolId }).sort({ startDate: -1 }).session(session).lean();
+    const targetSession = requestedSessionId
+      ? sessions.find((s) => s.id === requestedSessionId)
+      : (sessions.find((s) => s.isCurrent) ?? sessions[0]);
+    if (!targetSession) {
+      throw new AppError(404, "SESSION_NOT_FOUND", "No academic session found for this school.");
+    }
+
+    const [classes, sections, existingRooms] = await Promise.all([
+      SchoolClass.find({ schoolId }).sort({ sortOrder: 1, name: 1 }).session(session).lean(),
+      Section.find({ schoolId, academicSessionId: targetSession.id }).sort({ sortOrder: 1, name: 1 }).session(session),
+      Room.find({ schoolId }).session(session).lean(),
+    ]);
+
+    const classById = new Map(classes.map((c, idx) => [c.id, { name: c.name, order: idx }]));
+    const roomByName = new Map(existingRooms.map((r) => [r.name.trim().toLowerCase(), r]));
+    const usedCodes = new Set(existingRooms.map((r) => r.code.trim().toUpperCase()));
+
+    const sortedSections = [...sections].sort((a, b) => {
+      const ca = classById.get(a.classId)?.order ?? 9999;
+      const cb = classById.get(b.classId)?.order ?? 9999;
+      return ca - cb || a.sortOrder - b.sortOrder || a.name.localeCompare(b.name);
+    });
+
+    const created = [];
+    let linkedCount = 0;
+    let skippedCount = 0;
+
+    for (const sec of sortedSections) {
+      const cls = classById.get(sec.classId);
+      const roomName = formatHomeRoomName(cls?.name || "", sec.name);
+      const existing = roomByName.get(roomName.toLowerCase());
+      if (existing) {
+        if (linkSections && !sec.homeRoomId) {
+          sec.homeRoomId = existing.id;
+          await sec.save({ session });
+          linkedCount += 1;
+        } else {
+          skippedCount += 1;
+        }
+        continue;
+      }
+
+      let code = makeRoomCode(roomName);
+      let suffix = 2;
+      while (usedCodes.has(code.toUpperCase())) {
+        code = `${makeRoomCode(roomName).slice(0, 35)}-${suffix}`;
+        suffix += 1;
+      }
+      usedCodes.add(code.toUpperCase());
+
+      const id = await nextId("rooms", session);
+      const [doc] = await Room.create(
+        [{
+          id,
+          schoolId,
+          name: roomName,
+          code,
+          roomType: "classroom",
+          capacity: defaultCapacity,
+          location: null,
+          createdAt: new Date(),
+        }],
+        { session },
+      );
+      const obj = doc.toObject();
+      roomByName.set(roomName.toLowerCase(), obj);
+      created.push(obj);
+
+      if (linkSections && !sec.homeRoomId) {
+        sec.homeRoomId = obj.id;
+        await sec.save({ session });
+        linkedCount += 1;
+      }
+    }
+
+    return { createdCount: created.length, linkedCount, skippedCount, rooms: created };
+  });
+
+  res.status(201).json(result);
 }
 
 export async function setClassSubjects(req, res) {

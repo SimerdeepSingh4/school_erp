@@ -229,6 +229,29 @@ export function SchoolSetupPage({
       items.length === 1 ? "Room added." : items.length + " rooms added.",
     );
 
+  const updateRoom = async (roomId, payload) => {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await writeSchoolSetup(token, `/rooms/${encodeURIComponent(roomId)}`, payload, "PATCH");
+      setData(await loadSchoolSetup(token));
+      setNotice("Room updated.");
+      return null;
+    } catch (failure) {
+      return failure.message || "Could not update room.";
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const autoCreateRoomsFromSections = () =>
+    write(
+      "/rooms/from-sections",
+      { academicSessionId: viewedSession?.id, linkSections: true },
+      "Home rooms synced from active sections.",
+    );
+
   const updateSubjectDraft = (ids) => {
     setSubjectDrafts((previous) => ({ ...previous, [subjectScope]: ids }));
     setNotice("");
@@ -749,8 +772,12 @@ export function SchoolSetupPage({
           {tab === "rooms" && (
             <RoomsSetup
               rooms={data.rooms}
+              sectionsCount={sections.length}
               inputStyle={inputStyle}
               onSave={addRooms}
+              onUpdateRoom={updateRoom}
+              onAutoCreateFromSections={autoCreateRoomsFromSections}
+              onOpenClasses={campus ? undefined : () => setTab("classes")}
               busy={busy}
             />
           )}

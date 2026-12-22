@@ -33,8 +33,61 @@
   .exam-fields input, .exam-fields select { font-size: 16px; }
 }
 @media print {
-  body:has(.exam-print) *:has(.exam-print) { display: block; padding: 0; border: none; }
-  body:has(.exam-print) *:has(.exam-print) > :not(.exam-print):not(:has(.exam-print)) { display: none; }
-  .exam-print > article { break-after: page; }
-  .exam-print li { break-inside: avoid; }
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+  body:has(.exam-print) *:has(.exam-print) {
+    display: block;
+    padding: 0;
+    margin: 0;
+    border: none;
+    box-shadow: none;
+  }
+  body:has(.exam-print) *:has(.exam-print) > :not(.exam-print):not(:has(.exam-print)) {
+    display: none !important;
+  }
+  .exam-print {
+    width: 100%;
+    max-width: none;
+  }
+  .exam-print > article {
+    border: 1px solid #222 !important;
+    border-radius: 0 !important;
+    margin: 0 !important;
+    padding: 16px 20px !important;
+    background: #fff !important;
+    color: #000 !important;
+    break-inside: avoid;
+    break-after: page;
+    page-break-after: always;
+  }
+  .exam-print > article:last-child {
+    break-after: auto;
+    page-break-after: auto;
+  }
+  .exam-print table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  .exam-print th,
+  .exam-print td {
+    border: 1px solid #333 !important;
+    color: #000 !important;
+    padding: 8px 10px !important;
+  }
+  .exam-print th {
+    background: #f0f0f0 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .exam-print tr.is-leave td {
+    background: #f7f7f7 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .exam-print li,
+  .exam-print tr {
+    break-inside: avoid;
+  }
 }
