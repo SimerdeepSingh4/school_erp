@@ -94,14 +94,11 @@ export function AttendanceReportsPage({ token, data, session }) {
   }, [session?.id]);
 
   useEffect(() => {
-    if (
-      sectionId &&
-      sectionOptions.some((section) => section.id === sectionId)
-    ) {
+    if (sectionId && sectionOptions.some((section) => section.id === sectionId)) {
       return;
     }
-    setSectionId(sectionOptions[0]?.id ?? "");
-  }, [sectionId, sectionOptions]);
+    setSectionId(mode === "monthly" ? (sectionOptions[0]?.id ?? "") : "");
+  }, [mode, sectionId, sectionOptions]);
 
   useEffect(() => {
     const controller = new AbortController();

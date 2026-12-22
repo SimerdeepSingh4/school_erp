@@ -57,7 +57,7 @@ const pages = {
   library: { label:"Library", group:"library", roles:["librarian"] },
   setup: { label: "School setup", group: "academics", roles: ["admin"] },
   subjects: { label: "Subjects", group: "academics", roles: ["principal"] },
-  "admin-attendance": { label: "Attendance management", group: "academics", roles: ["principal"] },
+  "admin-attendance": { label: "Attendance management", group: "academics", roles: ["admin", "principal"] },
   "attendance-reports": { label: "Attendance reports", group: "academics", roles: ["admin", "principal"] },
   leaves: { label: "Leave requests", group: "academics", roles: ["teacher", "principal"] },
   "my-attendance": { label: "My attendance", group: "academics", roles: ["teacher"] },

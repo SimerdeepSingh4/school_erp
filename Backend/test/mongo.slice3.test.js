@@ -266,8 +266,31 @@ describe("MongoDB Phase 3 Slice 3 · Register, drafts, replay, stale edit, corre
     const stuA = await enrolStudent("Ananya Rao", secA.id);
     const stuB = await enrolStudent("Kabir Mehta", secB.id); // Unrelated to Section A
 
-    // 2. Save draft + load register
+    // 2. Past date requires Admin/Principal permission before draft/submit
     const schoolDate = "2026-09-10";
+    const blockedSubmit = await api("/api/v1/attendance/registers/submit", {
+      token: teacherToken,
+      method: "POST",
+      body: {
+        sectionId: secA.id,
+        academicSessionId: sessionId,
+        date: schoolDate,
+        expectedRevision: 0,
+        records: [{ enrolmentId: stuA.enrolment.id, mark: "present" }],
+      },
+    });
+    assert.equal(blockedSubmit.status, 403);
+    assert.equal(blockedSubmit.body.error.code, "PAST_DATE_PERMISSION_REQUIRED");
+
+    const permRes = await api("/api/v1/attendance/admin/permissions", {
+      token: adminToken,
+      method: "POST",
+      body: { academicSessionId: sessionId, classId, sectionId: secA.id, date: schoolDate },
+    });
+    assert.equal(permRes.status, 201);
+    const permissionId = permRes.body.permission.id;
+
+    // Save draft + load register
     const draftRes = await api("/api/v1/attendance/drafts", {
       token: teacherToken,
       method: "PUT",
@@ -323,6 +346,34 @@ describe("MongoDB Phase 3 Slice 3 · Register, drafts, replay, stale edit, corre
     assert.equal(reload.body.register.revision, 1);
     assert.equal(reload.body.students[0].mark, "present");
     assert.equal(reload.body.draft, null);
+
+    // Revoking permission puts submitted register in read-only mode
+    const revokeRes = await api(`/api/v1/attendance/admin/permissions/${permissionId}`, {
+      token: adminToken,
+      method: "DELETE",
+    });
+    assert.equal(revokeRes.status, 200);
+
+    const readOnlyReload = await api(
+      `/api/v1/attendance/register?sectionId=${secA.id}&academicSessionId=${sessionId}&date=${schoolDate}`,
+      { token: teacherToken },
+    );
+    assert.equal(readOnlyReload.status, 200);
+    assert.equal(readOnlyReload.body.canEdit, false);
+
+    const blockedEdit = await api("/api/v1/attendance/registers/submit", {
+      token: teacherToken,
+      method: "POST",
+      body: {
+        sectionId: secA.id,
+        academicSessionId: sessionId,
+        date: schoolDate,
+        expectedRevision: 1,
+        records: [{ enrolmentId: stuA.enrolment.id, mark: "absent" }],
+      },
+    });
+    assert.equal(blockedEdit.status, 403);
+    assert.equal(blockedEdit.body.error.code, "EDIT_PERMISSION_REQUIRED");
 
     // 4. Stale revision conflicts (409 STALE_REVISION)
     const staleRes = await api("/api/v1/attendance/registers/submit", {

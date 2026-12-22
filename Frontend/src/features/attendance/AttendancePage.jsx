@@ -9,7 +9,7 @@ import { PageHeader } from "@/components/layout/PageHeader.jsx";
 import { Button } from "@/components/ui/button.jsx";
 import { ModalDialog } from "@/components/ui/ModalDialog.jsx";
 import { SelectField } from "@/components/ui/SelectField.jsx";
-import { DataState, Panel, WorkspaceTable } from "@/components/ui/workspace.jsx";
+import { DataState, Panel, StatusPill, WorkspaceTable } from "@/components/ui/workspace.jsx";
 import {
   filterRosterStudents,
   getClassTeacherSections,
@@ -96,15 +96,24 @@ export function AttendancePage({
       .then((result) => {
         if (controller.signal.aborted) return;
         const initialMap = {};
-        if (result?.draft?.entries) {
-          Object.assign(initialMap, result.draft.entries);
+        const restoreDraft = Boolean(result?.canEdit && result?.draft?.entries);
+        if (restoreDraft) {
+          if (Array.isArray(result.draft.entries)) {
+            for (const entry of result.draft.entries) {
+              if (entry?.enrolmentId) {
+                initialMap[entry.enrolmentId] = entry.mark === "present";
+              }
+            }
+          } else if (typeof result.draft.entries === "object") {
+            Object.assign(initialMap, result.draft.entries);
+          }
         } else if (Array.isArray(result?.records)) {
           for (const rec of result.records) {
             initialMap[rec.enrolmentId] = rec.status === "present";
           }
         }
         setPresentMap(initialMap);
-        setDraftStatus(result?.draft ? "Draft restored" : "");
+        setDraftStatus(restoreDraft ? "Draft restored" : "");
         setRegisterState({
           key: requestKey,
           students: (result?.students ?? []).map((student) => ({
@@ -151,6 +160,8 @@ export function AttendancePage({
   }
 
   const visibleStudents = filterRosterStudents(current.students, search);
+  const hasSubmitted = Boolean(current.register);
+  const isUnmarkedPastDate = !hasSubmitted && !current.canEdit;
   const summary = summarizeAttendance(current.students, presentMap);
   const allPresent =
     current.students.length > 0 &&
@@ -278,8 +289,8 @@ export function AttendancePage({
           <Panel
             title="Attendance register"
             description={
-              current.students.length
-                ? `Present: ${summary.presentCount} · Absent: ${summary.absentCount}${draftStatus ? ` · ${draftStatus}` : ""}`
+              current.students.length && !isUnmarkedPastDate
+                ? `Present: ${summary.presentCount} · Absent: ${summary.absentCount}${draftStatus && current.canEdit ? ` · ${draftStatus}` : ""}`
                 : undefined
             }
             action={
@@ -312,13 +323,17 @@ export function AttendancePage({
               </DataState>
             ) : (
               <>
-                {!current.canEdit && (
+                {!current.canEdit ? (
                   <p className="border-b border-border bg-warning-surface px-4 py-2.5 text-sm text-warning">
-                    {current.register
-                      ? "Attendance is already submitted. Admin permission is required to edit."
-                      : "Admin permission is required to mark past-date attendance."}
+                    {hasSubmitted
+                      ? "Attendance submitted (Read-only). Admin permission is required to edit."
+                      : "No attendance was submitted for this date. Admin permission is required to mark past-date attendance."}
                   </p>
-                )}
+                ) : current.permission ? (
+                  <p className="border-b border-border bg-info-surface px-4 py-2.5 text-sm text-info">
+                    Admin permission active — you can mark or edit attendance for {date}.
+                  </p>
+                ) : null}
 
                 <div className="border-b border-border p-3">
                   <label className="flex items-center gap-2 rounded-lg border border-input bg-card px-3 focus-within:outline-2 focus-within:outline-ring">
@@ -355,16 +370,23 @@ export function AttendancePage({
                               {student.displayName}
                             </td>
                             <td className="text-right">
-                              <input
-                                type="checkbox"
-                                disabled={!current.canEdit}
-                                aria-label={`Mark ${student.displayName} present`}
-                                checked={checked}
-                                onChange={() =>
-                                  toggleStudent(student.enrolmentId)
-                                }
-                                className="size-5 cursor-pointer accent-primary disabled:cursor-not-allowed"
-                              />
+                              {current.canEdit ? (
+                                <input
+                                  type="checkbox"
+                                  aria-label={`Mark ${student.displayName} present`}
+                                  checked={checked}
+                                  onChange={() =>
+                                    toggleStudent(student.enrolmentId)
+                                  }
+                                  className="size-5 cursor-pointer accent-primary"
+                                />
+                              ) : isUnmarkedPastDate ? (
+                                <StatusPill tone="muted">Not marked</StatusPill>
+                              ) : (
+                                <StatusPill tone={checked ? "success" : "error"}>
+                                  {checked ? "Present" : "Absent"}
+                                </StatusPill>
+                              )}
                             </td>
                           </tr>
                         );
@@ -372,42 +394,45 @@ export function AttendancePage({
                     : null}
                 </WorkspaceTable>
 
-                <div className="space-y-3 border-t border-border bg-muted/40 p-4">
-                  <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
-                    <div className="flex flex-wrap gap-4 font-semibold tabular-nums">
-                      <span className="text-success">
-                        Present: {summary.presentCount}
-                      </span>
-                      <span className="text-destructive">
-                        Absent: {summary.absentCount}
-                      </span>
+                {!isUnmarkedPastDate && (
+                  <div className="space-y-3 border-t border-border bg-muted/40 p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
+                      <div className="flex flex-wrap gap-4 font-semibold tabular-nums">
+                        <span className="text-success">
+                          Present: {summary.presentCount}
+                        </span>
+                        <span className="text-destructive">
+                          Absent: {summary.absentCount}
+                        </span>
+                      </div>
+                      {current.canEdit && (
+                        <Button
+                          type="button"
+                          onClick={() => {
+                            setSubmitError("");
+                            setConfirmOpen(true);
+                          }}
+                        >
+                          Save Attendance
+                        </Button>
+                      )}
                     </div>
-                    <Button
-                      type="button"
-                      disabled={!current.canEdit}
-                      onClick={() => {
-                        setSubmitError("");
-                        setConfirmOpen(true);
-                      }}
-                    >
-                      Save Attendance
-                    </Button>
-                  </div>
 
-                  {summary.absentStudents.length > 0 && (
-                    <div className="text-xs text-muted-foreground">
-                      <span className="font-semibold text-foreground">
-                        Absent students:{" "}
-                      </span>
-                      {summary.absentStudents
-                        .map(
-                          (student) =>
-                            `${student.displayName} (${getStudentRollLabel(student)})`,
-                        )
-                        .join(", ")}
-                    </div>
-                  )}
-                </div>
+                    {summary.absentStudents.length > 0 && (
+                      <div className="text-xs text-muted-foreground">
+                        <span className="font-semibold text-foreground">
+                          Absent students:{" "}
+                        </span>
+                        {summary.absentStudents
+                          .map(
+                            (student) =>
+                              `${student.displayName} (${getStudentRollLabel(student)})`,
+                          )
+                          .join(", ")}
+                      </div>
+                    )}
+                  </div>
+                )}
               </>
             )}
           </Panel>
