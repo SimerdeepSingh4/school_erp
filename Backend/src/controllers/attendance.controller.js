@@ -30,6 +30,31 @@ import config from "../config/config.js";
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const MONTH_RE = /^\d{4}-\d{2}$/;
 const VALID_MARKS = new Set(["present", "absent", "late", "excused"]);
+const schoolDateFormatter = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Asia/Kolkata",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+function schoolToday() {
+  return schoolDateFormatter.format(new Date());
+}
+
+async function findActiveTeacherPermission({ schoolId, section, schoolDate }, session = null) {
+  return TeacherAttendancePermission.findOne(
+    {
+      schoolId,
+      sessionId: section.academicSessionId,
+      classId: section.classId,
+      sectionId: section.id,
+      schoolDate,
+      revokedAt: null,
+    },
+    null,
+    session ? { session } : undefined,
+  ).lean();
+}
 
 function assertNonEmpty(raw, field) {
   const value = typeof raw === "string" ? raw.trim() : "";
@@ -262,18 +287,28 @@ export async function getTeacherAttendanceRegister(req, res) {
     : undefined;
   const schoolDate = req.query?.date
     ? assertDate(req.query.date, "date")
-    : new Date().toISOString().slice(0, 10);
+    : schoolToday();
+  const today = schoolToday();
+  if (schoolDate > today) {
+    throw new AppError(400, "FUTURE_DATE_NOT_ALLOWED", "Attendance cannot be marked or viewed for future dates.");
+  }
 
   const section = await resolveSectionContext({ schoolId, sectionId, academicSessionId });
   await assertTeacherAssigned({ schoolId, appUserId: req.actor.appUserId, section, schoolDate });
 
-  const payload = await buildRegisterPayload({
-    schoolId,
-    section,
-    schoolDate,
-    authorUserId: req.actor.appUserId,
-  });
-  res.json({ ...payload, canEdit: true });
+  const [payload, permission] = await Promise.all([
+    buildRegisterPayload({
+      schoolId,
+      section,
+      schoolDate,
+      authorUserId: req.actor.appUserId,
+    }),
+    findActiveTeacherPermission({ schoolId, section, schoolDate }),
+  ]);
+  const canEdit = payload.register
+    ? Boolean(permission)
+    : schoolDate === today || Boolean(permission);
+  res.json({ ...payload, today, permission: permission ?? null, canEdit });
 }
 
 export async function saveTeacherDraft(req, res) {
@@ -282,9 +317,13 @@ export async function saveTeacherDraft(req, res) {
   const academicSessionId = req.body?.academicSessionId
     ? String(req.body.academicSessionId).trim()
     : undefined;
+  const today = schoolToday();
   const schoolDate = req.body?.date
     ? assertDate(req.body.date, "date")
-    : new Date().toISOString().slice(0, 10);
+    : today;
+  if (schoolDate > today) {
+    throw new AppError(400, "FUTURE_DATE_NOT_ALLOWED", "Attendance cannot be marked for future dates.");
+  }
   const rawEntries = req.body?.entries;
   const isMapInput =
     rawEntries && typeof rawEntries === "object" && !Array.isArray(rawEntries);
@@ -299,6 +338,23 @@ export async function saveTeacherDraft(req, res) {
 
   const section = await resolveSectionContext({ schoolId, sectionId, academicSessionId });
   await assertTeacherAssigned({ schoolId, appUserId: req.actor.appUserId, section, schoolDate });
+
+  const [existingRegister, permission] = await Promise.all([
+    ClassRegister.findOne({
+      schoolId,
+      sessionId: section.academicSessionId,
+      classId: section.classId,
+      sectionId: section.id,
+      schoolDate,
+    }).lean(),
+    findActiveTeacherPermission({ schoolId, section, schoolDate }),
+  ]);
+  if (existingRegister && !permission) {
+    throw new AppError(403, "EDIT_PERMISSION_REQUIRED", "Attendance is already submitted. Admin permission is required to edit.");
+  }
+  if (!existingRegister && schoolDate < today && !permission) {
+    throw new AppError(403, "PAST_DATE_PERMISSION_REQUIRED", "Admin permission is required to mark past-date attendance.");
+  }
 
   const roster = await loadDatedPlacementsWithStudents({ schoolId, section, schoolDate });
   const normalizedEntries = entries.map((entry) => {
@@ -445,6 +501,20 @@ async function submitRegisterInternal({
           "STALE_REVISION",
           `Register revision mismatch: expected ${expectedRevision}, current is ${currentRevision}.`,
         );
+      }
+    }
+
+    if (requireTeacherAssignment) {
+      const today = schoolToday();
+      if (schoolDate > today) {
+        throw new AppError(400, "FUTURE_DATE_NOT_ALLOWED", "Attendance cannot be marked for future dates.");
+      }
+      const permission = await findActiveTeacherPermission({ schoolId, section, schoolDate }, session);
+      if (register && !permission) {
+        throw new AppError(403, "EDIT_PERMISSION_REQUIRED", "Attendance is already submitted. Admin permission is required to edit.");
+      }
+      if (!register && schoolDate < today && !permission) {
+        throw new AppError(403, "PAST_DATE_PERMISSION_REQUIRED", "Admin permission is required to mark past-date attendance.");
       }
     }
 
