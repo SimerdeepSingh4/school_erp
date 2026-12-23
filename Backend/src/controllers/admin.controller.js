@@ -24,6 +24,8 @@ export const VALID_ROLES = [
   "librarian",
 ];
 
+export const GRANTABLE_ROLES = [...VALID_ROLES, "parent", "student"];
+
 function formatSchool(doc) {
   if (!doc) return null;
   return { id: doc.id, code: doc.code, name: doc.name, created_at: doc.createdAt };
@@ -386,9 +388,9 @@ export async function listProvisioningAttempts(schoolId) {
 }
 
 export async function grantRole({ schoolId, actorUserId, targetUserId, role }) {
-  if (!VALID_ROLES.includes(role)) {
+  if (!GRANTABLE_ROLES.includes(role)) {
     throw new AppError(400, "VALIDATION_ERROR", "Invalid role.", [
-      { field: "role", message: `Role must be one of: ${VALID_ROLES.join(", ")}.` },
+      { field: "role", message: `Role must be one of: ${GRANTABLE_ROLES.join(", ")}.` },
     ]);
   }
   if (String(actorUserId) === String(targetUserId)) {
@@ -435,9 +437,9 @@ export async function grantRole({ schoolId, actorUserId, targetUserId, role }) {
 }
 
 export async function revokeRole({ schoolId, actorUserId, targetUserId, role }) {
-  if (!VALID_ROLES.includes(role)) {
+  if (!GRANTABLE_ROLES.includes(role)) {
     throw new AppError(400, "VALIDATION_ERROR", "Invalid role.", [
-      { field: "role", message: `Role must be one of: ${VALID_ROLES.join(", ")}.` },
+      { field: "role", message: `Role must be one of: ${GRANTABLE_ROLES.join(", ")}.` },
     ]);
   }
   if (String(actorUserId) === String(targetUserId) && role === "admin") {

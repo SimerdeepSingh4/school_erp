@@ -368,6 +368,19 @@ export function AttendancePage({
                             </td>
                             <td className="font-semibold">
                               {student.displayName}
+                              {student.approvedLeave && (
+                                <div className="mt-1">
+                                  <StatusPill tone="info">
+                                    Approved leave
+                                  </StatusPill>
+                                  <p className="mt-1 text-xs font-normal text-muted-foreground">
+                                    {student.approvedLeave.leaveType || "Leave"}
+                                    {student.approvedLeave.reason
+                                      ? ` · ${student.approvedLeave.reason}`
+                                      : ""}
+                                  </p>
+                                </div>
+                              )}
                             </td>
                             <td className="text-right">
                               {current.canEdit ? (

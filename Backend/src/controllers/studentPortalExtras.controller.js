@@ -10,22 +10,16 @@ import {
   FeeObligation,
   GuardianLink,
   LeaveRequest,
+  NotificationRead,
   SchoolAnnouncement,
   SchoolCalendarEvent,
 } from "../models/index.js";
-import { resolveCurrentStudentForSubject } from "./attendance.controller.js";
+import { resolvePortalStudentScope } from "../utils/portalScope.js";
 import { assertValidPassword } from "./auth.controller.js";
 import { deriveExamRangeEvents } from "../modules/exams/calendarSync.js";
 
 export async function getStudentProfile(req, res) {
-  const resolved = await resolveCurrentStudentForSubject(req.identity.subject);
-  if (!resolved) {
-    throw new AppError(
-      403,
-      "STUDENT_ACCESS_REQUIRED",
-      "An activated student account with a current placement is required.",
-    );
-  }
+  const resolved = await resolvePortalStudentScope(req);
 
   const { access, student, enrolment, placement, school, session, cls, section } = resolved;
   const [credential, guardianLinks] = await Promise.all([
@@ -93,7 +87,7 @@ export async function changeStudentPassword(req, res) {
   cred.updatedAt = new Date();
   await cred.save();
 
-  const resolved = await resolveCurrentStudentForSubject(req.identity.subject);
+  const resolved = await resolvePortalStudentScope(req).catch(() => null);
   if (resolved) {
     try {
       await AuditEvent.create({
@@ -115,14 +109,7 @@ export async function changeStudentPassword(req, res) {
 }
 
 export async function getStudentCalendar(req, res) {
-  const resolved = await resolveCurrentStudentForSubject(req.identity.subject);
-  if (!resolved) {
-    throw new AppError(
-      403,
-      "STUDENT_ACCESS_REQUIRED",
-      "An activated student account with a current placement is required.",
-    );
-  }
+  const resolved = await resolvePortalStudentScope(req);
 
   const { access, placement } = resolved;
   const [storedEvents, publishedExams] = await Promise.all([
@@ -162,17 +149,10 @@ export async function getStudentCalendar(req, res) {
 }
 
 export async function getStudentNotifications(req, res) {
-  const resolved = await resolveCurrentStudentForSubject(req.identity.subject);
-  if (!resolved) {
-    throw new AppError(
-      403,
-      "STUDENT_ACCESS_REQUIRED",
-      "An activated student account with a current placement is required.",
-    );
-  }
+  const resolved = await resolvePortalStudentScope(req);
 
   const { access, student, placement } = resolved;
-  const [leaves, obligations, results, announcements] = await Promise.all([
+  const [leaves, obligations, results, announcements, readDocs] = await Promise.all([
     LeaveRequest.find({
       schoolId: access.schoolId,
       studentId: student.id,
@@ -201,14 +181,23 @@ export async function getStudentNotifications(req, res) {
     SchoolAnnouncement.find({
       schoolId: access.schoolId,
       $or: [
-        { audience: { $in: ["all", "students"] } },
+        { audience: { $in: ["all", "students", "parents"] } },
         { audience: "class", classId: placement.classId },
       ],
     })
       .sort({ publishedAt: -1 })
       .limit(10)
       .lean(),
+    NotificationRead.find({
+      schoolId: access.schoolId,
+      authSubject: req.identity.subject,
+      studentId: student.id,
+    })
+      .select("notificationId")
+      .lean(),
   ]);
+
+  const readSet = new Set(readDocs.map((d) => d.notificationId));
 
   const notifications = [
     ...leaves.map((l) => ({
@@ -219,6 +208,7 @@ export async function getStudentNotifications(req, res) {
       timestamp: l.reviewedAt || l.updatedAt || l.createdAt,
       targetTab: "leave",
       tone: l.status === "approved" ? "success" : "error",
+      isRead: readSet.has(`leave-${l.id}`),
     })),
     ...obligations.map((o) => ({
       id: `fee-${o.id}`,
@@ -228,6 +218,7 @@ export async function getStudentNotifications(req, res) {
       timestamp: o.updatedAt || o.createdAt || new Date(),
       targetTab: "fees",
       tone: "warning",
+      isRead: readSet.has(`fee-${o.id}`),
     })),
     ...results.map((r) => ({
       id: `result-${r.id}`,
@@ -237,6 +228,7 @@ export async function getStudentNotifications(req, res) {
       timestamp: r.releasedAt || new Date(),
       targetTab: "results",
       tone: "success",
+      isRead: readSet.has(`result-${r.id}`),
     })),
     ...announcements.map((a) => ({
       id: `ann-${a.id}`,
@@ -246,8 +238,9 @@ export async function getStudentNotifications(req, res) {
       timestamp: a.publishedAt,
       targetTab: "notices",
       tone: a.priority === "urgent" ? "error" : a.priority === "important" ? "warning" : "info",
+      isRead: readSet.has(`ann-${a.id}`),
     })),
   ].sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
 
-  res.set("Cache-Control", "no-store").json({ notifications });
+  res.set("Cache-Control", "no-store").json({ notifications, studentId: student.id });
 }

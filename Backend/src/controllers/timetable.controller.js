@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { resolvePortalStudentScope } from "../utils/portalScope.js";
 import {
   AcademicSession,
   AppUser,
@@ -248,7 +249,7 @@ export async function getTeacherSyllabusHistory(req, res) {
 }
 
 export async function listStudentSyllabi(req, res) {
-  const resolved = await resolveStudentPlacementForIdentity(req.identity?.subject);
+  const resolved = await resolvePortalStudentScope(req).catch(() => null);
   const today = schoolDay();
   if (!resolved || resolved.placement.startsOn > today) return res.json({ syllabi: [] });
   const academicSession = await AcademicSession.findOne({ id: resolved.placement.sessionId, schoolId: resolved.access.schoolId, status: { $ne: "closed" }, startDate: { $lte: today }, endDate: { $gte: today } }).lean();
@@ -265,7 +266,7 @@ export async function listStudentSyllabi(req, res) {
 export async function downloadSyllabus(req, res) {
   const syllabusId = assertNonEmpty(String(req.params?.syllabusId ?? ""), "syllabusId");
   const identityResolved = req.identity?.subject
-    ? await resolveStudentPlacementForIdentity(req.identity.subject)
+    ? await resolvePortalStudentScope(req).catch(() => null)
     : null;
   if (req.identity && !identityResolved) {
     throw new AppError(403, "SYLLABUS_FORBIDDEN", "An active student placement is required.");
@@ -1507,7 +1508,7 @@ async function resolveStudentPlacementForIdentity(subject) {
 }
 
 export async function listStudentTimetable(req, res) {
-  const resolved = await resolveStudentPlacementForIdentity(req.identity?.subject);
+  const resolved = await resolvePortalStudentScope(req).catch(() => null);
   const today = schoolDay();
   if (!resolved || resolved.placement.startsOn > today ||
       resolved.enrolment.academicSessionId !== resolved.placement.sessionId ||
@@ -1562,11 +1563,7 @@ export async function listStudentTimetable(req, res) {
 }
 
 export async function listStudentLessonMaterials(req, res) {
-  const subject = req.identity?.subject ?? req.actor?.authSubject;
-  const resolved = await resolveStudentPlacementForIdentity(subject);
-  if (!resolved) {
-    throw new AppError(403, "STUDENT_ACCESS_REQUIRED", "Activated student placement is required.");
-  }
+  const resolved = await resolvePortalStudentScope(req);
 
   const materials = await LessonMaterial.find({
     schoolId: resolved.access.schoolId,
@@ -1591,7 +1588,7 @@ export async function downloadLessonMaterial(req, res) {
       throw new AppError(403, "FORBIDDEN", "Cross-school access denied.");
     }
   } else {
-    const resolved = await resolveStudentPlacementForIdentity(req.identity?.subject);
+    const resolved = await resolvePortalStudentScope(req).catch(() => null);
     const eligible =
       resolved &&
       resolved.access.schoolId === material.schoolId &&

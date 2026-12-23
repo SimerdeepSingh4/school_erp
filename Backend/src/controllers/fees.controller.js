@@ -2,6 +2,7 @@ import { connectMongo, nextId, withMongoTransaction } from "../config/db.js";
 import { AppError } from "../middleware/requestContext.js";
 import { AcademicSession, AppUser, FeeConcession, FeeGatewayEvent, FeeGatewayOrder, FeeHead, FeeObligation, FeePayment, FeePolicy, FeeStructure, FeeStructureGroup, School, SchoolClass, Section, Student, StudentAccess, StudentEnrolment, StudentPlacement } from "../models/index.js";
 import config from "../config/config.js";
+import { resolvePortalStudentScope } from "../utils/portalScope.js";
 import { audit, guard, policy } from "./feePolicy.js";
 import crypto from "node:crypto";
 const FREQUENCIES = ["one-time", "monthly", "quarterly", "half-yearly", "yearly"];
@@ -143,10 +144,7 @@ async function resolveActiveStudentPlacement(schoolId, studentId) {
 }
 
 export async function getStudentFeeSummary(req, res) {
-  const access = await StudentAccess.findOne({ authSubject: req.identity.subject, activatedAt: { $ne: null }, revokedAt: null }).lean();
-  if (!access) throw new AppError(403, "STUDENT_ACCESS_REQUIRED", "Activated student access is required.");
-  const { placement } = await resolveActiveStudentPlacement(access.schoolId, access.studentId);
-  if (!placement) throw new AppError(403, "STUDENT_ACCESS_REQUIRED", "A current student placement is required.");
+  const { access, placement } = await resolvePortalStudentScope(req);
   const obligations = await FeeObligation.find({ schoolId: access.schoolId, studentId: access.studentId, sessionId: placement.sessionId, status: { $ne: "superseded" } }).sort({ dueDate: 1, feeHeadName: 1 }).lean();
   const payments = obligations.length ? await FeePayment.find({ schoolId: access.schoolId, sessionId: placement.sessionId, studentId: access.studentId, obligationId: { $in: obligations.map((row) => row.id) }, status: { $in: ["confirmed", "pending-clearance", "bounced", "failed"] } }).sort({ createdAt: -1 }).lean() : [];
   const [academicSession, studentClass, studentSection] = await Promise.all([
@@ -163,15 +161,8 @@ export async function getStudentFeeSummary(req, res) {
   res.set("Cache-Control", "no-store").json({ fees: { session: academicSession, className: studentClass?.name || "", sectionName: studentSection?.name || "", obligations: installments, payments, gatewayOrders, total, paid, pendingCheque, outstanding: total - paid, onlinePaymentsConfigured: Boolean(config.RAZORPAY_KEY_ID && config.RAZORPAY_KEY_SECRET), razorpayKeyId: config.RAZORPAY_KEY_ID } });
 }
 
-async function currentFeeStudent(subject) {
-  const access = await StudentAccess.findOne({ authSubject: subject, activatedAt: { $ne: null }, revokedAt: null }).lean();
-  if (!access) throw new AppError(403, "STUDENT_ACCESS_REQUIRED", "Activated student access is required.");
-  const student = await Student.findOne({ schoolId: access.schoolId, id: access.studentId }).lean();
-  if (!student) throw new AppError(403, "STUDENT_ACCESS_REQUIRED", "Student account is unavailable.");
-  const { placement, enrolment } = await resolveActiveStudentPlacement(access.schoolId, student.id);
-  if (!placement) throw new AppError(403, "STUDENT_ACCESS_REQUIRED", "A current student placement is required.");
-  if (!enrolment) throw new AppError(403, "STUDENT_ACCESS_REQUIRED", "An active enrolment is required.");
-  return { access, student, placement, enrolment };
+async function currentFeeStudent(req) {
+  return resolvePortalStudentScope(req);
 }
 
 async function razorpayRequest(path, options = {}) {
@@ -183,7 +174,7 @@ async function razorpayRequest(path, options = {}) {
 
 export async function createStudentRazorpayOrder(req, res) {
   if (!config.RAZORPAY_KEY_ID || !config.RAZORPAY_KEY_SECRET) throw new AppError(503, "ONLINE_PAYMENT_UNAVAILABLE", "Student online payments are not configured yet.");
-  const { access, student, placement, enrolment } = await currentFeeStudent(req.identity.subject);
+  const { access, student, placement, enrolment } = await currentFeeStudent(req);
   const obligationId = text(req.body.obligationId, "obligationId");
   const obligation = await FeeObligation.findOne({ schoolId: access.schoolId, sessionId: placement.sessionId, studentId: student.id, id: obligationId }).lean();
   if (!obligation) throw new AppError(404, "FEE_OBLIGATION_NOT_FOUND", "Fee installment not found.");
@@ -205,7 +196,7 @@ export async function createStudentRazorpayOrder(req, res) {
 
 export async function verifyStudentRazorpayPayment(req, res) {
   if (!config.RAZORPAY_KEY_ID || !config.RAZORPAY_KEY_SECRET) throw new AppError(503, "ONLINE_PAYMENT_UNAVAILABLE", "Student online payments are not configured yet.");
-  const { access, student, placement } = await currentFeeStudent(req.identity.subject);
+  const { access, student, placement } = await currentFeeStudent(req);
   const orderId = text(req.body.razorpay_order_id, "razorpay_order_id");
   const paymentId = text(req.body.razorpay_payment_id, "razorpay_payment_id");
   const signature = text(req.body.razorpay_signature, "razorpay_signature");
@@ -239,7 +230,7 @@ export async function verifyStudentRazorpayPayment(req, res) {
 }
 
 export async function updateStudentGatewayOrderStatus(req, res) {
-  const { access, student, placement } = await currentFeeStudent(req.identity.subject);
+  const { access, student, placement } = await currentFeeStudent(req);
   const orderId = text(req.body.orderId, "orderId");
   const requestedStatus = String(req.body.status || "");
   if (!["failed", "cancelled", "pending"].includes(requestedStatus)) {
@@ -258,7 +249,7 @@ export async function updateStudentGatewayOrderStatus(req, res) {
 }
 
 export async function getStudentFeeReceipt(req, res) {
-  const { access, student } = await currentFeeStudent(req.identity.subject);
+  const { access, student } = await currentFeeStudent(req);
   const payment = await FeePayment.findOne({ schoolId: access.schoolId, studentId: student.id, id: req.params.id }).lean();
   if (!payment) throw new AppError(404, "RECEIPT_NOT_FOUND", "Receipt not found.");
   if (payment.status !== "confirmed") throw new AppError(409, "RECEIPT_NOT_READY", "A receipt is available after payment confirmation.");

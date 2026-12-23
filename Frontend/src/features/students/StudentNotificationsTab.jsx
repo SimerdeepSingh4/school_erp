@@ -1,11 +1,14 @@
 import { useEffect, useState } from "react";
 import { Bell } from "lucide-react";
 import { apiRequest } from "@/api/client.js";
+import { markParentNotificationsRead } from "@/api/parent.api.js";
 import { Button } from "@/components/ui/button.jsx";
 import { DataState, Panel, StatusPill } from "@/components/ui/workspace.jsx";
 
-export function StudentNotificationsTab({ token, onNavigate }) {
+export function StudentNotificationsTab({ token, onNavigate, onNotificationsRead }) {
   const [notifications, setNotifications] = useState([]);
+  const [studentId, setStudentId] = useState(null);
+  const [marking, setMarking] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -15,6 +18,7 @@ export function StudentNotificationsTab({ token, onNavigate }) {
       .then((res) => {
         if (!controller.signal.aborted) {
           setNotifications(res.notifications ?? []);
+          setStudentId(res.studentId ?? null);
           setError("");
         }
       })
@@ -27,11 +31,38 @@ export function StudentNotificationsTab({ token, onNavigate }) {
     return () => controller.abort();
   }, [token]);
 
+  async function handleMarkAllRead() {
+    const unreadIds = notifications.filter((n) => !n.isRead).map((n) => n.id);
+    if (!studentId || unreadIds.length === 0) return;
+    setMarking(true);
+    try {
+      await markParentNotificationsRead(token, studentId, unreadIds);
+      setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+      onNotificationsRead?.();
+    } catch (err) {
+      setError(err.message || "Could not mark notifications as read.");
+    } finally {
+      setMarking(false);
+    }
+  }
+
+  const hasUnread = notifications.some((n) => n.isRead === false);
+
   if (loading) return <Panel><DataState kind="loading">Loading notifications…</DataState></Panel>;
   if (error) return <Panel><DataState kind="error">{error}</DataState></Panel>;
 
   return (
-    <Panel title="Notifications inbox" description="Recent leave decisions, fee reminders, exam results, and school announcements.">
+    <Panel
+      title="Notifications inbox"
+      description="Recent leave decisions, fee reminders, exam results, and school announcements."
+      actions={
+        hasUnread && studentId && onNotificationsRead ? (
+          <Button type="button" size="sm" variant="outline" disabled={marking} onClick={handleMarkAllRead}>
+            {marking ? "Saving…" : "Mark all read"}
+          </Button>
+        ) : null
+      }
+    >
       {notifications.length ? (
         <ul className="divide-y divide-border">
           {notifications.map((item) => (

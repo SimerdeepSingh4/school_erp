@@ -2,6 +2,30 @@ import axios from "axios";
 
 const API_BASE_URL = (import.meta.env?.VITE_API_BASE_URL || "").replace(/\/$/, "");
 
+let activeStudentId = null;
+const STUDENT_SCOPED_PREFIXES = [
+  "/api/v1/student/",
+  "/api/v1/leaves",
+  "/api/v1/timetable",
+  "/api/v1/assessment",
+  "/api/v1/attendance",
+  "/api/v1/academics",
+];
+
+export function setActiveStudentId(studentId) {
+  activeStudentId = studentId ? String(studentId).trim() : null;
+}
+
+export function getActiveStudentId() {
+  return activeStudentId;
+}
+
+function shouldAttachStudentHeader(path, headers) {
+  if (!activeStudentId || typeof path !== "string") return false;
+  if (headers && ("X-Student-Id" in headers || "x-student-id" in headers)) return false;
+  return STUDENT_SCOPED_PREFIXES.some((prefix) => path.startsWith(prefix));
+}
+
 const nodeFetchAdapter = async (config) => {
   const timeout = AbortSignal.timeout(config.timeout || 30_000);
   const requestSignal = config.signal ? AbortSignal.any([config.signal, timeout]) : timeout;
@@ -87,6 +111,7 @@ export async function apiRequest(path, { token, headers, signal, method = "GET",
       headers: {
         "Content-Type": "application/json",
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(shouldAttachStudentHeader(path, headers) ? { "X-Student-Id": activeStudentId } : {}),
         ...headers,
       },
       validateStatus: () => true,

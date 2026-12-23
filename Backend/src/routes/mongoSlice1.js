@@ -19,6 +19,8 @@ import { createMongoProgressionRouter } from "./progression.routes.js";
 import { createMongoServicesRouter } from "./services.routes.js";
 import { createMongoSetupRouter } from "./setup.routes.js";
 import { createMongoStorageRouter } from "./storage.routes.js";
+import { createMongoParentRouter } from "./parent.routes.js";
+import { createWorkspaceNotificationsRouter } from "./workspaceNotifications.routes.js";
 import { createMongoStudentDashboardRouter } from "./studentDashboard.routes.js";
 import { createMongoStudentsRouter } from "./students.routes.js";
 import { createMongoTeacherRouter } from "./teacher.routes.js";
@@ -79,6 +81,8 @@ export function createMongoApp({ verifyToken, provisionAuthUser, onResetTokenIss
   app.use("/api/v1/leaves", createMongoLeaveRouter({ requireAuth, identityAuth  }));
   app.use("/api/v1/operations", createMongoOperationsRouter({ requireAuth }));
   app.use("/api/v1/attendance", createMongoAttendanceRouter({ requireAuth, identityAuth }));
+  app.use("/api/v1/parent", createMongoParentRouter({ identityAuth }));
+  app.use("/api/v1/workspace-notifications", createWorkspaceNotificationsRouter({ requireAuth }));
   app.use("/api/v1/student", createMongoStudentDashboardRouter({ identityAuth }));
   app.use("/api/v1/timetable", createMongoTimetableRouter({ requireAuth, identityAuth }));
   app.use("/api/v1/assessment", createMongoAssessmentRouter({ requireAuth, identityAuth }));

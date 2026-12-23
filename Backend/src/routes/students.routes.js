@@ -19,7 +19,7 @@ export function createMongoStudentsRouter({ requireAuth }) {
 
   router.get(
     "/",
-    requireRole("admin", "principal", "admissions", "registrar"),
+    requireRole("admin", "principal", "teacher", "accounts", "admissions", "registrar", "librarian"),
     searchDirectory,
   );
   router.post(
@@ -30,7 +30,11 @@ export function createMongoStudentsRouter({ requireAuth }) {
   );
   router.get("/roster", requireRole("admin", "principal", "admissions", "registrar", "teacher"), getDatedRoster);
   router.get("/sections/:sectionId/roster", requireRole("admin", "principal", "admissions", "registrar", "teacher"), getDatedRoster);
-  router.get("/:studentId/placements", requireRole("admin", "principal", "admissions", "registrar"), getPlacementHistory);
+  router.get(
+    "/:studentId/placements",
+    requireRole("admin", "principal", "teacher", "accounts", "admissions", "registrar", "librarian"),
+    getPlacementHistory,
+  );
 
   router.patch("/:studentId/placement", requireRole("principal"), updatePlacement);
   router.post(

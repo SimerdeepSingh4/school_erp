@@ -9,20 +9,12 @@ import {
   LibraryCopy,
   LibraryLoan,
   LibraryTitle,
-  StudentAccess,
   StudentCertificate,
 } from "../models/index.js";
-import { AppError } from "../middleware/requestContext.js";
+import { resolvePortalStudentScope } from "../utils/portalScope.js";
 
 async function getStudentServices(req, res) {
-  const access = await StudentAccess.findOne({
-    authSubject: req.identity.subject,
-    activatedAt: { $ne: null },
-    revokedAt: null,
-  }).lean();
-  if (!access) {
-    throw new AppError(403, "STUDENT_ACCESS_REQUIRED", "Activated student access is required.");
-  }
+  const { access } = await resolvePortalStudentScope(req);
 
   const [loans, certificates] = await Promise.all([
     LibraryLoan.find({ schoolId: access.schoolId, studentId: access.studentId })

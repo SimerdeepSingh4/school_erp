@@ -54,7 +54,7 @@ const pages = {
   "admin-admissions": { label: "Admissions", group: "people", roles: ["principal", "admissions", "registrar"] },
   admissions: { label: "Admission portal", group: "people", roles: ["admissions"] },
   management:{label:"Academic operations",group:"management",roles:["admin","principal"]},
-  students: { label:"Student directory", group:"students", roles:["principal","registrar"] },
+  students: { label:"Student directory", group:"students", roles:["admin","principal","teacher","accounts","admissions","registrar","librarian"] },
   library: { label:"Library", group:"library", roles:["librarian"] },
   setup: { label: "School setup", group: "academics", roles: ["admin"] },
   subjects: { label: "Subjects", group: "academics", roles: ["principal"] },
@@ -379,7 +379,7 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
   } else if (page === "attendance-reports") {
     content = admin.data ? <AttendanceReportsPage key={session?.id ?? ""} token={token} data={admin.data} session={session} /> : adminLoading;
   } else if (page === "attendance-links") {
-    content = <AttendanceAccountLinksPage token={token} />;
+    content = <AttendanceAccountLinksPage token={token} canManageRecovery={isAdmin} />;
   } else if (page === "leaves") {
     content = isPrincipal ? <LeaveRequestsPage token={token} isPrincipal /> : <TeacherLeavePage token={token} />;
   } else if (page === "calendar") {
@@ -425,7 +425,7 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
   }
 
   return (
-    <AppShell schoolName={schoolName} user={user} items={items} group={items.some((item) => item.id === page) ? page : pages[page]?.group} title={pages[page]?.breadcrumb ?? pages[page]?.label ?? "Workspace"}
+    <AppShell schoolName={schoolName} user={user} token={token} items={items} group={items.some((item) => item.id === page) ? page : pages[page]?.group} title={pages[page]?.breadcrumb ?? pages[page]?.label ?? "Workspace"}
       searchEntries={getSearchEntries(allowed, admin.data, teacher.data)} sessions={isManager || isTeacher ? sessions : null}
       sessionId={session?.id ?? ""} onSessionChange={setRequestedSession} quickActions={quickActions} busy={setupBusy} onNavigate={navigate} onSignOut={onSignOut}>
       {content}
