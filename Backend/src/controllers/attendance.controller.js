@@ -22,10 +22,12 @@ import {
   StudentPlacement,
   TeacherAssignment,
   TeacherAttendancePermission,
+  LeaveRequest,
 } from "../models/index.js";
 import { connectMongo, nextId, withMongoTransaction } from "../config/db.js";
 import { AppError } from "../middleware/requestContext.js";
 import config from "../config/config.js";
+import { resolvePortalStudentScope } from "../utils/portalScope.js";
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const MONTH_RE = /^\d{4}-\d{2}$/;
@@ -233,8 +235,35 @@ function matchRecordToRoster(roster, record) {
   return null;
 }
 
+export function attachApprovedLeaveToRoster(roster, leaveRows) {
+  const leaveByStudent = new Map(
+    leaveRows.map((leave) => [leave.studentId, {
+      id: leave.id,
+      startDate: leave.startDate,
+      endDate: leave.endDate,
+      leaveType: leave.leaveType,
+      reason: leave.reason,
+    }]),
+  );
+
+  return roster.map((student) => ({
+    ...student,
+    approvedLeave: leaveByStudent.get(student.studentId) ?? null,
+  }));
+}
+
 async function buildRegisterPayload({ schoolId, section, schoolDate, authorUserId = null }) {
   const roster = await loadDatedPlacementsWithStudents({ schoolId, section, schoolDate });
+  const approvedLeaves = roster.length
+    ? await LeaveRequest.find({
+        schoolId,
+        studentId: { $in: roster.map((student) => student.studentId) },
+        status: "approved",
+        startDate: { $lte: schoolDate },
+        endDate: { $gte: schoolDate },
+      }).select("id studentId startDate endDate leaveType reason").lean()
+    : [];
+  const rosterWithLeave = attachApprovedLeaveToRoster(roster, approvedLeaves);
   const register = await ClassRegister.findOne({
     schoolId,
     sessionId: section.academicSessionId,
@@ -263,7 +292,7 @@ async function buildRegisterPayload({ schoolId, section, schoolDate, authorUserI
     schoolDate,
     register: register ?? null,
     records: marks.map((m) => ({ ...m, status: m.mark })),
-    students: roster.map((r) => {
+    students: rosterWithLeave.map((r) => {
       const m = markByPlacement.get(r.placementId);
       return {
         ...r,
@@ -1147,15 +1176,9 @@ export async function resolveCurrentStudentForSubject(subject) {
 }
 
 export async function getStudentMe(req, res) {
-  const resolved = await resolveCurrentStudentForSubject(req.identity.subject);
-  if (!resolved) {
-    throw new AppError(
-      403,
-      "STUDENT_ACCESS_REQUIRED",
-      "An activated student account with a current placement is required.",
-    );
-  }
+  const resolved = await resolvePortalStudentScope(req);
   res.set("Cache-Control", "no-store").json({
+    actorType: resolved.actorType,
     user: {
       id: resolved.student.id,
       fullName: resolved.student.fullName,
@@ -1169,14 +1192,7 @@ export async function getStudentMe(req, res) {
 }
 
 export async function getStudentDashboard(req, res) {
-  const resolved = await resolveCurrentStudentForSubject(req.identity.subject);
-  if (!resolved) {
-    throw new AppError(
-      403,
-      "STUDENT_ACCESS_REQUIRED",
-      "An activated student account with a current placement is required.",
-    );
-  }
+  const resolved = await resolvePortalStudentScope(req);
 
   const today = new Date().toISOString().slice(0, 10);
   const marks = await AttendanceMark.find({

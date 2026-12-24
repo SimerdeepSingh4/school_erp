@@ -227,6 +227,7 @@ function StudentDetails({ student, token, options, changed, revision, roles = []
   const recordsPath = base + "/students/" + student.studentId;
   const isRegistrar = roles.includes("registrar");
   const isPrincipal = roles.includes("principal");
+  const isReadOnly = !isPrincipal && !roles.includes("registrar");
   const canTransfer = isPrincipal && !limits.includes("students.transfer");
   const canWithdraw = isPrincipal && !limits.includes("students.withdraw");
   const canAccess = isPrincipal && !limits.includes("students.access");
@@ -248,6 +249,11 @@ function StudentDetails({ student, token, options, changed, revision, roles = []
           <div><dt className="text-xs text-muted-foreground">Roll no. (in class)</dt><dd className="font-semibold tabular-nums">{student.rollNumber || "—"}</dd></div>
           <div className="col-span-2"><dt className="text-xs text-muted-foreground">Placement</dt><dd className="font-semibold">{student.session} · {student.class} {student.section}</dd></div>
         </dl>
+        {isReadOnly && (
+          <p className="mt-3 rounded-md bg-info-surface px-3 py-2 text-xs font-semibold text-info">
+            Read-only access. Student details and records cannot be changed from this account.
+          </p>
+        )}
       </div>
       {(records.error || history.error) && <DataState kind="error">{records.error || history.error}</DataState>}
       <section>
@@ -423,7 +429,11 @@ export function StudentsPage({ token, onChanged, roles = [], limits = [], initia
     setLinkedId(undefined);
     setTerm(value);
   }
-  const options = useRecords("/api/v1/admissions/options", token);
+  const canLoadManagementOptions = roles.some((role) => ["principal", "admissions", "registrar"].includes(role));
+  const options = useRecords(
+    canLoadManagementOptions ? "/api/v1/admissions/options" : "",
+    token,
+  );
   const allRows = list.data?.students || [];
   const activeCount = allRows.filter((record) => record.status === "active").length;
   const withdrawnCount = allRows.filter((record) => record.status === "withdrawn" || record.status === "transferred").length;

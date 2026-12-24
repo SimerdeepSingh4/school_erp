@@ -8,6 +8,7 @@ import { PasswordRecoveryPage } from "@/features/auth/pages/PasswordRecoveryPage
 
 const WorkspacePage = lazy(async () => ({ default: (await import("@/features/workspace/pages/WorkspacePage.jsx")).WorkspacePage }));
 const StudentDashboard = lazy(() => import("@/features/students/StudentDashboard.jsx"));
+const ParentPortalPage = lazy(() => import("@/features/parent/ParentPortalPage.jsx"));
 const PublicAdmissionPage = lazy(async () => ({ default: (await import("@/features/admissions/PublicAdmissionPage.jsx")).PublicAdmissionPage }));
 
 const App = () => {
@@ -27,6 +28,8 @@ const App = () => {
     <Suspense fallback={<SessionLoadingPage message="Opening workspace…" />}>
       {user.roles?.length === 1 && user.roles[0] === "student" ? (
         <StudentDashboard key={user.id} user={user} token={token} initialSchool={school} onSignOut={handleSignOut} />
+      ) : user.roles?.length === 1 && user.roles[0] === "parent" ? (
+        <ParentPortalPage key={user.id} user={user} token={token} initialSchool={school} onSignOut={handleSignOut} />
       ) : (
         <WorkspacePage key={user.id} user={user} token={token} initialSchool={school} onSignOut={handleSignOut} />
       )}

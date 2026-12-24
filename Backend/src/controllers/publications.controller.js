@@ -3,7 +3,7 @@ import { AppError } from "../middleware/requestContext.js";
 import { connectMongo, nextId, withMongoTransaction } from "../config/db.js";
 import { deleteObject, downloadObject, uploadObject } from "../integrations/storage.js";
 import { AcademicSubmission, Student, StudentEnrolment, StudentPlacement } from "../models/index.js";
-import { resolveCurrentStudentForSubject } from "./attendance.controller.js";
+import { resolvePortalStudentScope } from "../utils/portalScope.js";
 
 const ID = /^[1-9]\d*$/;
 const TYPES = new Set(["assignment", "homework", "notice"]);
@@ -305,8 +305,7 @@ export async function teacherPublicationDetail(req, res) {
 }
 
 export async function uploadStudentPublicationSubmission(req, res) {
-  const resolved = await resolveCurrentStudentForSubject(req.identity.subject);
-  if (!resolved) throw new AppError(403, "STUDENT_ACCESS_REQUIRED", "An activated student account is required.");
+  const resolved = await resolvePortalStudentScope(req);
   const id = positiveId(req.params.id, "publicationId");
   const db = await connectMongo();
   const publication = await db.collection("academic_publications").findOne({ schoolId: resolved.access.schoolId, id, status: "published", type: { $in: ["assignment", "homework"] }, publicationDate: { $lte: schoolDay() } });
@@ -329,8 +328,7 @@ export async function uploadStudentPublicationSubmission(req, res) {
 }
 
 export async function downloadStudentPublicationSubmission(req, res) {
-  const resolved = await resolveCurrentStudentForSubject(req.identity.subject);
-  if (!resolved) throw new AppError(403, "STUDENT_ACCESS_REQUIRED", "An activated student account is required.");
+  const resolved = await resolvePortalStudentScope(req);
   const submission = await AcademicSubmission.findOne({ schoolId: resolved.access.schoolId, publicationId: positiveId(req.params.id, "publicationId"), studentId: resolved.student.id }).lean();
   if (!submission) throw new AppError(404, "SUBMISSION_NOT_FOUND", "Your completed assignment has not been uploaded.");
   const { bytes } = await downloadObject(submission.objectKey);

@@ -13,7 +13,7 @@ import { PageHeader } from "@/components/layout/PageHeader.jsx";
 import { Button } from "@/components/ui/button.jsx";
 import { DataState, Panel, WorkspaceTable } from "@/components/ui/workspace.jsx";
 
-export function AttendanceAccountLinksPage({ token }) {
+export function AttendanceAccountLinksPage({ token, canManageRecovery = false }) {
   const [data, setData] = useState({ accounts: [], students: [], links: [], studentAccounts: [], schoolAccounts: [] });
   const [recoveryAttempts, setRecoveryAttempts] = useState([]);
   const [accountId, setAccountId] = useState("");
@@ -29,7 +29,9 @@ export function AttendanceAccountLinksPage({ token }) {
     const controller = new AbortController();
     Promise.all([
       fetchAttendanceAccountLinks(token, controller.signal),
-      fetchAuthProvisioningRecovery(token, controller.signal).catch(() => ({ attempts: [] })),
+      canManageRecovery
+        ? fetchAuthProvisioningRecovery(token, controller.signal).catch(() => ({ attempts: [] }))
+        : Promise.resolve({ attempts: [] }),
     ])
       .then(([linksResult, recoveryResult]) => {
         if (controller.signal.aborted) return;
@@ -39,7 +41,7 @@ export function AttendanceAccountLinksPage({ token }) {
       })
       .catch((failure) => { if (!controller.signal.aborted) setError(failure.message); });
     return () => controller.abort();
-  }, [token, attempt]);
+  }, [token, attempt, canManageRecovery]);
 
   async function perform(action, successMessage, id = "") {
     setBusy(true); setBusyId(id); setError(""); setMessage("");
@@ -111,31 +113,31 @@ export function AttendanceAccountLinksPage({ token }) {
     {message && <DataState>{message}</DataState>}
     <Panel title="Link a parent account to a student" description="Only verified links grant attendance access.">
       <form onSubmit={saveParentLink} className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4">
-        <label className="grid gap-1 text-sm">Parent account
-          <select required value={accountId} onChange={(event) => setAccountId(event.target.value)} className="h-11 rounded-md border bg-background px-3">
+        <label className="grid min-w-0 gap-1 text-sm">Parent account
+          <select required value={accountId} onChange={(event) => setAccountId(event.target.value)} className="h-11 w-full min-w-0 rounded-md border bg-background px-3">
             <option value="">Select account</option>{data.accounts.map((account) => <option key={account.id} value={account.id}>{account.name} · {account.email}</option>)}
           </select>
         </label>
-        <label className="grid gap-1 text-sm">Student
-          <select required value={studentId} onChange={(event) => setStudentId(event.target.value)} className="h-11 rounded-md border bg-background px-3">
+        <label className="grid min-w-0 gap-1 text-sm">Student
+          <select required value={studentId} onChange={(event) => setStudentId(event.target.value)} className="h-11 w-full min-w-0 rounded-md border bg-background px-3">
             <option value="">Select student</option>{data.students.map((student) => <option key={student.id} value={student.id}>{student.name} · {student.admissionNumber}</option>)}
           </select>
         </label>
-        <label className="grid gap-1 text-sm">Relationship
-          <input required maxLength={80} value={relationship} onChange={(event) => setRelationship(event.target.value)} className="h-11 rounded-md border bg-background px-3" />
+        <label className="grid min-w-0 gap-1 text-sm">Relationship
+          <input required maxLength={80} value={relationship} onChange={(event) => setRelationship(event.target.value)} className="h-11 w-full min-w-0 rounded-md border bg-background px-3" />
         </label>
-        <div className="flex items-end"><Button disabled={busy || !accountId || !studentId}>{busy ? "Saving…" : "Verify link"}</Button></div>
+        <div className="flex items-end"><Button type="submit" disabled={busy || !accountId || !studentId}>{busy ? "Saving…" : "Verify link"}</Button></div>
       </form>
     </Panel>
     <Panel title="Link student portal accounts" description="Unlink an existing record before assigning a different student.">
       <form onSubmit={saveStudentLink} className="grid gap-3 p-4 sm:grid-cols-3">
-        <label className="grid gap-1 text-sm">Student account
-          <select name="studentAccount" required className="h-11 rounded-md border bg-background px-3"><option value="">Select account</option>{data.studentAccounts.map((account) => <option key={account.id} value={account.id}>{account.name} · {account.email}{account.studentId ? ` (linked: ${account.studentName})` : ""}</option>)}</select>
+        <label className="grid min-w-0 gap-1 text-sm">Student account
+          <select name="studentAccount" required className="h-11 w-full min-w-0 rounded-md border bg-background px-3"><option value="">Select account</option>{data.studentAccounts.map((account) => <option key={account.id} value={account.id}>{account.name} · {account.email}{account.studentId ? ` (linked: ${account.studentName})` : ""}</option>)}</select>
         </label>
-        <label className="grid gap-1 text-sm">Student record
-          <select name="linkedStudent" required className="h-11 rounded-md border bg-background px-3"><option value="">Select student</option>{data.students.map((student) => <option key={student.id} value={student.id}>{student.name} · {student.admissionNumber}</option>)}</select>
+        <label className="grid min-w-0 gap-1 text-sm">Student record
+          <select name="linkedStudent" required className="h-11 w-full min-w-0 rounded-md border bg-background px-3"><option value="">Select student</option>{data.students.map((student) => <option key={student.id} value={student.id}>{student.name} · {student.admissionNumber}</option>)}</select>
         </label>
-        <div className="flex items-end"><Button disabled={busy}>{busy ? "Saving…" : "Verify student link"}</Button></div>
+        <div className="flex items-end"><Button type="submit" disabled={busy}>{busy ? "Saving…" : "Verify student link"}</Button></div>
       </form>
     </Panel>
     <Panel title="Manage Parent and Student roles" description="Grant roles to existing school accounts before linking them.">

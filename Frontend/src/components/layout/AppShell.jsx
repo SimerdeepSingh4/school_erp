@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button.jsx";
 import { buttonVariants } from "@/components/ui/button-variants.js";
 import { ModalDialog } from "@/components/ui/ModalDialog.jsx";
 import { SelectField } from "@/components/ui/SelectField.jsx";
+import { NotificationCenter } from "@/components/layout/NotificationCenter.jsx";
 
 const menuPanel = "min-w-48 max-w-[calc(100vw-2rem)] rounded-xl border border-border bg-popover p-1.5 text-sm shadow-(--shadow-overlay)";
 const menuItem = "flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-3 py-2 outline-none data-highlighted:bg-accent data-highlighted:text-accent-foreground md:min-h-9";
@@ -253,7 +254,7 @@ function SessionSelector({ sessions, sessionId, onSessionChange, disabled }) {
   );
 }
 
-export function AppShell({ schoolName, user, items, group, title, searchEntries, sessions, sessionId, onSessionChange, quickActions, busy, onNavigate, onSignOut, children }) {
+export function AppShell({ schoolName, user, token, items, group, title, searchEntries, sessions, sessionId, onSessionChange, quickActions, busy, onNavigate, onSignOut, children }) {
   const [searchOpen, setSearchOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const searchButton = useRef(null);
@@ -318,6 +319,7 @@ export function AppShell({ schoolName, user, items, group, title, searchEntries,
               <kbd className="hidden rounded border border-border bg-card px-1.5 py-0.5 text-[0.6875rem] font-semibold text-muted-foreground xl:inline">Ctrl+K</kbd>
             </Button>
             {sessions && <SessionSelector sessions={sessions} sessionId={sessionId} onSessionChange={onSessionChange} disabled={busy} />}
+            {token && <NotificationCenter token={token} onNavigate={onNavigate} />}
             <QuickCreate actions={quickActions} onNavigate={onNavigate} disabled={busy} />
             <div className="ml-auto md:ml-0"><AccountMenu user={user} onSignOut={onSignOut} /></div>
           </div>

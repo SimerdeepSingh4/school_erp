@@ -1,4 +1,5 @@
 import { examPlan } from "../modules/exams/exams.controller.js";
+import { resolvePortalStudentScope } from "../utils/portalScope.js";
 import { ensure, scoreFor } from "../modules/exams/rules.js";
 import {
   AcademicSession,
@@ -917,15 +918,7 @@ export async function getAdminResultMarksheet(req, res) {
 }
 
 export async function listStudentReleasedResults(req, res) {
-  const subject = req.identity?.subject ?? req.actor?.authSubject;
-  const access = await StudentAccess.findOne({
-    authSubject: subject,
-    activatedAt: { $ne: null },
-    revokedAt: null,
-  }).lean();
-  if (!access) {
-    throw new AppError(403, "STUDENT_ACCESS_REQUIRED", "Activated student access is required.");
-  }
+  const { access } = await resolvePortalStudentScope(req);
 
   const releasedResults = await ExamResult.find({
     schoolId: access.schoolId,

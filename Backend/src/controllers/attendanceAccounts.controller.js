@@ -1,6 +1,6 @@
-﻿import { connectMongo, nextId, withMongoTransaction } from "../config/db.js";
+import { connectMongo, nextId, withMongoTransaction } from "../config/db.js";
 import { AppError } from "../middleware/requestContext.js";
-import { AppUser, AuditEvent, RoleGrant, Student } from "../models/index.js";
+import { AppUser, AuditEvent, GuardianLink, RoleGrant, Student } from "../models/index.js";
 
 export async function attendanceAccounts(req, res) {
   const schoolId = req.actor.schoolId;
@@ -48,13 +48,66 @@ export async function changeAttendanceLink(req,res) {
     if(remove || verified===false) {
       if(existing?.studentId!==studentId) throw new AppError(404,"LINK_NOT_FOUND","Attendance link not found.");
       await links.updateOne({_id},{$set:{isVerified:false,updatedAt:new Date(),updatedBy:appUserId}},{session});
+      if (role === "parent") {
+        const account = await AppUser.findOne({ id: accountId, schoolId }).session(session).lean();
+        if (account?.email) {
+          await GuardianLink.updateOne(
+            { schoolId, studentId, email: account.email.toLowerCase() },
+            { $set: { revokedAt: new Date() } },
+            { session },
+          );
+        }
+      }
     } else {
-      const account = await AppUser.exists({id:accountId,schoolId,isActive:true}).session(session);
+      const account = await AppUser.findOne({id:accountId,schoolId,isActive:true}).session(session).lean();
       const grant = await RoleGrant.exists({schoolId,appUserId:accountId,role}).session(session);
       const student = await Student.exists({id:studentId,schoolId}).session(session);
       if(!account || !student || !grant) throw new AppError(409,"INVALID_LINK","Select an active school account with the required role and a student in this school.");
       if(existing?.isVerified && existing.studentId!==studentId) throw new AppError(409,"ACCOUNT_ALREADY_LINKED","Unlink the existing student first.");
-      await links.updateOne({_id},{$set:{schoolId,role,accountId,studentId,relationship:role==="parent"?relationship.trim():null,isVerified:true,updatedBy:appUserId,updatedAt:new Date()}},{upsert:true,session});
+      const now = new Date();
+      await links.updateOne({_id},{$set:{schoolId,role,accountId,studentId,relationship:role==="parent"?relationship.trim():null,isVerified:true,updatedBy:appUserId,updatedAt:now}},{upsert:true,session});
+      if (role === "parent" && account.email) {
+        const email = account.email.toLowerCase();
+        const existingGuardian = await GuardianLink.findOne({ schoolId, studentId, email }).session(session).lean();
+        if (existingGuardian) {
+          await GuardianLink.updateOne(
+            { id: existingGuardian.id },
+            {
+              $set: {
+                relationship: relationship.trim(),
+                verifiedBy: appUserId,
+                verifiedAt: now,
+                expiresOn: existingGuardian.expiresOn || "2099-12-31",
+                revokedAt: null,
+                accessScope: "full",
+                activatedAt: existingGuardian.activatedAt || now,
+                authSubject: account.neonAuthUserId || existingGuardian.authSubject || null,
+              },
+            },
+            { session },
+          );
+        } else {
+          await GuardianLink.create(
+            [
+              {
+                id: await nextId("guardian_links", session),
+                schoolId,
+                studentId,
+                email,
+                relationship: relationship.trim(),
+                verifiedBy: appUserId,
+                verifiedAt: now,
+                expiresOn: "2099-12-31",
+                revokedAt: null,
+                accessScope: "full",
+                activatedAt: now,
+                authSubject: account.neonAuthUserId || null,
+              },
+            ],
+            { session },
+          );
+        }
+      }
     }
     await AuditEvent.create([{id:await nextId("audit_events",session),schoolId,actorUserId:appUserId,targetType:"attendance_account_link",targetId:_id,action:remove || verified===false?"attendance.link_revoked":"attendance.link_verified",metadata:{studentId,accountId}}],{session});
   });

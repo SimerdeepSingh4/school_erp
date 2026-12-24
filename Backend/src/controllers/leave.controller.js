@@ -12,7 +12,7 @@ import {
   Student,
   TeacherAssignment,
 } from "../models/index.js";
-import { resolveCurrentStudentForSubject } from "./attendance.controller.js";
+import { resolvePortalStudentScope } from "../utils/portalScope.js";
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const LEAVE_TYPES = new Set(["medical", "family", "personal", "other"]);
@@ -431,17 +431,7 @@ async function getClassTeacherAssignments(schoolId, appUserId) {
 // --------------------------------------------------
 
 export async function listStudentLeaves(req, res) {
-  const resolved = await resolveCurrentStudentForSubject(
-    req.identity.subject,
-  );
-
-  if (!resolved) {
-    throw new AppError(
-      403,
-      "STUDENT_ACCESS_REQUIRED",
-      "An activated student account with a current placement is required.",
-    );
-  }
+  const resolved = await resolvePortalStudentScope(req);
 
   const rows = await LeaveRequest.find({
     schoolId: resolved.access.schoolId,
@@ -484,17 +474,7 @@ export async function listStudentLeaves(req, res) {
 // --------------------------------------------------
 
 export async function createStudentLeave(req, res) {
-  const resolved = await resolveCurrentStudentForSubject(
-    req.identity.subject,
-  );
-
-  if (!resolved) {
-    throw new AppError(
-      403,
-      "STUDENT_ACCESS_REQUIRED",
-      "An activated student account with a current placement is required.",
-    );
-  }
+  const resolved = await resolvePortalStudentScope(req);
 
   const schoolId = resolved.access.schoolId;
 
@@ -1056,17 +1036,7 @@ async function sendLeaveAttachment(res, leave) {
 // --------------------------------------------------
 
 export async function downloadStudentLeaveAttachment(req, res) {
-  const resolved = await resolveCurrentStudentForSubject(
-    req.identity.subject,
-  );
-
-  if (!resolved) {
-    throw new AppError(
-      403,
-      "STUDENT_ACCESS_REQUIRED",
-      "An activated student account with a current placement is required.",
-    );
-  }
+  const resolved = await resolvePortalStudentScope(req);
 
   const leaveId = String(req.params.leaveId ?? "").trim();
 
@@ -1153,17 +1123,7 @@ export async function downloadLeaveAttachment(req, res) {
 // --------------------------------------------------
 
 export async function cancelStudentLeave(req, res) {
-  const resolved = await resolveCurrentStudentForSubject(
-    req.identity.subject,
-  );
-
-  if (!resolved) {
-    throw new AppError(
-      403,
-      "STUDENT_ACCESS_REQUIRED",
-      "An activated student account with a current placement is required.",
-    );
-  }
+  const resolved = await resolvePortalStudentScope(req);
 
   const leaveId = String(req.params.leaveId ?? "").trim();
 

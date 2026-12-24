@@ -563,7 +563,14 @@ function StudentLibraryTab({ token }) {
   );
 }
 
-export default function StudentDashboard({ user, token, initialSchool, onSignOut }) {
+export default function StudentDashboard({
+  user,
+  token,
+  initialSchool,
+  onSignOut,
+  parentControls = null,
+  onNotificationsRead = null,
+}) {
   const routerLocation = useLocation();
   const routerNavigate = useNavigate();
   const pathSegment = routerLocation.pathname.replace(/^\/+|\/+$/g, "").split("/").pop();
@@ -640,6 +647,7 @@ export default function StudentDashboard({ user, token, initialSchool, onSignOut
       onSignOut={onSignOut}
     >
       <div className="grid gap-5">
+        {parentControls}
         {activeTab !== "dashboard" && !["homework", "attendance", "timetable", "exams"].includes(activeTab) && (
           <h1 className="text-2xl font-bold">{activeTabMeta.label}</h1>
         )}
@@ -654,7 +662,7 @@ export default function StudentDashboard({ user, token, initialSchool, onSignOut
         {activeTab === "results" && <StudentResultsTab token={token} student={data?.student} attendanceSummary={attendanceSummary} />}
         {activeTab === "library" && <StudentLibraryTab token={token} />}
         {activeTab === "calendar" && <StudentCalendarTab token={token} />}
-        {activeTab === "notifications" && <StudentNotificationsTab token={token} onNavigate={handleNavigate} />}
+        {activeTab === "notifications" && <StudentNotificationsTab token={token} onNavigate={handleNavigate} onNotificationsRead={onNotificationsRead} />}
         {activeTab === "profile" && <StudentProfileTab token={token} />}
 
         {activeTab === "dashboard" && (

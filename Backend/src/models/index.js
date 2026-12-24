@@ -38,6 +38,8 @@ export { LeaveRequest } from "./LeaveRequest.js";
 export { AcademicSubmission } from "./AcademicSubmission.js";
 export { SchoolCalendarEvent } from "./SchoolCalendarEvent.js";
 export { SchoolAnnouncement } from "./SchoolAnnouncement.js";
+export { NotificationRead } from "./NotificationRead.js";
+export { WorkspaceNotificationRead } from "./WorkspaceNotificationRead.js";
 export { IncidentRecord, PtmRecord } from "./StudentConduct.js";
 export { StudentRemark, ParentMessage, PTMMeeting } from "./ClassTeacherPortal.js";
 export { SalarySlip } from "./SalarySlip.js";

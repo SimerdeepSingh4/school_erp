@@ -46,12 +46,15 @@ export function LeaveRequestsPage({ token, isPrincipal }) {
   const [sectionId, setSectionId] = useState("");
 
   const [notes, setNotes] = useState({});
-  const [loading, setLoading] = useState(true);
+  const [loadedKey, setLoadedKey] = useState("");
   const [busyId, setBusyId] = useState("");
   const [downloadingId, setDownloadingId] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [attempt, setAttempt] = useState(0);
+
+  const requestKey = `${token}:${statusFilter}:${classId}:${sectionId}:${attempt}`;
+  const loading = loadedKey !== requestKey;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -79,11 +82,11 @@ export function LeaveRequestsPage({ token, isPrincipal }) {
         }
       })
       .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
+        if (!controller.signal.aborted) setLoadedKey(requestKey);
       });
 
     return () => controller.abort();
-  }, [token, statusFilter, classId, sectionId, attempt]);
+  }, [token, statusFilter, classId, sectionId, attempt, requestKey]);
 
   useEffect(() => {
     if (!isPrincipal) return undefined;
