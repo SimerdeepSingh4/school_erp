@@ -39,6 +39,23 @@ export { AcademicSubmission } from "./AcademicSubmission.js";
 export { SchoolCalendarEvent } from "./SchoolCalendarEvent.js";
 export { SchoolAnnouncement } from "./SchoolAnnouncement.js";
 export { IncidentRecord, PtmRecord } from "./StudentConduct.js";
+export { StudentRemark, ParentMessage, PTMMeeting } from "./ClassTeacherPortal.js";
+export { SalarySlip } from "./SalarySlip.js";
+export { ExpenseCategory, SchoolExpense, ExpensePayment } from "./Expense.js";
+export {
+  InventoryCategory,
+  Supplier,
+  InventoryItem,
+  PurchaseOrder,
+  StockMovement,
+  StockRequest,
+  StockDistribution,
+  Asset,
+  AssetAssignment,
+  AssetMaintenance,
+  InventoryDamageReport,
+  StockAudit,
+} from "./Inventory.js";
 export { FeeHead, FeeStructure, FeeStructureGroup, FeeObligation, FeePayment, FeeGatewayOrder, FeeConcession, FeePolicy, FeeGatewayEvent } from "./Fees.js";
 export { AuthCredential, AuthSession, AuthActionToken } from "./Authentication.js";
 export { AdminConfig } from "./AdminConfig.js";

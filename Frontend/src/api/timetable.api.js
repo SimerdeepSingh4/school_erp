@@ -98,6 +98,11 @@ export function fetchTeacherTimetable(token, academicSessionId, date, signal) {
   return apiRequest(`${root}/teacher/entries?${params}`, { token, signal });
 }
 
+export function fetchTeacherSubstitutions(token, academicSessionId, signal) {
+  const query = academicSessionId ? `?academicSessionId=${encodeURIComponent(academicSessionId)}` : "";
+  return apiRequest(`${root}/teacher/substitutions${query}`, { token, signal });
+}
+
 export function fetchTeacherLessonPlans(token, date, signal) {
   const query = date ? `?date=${encodeURIComponent(date)}` : "";
   return apiRequest(`${root}/teacher/lesson-plans${query}`, { token, signal });

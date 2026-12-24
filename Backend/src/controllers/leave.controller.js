@@ -79,7 +79,7 @@ function parseAttachmentPayload(attachment) {
         },
       ],
     );
-  }
+  } 
 
   const rawBase64 =
     typeof attachment.contentBase64 === "string"

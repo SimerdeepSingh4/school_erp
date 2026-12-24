@@ -56,8 +56,6 @@ export function LeaveRequestsPage({ token, isPrincipal }) {
   useEffect(() => {
     const controller = new AbortController();
 
-    setLoading(true);
-
     fetchLeaveRequests(
       token,
       {
@@ -238,7 +236,10 @@ export function LeaveRequestsPage({ token, isPrincipal }) {
           Status
           <select
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
+            onChange={(e) => {
+              setLoading(true);
+              setStatusFilter(e.target.value);
+            }}
             className="h-10 rounded-md border bg-background px-2 font-normal"
           >
             <option value="all">All statuses</option>
@@ -253,6 +254,7 @@ export function LeaveRequestsPage({ token, isPrincipal }) {
           <select
             value={classId}
             onChange={(e) => {
+              setLoading(true);
               setClassId(e.target.value);
               setSectionId("");
             }}
@@ -269,7 +271,10 @@ export function LeaveRequestsPage({ token, isPrincipal }) {
           Section
           <select
             value={sectionId}
-            onChange={(e) => setSectionId(e.target.value)}
+            onChange={(e) => {
+              setLoading(true);
+              setSectionId(e.target.value);
+            }}
             className="h-10 rounded-md border bg-background px-2 font-normal"
           >
             <option value="">All sections</option>
@@ -289,7 +294,10 @@ export function LeaveRequestsPage({ token, isPrincipal }) {
       {error && (
         <DataState
           kind="error"
-          onRetry={() => setAttempt((n) => n + 1)}
+          onRetry={() => {
+            setLoading(true);
+            setAttempt((n) => n + 1);
+          }}
         >
           {error}
         </DataState>
