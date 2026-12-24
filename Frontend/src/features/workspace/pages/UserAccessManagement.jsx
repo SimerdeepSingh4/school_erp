@@ -35,8 +35,13 @@ const ROLE_CATALOG = [
   },
   {
     id: "accounts",
-    label: "Accounts",
-    description: "Assign and collect fees, issue receipts and clear cheques.",
+    label: "Accountant",
+    description: "Manage fees, payments, expenses, and financial reports.",
+  },
+  {
+    id: "hr",
+    label: "HR Manager",
+    description: "Manage employees, recruitment, staff records, leave, and payroll.",
   },
 ];
 

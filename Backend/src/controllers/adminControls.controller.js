@@ -22,6 +22,7 @@ export const PERMISSION_CATALOG = [
   { key: "manage_exams", label: "Manage exams & date sheets" },
   { key: "manage_results", label: "Enter & release results" },
   { key: "manage_fees", label: "Collect & manage fees" },
+  { key: "manage_payroll", label: "View & manage payroll" },
   { key: "manage_library", label: "Manage library titles & loans" },
   { key: "export_data", label: "Export school data & backups" },
 ];
@@ -32,6 +33,7 @@ export const CONFIGURABLE_ROLES = [
   "admissions",
   "registrar",
   "accounts",
+  "hr",
   "librarian",
   "student",
   "parent",
@@ -54,6 +56,7 @@ const DEFAULT_ROLE_PERMISSIONS = {
   admissions: ["manage_admissions"],
   registrar: ["manage_admissions", "manage_students"],
   accounts: ["view_overview", "manage_fees"],
+  hr: ["view_overview", "manage_staff", "manage_leaves", "manage_payroll"],
   librarian: ["manage_library"],
   student: ["view_overview"],
   parent: ["view_overview"],

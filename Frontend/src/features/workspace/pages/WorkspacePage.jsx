@@ -57,7 +57,7 @@ const pages = {
   overview: { label: "School overview", breadcrumb: "Overview", group: "overview", roles: ["admin"] },
   "principal-overview": { label: "Overview", breadcrumb: "Overview", group: "overview", roles: ["principal"] },
   operations: { label: "School operations", breadcrumb: "Operations", group: "overview", roles: ["admin"] },
-  staff: { label: "Staff directory", group: "people", roles: ["admin", "principal"] },
+  staff: { label: "Staff directory", group: "people", roles: ["admin", "principal", "hr"] },
   "admin-admissions": { label: "Admissions", group: "people", roles: ["principal", "admissions", "registrar"] },
   admissions: { label: "Admission portal", group: "people", roles: ["admissions"] },
   management:{label:"Academic operations",group:"management",roles:["admin","principal"]},
@@ -67,7 +67,7 @@ const pages = {
   subjects: { label: "Subjects", group: "academics", roles: ["principal"] },
   "admin-attendance": { label: "Attendance management", group: "academics", roles: ["admin", "principal"] },
   "attendance-reports": { label: "Attendance reports", group: "academics", roles: ["admin", "principal"] },
-  leaves: { label: "Leave requests", group: "academics", roles: ["teacher", "principal"] },
+  leaves: { label: "Leave requests", group: "academics", roles: ["teacher", "principal", "hr"] },
   "student-leaves": { label: "Student leave requests", group: "academics", roles: ["teacher"] },
   "my-attendance": { label: "My attendance", group: "academics", roles: ["teacher"] },
   "teacher-attendance": { label: "Teacher attendance", group: "academics", roles: ["principal", "admin"] },
@@ -85,7 +85,7 @@ const pages = {
   "parent-communication": { label: "Parent Communication", group: "academics", roles: ["teacher"] },
   "parent-portal": { label: "Messages & PTM", group: "academics", roles: ["parent"] },
   "my-salary-slips": { label: "My Salary Slips", group: "academics", roles: ["teacher"] },
-  "salary-slips": { label: "Salary Slips", group: "management", roles: ["principal", "admin"] },
+  "salary-slips": { label: "Salary Slips", group: "management", roles: ["principal", "admin", "hr"] },
   "admin-timetable": { label: "Timetable & lessons", group: "academics", roles: ["principal"] },
   substitutions: { label: "Substitutions", group: "academics", roles: ["principal"] },
   calendar: { label: "School calendar", group: "academics", roles: ["principal", "admin", "teacher", "accounts", "registrar", "admissions", "librarian", "parent", "student"] },
@@ -184,6 +184,7 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
   const isAdmin = user.roles.includes("admin");
   const isPrincipal = user.roles.includes("principal");
   const isManager = isAdmin || isPrincipal;
+  const isHr = user.roles.includes("hr");
   const isTeacher = user.roles.includes("teacher");
   const access = useQuery({
     queryKey: ["finance-access", token],
@@ -192,7 +193,7 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
   });
   const allowed = Object.entries(pages).filter(([id, page]) => page.roles.some((role) => user.roles.includes(role))
     || (id === "finance/collect" && isManager && access.data?.permissions.includes("collect")));
-  const defaultPage = isAdmin ? "overview" : isPrincipal ? "principal-overview" : isTeacher ? "teacher-dashboard" : user.roles.includes("accounts") ? "finance" : user.roles.includes("student") ? "student-overview" : allowed[0]?.[0];
+  const defaultPage = isAdmin ? "overview" : isPrincipal ? "principal-overview" : isTeacher ? "teacher-dashboard" : user.roles.includes("accounts") ? "finance" : isHr ? "staff" : user.roles.includes("student") ? "student-overview" : allowed[0]?.[0];
   const routerLocation = useLocation();
   const routerNavigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -234,7 +235,7 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
       routerNavigate(`/${defaultPage}`, { replace: true });
     }
   }, [defaultPage, isAllowedPath, routerNavigate]);
-  const admin = useSetupData(token, isManager, false);
+  const admin = useSetupData(token, isManager || isHr, false);
   const teacher = useSetupData(token, isTeacher && (!isManager || page === "teacher-dashboard" || page === "teaching" || page === "attendance" || page === "timetable" || page === "academic-content" || page === "academic-notices" || page === "results" || page === "exams"), true);
   const sessionData = page === "teacher-dashboard" || page === "teaching" || page === "attendance" || page === "academic-content" || page === "academic-notices" || (page === "timetable" && isTeacher && !isPrincipal) || (["results", "exams"].includes(page) && isTeacher && !isPrincipal) ? teacher.data : admin.data;
   const sessions = sessionData?.sessions ?? [];
@@ -329,9 +330,9 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
   } else if (page === "staff") {
     content = admin.data ? <StaffDirectory key={location.visit} token={token} staff={admin.data.staff} assignments={admin.data.assignments}
       unlinkedCount={admin.data.accounts.length} canLinkStaff={isAdmin && admin.data.accounts.length > 0}
-      canCreateStaff={isAdmin} showAdmissionsTab={isPrincipal || user.roles.includes("admissions") || user.roles.includes("registrar")}
+      canCreateStaff={isAdmin || isHr} showAdmissionsTab={isPrincipal || user.roles.includes("admissions") || user.roles.includes("registrar")}
       filters={staffFilters} onFilter={setStaffFilters} selectedId={staffId} onSelect={setStaffId} onNavigate={navigate}
-      openCreate={Boolean(isAdmin && location.create)}
+      openCreate={Boolean((isAdmin || isHr) && location.create)}
       onStaffCreated={(created) => {
         if (created?.staff_id) setStaffId(String(created.staff_id));
         admin.retry();
@@ -398,7 +399,7 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
   } else if (page === "attendance-links") {
     content = <AttendanceAccountLinksPage token={token} canManageRecovery={isAdmin} />;
   } else if (page === "leaves") {
-    if (isPrincipal) {
+    if (isPrincipal || isHr) {
       content = <LeaveRequestsPage token={token} isPrincipal />;
     } else {
       const leaveTab = location.tab === "students" ? "students" : "mine";

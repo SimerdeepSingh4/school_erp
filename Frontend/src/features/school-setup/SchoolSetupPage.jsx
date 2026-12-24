@@ -35,7 +35,8 @@ const staffRoles = [
   { value: "teacher", label: "Teacher" },
   { value: "admissions", label: "Admissions" },
   { value: "registrar", label: "Registrar" },
-  { value: "accounts", label: "Accounts" },
+  { value: "accounts", label: "Accountant" },
+  { value: "hr", label: "HR Manager" },
   { value: "librarian", label: "Librarian" },
 ];
 

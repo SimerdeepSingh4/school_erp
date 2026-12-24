@@ -331,6 +331,12 @@ export function TeacherDashboard({ token, user, assignments = [], session, onNav
             <DataState kind="error" onRetry={timetableQuery.refetch}>Could not load today’s timetable.</DataState>
           ) : timetableQuery.isPending ? (
             <DataState kind="loading">Loading today’s periods…</DataState>
+          ) : timetableQuery.data?.holiday ? (
+            <div className="mx-4 my-4 rounded-xl border border-warning/40 bg-warning-surface p-5 text-center">
+              <CalendarOff size={24} className="mx-auto text-warning" />
+              <p className="mt-2 font-bold text-warning">School holiday</p>
+              <p className="mt-1 text-sm text-muted-foreground">No timetable or teaching periods are scheduled today.</p>
+            </div>
           ) : !todayPeriods.length ? (
             <DataState
               action={

@@ -26,6 +26,11 @@ import {
 } from "../modules/exams/calendarSync.js";
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const addCalendarDays = (date, amount) => {
+  const value = new Date(`${date}T00:00:00Z`);
+  value.setUTCDate(value.getUTCDate() + amount);
+  return value.toISOString().slice(0, 10);
+};
 
 function assertNonEmpty(raw, field) {
   const value = typeof raw === "string" ? raw.trim() : "";
@@ -579,6 +584,106 @@ export async function importGoogleHolidays(req, res) {
   });
 
   res.status(201).json(result);
+}
+
+export async function toggleSchoolHoliday(req, res) {
+  const { schoolId, appUserId } = req.actor;
+  const { sessionId, date, holiday, title } = req.body ?? {};
+  if (!ISO_DATE_RE.test(String(date ?? "")) || typeof holiday !== "boolean") {
+    throw new AppError(400, "INVALID_HOLIDAY", "Choose a valid date and holiday setting.");
+  }
+
+  const result = await withMongoTransaction(async (session) => {
+    const academicSession = sessionId
+      ? await AcademicSession.findOne({ id: String(sessionId), schoolId, status: { $ne: "closed" } }, null, { session }).lean()
+      : await AcademicSession.findOne({ schoolId, status: { $ne: "closed" } }, null, { session }).sort({ isCurrent: -1, startDate: -1 }).lean();
+    if (!academicSession || date < academicSession.startDate || date > academicSession.endDate) {
+      throw new AppError(409, "INVALID_SESSION_DATE", "The date must be inside an open academic session.");
+    }
+
+    const matches = await SchoolCalendarEvent.find({
+      schoolId,
+      sessionId: academicSession.id,
+      kind: "holiday",
+      eventDate: { $lte: date },
+      $or: [
+        { endDate: { $gte: date } },
+        { endDate: null, eventDate: date },
+      ],
+    }).session(session);
+
+    if (holiday) {
+      if (matches.length) return { holiday: true, changed: false };
+      const id = await nextId("school_calendar_events", session);
+      await SchoolCalendarEvent.create([{
+        id,
+        schoolId,
+        sessionId: academicSession.id,
+        title: typeof title === "string" && title.trim() ? title.trim().slice(0, 160) : "School holiday",
+        kind: "holiday",
+        eventDate: date,
+        endDate: null,
+        startsAt: null,
+        endsAt: null,
+        description: "Marked by school administration",
+        sectionId: null,
+        teacherId: null,
+        roomId: null,
+        visibleToStudents: true,
+        createdBy: appUserId,
+        createdAt: new Date(),
+      }], { session });
+      return { holiday: true, changed: true };
+    }
+
+    for (const event of matches) {
+      const start = event.eventDate;
+      const end = event.endDate || event.eventDate;
+      if (start === date && end === date) {
+        await SchoolCalendarEvent.deleteOne({ _id: event._id }, { session });
+      } else if (start === date) {
+        event.eventDate = addCalendarDays(date, 1);
+        await event.save({ session });
+      } else if (end === date) {
+        event.endDate = start === addCalendarDays(date, -1) ? null : addCalendarDays(date, -1);
+        await event.save({ session });
+      } else {
+        event.endDate = addCalendarDays(date, -1);
+        await event.save({ session });
+        const id = await nextId("school_calendar_events", session);
+        await SchoolCalendarEvent.create([{
+          id,
+          schoolId,
+          sessionId: academicSession.id,
+          title: event.title,
+          kind: "holiday",
+          eventDate: addCalendarDays(date, 1),
+          endDate: end,
+          startsAt: event.startsAt,
+          endsAt: event.endsAt,
+          description: event.description,
+          sectionId: event.sectionId,
+          teacherId: event.teacherId,
+          roomId: event.roomId,
+          visibleToStudents: event.visibleToStudents,
+          createdBy: appUserId,
+          createdAt: new Date(),
+        }], { session });
+      }
+    }
+    return { holiday: false, changed: matches.length > 0 };
+  });
+  res.json(result);
+}
+
+export async function resetSchoolHolidays(req, res) {
+  const { schoolId } = req.actor;
+  const requestedSessionId = typeof req.body?.sessionId === "string" ? req.body.sessionId.trim() : "";
+  const sessions = await AcademicSession.find({ schoolId, status: { $ne: "closed" } }).sort({ isCurrent: -1, startDate: -1 }).lean();
+  const session = requestedSessionId ? sessions.find((item) => item.id === requestedSessionId) : sessions[0];
+  if (!session) throw new AppError(409, "INVALID_SESSION", "Select an open academic session.");
+  const result = await SchoolCalendarEvent.deleteMany({ schoolId, sessionId: session.id, kind: "holiday" });
+  res.json({ sessionId: session.id, removedCount: result.deletedCount ?? 0 });
 }
 
 export async function createCalendarEvent(req, res) {

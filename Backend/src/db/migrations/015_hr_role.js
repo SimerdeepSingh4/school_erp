@@ -1,0 +1,23 @@
+export async function up(db) {
+  const collection = await db.listCollections({ name: "role_grants" }).next();
+  if (!collection?.options?.validator?.$jsonSchema) return;
+
+  const schema = collection.options.validator.$jsonSchema;
+  const role = schema.properties?.role;
+  if (!role?.enum || role.enum.includes("hr")) return;
+
+  await db.command({
+    collMod: "role_grants",
+    validator: {
+      $jsonSchema: {
+        ...schema,
+        properties: {
+          ...schema.properties,
+          role: { ...role, enum: [...role.enum, "hr"] },
+        },
+      },
+    },
+    ...(collection.options.validationLevel ? { validationLevel: collection.options.validationLevel } : {}),
+    ...(collection.options.validationAction ? { validationAction: collection.options.validationAction } : {}),
+  });
+}

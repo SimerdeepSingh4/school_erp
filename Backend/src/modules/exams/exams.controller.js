@@ -86,16 +86,27 @@ export async function examPlan(input, schoolId, session) {
 export async function manageExams(req, res) {
   const schoolId = req.actor.schoolId;
   const sessionId = nameOf(req.query.sessionId);
-  const [exams, tasks, school, holidayEvents] = await Promise.all([
+  const [exams, tasks, school, holidayEvents, staff, teacherGrants] = await Promise.all([
     ExamResult.find({ schoolId, sessionId }).select("+sheet +publishedSheet").sort({ createdAt: -1 }).lean(),
     ExamResultSubject.find({ schoolId, sessionId }).lean(),
     School.findOne({ id: schoolId }, "name").lean(),
     SchoolCalendarEvent.find({ schoolId, sessionId, kind: "holiday" }).lean(),
+    StaffIdentity.find({ schoolId, isActive: true }).lean(),
+    RoleGrant.find({ schoolId, role: "teacher" }).select("appUserId -_id").lean(),
   ]);
   const schoolHolidays = expandHolidayDates(holidayEvents);
+  const teacherUserIds = [...new Set(teacherGrants.map(grant => grant.appUserId).filter(Boolean))];
+  const teacherUsers = await AppUser.find({ schoolId, id: { $in: teacherUserIds }, isActive: true })
+    .select("id fullName -_id").lean();
+  const teacherNames = new Map(teacherUsers.map(user => [user.id, user.fullName]));
   res.json({
     school: school?.name,
     schoolHolidays,
+    staff: staff.filter(person => teacherNames.has(person.appUserId)).map(person => ({
+      id: person.id,
+      fullName: teacherNames.get(person.appUserId) || person.employeeCode,
+      employeeCode: person.employeeCode,
+    })),
     exams: exams.map(exam => ({ ...exam, tasks: tasks.filter(t => t.resultId === exam.id) })),
   });
 }
@@ -233,12 +244,14 @@ export async function generateSchemeExams(req, res) {
 
 export async function saveSheet(req, res) {
   const schoolId = req.actor.schoolId;
-  const { rows, publish, version } = req.body ?? {};
+  const { rows, publish, version, duties } = req.body ?? {};
   ensure(Array.isArray(rows) && rows.length <= 3000 && typeof publish === "boolean", "Invalid date sheet.");
+  ensure(duties === undefined || typeof duties === "boolean", "Invalid invigilation setting.");
   const saved = await withMongoTransaction(async session => {
     const exam = await ExamResult.findOne({ schoolId, id: req.params.id }).session(session);
     if (!exam?.plan?.schedule) throw missing();
     if ((exam.sheetVersion ?? 0) !== version) throw conflict();
+    const dutiesEnabled = duties === undefined ? Boolean(exam.plan.duties) : duties;
     const term = await AcademicSession.findOne({ schoolId, id: exam.sessionId }).session(session).lean();
     const tasks = await ExamResultSubject.find({ schoolId, resultId: exam.id }).session(session).lean();
     const scheduled = new Set();
@@ -257,8 +270,8 @@ export async function saveSheet(req, res) {
       ensure(typeof start === "string" && typeof end === "string" && clock.test(start) && clock.test(end) && start < end,
         "Choose valid start and end times.");
       const roomId = exam.plan.rooms && row.roomId ? nameOf(row.roomId) : null;
-      const invigilatorId = exam.plan.duties && row.invigilatorId ? nameOf(row.invigilatorId) : null;
-      ensure(!publish || ((!exam.plan.rooms || roomId) && (!exam.plan.duties || invigilatorId)), "Complete room and invigilator assignments before publishing.");
+      const invigilatorId = dutiesEnabled && row.invigilatorId ? nameOf(row.invigilatorId) : null;
+      ensure(!publish || ((!exam.plan.rooms || roomId) && (!dutiesEnabled || invigilatorId)), "Complete room and invigilator assignments before publishing.");
       return { date, taskId: task.id, sectionId: task.sectionId, subjectId: task.subjectId, start, end, roomId, invigilatorId };
     });
     ensure(!publish || (tasks.length && scheduled.size === tasks.length), "Schedule all papers before publishing.");
@@ -291,6 +304,7 @@ export async function saveSheet(req, res) {
       .select("+publishedSheet").session(session).lean();
     checkConflicts(sheet, others.flatMap(e => e.publishedSheet));
     exam.sheet = sheet;
+    exam.plan = { ...exam.plan, duties: dutiesEnabled };
     exam.sheetNotice = typeof req.body?.notice === "string" ? req.body.notice.trim().slice(0, 1500) : "";
     exam.sheetVersion = version + 1;
     if (publish) exam.publishedSheet = sheet;
@@ -410,7 +424,7 @@ export async function generateSeating(req, res) {
   const { schoolId } = req.actor;
   const { mode = "interleave", seatsPerBench = 2, rooms: requestedRooms = [], classIds = [] } = req.body ?? {};
   ensure(Array.isArray(requestedRooms) && requestedRooms.length > 0, "Select at least one exam room.");
-  ensure(["interleave", "shuffle", "sequential"].includes(mode), "Choose a valid seating arrangement mode.");
+  ensure(["interleave", "shuffle", "sequential", "class-alphabetical"].includes(mode), "Choose a valid seating arrangement mode.");
 
   const saved = await withMongoTransaction(async (session) => {
     const exam = await ExamResult.findOne({ id: req.params.id, schoolId }).session(session);

@@ -10,6 +10,7 @@ import {
   Room,
   RoleGrant,
   SchoolClass,
+  SchoolCalendarEvent,
   SchoolServicePolicy,
   Section,
   StaffIdentity,
@@ -28,6 +29,7 @@ import {
 import { nextId, nextIds, withMongoTransaction } from "../config/db.js";
 import { deleteObject, downloadObject, uploadObject } from "../integrations/storage.js";
 import { AppError } from "../middleware/requestContext.js";
+import { findSchoolHoliday } from "../utils/schoolCalendar.js";
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -1214,6 +1216,18 @@ export async function listTeacherTimetable(req, res) {
   }).lean();
   if (!staff) return res.json({ entries: [], substitutions: [] });
 
+  const requestedDate = req.query?.date ? assertDate(req.query.date, "date") : null;
+  if (requestedDate) {
+    const sessionFilter = req.query?.academicSessionId
+      ? { id: String(req.query.academicSessionId).trim() }
+      : {};
+    const sessions = await AcademicSession.find({ schoolId, ...sessionFilter }).lean();
+    const matchingSession = sessions.find((item) => item.startDate <= requestedDate && item.endDate >= requestedDate);
+    if (matchingSession && await findSchoolHoliday({ schoolId, sessionId: matchingSession.id, date: requestedDate })) {
+      return res.json({ entries: [], substitutions: [], holiday: true, holidayDate: requestedDate });
+    }
+  }
+
   const filter = { schoolId, staffIdentityId: staff.id, isActive: true };
   if (req.query?.academicSessionId) filter.sessionId = String(req.query.academicSessionId).trim();
   const entries = await TimetableEntry.find(filter).sort({ dayOfWeek: 1, startsAt: 1 }).lean();
@@ -1637,6 +1651,9 @@ export async function listStudentTimetable(req, res) {
     endDate: { $gte: today },
   }).lean();
   if (!academicSession) return res.json({ entries: [], periods: [], section: null });
+  const todayHoliday = await findSchoolHoliday({ schoolId: access.schoolId, sessionId: academicSession.id, date: today });
+  const holidayRanges = await SchoolCalendarEvent.find({ schoolId: access.schoolId, sessionId: academicSession.id, kind: "holiday" })
+    .select("eventDate endDate title -_id").lean();
 
   const [section, { periods }, records] = await Promise.all([
     Section.findOne({ id: placement.sectionId, schoolId: access.schoolId, classId: placement.classId, academicSessionId: placement.sessionId }).lean(),
@@ -1660,6 +1677,9 @@ export async function listStudentTimetable(req, res) {
   res.json({
     section: { id: section.id, name: section.name, classId: placement.classId, className: schoolClass?.name ?? "", academicSessionId: academicSession.id, sessionName: academicSession.name },
     periods,
+    holiday: Boolean(todayHoliday),
+    holidayDate: todayHoliday ? today : null,
+    holidayRanges,
     entries: records.map((entry) => ({
       id: entry.id,
       periodId: entry.periodId,

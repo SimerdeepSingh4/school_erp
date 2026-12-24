@@ -26,6 +26,7 @@ const ROLE_ACCOUNTS = [
   { role: "registrar", email: "registrar@school.com", fullName: "Demo Registrar" },
   { role: "teacher", email: "teacher@school.com", fullName: "Demo Teacher", jobTitle: "Class Teacher" },
   { role: "accounts", email: "accounts@school.com", fullName: "Demo Accounts" },
+  { role: "hr", email: "hr@school.com", fullName: "Demo HR Manager", jobTitle: "HR Manager" },
   { role: "librarian", email: "librarian@school.com", fullName: "Demo Librarian" },
   { role: "parent", email: "parent@school.com", fullName: "Demo Parent" },
   { role: "student", email: "student@school.com", fullName: "Demo Student" },

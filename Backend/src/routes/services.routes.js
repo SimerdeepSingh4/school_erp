@@ -18,6 +18,8 @@ import {
   issueLibraryLoan,
   listCalendarEvents,
   previewGoogleHolidays,
+  toggleSchoolHoliday,
+  resetSchoolHolidays,
   sectionReport,
   removeCalendarEvent,
   listLibraryCopies,
@@ -59,11 +61,13 @@ export function createMongoServicesRouter({ requireAuth }) {
   router.get("/reports", requireRole("admin", "principal"), sectionReport);
   router.get(
     "/calendar",
-    requireRole("principal", "admin", "teacher", "accounts", "registrar", "admissions", "librarian", "parent", "student"),
+    requireRole("principal", "admin", "teacher", "accounts", "hr", "registrar", "admissions", "librarian", "parent", "student"),
     listCalendarEvents,
   );
   router.get("/calendar/holidays/preview", requireRole("principal", "admin"), previewGoogleHolidays);
   router.post("/calendar/holidays/import", requireRole("principal", "admin"), importGoogleHolidays);
+  router.post("/calendar/holiday-toggle", requireRole("principal", "admin"), toggleSchoolHoliday);
+  router.post("/calendar/holidays/reset", requireRole("principal", "admin"), resetSchoolHolidays);
   router.post("/calendar", requireRole("principal", "admin"), createCalendarEvent);
   router.patch("/calendar/:id", requireRole("principal", "admin"), updateCalendarEvent);
   router.delete("/calendar/:id", requireRole("principal", "admin"), removeCalendarEvent);

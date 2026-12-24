@@ -9,6 +9,7 @@ import { writeSchoolSetup } from "@/api/setup.api.js";
 const MODES = [
   { id: "interleave", label: "Mix different classes", hint: "Alternates students from different classes on adjacent seats." },
   { id: "shuffle", label: "Random shuffle", hint: "Randomly mixes all selected students across chosen rooms." },
+  { id: "class-alphabetical", label: "Class-wise alphabetical", hint: "Keeps each class together and sorts all its sections together by student name." },
   { id: "sequential", label: "Class & roll order", hint: "Places students in class, section, and roll number order." },
 ];
 

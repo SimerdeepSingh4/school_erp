@@ -11,7 +11,7 @@ import {
 } from "../models/index.js";
 
 const STAFF_ROLES = new Set([
-  "admin", "principal", "teacher", "accounts", "admissions", "registrar", "librarian",
+  "admin", "principal", "teacher", "accounts", "hr", "admissions", "registrar", "librarian",
 ]);
 const MAX_MARK_READ = 100;
 const schoolToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
