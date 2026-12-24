@@ -128,11 +128,12 @@ function NavigationRail({ items, current, schoolName, user, collapsed, onToggleC
   );
 }
 
-function SearchWorkspace({ entries, open, onClose, onNavigate }) {
+function SearchWorkspace({ entries = [], open, onClose, onNavigate }) {
   const [query, setQuery] = useState("");
   const firstResult = useRef(null);
   const searchTerms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const results = entries.filter((entry) => {
+  const safeEntries = Array.isArray(entries) ? entries : [];
+  const results = safeEntries.filter((entry) => {
     if (!searchTerms.length) return !entry.record;
     const indexed = `${entry.title} ${entry.context ?? ""} ${entry.keywords ?? ""}`.toLowerCase();
     return searchTerms.every((term) => indexed.includes(term));
@@ -217,8 +218,10 @@ function AccountMenu({ user, onSignOut }) {
   );
 }
 
-function QuickCreate({ actions, disabled, onNavigate }) {
-  if (!actions.length) return null;
+function QuickCreate({ actions = [], disabled, onNavigate }) {
+  const safeActions = Array.isArray(actions) ? actions : [];
+
+  if (!safeActions.length) return null;
   return (
     <Menu.Root>
       <Menu.Trigger type="button" disabled={disabled} className={cn(buttonVariants({ size: "lg" }), "min-h-11 gap-1.5 md:min-h-9")}>
@@ -227,7 +230,7 @@ function QuickCreate({ actions, disabled, onNavigate }) {
       <Menu.Portal>
         <Menu.Positioner align="end" sideOffset={7} className="z-40">
           <Menu.Popup className={menuPanel}>
-            {actions.map(({ id, label, destination }) => (
+            {safeActions.map(({ id, label, destination }) => (
               <Menu.Item key={id} onClick={() => onNavigate(destination)} className={menuItem}>{label}</Menu.Item>
             ))}
           </Menu.Popup>
