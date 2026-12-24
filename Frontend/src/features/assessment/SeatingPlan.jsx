@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, CheckCircle2, Plus, Printer, Search, Shuffle, Users } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Plus, Printer, RotateCcw, Search, Shuffle, Users } from "lucide-react";
 import { Button } from "@/components/ui/button.jsx";
 import { DataState, Panel, StatusPill } from "@/components/ui/workspace.jsx";
 import { generateSeating, getSeating, getSeatingSheet, saveSeating } from "@/api/exams.api.js";
@@ -429,6 +429,7 @@ function SeatingEditor({ initialData, token, back, refetchSeating }) {
       ]),
     );
   });
+  const [bulkRoomCapacity, setBulkRoomCapacity] = useState("");
   const [activeRoomId, setActiveRoomId] = useState(initialData.seatingPlan?.rooms?.[0]?.roomId ?? "all");
   const [search, setSearch] = useState("");
   const [dirty, setDirty] = useState(false);
@@ -474,6 +475,18 @@ function SeatingEditor({ initialData, token, back, refetchSeating }) {
   const targetStudentCount = initialData.classes
     .filter((c) => selectedClassIds.includes(c.classId))
     .reduce((sum, c) => sum + c.studentCount, 0);
+
+  function applyBulkRoomCapacity() {
+    const capacity = Math.floor(Number(bulkRoomCapacity));
+    if (!Number.isFinite(capacity) || capacity < 1 || capacity > 500) return;
+    setRoomSelection((prev) => {
+      const next = { ...prev };
+      for (const room of initialData.rooms) {
+        if (next[room.id]?.selected) next[room.id] = { ...next[room.id], capacity };
+      }
+      return next;
+    });
+  }
 
   const roomGroups = useMemo(() => {
     const assignments = plan?.assignments ?? [];
@@ -612,6 +625,35 @@ function SeatingEditor({ initialData, token, back, refetchSeating }) {
     }
   }
 
+  async function handleReset() {
+    if (!plan || (!plan.assignments?.length && !plan.unplaced?.length)) return;
+    if (!globalThis.confirm("Reset this seating plan? All seat assignments will be cleared and the plan will be unpublished.")) return;
+
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      const res = await saveSeating(token, initialData.exam.id, {
+        assignments: [],
+        unplaced: [],
+        published: false,
+        version,
+      });
+      setPlan(res.seatingPlan);
+      setVersion(res.seatingVersion);
+      setPublished(res.seatingPublished);
+      setActiveRoomId("all");
+      setSearch("");
+      setShowAddRooms(true);
+      setDirty(false);
+      setMessage("Seating plan reset. Add rooms or generate a new plan when ready.");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -667,7 +709,20 @@ function SeatingEditor({ initialData, token, back, refetchSeating }) {
           <Panel
             title="1. Select exam rooms & seat capacity"
             description="Students' actual classes and roll numbers stay unchanged; only exam seating is assigned."
-            action={!showAddRooms && <Button type="button" size="sm" variant="outline" onClick={() => setShowAddRooms(true)}><Plus size={14} /> Add rooms</Button>}
+            action={
+              <div className="flex flex-wrap gap-2">
+                {(plan?.assignments?.length > 0 || plan?.unplaced?.length > 0) && (
+                  <Button type="button" size="sm" variant="outline" onClick={handleReset} disabled={busy || dirty}>
+                    <RotateCcw size={14} /> Reset seating
+                  </Button>
+                )}
+                {!showAddRooms && (
+                  <Button type="button" size="sm" variant="outline" onClick={() => setShowAddRooms(true)}>
+                    <Plus size={14} /> Add rooms
+                  </Button>
+                )}
+              </div>
+            }
           >
             <div className="max-h-72 space-y-2 overflow-y-auto p-4">
               {initialData.rooms.map((room) => {
@@ -714,6 +769,29 @@ function SeatingEditor({ initialData, token, back, refetchSeating }) {
                   </div>
                 );
               })}
+            </div>
+            <div className="flex flex-wrap items-end gap-2 border-t px-4 py-3">
+              <label className="grid gap-1 text-xs font-semibold">
+                Set seats for all selected rooms
+                <input
+                  type="number"
+                  min={1}
+                  max={500}
+                  value={bulkRoomCapacity}
+                  onChange={(e) => setBulkRoomCapacity(e.target.value)}
+                  placeholder="e.g. 30"
+                  className="h-9 w-28 rounded-md border bg-background px-2 text-sm font-normal"
+                />
+              </label>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={!bulkRoomCapacity || Number(bulkRoomCapacity) < 1 || Number(bulkRoomCapacity) > 500}
+                onClick={applyBulkRoomCapacity}
+              >
+                Apply to selected
+              </Button>
             </div>
             <div className="flex flex-wrap items-center justify-between gap-2 border-t px-4 py-3 text-xs font-semibold">
               <span className="flex items-center gap-1.5">
