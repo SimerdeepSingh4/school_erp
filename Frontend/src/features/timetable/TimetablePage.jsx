@@ -509,6 +509,7 @@ function TeacherTimetable({ token, session, initialSectionId = "" }) {
 function StudentTimetable({ token }) {
   const [entries, setEntries] = useState([]);
   const [periods, setPeriods] = useState([]);
+  const [holidayRanges, setHolidayRanges] = useState([]);
   const [section, setSection] = useState(null);
   const [view, setView] = useState(() => window.matchMedia("(max-width: 767px)").matches ? "day" : "week");
   const weekdayToday = new Date(new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date())).getUTCDay();
@@ -524,6 +525,7 @@ function StudentTimetable({ token }) {
         if (!controller.signal.aborted) {
           setEntries(result.entries ?? []);
           setPeriods(result.periods ?? []);
+          setHolidayRanges(result.holidayRanges ?? []);
           setSection(result.section ?? null);
           setLoaded(true);
           setError("");
@@ -540,9 +542,22 @@ function StudentTimetable({ token }) {
 
   const week = weekdays.slice(0, 6);
   const orderedPeriods = [...periods].sort((left, right) => left.sortOrder - right.sortOrder);
-  const entryFor = (periodId, day) => entries.find((entry) => entry.periodId === periodId && entry.dayOfWeek === day);
+  const todayIso = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Calcutta" }).format(new Date());
+  const todayDate = new Date(`${todayIso}T12:00:00Z`);
+  const todayIndex = (todayDate.getUTCDay() + 6) % 7;
+  const weekDates = week.map((_, index) => {
+    const date = new Date(todayDate);
+    date.setUTCDate(date.getUTCDate() + index - todayIndex);
+    return date.toISOString().slice(0, 10);
+  });
+  const isHolidayDay = (day) => {
+    const date = weekDates[day - 1];
+    return holidayRanges.some((holiday) => holiday.eventDate <= date && (holiday.endDate ? holiday.endDate >= date : holiday.eventDate === date));
+  };
+  const entryFor = (periodId, day) => isHolidayDay(day) ? undefined : entries.find((entry) => entry.periodId === periodId && entry.dayOfWeek === day);
 
   function daySchedule(day) {
+    if (isHolidayDay(day)) return <DataState>School holiday — no classes scheduled.</DataState>;
     return (
       <ol className="divide-y divide-border [overflow-wrap:anywhere]">
         {orderedPeriods.map((period) => {

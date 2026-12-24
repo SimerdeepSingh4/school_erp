@@ -37,26 +37,26 @@ export function createMongoLeaveRouter({ requireAuth, identityAuth }) {
   // Principal: teacher leave inbox.
   router.get(
     "/teacher-inbox",
-    requireRole("principal"),
+    requireRole("principal", "hr"),
     listTeacherLeaveInbox
   );
 
   // Teacher / Principal: student leave inbox and review.
   router.get(
     "/",
-    requireRole("teacher", "principal"),
+    requireRole("teacher", "principal", "hr"),
     listLeaveRequests
   );
 
   router.patch(
     "/:leaveId",
-    requireRole("teacher", "principal"),
+    requireRole("teacher", "principal", "hr"),
     reviewLeaveRequest
   );
 
   router.get(
     "/:leaveId/attachment",
-    requireRole("teacher", "principal"),
+    requireRole("teacher", "principal", "hr"),
     downloadLeaveAttachment
   );
 

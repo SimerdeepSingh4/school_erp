@@ -1,6 +1,6 @@
 ﻿import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowUpRight, Bell, BookOpen, CalendarDays, ClipboardList, GraduationCap, RefreshCw } from "lucide-react";
+import { ArrowUpRight, Bell, BookOpen, CalendarDays, CalendarOff, ClipboardList, GraduationCap, RefreshCw } from "lucide-react";
 import { apiRequest } from "@/api/client.js";
 import { fetchStudentTimetable } from "@/api/timetable.api.js";
 import { fetchStudentPublications } from "@/api/academics.api.js";
@@ -26,16 +26,21 @@ function Schedule({ query, today, time, open }) {
   const selected = selection ?? current;
   const dates = Array.from({ length: 7 }, (_, index) =>
     new Date(first.getTime() + (index - current) * 86400000).toISOString().slice(0, 10));
-  const { periods = [], entries = [] } = query.data ?? {};
+  const { periods = [], entries = [], holidayRanges = [] } = query.data ?? {};
+  const isHoliday = (date) => holidayRanges.some((holiday) => holiday.eventDate <= date && (holiday.endDate ? holiday.endDate >= date : holiday.eventDate === date));
   const rows = [...periods].sort((a, b) => a.sortOrder - b.sortOrder).map(period => ({
     ...period,
-    entry: entries.find(item => item.periodId === period.id && Number(item.dayOfWeek) === selected + 1),
+    entry: isHoliday(dates[selected]) ? null : entries.find(item => item.periodId === period.id && Number(item.dayOfWeek) === selected + 1),
     pause: /break|lunch|recess/i.test(period.name),
   }));
   const hasClasses = rows.some(row => row.entry);
   const next = selected === current && rows.find(row => row.entry && row.startsAt.slice(0, 5) > time);
+  const selectedIsHoliday = isHoliday(dates[selected]);
+  const scheduleTitle = selected === current
+    ? `Today’s schedule · ${displayDate(dates[selected], { weekday: "long" })}`
+    : `Class schedule · ${displayDate(dates[selected], { weekday: "long" })}`;
 
-  return <Panel title="Class schedule" action={open("timetable", "Full timetable")}>
+  return <Panel title={scheduleTitle} description="Your published periods and substitutions for today" action={open("timetable", "View week")}>
     <div className="grid grid-cols-7 gap-1 border-b border-border p-3" role="group" aria-label="This week">
       {dates.map((date, index) => <button key={date} type="button" aria-pressed={selected === index}
         aria-current={date === today ? "date" : undefined} onClick={() => setSelection(index)}
@@ -45,7 +50,13 @@ function Schedule({ query, today, time, open }) {
       </button>)}
     </div>
     <Feed query={query} label="your timetable">
-      {!hasClasses ? <DataState>No classes scheduled for {displayDate(dates[selected], { weekday: "long" })}.</DataState> :
+      {selectedIsHoliday ? (
+        <div className="mx-5 my-5 rounded-xl border border-warning/50 bg-warning-surface px-5 py-7 text-center">
+          <CalendarOff size={30} className="mx-auto text-warning" aria-hidden="true" />
+          <p className="mt-3 text-lg font-bold text-warning">School holiday</p>
+          <p className="mt-1 text-sm text-muted-foreground">No timetable or teaching periods are scheduled today.</p>
+        </div>
+      ) : !hasClasses ? <DataState>No classes scheduled for {displayDate(dates[selected], { weekday: "long" })}.</DataState> :
         <ol className="divide-y divide-border">
           {rows.map(row => {
             const live = selected === current && row.startsAt.slice(0, 5) <= time && time < row.endsAt.slice(0, 5);

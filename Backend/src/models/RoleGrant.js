@@ -13,6 +13,7 @@ const roleGrantSchema = new mongoose.Schema(
         "admissions",
         "teacher",
         "accounts",
+        "hr",
         "principal",
         "registrar",
         "librarian",

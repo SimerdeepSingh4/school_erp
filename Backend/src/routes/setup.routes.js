@@ -38,7 +38,7 @@ export function createMongoSetupRouter({ requireAuth }) {
   router.use(requireAuth);
   router.get("/sessions/:id/history", requireRole("admin", "principal"), sessionHistory);
   router.get(["/teacher-assignments/workload", "/teacher-assignments/history"], requireRole("admin", "principal"), assignmentOverview);
-  router.get("/workspace", requireRole("admin", "principal"), getSchoolWorkspace);
+  router.get("/workspace", requireRole("admin", "principal", "hr"), getSchoolWorkspace);
 
   router.get("/audit-events", requireRole("admin", "principal"), listAuditEvents);
 
@@ -69,9 +69,9 @@ export function createMongoSetupRouter({ requireAuth }) {
   router.post("/rooms/from-sections", requireRole("admin", "principal"), createRoomsFromSections);
   router.patch("/rooms/:roomId", requireRole("admin", "principal"), updateRoom);
 
-  router.get("/staff-identities", requireRole("admin", "principal"), listStaffIdentities);
-  router.post("/staff-identities", requireRole("admin", "principal"), createStaffIdentity);
-  router.patch("/staff-identities/:staffIdentityId", requireRole("admin", "principal"), updateStaffIdentity);
+  router.get("/staff-identities", requireRole("admin", "principal", "hr"), listStaffIdentities);
+  router.post("/staff-identities", requireRole("admin", "principal", "hr"), createStaffIdentity);
+  router.patch("/staff-identities/:staffIdentityId", requireRole("admin", "principal", "hr"), updateStaffIdentity);
 
   router.get("/teacher-assignments", requireRole("admin", "principal", "admissions", "registrar", "teacher"), listTeacherAssignments);
   router.post("/teacher-assignments", requireRole("admin", "principal"), createTeacherAssignment);

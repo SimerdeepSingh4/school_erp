@@ -43,6 +43,25 @@ function formatDateTime(value) {
   }).format(new Date(value));
 }
 
+function formatAction(action) {
+  const label = String(action ?? "").split(".").pop() || "Unknown action";
+  return label.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
+function formatMetadataValue(key, value) {
+  if (typeof value === "number" && /amount|total|paid|outstanding|balance/i.test(key)) {
+    const currency = new Intl.NumberFormat("en-IN", {
+      style: "currency",
+      currency: "INR",
+      minimumFractionDigits: 2,
+    }).format(value / 100);
+    return `${currency} (${value.toLocaleString("en-IN")} paise)`;
+  }
+  if (value === null || value === undefined) return "—";
+  if (typeof value === "object") return JSON.stringify(value);
+  return String(value);
+}
+
 function AuditDetail({ event }) {
   if (!event) {
     return <DataState>Select an audit event to inspect recorded metadata.</DataState>;
@@ -56,7 +75,7 @@ function AuditDetail({ event }) {
         <p className="text-xs font-semibold tracking-wide uppercase text-muted-foreground">
           Audit event #{event.id}
         </p>
-        <h2 className="mt-1 text-lg font-bold break-all">{event.action}</h2>
+        <h2 className="mt-1 text-lg font-bold break-all">{formatAction(event.action)}</h2>
         <p className="mt-0.5 text-sm text-muted-foreground">{formatDateTime(event.createdAt)}</p>
       </div>
 
@@ -75,9 +94,21 @@ function AuditDetail({ event }) {
         <h3 className="text-xs font-semibold tracking-wide uppercase text-muted-foreground">
           Recorded details
         </h3>
-        <pre className="max-h-72 overflow-auto rounded-lg border border-border bg-card p-3 text-xs leading-relaxed text-foreground">
-          {JSON.stringify(metadata, null, 2)}
-        </pre>
+        <dl className="divide-y rounded-lg border border-border bg-card text-sm">
+          {Object.entries(metadata).map(([key, value]) => (
+            <div key={key} className="grid grid-cols-[minmax(7rem,auto)_minmax(0,1fr)] gap-3 px-3 py-2">
+              <dt className="font-medium text-muted-foreground">{key}</dt>
+              <dd className="break-words font-semibold">{formatMetadataValue(key, value)}</dd>
+            </div>
+          ))}
+          {!Object.keys(metadata).length && <div className="px-3 py-2 text-muted-foreground">No metadata recorded.</div>}
+        </dl>
+        <details className="rounded-lg border border-border bg-card px-3 py-2 text-xs">
+          <summary className="cursor-pointer font-semibold text-muted-foreground">Show raw metadata</summary>
+          <pre className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap leading-relaxed text-foreground">
+            {JSON.stringify(metadata, null, 2)}
+          </pre>
+        </details>
       </div>
     </div>
   );
@@ -257,7 +288,7 @@ export function AuditHistoryPage({ token }) {
                             onClick={() => setSelectedId(String(event.id))}
                             className="min-h-11 rounded text-left font-semibold text-primary focus-visible:outline-2 focus-visible:outline-ring md:min-h-7"
                           >
-                            {event.action}
+                            {formatAction(event.action)}
                           </button>
                         </td>
                         <td>

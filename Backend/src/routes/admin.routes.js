@@ -35,6 +35,41 @@ function parsePositiveId(raw, fieldName) {
   return text;
 }
 
+async function createUserRoute(req, res, next, provisionAuthUser) {
+  try {
+    const requestedRoles = Array.isArray(req.body?.roles)
+      ? req.body.roles
+      : req.body?.role
+        ? [req.body.role]
+        : [];
+    if (!req.actor.roles.includes("admin") && requestedRoles.some((role) => ["admin", "principal"].includes(role))) {
+      return next(new AppError(403, "FORBIDDEN", "HR cannot grant Administrator or Principal roles."));
+    }
+    const user = await createSchoolUser({
+      schoolId: req.actor.schoolId,
+      actorUserId: req.actor.appUserId,
+      fullName: req.body?.fullName,
+      email: req.body?.email,
+      password: req.body?.password,
+      roles: req.body?.roles,
+      role: req.body?.role,
+      employeeCode: req.body?.employeeCode,
+      jobTitle: req.body?.jobTitle,
+      department: req.body?.department,
+      phone: req.body?.phone,
+      joiningDate: req.body?.joiningDate,
+      employmentType: req.body?.employmentType,
+      qualification: req.body?.qualification,
+      address: req.body?.address,
+      notes: req.body?.notes,
+      provisionAuthUser,
+    });
+    return res.status(201).json({ user });
+  } catch (error) {
+    return next(error);
+  }
+}
+
 const FAMILY_ROLES = new Set(["parent", "student"]);
 
 export function createMongoAdminRouter({ requireAuth, provisionAuthUser } = {}) {
@@ -85,6 +120,9 @@ export function createMongoAdminRouter({ requireAuth, provisionAuthUser } = {}) 
     }
   });
 
+  router.post("/users", requireRole("admin", "hr"), (req, res, next) =>
+    createUserRoute(req, res, next, provisionAuthUser));
+
   router.use(requireRole("admin"));
 
   router.get("/settings", async (req, res, next) => {
@@ -124,33 +162,6 @@ export function createMongoAdminRouter({ requireAuth, provisionAuthUser } = {}) 
     try {
       const attempts = await listProvisioningAttempts(req.actor.schoolId);
       return res.status(200).json({ attempts });
-    } catch (error) {
-      return next(error);
-    }
-  });
-
-  router.post("/users", async (req, res, next) => {
-    try {
-      const user = await createSchoolUser({
-        schoolId: req.actor.schoolId,
-        actorUserId: req.actor.appUserId,
-        fullName: req.body?.fullName,
-        email: req.body?.email,
-        password: req.body?.password,
-        roles: req.body?.roles,
-        role: req.body?.role,
-        employeeCode: req.body?.employeeCode,
-        jobTitle: req.body?.jobTitle,
-        department: req.body?.department,
-        phone: req.body?.phone,
-        joiningDate: req.body?.joiningDate,
-        employmentType: req.body?.employmentType,
-        qualification: req.body?.qualification,
-        address: req.body?.address,
-        notes: req.body?.notes,
-        provisionAuthUser,
-      });
-      return res.status(201).json({ user });
     } catch (error) {
       return next(error);
     }

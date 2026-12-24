@@ -28,6 +28,7 @@ import { connectMongo, nextId, withMongoTransaction } from "../config/db.js";
 import { AppError } from "../middleware/requestContext.js";
 import config from "../config/config.js";
 import { resolvePortalStudentScope } from "../utils/portalScope.js";
+import { assertSchoolWorkingDay } from "../utils/schoolCalendar.js";
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const MONTH_RE = /^\d{4}-\d{2}$/;
@@ -323,6 +324,7 @@ export async function getTeacherAttendanceRegister(req, res) {
   }
 
   const section = await resolveSectionContext({ schoolId, sectionId, academicSessionId });
+  await assertSchoolWorkingDay({ schoolId, sessionId: section.academicSessionId, date: schoolDate });
   await assertTeacherAssigned({ schoolId, appUserId: req.actor.appUserId, section, schoolDate });
 
   const [payload, permission] = await Promise.all([
@@ -366,6 +368,7 @@ export async function saveTeacherDraft(req, res) {
   );
 
   const section = await resolveSectionContext({ schoolId, sectionId, academicSessionId });
+  await assertSchoolWorkingDay({ schoolId, sessionId: section.academicSessionId, date: schoolDate });
   await assertTeacherAssigned({ schoolId, appUserId: req.actor.appUserId, section, schoolDate });
 
   const [existingRegister, permission] = await Promise.all([
@@ -486,6 +489,7 @@ async function submitRegisterInternal({
       { schoolId, sectionId, academicSessionId },
       session,
     );
+    await assertSchoolWorkingDay({ schoolId, sessionId: section.academicSessionId, date: schoolDate }, { session });
     if (requireTeacherAssignment) {
       await assertTeacherAssigned(
         { schoolId, appUserId: actorUserId, section, schoolDate },
@@ -774,6 +778,7 @@ export async function getAdminAttendanceRegister(req, res) {
     : new Date().toISOString().slice(0, 10);
 
   const section = await resolveSectionContext({ schoolId, sectionId, academicSessionId });
+  await assertSchoolWorkingDay({ schoolId, sessionId: section.academicSessionId, date: schoolDate });
   const payload = await buildRegisterPayload({ schoolId, section, schoolDate });
   const history = payload.register?.id
     ? await AttendanceMarkHistory.find({ schoolId, registerId: payload.register.id })

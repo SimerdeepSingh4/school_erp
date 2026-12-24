@@ -216,6 +216,7 @@ export function SchoolCalendarView({
   onCreate,
   onUpdate,
   onDelete,
+  onToggleHoliday,
   headerActions,
   title = "School calendar",
   description = "Holidays, exams, PTMs, events, and important notices.",
@@ -265,6 +266,7 @@ export function SchoolCalendarView({
     () => filtered.filter((ev) => eventCoversDate(ev, selectedDate)),
     [filtered, selectedDate],
   );
+  const selectedHoliday = events.find((event) => event.kind === "holiday" && eventCoversDate(event, selectedDate));
 
   const monthGroups = useMemo(() => groupByMonth(filtered), [filtered]);
 
@@ -463,9 +465,20 @@ export function SchoolCalendarView({
                   <h3 className="text-sm font-bold">{formatDateLong(selectedDate)}</h3>
                 </div>
                 {canManage && (
-                  <Button type="button" size="xs" variant="outline" onClick={() => setFormState({ mode: "create", date: selectedDate })}>
-                    <Plus size={12} /> Add here
-                  </Button>
+                  <div className="flex flex-wrap justify-end gap-2">
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant={selectedHoliday ? "outline" : "default"}
+                      disabled={busy}
+                      onClick={() => onToggleHoliday?.(selectedDate, !selectedHoliday)}
+                    >
+                      {selectedHoliday ? "Mark working day" : "Mark school holiday"}
+                    </Button>
+                    <Button type="button" size="xs" variant="outline" onClick={() => setFormState({ mode: "create", date: selectedDate })}>
+                      <Plus size={12} /> Add here
+                    </Button>
+                  </div>
                 )}
               </div>
 

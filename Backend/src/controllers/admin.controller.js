@@ -19,6 +19,7 @@ export const VALID_ROLES = [
   "admissions",
   "teacher",
   "accounts",
+  "hr",
   "principal",
   "registrar",
   "librarian",

@@ -269,6 +269,45 @@ export function SchoolCalendarPage({ token, session, canManage = false }) {
     );
   }
 
+  async function handleToggleHoliday(date, holiday) {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await apiRequest("/api/v1/services/calendar/holiday-toggle", {
+        token,
+        method: "POST",
+        body: JSON.stringify({ sessionId: currentSession?.id, date, holiday }),
+      });
+      await query.refetch();
+      setNotice(holiday ? `${date} marked as a school holiday.` : `${date} marked as a working school day.`);
+    } catch (err) {
+      setError(err.message || "Could not update the school holiday setting.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleResetHolidays() {
+    if (!window.confirm(`Remove all school holidays for ${currentSession?.name || "this academic session"}? Other calendar events will remain.`)) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await apiRequest("/api/v1/services/calendar/holidays/reset", {
+        token,
+        method: "POST",
+        body: JSON.stringify({ sessionId: currentSession?.id }),
+      });
+      await query.refetch();
+      setNotice(`Removed ${result.removedCount} school holiday${result.removedCount === 1 ? "" : "s"}.`);
+    } catch (err) {
+      setError(err.message || "Could not reset school holidays.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="space-y-4">
       <PageHeader
@@ -320,11 +359,17 @@ export function SchoolCalendarPage({ token, session, canManage = false }) {
           onCreate={handleCreate}
           onUpdate={handleUpdate}
           onDelete={handleDelete}
+          onToggleHoliday={handleToggleHoliday}
           headerActions={
             canManage && (
-              <Button type="button" size="sm" variant="outline" onClick={() => setShowImport((v) => !v)}>
-                <DownloadCloud size={14} /> Import holidays
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" size="sm" variant="outline" onClick={() => setShowImport((v) => !v)}>
+                  <DownloadCloud size={14} /> Import holidays
+                </Button>
+                <Button type="button" size="sm" variant="outline" className="text-destructive hover:text-destructive" onClick={handleResetHolidays} disabled={busy}>
+                  Reset holidays
+                </Button>
+              </div>
             )
           }
         />

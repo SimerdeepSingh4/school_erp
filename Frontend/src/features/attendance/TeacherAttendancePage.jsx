@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Check, Download, RefreshCw, X } from "lucide-react";
+import { Check, Download, RefreshCw, ShieldCheck, X } from "lucide-react";
 import { getMyTeacherAttendance, getSchoolTeacherAttendance, submitMyTeacherAttendance, reviewTeacherAttendance, bulkApproveTeacherAttendance, getTeacherAttendanceAudit } from "@/api/teacherAttendance.api.js";
 import { Button } from "@/components/ui/button.jsx";
 import { PageHeader } from "@/components/layout/PageHeader.jsx";
@@ -27,7 +27,7 @@ function printReport(records) {
 }
 
 function Stats({ summary, labels }) {
-  return <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{labels.map(([key, label]) => <Panel key={key}><p className="text-sm text-muted-foreground">{label}</p><p className="mt-1 text-2xl font-bold tabular-nums">{key === "attendancePercentage" ? `${summary?.[key] ?? 0}%` : summary?.[key] ?? 0}</p></Panel>)}</div>;
+  return <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{labels.map(([key, label], index) => <div key={key} className={`rounded-xl border border-border bg-card p-4 shadow-sm ${index === 0 ? "border-l-4 border-l-primary" : ""}`}><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{label}</p><p className="mt-1 text-2xl font-bold tabular-nums">{key === "attendancePercentage" ? `${summary?.[key] ?? 0}%` : summary?.[key] ?? 0}</p><p className="mt-1 text-xs text-muted-foreground">{key === "pendingApprovals" ? "Needs review" : key === "attendancePercentage" ? "Based on submitted days" : "This period"}</p></div>)}</div>;
 }
 
 export function TeacherAttendancePage({ token, role }) {
@@ -129,7 +129,7 @@ export function TeacherAttendancePage({ token, role }) {
   return <div className="space-y-4">
     <PageHeader title={isTeacher ? "My teacher attendance" : "Teacher attendance"} context={isTeacher ? "Personal attendance and approvals" : canDecide ? "Principal review and school history" : "School reports"} actions={<Button type="button" variant="outline" onClick={() => setReload((value) => value + 1)} disabled={loading}><RefreshCw size={15} /> Refresh</Button>} />
     <Stats summary={summary} labels={isTeacher ? teacherStats : principalStats} />
-    {isTeacher && profile && <p className="text-sm text-muted-foreground">{profile.fullName} · Employee ID {profile.employeeCode}{profile.department ? ` · ${profile.department}` : ""}{profile.joiningDate ? ` · Joined ${profile.joiningDate}` : ""}</p>}
+    {isTeacher && profile && <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/20 bg-primary/5 px-4 py-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-primary">Personal attendance</p><p className="mt-1 font-bold">{profile.fullName}</p><p className="text-sm text-muted-foreground">Employee ID {profile.employeeCode}{profile.department ? ` · ${profile.department}` : ""}{profile.joiningDate ? ` · Joined ${profile.joiningDate}` : ""}</p></div><ShieldCheck size={24} className="text-primary" /></div>}
     {!isTeacher && <Panel title="Teacher directory" description="Search by teacher name or employee ID, then select a teacher to filter their attendance below.">
       <div className="flex flex-wrap items-end gap-3 p-4">
         <label className="grid min-w-56 flex-1 gap-1 text-sm font-medium">Search teacher / employee ID<input className="h-11 rounded-md border border-input bg-background px-3" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Name or employee ID" /></label>
@@ -139,7 +139,7 @@ export function TeacherAttendancePage({ token, role }) {
       {!visibleTeachers.length ? <DataState>No teachers match this search.</DataState> : <ul className="grid gap-2 px-4 pb-4 sm:grid-cols-2 xl:grid-cols-3">{visibleTeachers.map((item) => <li key={item.id}><button type="button" aria-pressed={selectedTeacherId === item.id} onClick={() => setSelectedTeacherId((current) => current === item.id ? "" : item.id)} className={`min-h-16 w-full rounded-lg border p-3 text-left focus-visible:outline-2 focus-visible:outline-ring ${selectedTeacherId === item.id ? "border-primary bg-accent" : "border-border bg-card hover:bg-muted"}`}><span className="block font-semibold">{item.fullName}</span><span className="mt-0.5 block text-sm text-muted-foreground">{item.email}</span><span className="mt-0.5 block text-xs text-muted-foreground">{item.employeeCode}{item.department ? ` · ${item.department}` : ""}</span></button></li>)}</ul>}
     </Panel>}
     {isTeacher && <Panel title="Submit today’s attendance" description="Each school date can be submitted once. Rejected records can be corrected and resubmitted.">
-      <form className="grid gap-3 p-4 sm:grid-cols-[1fr_2fr_auto] sm:items-end" onSubmit={submit}>
+      <form className="grid gap-4 rounded-lg bg-muted/20 p-4 sm:grid-cols-[1fr_2fr_auto] sm:items-end" onSubmit={submit}>
         <label className="grid gap-1 text-sm font-semibold">Date<input className="h-11 rounded-md border border-input bg-background px-3" value={today} readOnly /></label>
         <label className="grid gap-1 text-sm font-semibold">Attendance<select className="h-11 rounded-md border border-input bg-background px-3" value={mark} onChange={(event) => setMark(event.target.value)}>{Object.entries(attendanceLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
         <Button type="submit" disabled={busy}>Submit attendance</Button>
@@ -147,7 +147,7 @@ export function TeacherAttendancePage({ token, role }) {
       </form>
     </Panel>}
     {isTeacher && <Panel title="Monthly attendance calendar" description="Green: approved present · red: absent · yellow: pending · blue: half day · grey: leave · orange: rejected">
-      <div className="grid grid-cols-7 gap-1 p-3 sm:gap-2 sm:p-4">{["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day) => <span key={day} className="py-1 text-center text-xs font-semibold text-muted-foreground">{day}</span>)}
+      <div className="grid grid-cols-7 gap-1 rounded-lg bg-muted/20 p-3 sm:gap-2 sm:p-4">{["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day) => <span key={day} className="py-1 text-center text-[0.7rem] font-bold uppercase tracking-wide text-muted-foreground">{day}</span>)}
         {calendarDays.map((date, index) => {
           if (!date) return <span key={`padding-${index}`} aria-hidden="true" />;
           const row = rows.find((item) => item.date === date);

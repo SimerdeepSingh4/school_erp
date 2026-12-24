@@ -19,9 +19,9 @@ export function createMongoPayrollRouter({ requireAuth }) {
   router.get("/my-slips/:slipId/pdf", requireRole("teacher"), downloadMySalarySlipPdf);
 
   // Principal / Admin: read-only school-wide salary slips
-  router.get("/slips", requireRole("principal", "admin"), listAdminSalarySlips);
-  router.get("/slips/:slipId", requireRole("principal", "admin"), getAdminSalarySlip);
-  router.get("/slips/:slipId/pdf", requireRole("principal", "admin"), downloadAdminSalarySlipPdf);
+  router.get("/slips", requireRole("principal", "admin", "hr"), listAdminSalarySlips);
+  router.get("/slips/:slipId", requireRole("principal", "admin", "hr"), getAdminSalarySlip);
+  router.get("/slips/:slipId/pdf", requireRole("principal", "admin", "hr"), downloadAdminSalarySlipPdf);
 
   return router;
 }

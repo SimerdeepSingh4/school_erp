@@ -37,7 +37,8 @@ const roleNames = {
   admin: "Administrator",
   teacher: "Teacher",
   admissions: "Admissions",
-  accounts: "Accounts",
+  accounts: "Accountant",
+  hr: "HR Manager",
 };
 
 const isActive = (person) => person.isActive && person.isAccountActive;
@@ -406,7 +407,8 @@ export function StaffDirectory({
     { id: "teacher", label: "Teachers" },
     { id: "admissions", label: "Admissions" },
     { id: "admin", label: "Admins" },
-    { id: "accounts", label: "Accounts" },
+    { id: "accounts", label: "Accountant" },
+    { id: "hr", label: "HR Manager" },
     ...(roleCounts.unassigned > 0 ? [{ id: "unassigned", label: "Unassigned" }] : []),
   ];
 

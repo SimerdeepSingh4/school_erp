@@ -1,6 +1,7 @@
-import { AppUser, AuditEvent, RoleGrant, StaffIdentity, TeacherAttendance, TeacherAttendanceAudit } from "../models/index.js";
+import { AcademicSession, AppUser, AuditEvent, RoleGrant, StaffIdentity, TeacherAttendance, TeacherAttendanceAudit } from "../models/index.js";
 import { nextId, withMongoTransaction } from "../config/db.js";
 import { AppError } from "../middleware/requestContext.js";
+import { assertSchoolWorkingDay } from "../utils/schoolCalendar.js";
 
 const allowedMarks = new Set(["present", "absent", "half_day", "leave"]);
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
@@ -77,6 +78,8 @@ export async function submitOwnTeacherAttendance(req, res) {
   if (!allowedMarks.has(attendanceStatus)) throw new AppError(400, "INVALID_ATTENDANCE_STATUS", "Choose present, absent, half day or leave.");
   const teacherRemarks = cleanText(req.body?.teacherRemarks, "Teacher remarks");
   if (attendanceStatus === "leave" && !teacherRemarks) throw new AppError(400, "LEAVE_REASON_REQUIRED", "Add a reason when submitting leave.");
+  const session = await AcademicSession.findOne({ schoolId: req.actor.schoolId, isCurrent: true, status: { $ne: "closed" } }).lean();
+  if (session) await assertSchoolWorkingDay({ schoolId: req.actor.schoolId, sessionId: session.id, date });
   const now = new Date();
   try {
     const record = await withMongoTransaction(async (session) => {

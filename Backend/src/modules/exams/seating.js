@@ -64,7 +64,7 @@ export function buildSeatingPlan({
   seatsPerBench = 2,
   classIds = [],
 }) {
-  const validMode = ["interleave", "shuffle", "sequential"].includes(mode) ? mode : "interleave";
+  const validMode = ["interleave", "shuffle", "sequential", "class-alphabetical"].includes(mode) ? mode : "interleave";
   const benchSize = seatsPerBench === 1 ? 1 : 2;
 
   const sortedBase = [...students].sort(
@@ -81,6 +81,14 @@ export function buildSeatingPlan({
     ordered = shuffleInPlace(sortedBase);
   } else if (validMode === "sequential") {
     ordered = sortedBase;
+  } else if (validMode === "class-alphabetical") {
+    ordered = [...students].sort(
+      (a, b) =>
+        (a.classOrder ?? 9999) - (b.classOrder ?? 9999) ||
+        (a.className || "").localeCompare(b.className || "") ||
+        (a.fullName || "").localeCompare(b.fullName || "") ||
+        (a.admissionNumber || "").localeCompare(b.admissionNumber || ""),
+    );
   } else {
     ordered = interleaveByClass(sortedBase);
   }

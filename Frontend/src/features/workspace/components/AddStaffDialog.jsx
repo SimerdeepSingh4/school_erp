@@ -29,7 +29,8 @@ const ROLE_OPTIONS = [
   { id: "principal", label: "Principal" },
   { id: "registrar", label: "Registrar" },
   { id: "librarian", label: "Librarian" },
-  { id: "accounts", label: "Accounts" },
+  { id: "accounts", label: "Accountant" },
+  { id: "hr", label: "HR Manager" },
 ];
 
 const inputStyle =

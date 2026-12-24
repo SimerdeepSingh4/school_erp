@@ -412,7 +412,9 @@ export function DateSheet({ exam, data, token, run, busy, back, schoolHolidays =
     return (existing && existing >= minDate ? existing : minDate).slice(0, 7);
   });
   const [feedback, setFeedback] = useState("");
+  const [unfilledInvigilationCount, setUnfilledInvigilationCount] = useState(0);
   const [notice, setNotice] = useState(exam.sheetNotice ?? "");
+  const [invigilationEnabled, setInvigilationEnabled] = useState(Boolean(exam.plan?.duties));
   const [rows, setRows] = useState(() => [
     ...exam.tasks.map((t) => ({
       taskId: t.id,
@@ -547,6 +549,120 @@ export function DateSheet({ exam, data, token, run, busy, back, schoolHolidays =
       ),
     );
   };
+
+  const patchSectionSubject = (sectionId, subjectId, changes) => {
+    setFeedback("");
+    setRows((prev) => prev.map((r) =>
+      !r.kind && r.sectionId === sectionId && r.subjectId === subjectId ? { ...r, ...changes } : r,
+    ));
+  };
+
+  function autoFillInvigilators() {
+    const teachers = data.staff ?? [];
+    const scheduled = rows
+      .filter((row) => !row.kind && row.date)
+      .sort((a, b) => (a.date + (a.start || "")).localeCompare(b.date + (b.start || "")));
+    if (!teachers.length) {
+      setFeedback("No active teachers are available for invigilation.");
+      return;
+    }
+    const bookings = new Map(teachers.map((teacher) => [teacher.id, []]));
+    const loads = new Map(teachers.map((teacher) => [teacher.id, 0]));
+    const assignments = new Map();
+    let unfilled = 0;
+
+    for (const row of scheduled) {
+      const available = teachers
+        .filter((teacher) => (bookings.get(teacher.id) || []).every((booking) =>
+          booking.date !== row.date || !timesOverlap(booking.start, booking.end, row.start, row.end),
+        ))
+        .sort((a, b) => (loads.get(a.id) - loads.get(b.id)) || a.fullName.localeCompare(b.fullName));
+      const teacher = available[0];
+      if (!teacher) {
+        assignments.set(row.taskId, null);
+        unfilled += 1;
+        continue;
+      }
+      assignments.set(row.taskId, teacher.id);
+      bookings.get(teacher.id).push(row);
+      loads.set(teacher.id, loads.get(teacher.id) + 1);
+    }
+
+    setRows((prev) => prev.map((row) =>
+      !row.kind && assignments.has(row.taskId) ? { ...row, invigilatorId: assignments.get(row.taskId) } : row,
+    ));
+    setInvigilationEnabled(true);
+    setUnfilledInvigilationCount(unfilled);
+    setFeedback(
+      unfilled
+        ? `Auto-filled ${scheduled.length - unfilled} papers. ${unfilled} paper${unfilled === 1 ? " is" : "s are"} left unassigned because all teachers overlap.`
+        : `Auto-filled ${scheduled.length} papers without overlapping invigilation duties.`,
+    );
+  }
+
+  function adjustInvigilationTimings() {
+    if (!unfilledInvigilationCount || !(data.staff ?? []).length) return;
+    if (!window.confirm("Some papers overlap because there are not enough teachers. Move papers to later time slots so every paper gets a non-overlapping invigilator?")) return;
+
+    const teachers = data.staff ?? [];
+    const scheduled = rows
+      .filter((row) => !row.kind && row.date)
+      .sort((a, b) => (a.date + (a.start || "")).localeCompare(b.date + (b.start || "")));
+    const bookings = new Map(teachers.map((teacher) => [teacher.id, []]));
+    const loads = new Map(teachers.map((teacher) => [teacher.id, 0]));
+    const updated = new Map();
+    const toMinutes = (value) => {
+      const [hour, minute] = String(value || "09:00").split(":").map(Number);
+      return (hour || 0) * 60 + (minute || 0);
+    };
+    const fromMinutes = (value) => `${String(Math.floor(value / 60)).padStart(2, "0")}:${String(value % 60).padStart(2, "0")}`;
+    const nextExamDate = (date) => {
+      let next = addDays(date, 1);
+      while (isSunday(next) || schoolHolidayMap.has(next)) next = addDays(next, 1);
+      return next;
+    };
+
+    for (const row of scheduled) {
+      const duration = Math.max(1, toMinutes(row.end) - toMinutes(row.start));
+      let date = row.date;
+      let startMinutes = toMinutes(row.start);
+      let teacher = null;
+      let endMinutes = startMinutes + duration;
+      for (let attempt = 0; attempt < 500 && !teacher; attempt += 1) {
+        if (endMinutes > 23 * 60) {
+          date = nextExamDate(date);
+          startMinutes = toMinutes(row.start);
+          endMinutes = startMinutes + duration;
+        }
+        const candidate = { date, start: fromMinutes(startMinutes), end: fromMinutes(endMinutes) };
+        const available = teachers
+          .filter((person) => (bookings.get(person.id) || []).every((booking) =>
+            booking.date !== candidate.date || !timesOverlap(booking.start, booking.end, candidate.start, candidate.end),
+          ))
+          .sort((a, b) => (loads.get(a.id) - loads.get(b.id)) || a.fullName.localeCompare(b.fullName));
+        teacher = available[0];
+        if (!teacher) {
+          startMinutes = endMinutes + 15;
+          endMinutes = startMinutes + duration;
+        } else {
+          bookings.get(teacher.id).push(candidate);
+          loads.set(teacher.id, loads.get(teacher.id) + 1);
+          updated.set(row.taskId, { date, start: candidate.start, end: candidate.end, invigilatorId: teacher.id });
+        }
+      }
+    }
+
+    setRows((prev) => prev.map((row) =>
+      !row.kind && updated.has(row.taskId) ? { ...row, ...updated.get(row.taskId) } : row,
+    ));
+    setInvigilationEnabled(true);
+    setUnfilledInvigilationCount(scheduled.length - updated.size);
+    setFeedback(
+      updated.size === scheduled.length
+        ? `Adjusted exam timings and assigned all ${scheduled.length} invigilation duties without overlaps. Review the new timings before saving.`
+        : `Adjusted timings where possible. ${scheduled.length - updated.size} paper${scheduled.length - updated.size === 1 ? " is" : "s are"} still unassigned.`,
+    );
+  }
 
   const patchClassLeave = (leaveRow, changes) => {
     setFeedback("");
@@ -880,6 +996,7 @@ export function DateSheet({ exam, data, token, run, busy, back, schoolHolidays =
         saveSheet(token, exam.id, {
           version: exam.sheetVersion ?? 0,
           publish,
+          duties: invigilationEnabled,
           notice: notice.trim(),
           rows: rows.filter((row) => row.date),
         }),
@@ -1206,6 +1323,25 @@ export function DateSheet({ exam, data, token, run, busy, back, schoolHolidays =
           </Button>
         </div>
 
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b bg-primary/5 px-4 py-3">
+          <div>
+            <p className="font-semibold">Invigilation duty</p>
+            <p className="text-muted-foreground">Assign active teachers to each section’s exam paper.</p>
+          </div>
+          <label className="flex items-center gap-2 font-semibold">
+            <input
+              type="checkbox"
+              checked={invigilationEnabled}
+              onChange={(e) => setInvigilationEnabled(e.target.checked)}
+              className="accent-primary"
+            />
+            Enable teacher invigilation
+          </label>
+          <Button type="button" size="sm" variant="outline" onClick={autoFillInvigilators} disabled={!data.staff?.length}>
+            <Sparkles size={13} /> Auto-fill invigilators
+          </Button>
+        </div>
+
         {/* Multi-date Holiday / Prep leave range bar */}
         <div className="flex flex-wrap items-end gap-2 border-b bg-muted/15 px-4 py-2.5 text-xs">
           <label className="grid gap-1 font-semibold">
@@ -1252,9 +1388,14 @@ export function DateSheet({ exam, data, token, run, busy, back, schoolHolidays =
         </div>
 
         {feedback && (
-          <p role="status" className="mx-4 mt-3 rounded-md bg-success-surface px-3 py-2 text-xs text-success">
-            {feedback}
-          </p>
+          <div className="mx-4 mt-3 flex flex-wrap items-center gap-2 rounded-md bg-success-surface px-3 py-2 text-xs text-success">
+            <p role="status" className="mr-auto">{feedback}</p>
+            {unfilledInvigilationCount > 0 && (
+              <Button type="button" size="sm" variant="outline" onClick={adjustInvigilationTimings}>
+                Adjust timings and assign all
+              </Button>
+            )}
+          </div>
         )}
 
         {calendar ? (
@@ -1524,7 +1665,35 @@ export function DateSheet({ exam, data, token, run, busy, back, schoolHolidays =
                     )}
                   </div>
                   {!row.kind && row.date && (
-                    <div className="flex flex-wrap items-center gap-2 border-t border-dashed border-border/60 bg-muted/15 px-4 py-1.5 text-[0.7rem] text-muted-foreground">
+                    <div className="flex flex-wrap items-center gap-3 border-t border-dashed border-border/60 bg-muted/15 px-4 py-2 text-[0.7rem] text-muted-foreground">
+                      {invigilationEnabled && (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-semibold text-foreground">Invigilators:</span>
+                          {activeClass.sectionIds.map((sectionId) => {
+                            const sectionRow = rows.find((item) =>
+                              !item.kind && item.sectionId === sectionId && item.subjectId === row.subjectId,
+                            );
+                            if (!sectionRow) return null;
+                            const section = data.sections?.find((item) => item.id === sectionId);
+                            return (
+                              <label key={sectionId} className="flex items-center gap-1 text-foreground">
+                                <span>{section?.name || "Section"}</span>
+                                <select
+                                  aria-label={`Invigilator for ${label} ${section?.name || "section"}`}
+                                  value={sectionRow.invigilatorId || ""}
+                                  onChange={(e) => patchSectionSubject(sectionId, row.subjectId, { invigilatorId: e.target.value || null })}
+                                  className="h-8 rounded border bg-card px-2 text-xs font-normal"
+                                >
+                                  <option value="">Choose teacher</option>
+                                  {(data.staff || []).map((teacher) => (
+                                    <option key={teacher.id} value={teacher.id}>{teacher.fullName}</option>
+                                  ))}
+                                </select>
+                              </label>
+                            );
+                          })}
+                        </div>
+                      )}
                       <span>Insert after this exam:</span>
                       <button
                         type="button"
