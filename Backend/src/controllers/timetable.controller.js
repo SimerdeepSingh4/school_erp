@@ -1147,6 +1147,10 @@ export async function createAdminSubstitution(req, res) {
 
     const id = await nextId("timetable_substitutions", session);
     const now = new Date();
+    const instructions =
+      typeof req.body?.instructions === "string"
+        ? req.body.instructions.trim().slice(0, 500)
+        : "";
     const [created] = await TimetableSubstitution.create(
       [
         {
@@ -1159,6 +1163,7 @@ export async function createAdminSubstitution(req, res) {
           substitutionDate,
           startsAt,
           endsAt,
+          instructions,
           createdBy: req.actor.appUserId,
           createdAt: now,
         },
@@ -1235,7 +1240,7 @@ export async function listTeacherTimetable(req, res) {
   const sectionIds = [...new Set(relatedEntries.map((item) => item.sectionId))];
   const subjectIds = [...new Set(relatedEntries.map((item) => item.subjectId))];
   const staffIds = [...new Set([...entries.map((item) => item.staffIdentityId), ...substitutions.flatMap((item) => [item.originalStaffIdentityId, item.substituteStaffIdentityId])])];
-  const roomIds = [...new Set(entries.map((item) => item.roomId).filter(Boolean))];
+  const roomIds = [...new Set(relatedEntries.map((item) => item.roomId).filter(Boolean))];
   const [sessions, classes, sections, subjects, staffRows, rooms, teacherAssignments] = await Promise.all([
     AcademicSession.find({ schoolId, id: { $in: sessionIds } }).lean(),
     SchoolClass.find({ schoolId, id: { $in: classIds } }).lean(),
@@ -1282,12 +1287,119 @@ export async function listTeacherTimetable(req, res) {
         className: classById.get(entry.classId)?.name ?? "",
         sectionName: sectionById.get(entry.sectionId)?.name ?? "",
         subjectName: subjectById.get(entry.subjectId)?.name ?? "",
+        roomName: roomById.get(entry.roomId)?.name ?? "",
         originalTeacherName: displayTeacher(item.originalStaffIdentityId),
         substituteTeacherName: displayTeacher(item.substituteStaffIdentityId),
+        instructions: item.instructions ?? "",
         status: item.revokedAt ? "revoked" : "approved",
       };
     }),
   });
+}
+
+const WEEKDAY_NAMES = ["", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+
+export async function listTeacherSubstitutions(req, res) {
+  const schoolId = req.actor.schoolId;
+  const staff = await StaffIdentity.findOne({
+    schoolId,
+    appUserId: req.actor.appUserId,
+    isActive: true,
+  }).lean();
+  if (!staff) return res.set("Cache-Control", "no-store").json({ substitutions: [] });
+
+  const filter = {
+    schoolId,
+    substituteStaffIdentityId: staff.id,
+  };
+  if (req.query?.academicSessionId) {
+    filter.sessionId = String(req.query.academicSessionId).trim();
+  }
+  if (req.query?.date) {
+    filter.substitutionDate = assertDate(req.query.date, "date");
+  }
+
+  const substitutions = await TimetableSubstitution.find(filter)
+    .sort({ substitutionDate: 1, startsAt: 1, id: 1 })
+    .lean();
+
+  if (!substitutions.length) {
+    return res.set("Cache-Control", "no-store").json({ substitutions: [] });
+  }
+
+  const entryIds = [...new Set(substitutions.map((item) => item.timetableEntryId).filter(Boolean))];
+  const entries = entryIds.length
+    ? await TimetableEntry.find({ schoolId, id: { $in: entryIds } }).lean()
+    : [];
+  const entryById = new Map(entries.map((item) => [item.id, item]));
+
+  const sessionIds = [...new Set(substitutions.map((item) => item.sessionId).filter(Boolean))];
+  const classIds = [...new Set(entries.map((item) => item.classId).filter(Boolean))];
+  const sectionIds = [...new Set(entries.map((item) => item.sectionId).filter(Boolean))];
+  const subjectIds = [...new Set(entries.map((item) => item.subjectId).filter(Boolean))];
+  const roomIds = [...new Set(entries.map((item) => item.roomId).filter(Boolean))];
+  const periodIds = [...new Set(entries.map((item) => item.periodId).filter(Boolean))];
+  const staffIds = [
+    ...new Set(
+      substitutions.flatMap((item) => [item.originalStaffIdentityId, item.substituteStaffIdentityId]).filter(Boolean),
+    ),
+  ];
+
+  const [sessions, classes, sections, subjects, rooms, periods, staffRows] = await Promise.all([
+    sessionIds.length ? AcademicSession.find({ schoolId, id: { $in: sessionIds } }).lean() : [],
+    classIds.length ? SchoolClass.find({ schoolId, id: { $in: classIds } }).lean() : [],
+    sectionIds.length ? Section.find({ schoolId, id: { $in: sectionIds } }).lean() : [],
+    subjectIds.length ? Subject.find({ schoolId, id: { $in: subjectIds } }).lean() : [],
+    roomIds.length ? Room.find({ schoolId, id: { $in: roomIds } }).lean() : [],
+    periodIds.length ? TimetablePeriod.find({ schoolId, id: { $in: periodIds } }).lean() : [],
+    staffIds.length ? StaffIdentity.find({ schoolId, id: { $in: staffIds } }).lean() : [],
+  ]);
+
+  const userIds = [...new Set(staffRows.map((item) => item.appUserId).filter(Boolean))];
+  const users = userIds.length ? await AppUser.find({ schoolId, id: { $in: userIds } }).lean() : [];
+
+  const byId = (rows) => new Map(rows.map((item) => [item.id, item]));
+  const sessionById = byId(sessions);
+  const classById = byId(classes);
+  const sectionById = byId(sections);
+  const subjectById = byId(subjects);
+  const roomById = byId(rooms);
+  const periodById = byId(periods);
+  const staffById = byId(staffRows);
+  const userById = byId(users);
+  const displayTeacher = (staffIdentityId) => userById.get(staffById.get(staffIdentityId)?.appUserId)?.fullName ?? "";
+
+  const decorated = substitutions.map((item) => {
+    const entry = entryById.get(item.timetableEntryId) ?? {};
+    const period = entry.periodId ? periodById.get(entry.periodId) : null;
+    const weekday = item.substitutionDate
+      ? new Date(`${item.substitutionDate}T00:00:00Z`).getUTCDay() || 7
+      : entry.dayOfWeek || null;
+
+    return {
+      ...item,
+      sessionName: sessionById.get(item.sessionId)?.name ?? "",
+      dayOfWeek: weekday,
+      dayName: weekday ? (WEEKDAY_NAMES[weekday] ?? "") : "",
+      periodId: entry.periodId ?? null,
+      periodNumber: period?.sortOrder ?? null,
+      periodName: period?.name ?? "",
+      classId: entry.classId ?? "",
+      className: classById.get(entry.classId)?.name ?? "",
+      sectionId: entry.sectionId ?? "",
+      sectionName: sectionById.get(entry.sectionId)?.name ?? "",
+      subjectId: entry.subjectId ?? "",
+      subjectName: subjectById.get(entry.subjectId)?.name ?? "",
+      roomId: entry.roomId ?? null,
+      roomName: roomById.get(entry.roomId)?.name ?? "",
+      originalTeacherName: displayTeacher(item.originalStaffIdentityId),
+      substituteTeacherName: displayTeacher(item.substituteStaffIdentityId),
+      instructions: item.instructions ?? "",
+      status: item.revokedAt ? "cancelled" : "assigned",
+    };
+  });
+
+  return res.set("Cache-Control", "no-store").json({ substitutions: decorated });
 }
 
 export async function listTeacherLessonPlans(req, res) {

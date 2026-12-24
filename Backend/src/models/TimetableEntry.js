@@ -45,6 +45,7 @@ const timetableSubstitutionSchema = new mongoose.Schema(
     substitutionDate: { type: String, required: true },
     startsAt: { type: String, required: true },
     endsAt: { type: String, required: true },
+    instructions: { type: String, default: "" },
     revokedAt: { type: Date, default: null },
     revokedBy: { type: String, default: null },
     createdBy: { type: String, required: true },

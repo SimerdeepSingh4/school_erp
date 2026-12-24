@@ -17,7 +17,8 @@ import {
 import { Button } from "@/components/ui/button.jsx";
 import { DataState, Panel, StatusPill } from "@/components/ui/workspace.jsx";
 import { AnnouncementMarquee } from "@/features/operations/AnnouncementMarquee.jsx";
-import { fetchTeacherTimetable } from "@/api/timetable.api.js";
+import { fetchTeacherSubstitutions, fetchTeacherTimetable } from "@/api/timetable.api.js";
+import { fetchClassTeacherFollowUps } from "@/api/classTeacher.api.js";
 import { fetchTeacherResultTasks } from "@/api/assessment.api.js";
 import { getSheets } from "@/api/exams.api.js";
 
@@ -127,6 +128,13 @@ export function TeacherDashboard({ token, user, assignments = [], session, onNav
     queryFn: ({ signal }) => fetchTeacherTimetable(token, session.id, now.iso, signal),
   });
 
+  const substitutionsQuery = useQuery({
+    queryKey: ["teacher-dashboard-substitutions", token, session?.id ?? "all"],
+    enabled: Boolean(token),
+    queryFn: ({ signal }) => fetchTeacherSubstitutions(token, session?.id, signal),
+    refetchOnWindowFocus: true,
+  });
+
   const tasksQuery = useQuery({
     queryKey: ["teacher-dashboard-marks", token, session?.id],
     enabled: Boolean(token && session?.id),
@@ -138,6 +146,20 @@ export function TeacherDashboard({ token, user, assignments = [], session, onNav
     enabled: Boolean(token && session?.id),
     queryFn: ({ signal }) => getSheets(token, "teacher", session.id, signal),
   });
+
+  const followUpsQuery = useQuery({
+    queryKey: ["teacher-dashboard-follow-ups", token],
+    enabled: Boolean(token && classTeacherCount > 0),
+    queryFn: ({ signal }) => fetchClassTeacherFollowUps(token, signal),
+  });
+
+  const todaySubstitutions = useMemo(
+    () =>
+      (substitutionsQuery.data?.substitutions ?? [])
+        .filter((s) => s.substitutionDate === now.iso && s.status !== "cancelled")
+        .sort((a, b) => (a.startsAt || "").localeCompare(b.startsAt || "")),
+    [substitutionsQuery.data, now.iso],
+  );
 
   const todayPeriods = useMemo(() => {
     const entries = (timetableQuery.data?.entries ?? [])
@@ -152,20 +174,19 @@ export function TeacherDashboard({ token, user, assignments = [], session, onNav
         roomName: e.roomName || "",
         isSubstitution: false,
       }));
-    const subs = (timetableQuery.data?.substitutions ?? [])
-      .filter((s) => s.substitutionDate === now.iso && s.substituteStaffIdentityId !== s.originalStaffIdentityId)
-      .map((s) => ({
-        id: `sub-${s.id}`,
-        startsAt: s.startsAt || "",
-        endsAt: s.endsAt || "",
-        subjectName: s.subjectName || "Substitution",
-        className: s.className || "",
-        sectionName: s.sectionName || "",
-        roomName: s.roomName || "",
-        isSubstitution: true,
-      }));
+    const subs = todaySubstitutions.map((s) => ({
+      id: `sub-${s.id}`,
+      startsAt: s.startsAt || "",
+      endsAt: s.endsAt || "",
+      subjectName: s.subjectName || "Substitution",
+      className: s.className || "",
+      sectionName: s.sectionName || "",
+      roomName: s.roomName || "",
+      originalTeacherName: s.originalTeacherName || "",
+      isSubstitution: true,
+    }));
     return [...entries, ...subs].sort((a, b) => a.startsAt.localeCompare(b.startsAt));
-  }, [timetableQuery.data, now.dayOfWeek, now.iso]);
+  }, [timetableQuery.data, todaySubstitutions, now.dayOfWeek]);
 
   const currentOrNextId = useMemo(() => {
     const active = todayPeriods.find((p) => p.startsAt <= now.time && p.endsAt > now.time);
@@ -199,6 +220,15 @@ export function TeacherDashboard({ token, user, assignments = [], session, onNav
 
   const quickActions = [
     { label: "Mark attendance", icon: ClipboardCheck, page: "attendance" },
+    ...(classTeacherCount > 0
+      ? [
+          { label: "My Class Students", icon: UsersRound, page: "class-students" },
+          { label: "Student leave requests", icon: CalendarOff, page: "student-leaves" },
+          { label: "Parent Communication", icon: Sparkles, page: "parent-communication" },
+        ]
+      : []),
+    { label: "My Substitution Schedule", icon: CalendarDays, page: "teacher-substitutions" },
+    { label: "My Salary Slips", icon: FileSpreadsheet, page: "my-salary-slips" },
     { label: "Results & marks entry", icon: FileSpreadsheet, page: "results" },
     { label: "Exam schedule & duties", icon: CalendarClock, page: "exams" },
     { label: "Assignments & homework", icon: BookOpen, page: "academic-content" },
@@ -287,6 +317,7 @@ export function TeacherDashboard({ token, user, assignments = [], session, onNav
       </div>
 
       <div className="grid items-start gap-4 lg:grid-cols-[1.35fr_1fr]">
+        <div className="space-y-4">
         <Panel
           title={`Today’s schedule · ${now.weekday}`}
           description="Your published periods and substitutions for today"
@@ -353,7 +384,130 @@ export function TeacherDashboard({ token, user, assignments = [], session, onNav
           )}
         </Panel>
 
+        <Panel
+          title="Today’s substitution periods"
+          description="Cover classes assigned to you today"
+          action={
+            <Button type="button" size="sm" variant="outline" onClick={() => onNavigate({ page: "teacher-substitutions" })}>
+              My Substitution Schedule
+            </Button>
+          }
+        >
+          {substitutionsQuery.isError ? (
+            <DataState kind="error" onRetry={substitutionsQuery.refetch}>Could not load today’s substitutions.</DataState>
+          ) : substitutionsQuery.isPending ? (
+            <DataState kind="loading">Loading today’s substitutions…</DataState>
+          ) : !todaySubstitutions.length ? (
+            <DataState
+              action={
+                <Button type="button" size="sm" variant="outline" onClick={() => onNavigate({ page: "teacher-substitutions" })}>
+                  View upcoming schedule
+                </Button>
+              }
+            >
+              No substitution periods assigned to you for today.
+            </DataState>
+          ) : (
+            <ol className="divide-y divide-border">
+              {todaySubstitutions.map((sub) => (
+                <li key={sub.id} className="flex flex-wrap items-start justify-between gap-3 px-4 py-3">
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-bold tabular-nums">{sub.startsAt}–{sub.endsAt}</span>
+                      {sub.periodNumber ? (
+                        <span className="text-xs font-medium text-muted-foreground">Period {sub.periodNumber}</span>
+                      ) : sub.periodName ? (
+                        <span className="text-xs font-medium text-muted-foreground">{sub.periodName}</span>
+                      ) : null}
+                      <span className="text-sm font-semibold">{sub.subjectName || "Substitution"}</span>
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      {[sub.className, sub.sectionName].filter(Boolean).join(" · ")}
+                      {sub.originalTeacherName && ` · Covering for ${sub.originalTeacherName}`}
+                      {sub.roomName && ` · Room ${sub.roomName}`}
+                    </p>
+                    {sub.instructions && (
+                      <p className="text-xs text-foreground">Instructions: {sub.instructions}</p>
+                    )}
+                  </div>
+                  <StatusPill tone="success">Assigned</StatusPill>
+                </li>
+              ))}
+            </ol>
+          )}
+        </Panel>
+        </div>
+
         <div className="space-y-4">
+          {classTeacherCount > 0 && (
+            <Panel
+              title="Class Teacher follow-ups & PTM reminders"
+              description="Pending follow-ups, parent messages, and upcoming PTMs"
+              action={
+                <Button type="button" size="sm" variant="outline" onClick={() => onNavigate({ page: "parent-communication" })}>
+                  Open communication
+                </Button>
+              }
+            >
+              {followUpsQuery.isPending ? (
+                <DataState kind="loading">Loading reminders…</DataState>
+              ) : followUpsQuery.isError ? (
+                <DataState>No reminders available.</DataState>
+              ) : (
+                <div className="grid grid-cols-2 gap-2 p-4">
+                  <button
+                    type="button"
+                    onClick={() => onNavigate({ page: "class-students" })}
+                    className="rounded-lg border border-border p-3 text-left hover:bg-muted/50"
+                  >
+                    <p className="text-xs text-muted-foreground">My Class Students</p>
+                    <p className="text-lg font-bold">Quick-View</p>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate({ page: "parent-communication", tab: "messages" })}
+                    className="rounded-lg border border-border p-3 text-left hover:bg-muted/50"
+                  >
+                    <p className="text-xs text-muted-foreground">Parent Messages</p>
+                    <p className="text-lg font-bold tabular-nums">
+                      {followUpsQuery.data?.summary?.parentMessageCount ?? 0}
+                    </p>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate({ page: "parent-communication", tab: "follow-ups" })}
+                    className="rounded-lg border border-border p-3 text-left hover:bg-muted/50"
+                  >
+                    <p className="text-xs text-muted-foreground">Pending / Overdue</p>
+                    <p className="text-lg font-bold tabular-nums">
+                      {(followUpsQuery.data?.summary?.pendingFollowUpCount ?? 0) +
+                        (followUpsQuery.data?.summary?.overdueFollowUpCount ?? 0)}
+                    </p>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate({ page: "parent-communication", tab: "ptm" })}
+                    className="rounded-lg border border-border p-3 text-left hover:bg-muted/50"
+                  >
+                    <p className="text-xs text-muted-foreground">Upcoming PTMs</p>
+                    <p className="text-lg font-bold tabular-nums">
+                      {followUpsQuery.data?.summary?.upcomingPtmCount ?? 0}
+                    </p>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate({ page: "student-leaves" })}
+                    className="col-span-2 rounded-lg border border-border p-3 text-left hover:bg-muted/50"
+                  >
+                    <p className="text-xs text-muted-foreground">Student Leave Requests (Pending)</p>
+                    <p className="text-lg font-bold tabular-nums">
+                      {followUpsQuery.data?.summary?.pendingStudentLeaveCount ?? 0}
+                    </p>
+                  </button>
+                </div>
+              )}
+            </Panel>
+          )}
           <section className="rounded-xl border border-border bg-warm p-4 shadow-[0_1px_2px_rgba(25,39,34,0.04)]">
             <h2 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide">
               <Sparkles size={14} className="text-primary" aria-hidden="true" /> Quick actions

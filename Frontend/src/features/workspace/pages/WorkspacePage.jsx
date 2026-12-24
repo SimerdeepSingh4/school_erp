@@ -3,7 +3,7 @@ import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ModuleNavigation } from "@/components/layout/ModuleNavigation.jsx";
 import { useWorkspaceStore } from "@/stores/workspaceStore.js";
-import { BookOpen, GraduationCap, LayoutDashboard, Landmark, Settings, UsersRound } from "lucide-react";
+import { BookOpen, GraduationCap, LayoutDashboard, Landmark, Package, Settings, UsersRound } from "lucide-react";
 import { fetchFinanceAccess } from "@/api/fees.api.js";
 import { fetchSchoolSettings } from "@/api/admin.api.js";
 import { loadSchoolSetup } from "@/api/setup.api.js";
@@ -28,6 +28,13 @@ import { AcademicPublicationsPage } from "@/features/academics/AcademicPublicati
 import { ResultsPage } from "@/features/assessment/ResultsPage.jsx";
 const ExamsPage = lazy(() => import("@/features/assessment/ExamsPage.jsx"));
 import { TimetablePage } from "@/features/timetable/TimetablePage.jsx";
+import { TeacherSubstitutionsPage } from "@/features/timetable/TeacherSubstitutionsPage.jsx";
+import { MyClassStudentsPage } from "@/features/class-teacher/MyClassStudentsPage.jsx";
+import { ParentCommunicationPage } from "@/features/class-teacher/ParentCommunicationPage.jsx";
+import { ParentPortalPage } from "@/features/parent/ParentPortalPage.jsx";
+import { SalarySlipsPage } from "@/features/payroll/SalarySlipsPage.jsx";
+import { ExpensesPage } from "@/features/finance/ExpensesPage.jsx";
+import { InventoryPage } from "@/features/inventory/InventoryPage.jsx";
 import { TeacherClassesPage } from "@/features/school-setup/TeacherClassesPage.jsx";
 import { TeacherDashboard } from "./TeacherDashboard.jsx";
 import { AdminOverview } from "./AdminOverview.jsx";
@@ -61,6 +68,7 @@ const pages = {
   "admin-attendance": { label: "Attendance management", group: "academics", roles: ["admin", "principal"] },
   "attendance-reports": { label: "Attendance reports", group: "academics", roles: ["admin", "principal"] },
   leaves: { label: "Leave requests", group: "academics", roles: ["teacher", "principal"] },
+  "student-leaves": { label: "Student leave requests", group: "academics", roles: ["teacher"] },
   "my-attendance": { label: "My attendance", group: "academics", roles: ["teacher"] },
   "teacher-attendance": { label: "Teacher attendance", group: "academics", roles: ["principal", "admin"] },
   "attendance-links": { label: "Parent access", group: "people", roles: ["principal"] },
@@ -72,6 +80,12 @@ const pages = {
   exams: { label: "Exams", group: "academics", roles: ["principal", "admin", "teacher", "accounts", "registrar", "admissions", "librarian", "student"] },
   results: { label: "Results & marks", group: "academics", roles: ["principal", "teacher", "student"] },
   timetable: { label: "My timetable", group: "academics", roles: ["teacher", "student"] },
+  "teacher-substitutions": { label: "My Substitution Schedule", group: "academics", roles: ["teacher"] },
+  "class-students": { label: "My Class Students", group: "academics", roles: ["teacher"] },
+  "parent-communication": { label: "Parent Communication", group: "academics", roles: ["teacher"] },
+  "parent-portal": { label: "Messages & PTM", group: "academics", roles: ["parent"] },
+  "my-salary-slips": { label: "My Salary Slips", group: "academics", roles: ["teacher"] },
+  "salary-slips": { label: "Salary Slips", group: "management", roles: ["principal", "admin"] },
   "admin-timetable": { label: "Timetable & lessons", group: "academics", roles: ["principal"] },
   substitutions: { label: "Substitutions", group: "academics", roles: ["principal"] },
   calendar: { label: "School calendar", group: "academics", roles: ["principal", "admin", "teacher", "accounts", "registrar", "admissions", "librarian", "parent", "student"] },
@@ -87,7 +101,9 @@ const pages = {
   "finance/settings": { label: "Fee settings & concessions", breadcrumb: "Fee settings", group: "finance", roles: ["principal", "admin"] },
   "finance/reports": { label: "Collection reports", breadcrumb: "Reports", group: "finance", roles: ["accounts", "principal", "admin"] },
   "finance/controls": { label: "Requests & audit", breadcrumb: "Requests & audit", group: "finance", roles: ["accounts", "principal", "admin"] },
+  "finance/expenses": { label: "Expenses & ledger", breadcrumb: "Expenses", group: "finance", roles: ["accounts", "principal", "admin"] },
   rooms: { label: "Labs & rooms", group: "campus", roles: ["admin"] },
+  inventory: { label: "Inventory & Assets", group: "inventory", roles: ["admin", "principal", "accounts", "teacher", "librarian"] },
   settings: { label: "School profile", breadcrumb: "School profile", group: "admin", roles: ["admin"] },
   users: { label: "Users & access", breadcrumb: "Users & access", group: "admin", roles: ["admin"] },
   audit: { label: "Audit history", breadcrumb: "Audit history", group: "admin", roles: ["admin"] },
@@ -107,6 +123,7 @@ const sections = [
   { id: "academics", label: "Academics", icon: BookOpen },
   { id: "finance", label: "Finance", icon: Landmark },
   { id: "campus", label: "Campus", icon: GraduationCap },
+  { id: "inventory", label: "Inventory & Assets", icon: Package },
   { id: "admin", label: "Admin", icon: Settings },
 ];
 
@@ -381,13 +398,47 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
   } else if (page === "attendance-links") {
     content = <AttendanceAccountLinksPage token={token} canManageRecovery={isAdmin} />;
   } else if (page === "leaves") {
-    content = isPrincipal ? <LeaveRequestsPage token={token} isPrincipal /> : <TeacherLeavePage token={token} />;
+    if (isPrincipal) {
+      content = <LeaveRequestsPage token={token} isPrincipal />;
+    } else {
+      const leaveTab = location.tab === "students" ? "students" : "mine";
+      content = (
+        <div className="space-y-4">
+          <ModuleNavigation
+            label="Leave management"
+            items={[
+              { id: "mine", label: "My leave" },
+              { id: "students", label: "Student leave requests" },
+            ]}
+            current={leaveTab}
+            onSelect={(id) => navigate({ page: "leaves", tab: id })}
+          />
+          {leaveTab === "students" ? <LeaveRequestsPage token={token} /> : <TeacherLeavePage token={token} />}
+        </div>
+      );
+    }
+  } else if (page === "student-leaves") {
+    content = <LeaveRequestsPage token={token} />;
   } else if (page === "calendar") {
     content = <SchoolCalendarPage token={token} session={session} canManage={isPrincipal || isAdmin} />;
   } else if (page === "announcements") {
     content = <AnnouncementsPage token={token} canPublish={isManager} />;
   } else if (page === "substitutions") {
     content = <SubstitutionsPage token={token} session={session} staff={admin.data?.staff ?? []} />;
+  } else if (page === "teacher-substitutions") {
+    content = <TeacherSubstitutionsPage token={token} session={session} />;
+  } else if (page === "class-students") {
+    content = <MyClassStudentsPage token={token} session={session} onNavigate={navigate} />;
+  } else if (page === "parent-communication") {
+    content = <ParentCommunicationPage token={token} session={session} initialTab={location.tab} initialStudentId={location.student} />;
+  } else if (page === "parent-portal") {
+    content = <ParentPortalPage token={token} />;
+  } else if (page === "my-salary-slips") {
+    content = <SalarySlipsPage token={token} mode="teacher" />;
+  } else if (page === "salary-slips") {
+    content = <SalarySlipsPage token={token} mode="admin" />;
+  } else if (page === "inventory") {
+    content = <InventoryPage token={token} roles={user.roles} />;
   } else if (page === "conduct") {
     content = <ConductPtmPage token={token} isPrincipal={isPrincipal} />;
   } else if (page === "settings" || page === "users" || page === "audit") {
@@ -412,8 +463,12 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
     content = <div className="space-y-4">
       {isManager && <ModuleNavigation label="Finance" items={financeTabs} current={page}
         onSelect={(id) => navigate({ page: id })} />}
-      <FeesPage key={session?.id} workspaceSessionId={session?.id} token={token}
-        section={financeSection} onNavigate={navigate} />
+      {page === "finance/expenses" ? (
+        <ExpensesPage token={token} session={session} canApprove={isPrincipal || isAdmin} />
+      ) : (
+        <FeesPage key={session?.id} workspaceSessionId={session?.id} token={token}
+          section={financeSection} onNavigate={navigate} />
+      )}
     </div>;
   } else if (page === "admin-admissions") {
     content = <AdmissionsPage roles={user.roles} limits={user.limits} token={token} onEnrolled={isManager?admin.retry:undefined} isAdmin={isPrincipal} onNavigate={navigate}

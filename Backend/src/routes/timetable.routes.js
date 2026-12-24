@@ -17,6 +17,7 @@ import {
   listTeacherLessonMaterials,
   listTeacherLessonPlanHistory,
   listTeacherLessonPlans,
+  listTeacherSubstitutions,
   listTeacherSyllabi,
   getTeacherSyllabusHistory,
   listTeacherTimetable,
@@ -67,6 +68,7 @@ export function createMongoTimetableRouter({ requireAuth, identityAuth }) {
   );
 
   router.get("/teacher/entries", requireRole("teacher"), listTeacherTimetable);
+  router.get("/teacher/substitutions", requireRole("teacher"), listTeacherSubstitutions);
   router.get("/teacher/class-timetable/context", requireRole("teacher"), getTeacherWeeklyTimetableContext);
   router.get("/teacher/class-timetable", requireRole("teacher"), getTeacherWeeklyTimetable);
   router.put("/teacher/class-timetable/draft", requireRole("teacher"), saveTeacherWeeklyTimetableDraft);
