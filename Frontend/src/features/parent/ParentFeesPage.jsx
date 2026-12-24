@@ -46,8 +46,8 @@ export function ParentFeesPage({ token, focusStudentId = null, onPaid }) {
   const [payingObligationId, setPayingObligationId] = useState(null);
   const [expandedHistory, setExpandedHistory] = useState({});
 
-  const loadFees = useCallback(async (signal) => {
-    setLoading(true);
+  const loadFees = useCallback(async (signal, showLoading = false) => {
+    if (showLoading) setLoading(true);
     try {
       const res = await fetchParentFees(token, signal);
       if (!signal?.aborted) {
@@ -65,7 +65,11 @@ export function ParentFeesPage({ token, focusStudentId = null, onPaid }) {
 
   useEffect(() => {
     const controller = new AbortController();
-    loadFees(controller.signal);
+    Promise.resolve().then(() => {
+      if (!controller.signal.aborted) {
+        loadFees(controller.signal, false);
+      }
+    });
     return () => controller.abort();
   }, [loadFees]);
 

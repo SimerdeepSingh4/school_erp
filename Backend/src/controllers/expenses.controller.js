@@ -152,6 +152,129 @@ function normalizeExpense(doc) {
   };
 }
 
+function mapExpensePaymentStatusToSlip(expense) {
+  if (expense.status === "cancelled" || expense.status === "rejected") return "hold";
+  if (expense.paymentStatus === "paid") return "paid";
+  if (expense.paymentStatus === "partially_paid") return "processing";
+  return "pending";
+}
+
+async function syncSalarySlipFromExpense(expense, mongoSession = null) {
+  if (!expense || expense.expenseKind !== "salary" || !expense.staffIdentityId) return null;
+  if (!expense.salaryMonth || !expense.financialYear) return null;
+
+  const opts = mongoSession ? { session: mongoSession } : undefined;
+  const staff = await StaffIdentity.findOne(
+    { schoolId: expense.schoolId, id: expense.staffIdentityId },
+    null,
+    opts,
+  ).lean();
+  const user = staff
+    ? await AppUser.findOne({ schoolId: expense.schoolId, id: staff.appUserId }, null, opts).lean()
+    : null;
+
+  const existing = await SalarySlip.findOne(
+    {
+      schoolId: expense.schoolId,
+      staffIdentityId: expense.staffIdentityId,
+      financialYear: expense.financialYear,
+      salaryMonth: expense.salaryMonth,
+    },
+    null,
+    opts,
+  ).lean();
+
+  const basicSalary = round2(expense.basicSalary ?? existing?.earnings?.basicSalary ?? 0);
+  const allowances = round2(expense.allowances ?? 0);
+  const deductions = round2(expense.deductions ?? 0);
+  const grossEarnings = round2(basicSalary + allowances);
+  const netSalary = round2(expense.finalAmount || expense.amount || Math.max(0, grossEarnings - deductions));
+  const parsedYear = Number(String(expense.expenseDate || "").slice(0, 4));
+  const salaryYear = Number.isFinite(parsedYear) && parsedYear > 2000 ? parsedYear : (existing?.salaryYear ?? null);
+  const slipStatus = mapExpensePaymentStatusToSlip(expense);
+  const now = new Date();
+
+  const earnings = existing?.earnings
+    ? {
+        basicSalary,
+        hra: Number(existing.earnings.hra ?? 0),
+        da: Number(existing.earnings.da ?? 0),
+        otherAllowances:
+          allowances > 0
+            ? Math.max(0, round2(allowances - Number(existing.earnings.hra ?? 0) - Number(existing.earnings.da ?? 0) - Number(existing.earnings.additionalEarnings ?? 0)))
+            : Number(existing.earnings.otherAllowances ?? 0),
+        additionalEarnings: Number(existing.earnings.additionalEarnings ?? 0),
+      }
+    : {
+        basicSalary,
+        hra: 0,
+        da: 0,
+        otherAllowances: allowances,
+        additionalEarnings: 0,
+      };
+
+  const deductionBreakdown = existing?.deductions
+    ? {
+        providentFund: Number(existing.deductions.providentFund ?? 0),
+        professionalTax: Number(existing.deductions.professionalTax ?? 0),
+        tds: Number(existing.deductions.tds ?? 0),
+        otherDeductions:
+          deductions > 0
+            ? Math.max(0, round2(deductions - Number(existing.deductions.providentFund ?? 0) - Number(existing.deductions.professionalTax ?? 0) - Number(existing.deductions.tds ?? 0)))
+            : Number(existing.deductions.otherDeductions ?? 0),
+      }
+    : {
+        providentFund: 0,
+        professionalTax: 0,
+        tds: 0,
+        otherDeductions: deductions,
+      };
+
+  const fields = {
+    appUserId: staff?.appUserId ?? existing?.appUserId ?? null,
+    employeeCode: expense.employeeCode || staff?.employeeCode || existing?.employeeCode || "",
+    employeeName: expense.staffName || user?.fullName || existing?.employeeName || "",
+    designation: expense.designation || staff?.jobTitle || existing?.designation || "",
+    department: expense.department || staff?.department || existing?.department || "",
+    joiningDate: staff?.joiningDate ?? existing?.joiningDate ?? null,
+    salaryYear,
+    earnings,
+    deductions: deductionBreakdown,
+    grossEarnings,
+    totalDeductions: deductions,
+    netSalary,
+    paymentDate: expense.paymentDate || existing?.paymentDate || null,
+    paymentReference: expense.paymentReference || existing?.paymentReference || "",
+    paymentStatus: slipStatus,
+    updatedAt: now,
+  };
+
+  if (existing) {
+    return SalarySlip.findOneAndUpdate(
+      { schoolId: expense.schoolId, id: existing.id },
+      { $set: fields },
+      { ...(mongoSession ? { session: mongoSession } : {}), returnDocument: "after" },
+    ).lean();
+  }
+
+  const slipId = await nextId("salary_slips", mongoSession);
+  const [created] = await SalarySlip.create(
+    [
+      {
+        id: slipId,
+        schoolId: expense.schoolId,
+        staffIdentityId: expense.staffIdentityId,
+        salaryMonth: expense.salaryMonth,
+        financialYear: expense.financialYear,
+        ...fields,
+        createdAt: now,
+      },
+    ],
+    mongoSession ? { session: mongoSession } : undefined,
+  );
+  return created.toObject();
+}
+
 // ---------------------------------------------------------------------------
 // CATEGORIES
 // ---------------------------------------------------------------------------
@@ -323,7 +446,7 @@ export async function listExpenses(req, res) {
   }
 
   const feeFilter = { schoolId, status: { $in: ["confirmed", "paid", "settled"] } };
-  if (sessionId) feeFilter.academicSessionId = sessionId;
+  if (sessionId) feeFilter.sessionId = sessionId;
 
   const [allSchoolExpenses, filteredRows, categories, confirmedPayments, staffRows, salarySlips] = await Promise.all([
     SchoolExpense.find({ schoolId }).lean(),
@@ -331,7 +454,7 @@ export async function listExpenses(req, res) {
       .sort(sortBy === "amount" ? { finalAmount: sortDir, amount: sortDir, id: -1 } : { expenseDate: sortDir, createdAt: sortDir, id: -1 })
       .lean(),
     ExpenseCategory.find({ schoolId }).sort({ name: 1 }).lean(),
-    FeePayment.find(feeFilter).select({ amount: 1, paidAt: 1 }).lean(),
+    FeePayment.find(feeFilter).select({ amount: 1, paymentDate: 1, sessionId: 1 }).lean(),
     StaffIdentity.find({ schoolId, isActive: true }).lean(),
     SalarySlip.find({ schoolId }).sort({ salaryYear: -1, createdAt: -1 }).lean(),
   ]);
@@ -386,12 +509,13 @@ export async function listExpenses(req, res) {
   const operationalTotal = round2(totalExpenses - salaryTotal);
 
   const filteredPayments = confirmedPayments.filter((p) => {
-    const d = p.paidAt ? new Date(p.paidAt).toISOString().slice(0, 10) : "";
+    const d = p.paymentDate ? String(p.paymentDate).slice(0, 10) : "";
     if (from && d && d < from) return false;
     if (to && d && d > to) return false;
     return true;
   });
-  const totalIncome = round2(filteredPayments.reduce((s, p) => s + Number(p.amount || 0), 0));
+  // FeePayment.amount is stored in paise; convert to rupees for parity with SchoolExpense amounts.
+  const totalIncome = round2(filteredPayments.reduce((s, p) => s + Number(p.amount || 0) / 100, 0));
 
   const byCategoryMap = new Map();
   const monthlyMap = new Map();
@@ -414,9 +538,21 @@ export async function listExpenses(req, res) {
     .map(([month, total]) => ({ month, total }));
 
   const financialYears = [...new Set(normalizedAll.map((e) => e.financialYear).filter(Boolean))].sort().reverse();
+  const sortLatest = (a, b) =>
+    String(b.expenseDate || "").localeCompare(String(a.expenseDate || "")) ||
+    new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime() ||
+    String(b.id || "").localeCompare(String(a.id || ""));
+  const pendingApprovals = normalizedAll
+    .filter((e) => ["pending_approval", "recorded"].includes(e.status))
+    .sort(sortLatest);
+  const salaryExpenses = normalizedAll
+    .filter((e) => e.expenseKind === "salary")
+    .sort(sortLatest);
 
   return res.set("Cache-Control", "no-store").json({
     expenses: pagedExpenses,
+    pendingApprovals,
+    salaryExpenses,
     pagination: { page, pageSize, total: totalCount, pageCount },
     categories,
     staff,
@@ -832,6 +968,10 @@ export async function approveExpense(req, res) {
     throw new AppError(404, "NOT_FOUND", "Pending expense not found or already processed.");
   }
 
+  if (updated.expenseKind === "salary") {
+    await syncSalarySlipFromExpense(updated);
+  }
+
   const auditId = await nextId("audit_events");
   await AuditEvent.create([
     {
@@ -937,6 +1077,10 @@ export async function cancelExpense(req, res) {
 
   if (!updated) {
     throw new AppError(404, "NOT_FOUND", "Expense not found or already cancelled.");
+  }
+
+  if (updated.expenseKind === "salary") {
+    await syncSalarySlipFromExpense(updated);
   }
 
   const auditId = await nextId("audit_events");
@@ -1064,6 +1208,10 @@ export async function recordExpensePayment(req, res) {
       { session, returnDocument: "after" },
     ).lean();
 
+    if (updatedExpense?.expenseKind === "salary" && updatedExpense.status === "approved") {
+      await syncSalarySlipFromExpense(updatedExpense, session);
+    }
+
     const auditId = await nextId("audit_events", session);
     await AuditEvent.create(
       [
@@ -1184,7 +1332,7 @@ export async function getExpenseReports(req, res) {
   const [expensesRaw, paymentsRaw, feePayments] = await Promise.all([
     SchoolExpense.find(filter).sort({ expenseDate: -1 }).lean(),
     ExpensePayment.find({ schoolId }).sort({ paymentDate: -1 }).lean(),
-    FeePayment.find({ schoolId, status: { $in: ["confirmed", "paid", "settled"] } }).select({ amount: 1, paidAt: 1 }).lean(),
+    FeePayment.find({ schoolId, status: { $in: ["confirmed", "paid", "settled"] } }).select({ amount: 1, paymentDate: 1 }).lean(),
   ]);
 
   const expenses = expensesRaw.map(normalizeExpense);
@@ -1286,17 +1434,16 @@ export async function getExpenseReports(req, res) {
         paidAmount: p.amount,
       }));
   } else if (reportType === "expense_vs_income") {
+    const matchingFeePayments = feePayments.filter((p) => {
+      const d = p.paymentDate ? String(p.paymentDate).slice(0, 10) : "";
+      return (!from || !d || d >= from) && (!to || !d || d <= to);
+    });
     const totalInc = round2(
-      feePayments
-        .filter((p) => {
-          const d = p.paidAt ? new Date(p.paidAt).toISOString().slice(0, 10) : "";
-          return (!from || !d || d >= from) && (!to || !d || d <= to);
-        })
-        .reduce((s, p) => s + Number(p.amount || 0), 0),
+      matchingFeePayments.reduce((s, p) => s + Number(p.amount || 0) / 100, 0),
     );
     const totalExp = round2(active.reduce((s, e) => s + e.finalAmount, 0));
     rows = [
-      { label: "Total Fee Income", count: feePayments.length, totalAmount: totalInc, paidAmount: totalInc },
+      { label: "Total Fee Income", count: matchingFeePayments.length, totalAmount: totalInc, paidAmount: totalInc },
       { label: "Total Active Expenses", count: active.length, totalAmount: totalExp, paidAmount: round2(active.reduce((s, e) => s + e.paidAmount, 0)) },
       { label: "Net Balance", count: 1, totalAmount: round2(totalInc - totalExp), paidAmount: round2(totalInc - totalExp) },
     ];

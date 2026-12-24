@@ -1,8 +1,7 @@
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { setActiveStudentId as setClientActiveStudentId } from "@/api/client.js";
 import { fetchParentChildren } from "@/api/parent.api.js";
-
-const ParentContext = createContext(null);
+import { ParentContext } from "./parentContext.js";
 
 export function ParentProvider({ token, children: node }) {
   const [childrenList, setChildrenList] = useState([]);
@@ -19,7 +18,6 @@ export function ParentProvider({ token, children: node }) {
   }, []);
 
   const refreshChildren = useCallback(async (signal) => {
-    setLoading(true);
     try {
       const res = await fetchParentChildren(token, signal);
       if (signal?.aborted) return;
@@ -52,7 +50,11 @@ export function ParentProvider({ token, children: node }) {
 
   useEffect(() => {
     const controller = new AbortController();
-    refreshChildren(controller.signal);
+    Promise.resolve().then(() => {
+      if (!controller.signal.aborted) {
+        refreshChildren(controller.signal);
+      }
+    });
     return () => {
       controller.abort();
       setClientActiveStudentId(null);
@@ -79,8 +81,4 @@ export function ParentProvider({ token, children: node }) {
       {node}
     </ParentContext.Provider>
   );
-}
-
-export function useParent() {
-  return useContext(ParentContext);
 }

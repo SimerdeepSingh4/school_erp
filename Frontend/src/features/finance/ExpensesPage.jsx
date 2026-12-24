@@ -52,7 +52,7 @@ function readFileBase64(file) {
 
 function downloadCsv(filename, headers, rows) {
   const escape = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-  const csv = [headers.map(escape).join(","), ...rows.map((r) => r.map(escape).join(","))].join("\n");
+  const csv = "\uFEFF" + [headers.map(escape).join(","), ...rows.map((r) => r.map(escape).join(","))].join("\r\n");
   const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
@@ -495,7 +495,16 @@ export function ExpensesPage({ token, session, canApprove }) {
     { id: "reports", label: "Reports" },
   ];
 
-  const pendingApprovals = expenses.filter((e) => ["pending_approval", "recorded"].includes(e.approvalStatus));
+  const pendingApprovals = useMemo(
+    () =>
+      data?.pendingApprovals ??
+      expenses.filter((e) => ["pending_approval", "recorded"].includes(e.approvalStatus)),
+    [data, expenses],
+  );
+  const salaryExpenses = useMemo(
+    () => data?.salaryExpenses ?? expenses.filter((e) => e.expenseKind === "salary"),
+    [data, expenses],
+  );
 
   return (
     <div className="space-y-4">
@@ -1007,14 +1016,33 @@ export function ExpensesPage({ token, session, canApprove }) {
             </form>
           </Panel>
 
-          <Panel title="Recorded Salary Expenses">
+          <Panel
+            title="Recorded Salary Expenses"
+            action={
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() =>
+                  downloadCsv(
+                    "salary-expenses.csv",
+                    ["ID", "Staff Name", "Employee Code", "Designation", "Salary Month", "Financial Year", "Basic", "Allowances", "Deductions", "Net Salary", "Payment Status", "Approval Status"],
+                    salaryExpenses
+                      .map((e) => [e.id, e.staffName || e.vendorName, e.employeeCode, e.designation, e.salaryMonth, e.financialYear, e.basicSalary, e.allowances, e.deductions, e.finalAmount, e.paymentStatus, e.approvalStatus]),
+                  )
+                }
+              >
+                <Download size={13} /> Excel
+              </Button>
+            }
+          >
             <div className="overflow-x-auto">
               <WorkspaceTable
                 caption="Salary expenses"
                 columns={[{ label: "Staff" }, { label: "Period" }, { label: "Net Salary", numeric: true }, { label: "Status" }, { label: "View" }]}
                 empty="No salary expenses recorded yet."
               >
-                {expenses.filter((e) => e.expenseKind === "salary").map((e) => (
+                {salaryExpenses.map((e) => (
                   <tr key={e.id}>
                     <td>
                       <div className="font-semibold">{e.staffName || e.vendorName}</div>
@@ -1034,7 +1062,26 @@ export function ExpensesPage({ token, session, canApprove }) {
 
       {/* TAB 5: APPROVALS */}
       {activeTab === "approvals" && (
-        <Panel title="Expense Approval Queue" description={canApprove ? "Approve or reject pending expenses with remarks." : "Pending expenses awaiting Principal/Admin approval."}>
+        <Panel
+          title="Expense Approval Queue"
+          description={canApprove ? "Approve or reject pending expenses with remarks." : "Pending expenses awaiting Principal/Admin approval."}
+          action={
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() =>
+                downloadCsv(
+                  "expense-approvals.csv",
+                  ["ID", "Date", "Title", "Category", "Vendor", "Amount", "Created By", "Status"],
+                  pendingApprovals.map((e) => [e.id, e.expenseDate, e.title, e.categoryName, e.vendorName, e.finalAmount, e.recordedByName, e.approvalStatus]),
+                )
+              }
+            >
+              <Download size={13} /> Excel
+            </Button>
+          }
+        >
           <div className="overflow-x-auto">
             <WorkspaceTable
               caption="Pending approvals"
@@ -1108,7 +1155,26 @@ export function ExpensesPage({ token, session, canApprove }) {
             </form>
           </Panel>
 
-          <Panel title="Expense Categories (24 Defaults + Custom)" description="Used categories cannot be deleted; deactivate instead.">
+          <Panel
+            title="Expense Categories (24 Defaults + Custom)"
+            description="Used categories cannot be deleted; deactivate instead."
+            action={
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() =>
+                  downloadCsv(
+                    "expense-categories.csv",
+                    ["ID", "Category", "Type", "Description", "Expense Count", "Total Amount", "Status"],
+                    (categoriesQuery.data?.categories ?? []).map((c) => [c.id, c.name, c.categoryType, c.description, c.expenseCount ?? 0, c.totalAmount ?? 0, c.isActive ? "Active" : "Inactive"]),
+                  )
+                }
+              >
+                <Download size={13} /> Excel
+              </Button>
+            }
+          >
             {categoriesQuery.isPending ? (
               <DataState kind="loading">Loading categories…</DataState>
             ) : (
@@ -1170,7 +1236,25 @@ export function ExpensesPage({ token, session, canApprove }) {
             </div>
           </div>
 
-          <Panel title="Expense Ledger">
+          <Panel
+            title="Expense Ledger"
+            action={
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() =>
+                  downloadCsv(
+                    "expense-ledger.csv",
+                    ["Txn ID", "Date", "Financial Year", "Category", "Description", "Vendor", "Debit", "Paid", "Balance", "Mode", "Reference", "Approval Status", "Payment Status"],
+                    (ledgerQuery.data?.entries ?? []).map((r) => [r.transactionId, r.transactionDate, r.financialYear, r.categoryName, r.description, r.vendorName, r.debitAmount, r.paymentAmount, r.balance, r.paymentMode, r.referenceNumber, r.approvalStatus, r.paymentStatus]),
+                  )
+                }
+              >
+                <Download size={13} /> Excel
+              </Button>
+            }
+          >
             {ledgerQuery.isPending ? (
               <DataState kind="loading">Loading ledger…</DataState>
             ) : (

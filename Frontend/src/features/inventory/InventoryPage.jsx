@@ -54,9 +54,9 @@ function toneForStatus(status) {
   return "warning";
 }
 
-function downloadCsv(filename, rows) {
+function downloadCsv(filename, headers, rows) {
   const esc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-  const csv = [["Column 1", "Column 2", "Column 3", "Column 4"].map(esc).join(","), ...rows.map((r) => [r.col1, r.col2, r.col3, r.col4].map(esc).join(","))].join("\n");
+  const csv = "\uFEFF" + [headers.map(esc).join(","), ...rows.map((r) => r.map(esc).join(","))].join("\r\n");
   const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
@@ -443,10 +443,26 @@ export function InventoryPage({ token, roles = [] }) {
           <Panel
             title="Inventory Items"
             action={
-              <span className="relative flex items-center">
-                <Search size={14} className="pointer-events-none absolute left-2.5 text-muted-foreground" />
-                <input type="search" value={itemSearch} onChange={(e) => setItemSearch(e.target.value)} placeholder="Search SKU or name…" className="h-8 rounded-md border bg-background pl-8 pr-2 text-xs" />
-              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="relative flex items-center">
+                  <Search size={14} className="pointer-events-none absolute left-2.5 text-muted-foreground" />
+                  <input type="search" value={itemSearch} onChange={(e) => setItemSearch(e.target.value)} placeholder="Search SKU or name…" className="h-8 rounded-md border bg-background pl-8 pr-2 text-xs" />
+                </span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() =>
+                    downloadCsv(
+                      "inventory-items.csv",
+                      ["SKU", "Barcode", "Item Name", "Category", "Type", "Available Qty", "Unit", "Min Stock", "Unit Price", "Stock Value", "Location"],
+                      items.map((i) => [i.sku, i.barcode, i.name, i.categoryName, i.itemType, i.currentQuantity, i.unit, i.minStockLevel, i.unitPrice, (i.currentQuantity || 0) * (i.unitPrice || 0), i.storageLocation]),
+                    )
+                  }
+                >
+                  <Download size={13} /> Excel
+                </Button>
+              </div>
             }
           >
             <WorkspaceTable
@@ -501,7 +517,25 @@ export function InventoryPage({ token, roles = [] }) {
             </form>
           </Panel>
 
-          <Panel title="Stock Requests">
+          <Panel
+            title="Stock Requests"
+            action={
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() =>
+                  downloadCsv(
+                    "stock-requests.csv",
+                    ["ID", "Requester", "Department", "Item", "Requested Qty", "Approved Qty", "Issued Qty", "Required Date", "Purpose", "Status"],
+                    (requestsQuery.data?.requests ?? []).map((r) => [r.id, r.requestedByName, r.department, r.itemName, r.requestedQty, r.approvedQty, r.issuedQty, r.requiredDate, r.purpose, r.status]),
+                  )
+                }
+              >
+                <Download size={13} /> Excel
+              </Button>
+            }
+          >
             <WorkspaceTable
               caption="Stock requests"
               columns={[{ label: "Requester" }, { label: "Item" }, { label: "Qty", numeric: true }, { label: "Status" }, { label: "Actions" }]}
@@ -560,7 +594,25 @@ export function InventoryPage({ token, roles = [] }) {
             </form>
           </Panel>
 
-          <Panel title="Purchase Orders">
+          <Panel
+            title="Purchase Orders"
+            action={
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() =>
+                  downloadCsv(
+                    "purchase-orders.csv",
+                    ["PO Number", "Date", "Supplier", "Invoice #", "Final Amount", "Payment Status", "Status", "Linked Expense ID"],
+                    (purchasesQuery.data?.purchases ?? []).map((p) => [p.poNumber, p.purchaseDate, p.supplierName, p.invoiceNumber, p.finalAmount, p.paymentStatus, p.status, p.linkedExpenseId || ""]),
+                  )
+                }
+              >
+                <Download size={13} /> Excel
+              </Button>
+            }
+          >
             <WorkspaceTable
               caption="Purchase orders"
               columns={[{ label: "PO # & Date" }, { label: "Supplier" }, { label: "Amount", numeric: true }, { label: "Status" }, { label: "Actions" }]}
@@ -612,7 +664,25 @@ export function InventoryPage({ token, roles = [] }) {
               <Button type="submit" size="sm">Save Supplier</Button>
             </form>
           </Panel>
-          <Panel title="Suppliers Directory">
+          <Panel
+            title="Suppliers Directory"
+            action={
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() =>
+                  downloadCsv(
+                    "inventory-suppliers.csv",
+                    ["Supplier Code", "Name", "Business Name", "Contact Person", "Mobile", "Email", "GST Number", "Total Purchases", "Status"],
+                    suppliers.map((s) => [s.supplierCode, s.name, s.businessName, s.contactPerson, s.mobile, s.email, s.gstNumber, s.totalPurchaseAmount ?? 0, s.isActive ? "Active" : "Inactive"]),
+                  )
+                }
+              >
+                <Download size={13} /> Excel
+              </Button>
+            }
+          >
             <WorkspaceTable caption="Suppliers" columns={[{ label: "Code" }, { label: "Name" }, { label: "Phone" }, { label: "GST" }, { label: "Purchases", numeric: true }]} empty="No suppliers.">
               {suppliers.map((s) => (
                 <tr key={s.id}>
@@ -655,7 +725,25 @@ export function InventoryPage({ token, roles = [] }) {
               </form>
             </Panel>
           )}
-          <Panel title="Immutable Stock Movement History">
+          <Panel
+            title="Immutable Stock Movement History"
+            action={
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() =>
+                  downloadCsv(
+                    "stock-movements.csv",
+                    ["ID", "Date", "SKU", "Item", "Type", "Sub-Type", "Quantity", "Previous Qty", "New Qty", "Source", "Destination", "Issued By", "Reason"],
+                    (movementsQuery.data?.movements ?? []).map((m) => [m.id, m.movementDate, m.sku, m.itemName, m.movementType, m.subType, m.quantity, m.previousQty, m.newQty, m.source, m.destination, m.issuedByName, m.reason]),
+                  )
+                }
+              >
+                <Download size={13} /> Excel
+              </Button>
+            }
+          >
             <WorkspaceTable caption="Stock movements" columns={[{ label: "Date" }, { label: "Item" }, { label: "Type" }, { label: "Qty", numeric: true }, { label: "Prev → New", numeric: true }, { label: "Reason / Dest" }]} empty="No stock movements.">
               {(movementsQuery.data?.movements ?? []).map((m) => (
                 <tr key={m.id}>
@@ -674,7 +762,25 @@ export function InventoryPage({ token, roles = [] }) {
 
       {/* DISTRIBUTIONS */}
       {tab === "distributions" && (
-        <Panel title="Stock Distribution History">
+        <Panel
+          title="Stock Distribution History"
+          action={
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() =>
+                downloadCsv(
+                  "stock-distributions.csv",
+                  ["ID", "Issue Date", "Item", "Quantity", "Recipient Type", "Recipient", "Department", "Status", "Remarks"],
+                  (distQuery.data?.distributions ?? []).map((d) => [d.id, d.issueDate, d.itemName, d.quantity, d.recipientType, d.recipientName, d.department, d.status, d.remarks]),
+                )
+              }
+            >
+              <Download size={13} /> Excel
+            </Button>
+          }
+        >
           <WorkspaceTable caption="Distributions" columns={[{ label: "Date" }, { label: "Item" }, { label: "Qty", numeric: true }, { label: "Recipient" }, { label: "Department" }, { label: "Status" }]} empty="No distributions yet.">
             {(distQuery.data?.distributions ?? []).map((d) => (
               <tr key={d.id}>
@@ -737,7 +843,25 @@ export function InventoryPage({ token, roles = [] }) {
             </div>
           )}
 
-          <Panel title={isManager ? "Fixed Asset Register" : "My Assigned Assets"}>
+          <Panel
+            title={isManager ? "Fixed Asset Register" : "My Assigned Assets"}
+            action={
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() =>
+                  downloadCsv(
+                    "fixed-assets.csv",
+                    ["Asset Code", "Name", "Category", "Serial Number", "Brand", "Model", "Purchase Date", "Purchase Cost", "Location", "Assigned To", "Condition", "Status"],
+                    (assetsQuery.data?.assets ?? []).map((a) => [a.assetCode, a.name, a.categoryName, a.serialNumber, a.brand, a.model, a.purchaseDate, a.purchaseCost, a.currentLocation, a.assignedStaffName, a.condition, a.status]),
+                  )
+                }
+              >
+                <Download size={13} /> Excel
+              </Button>
+            }
+          >
             <WorkspaceTable
               caption="Fixed assets"
               columns={[{ label: "Asset ID" }, { label: "Name & Serial" }, { label: "Category" }, { label: "Location / Assignee" }, { label: "Status" }, { label: "Action" }]}
@@ -785,7 +909,25 @@ export function InventoryPage({ token, roles = [] }) {
               <Button type="submit" size="sm"><Wrench size={13} /> Report</Button>
             </form>
           </Panel>
-          <Panel title="Maintenance & Repairs">
+          <Panel
+            title="Maintenance & Repairs"
+            action={
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() =>
+                  downloadCsv(
+                    "asset-maintenance.csv",
+                    ["ID", "Reported Date", "Target", "Type", "Problem", "Technician/Vendor", "Estimated Cost", "Actual Cost", "Completion Date", "Status", "Linked Expense ID"],
+                    (maintQuery.data?.maintenance ?? []).map((m) => [m.id, m.reportedDate, m.targetName, m.maintenanceType, m.problemDescription, m.technicianVendor, m.estimatedCost, m.actualCost, m.completionDate, m.status, m.linkedExpenseId || ""]),
+                  )
+                }
+              >
+                <Download size={13} /> Excel
+              </Button>
+            }
+          >
             <WorkspaceTable caption="Maintenance" columns={[{ label: "Date" }, { label: "Equipment" }, { label: "Issue" }, { label: "Cost", numeric: true }, { label: "Status" }, { label: "Action" }]} empty="No maintenance records.">
               {(maintQuery.data?.maintenance ?? []).map((m) => (
                 <tr key={m.id}>
@@ -835,7 +977,25 @@ export function InventoryPage({ token, roles = [] }) {
               <Button type="submit" size="sm">Submit Report</Button>
             </form>
           </Panel>
-          <Panel title="Damage & Loss Reports">
+          <Panel
+            title="Damage & Loss Reports"
+            action={
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() =>
+                  downloadCsv(
+                    "damage-loss-reports.csv",
+                    ["ID", "Reported Date", "Target Type", "Item/Asset", "Damage Type", "Qty", "Estimated Loss", "Description", "Status", "Approved By"],
+                    (damageQuery.data?.reports ?? []).map((r) => [r.id, r.reportedDate, r.targetType, r.targetName, r.damageType, r.quantity, r.estimatedLoss, r.description, r.status, r.approvedByName]),
+                  )
+                }
+              >
+                <Download size={13} /> Excel
+              </Button>
+            }
+          >
             <WorkspaceTable caption="Damage reports" columns={[{ label: "Date" }, { label: "Item / Asset" }, { label: "Type" }, { label: "Qty", numeric: true }, { label: "Status" }, { label: "Action" }]} empty="No damage reports.">
               {(damageQuery.data?.reports ?? []).map((r) => (
                 <tr key={r.id}>
@@ -878,7 +1038,25 @@ export function InventoryPage({ token, roles = [] }) {
               </form>
             </Panel>
           )}
-          <Panel title="Stock Audits">
+          <Panel
+            title="Stock Audits"
+            action={
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() =>
+                  downloadCsv(
+                    "stock-audits.csv",
+                    ["Audit ID", "Date", "Items Counted", "Discrepancies", "Status", "Created By", "Approved By"],
+                    (auditQuery.data?.audits ?? []).map((a) => [a.id, a.auditDate, a.items.length, a.items.map((x) => `${x.itemName}: ${x.difference >= 0 ? `+${x.difference}` : x.difference}`).join("; "), a.status, a.createdByName, a.approvedByName]),
+                  )
+                }
+              >
+                <Download size={13} /> Excel
+              </Button>
+            }
+          >
             <WorkspaceTable caption="Stock audits" columns={[{ label: "Date" }, { label: "Audit ID" }, { label: "Discrepancies" }, { label: "Status" }, { label: "Action" }]} empty="No audits yet.">
               {(auditQuery.data?.audits ?? []).map((a) => (
                 <tr key={a.id}>
@@ -922,7 +1100,25 @@ export function InventoryPage({ token, roles = [] }) {
               </form>
             </Panel>
           )}
-          <Panel title="Inventory Categories (18 Defaults + Custom)">
+          <Panel
+            title="Inventory Categories (18 Defaults + Custom)"
+            action={
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() =>
+                  downloadCsv(
+                    "inventory-categories.csv",
+                    ["ID", "Name", "Type", "Description", "Item Count", "Total Qty", "Status"],
+                    categories.map((c) => [c.id, c.name, c.categoryType, c.description, c.itemCount ?? 0, c.totalQuantity ?? 0, c.isActive ? "Active" : "Inactive"]),
+                  )
+                }
+              >
+                <Download size={13} /> Excel
+              </Button>
+            }
+          >
             <WorkspaceTable caption="Inventory categories" columns={[{ label: "Name" }, { label: "Type" }, { label: "Items", numeric: true }, { label: "Total Qty", numeric: true }, { label: "Status" }, { label: "Action" }]} empty="No categories.">
               {categories.map((c) => (
                 <tr key={c.id}>
@@ -955,7 +1151,18 @@ export function InventoryPage({ token, roles = [] }) {
                 {INVENTORY_REPORT_TYPES.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
               </select>
             </label>
-            <Button type="button" size="sm" variant="outline" onClick={() => downloadCsv(`inventory-${reportType}.csv`, reportsQuery.data?.rows ?? [])}>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() =>
+                downloadCsv(
+                  `inventory-${reportType}.csv`,
+                  ["Item / Reference", "Category / Party", "Qty / Status", "Value / Detail"],
+                  (reportsQuery.data?.rows ?? []).map((r) => [r.col1, r.col2, r.col3, r.col4]),
+                )
+              }
+            >
               <Download size={13} /> Excel / CSV
             </Button>
             <Button
