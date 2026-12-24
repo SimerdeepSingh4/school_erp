@@ -15,6 +15,7 @@ const roleGrantSchema = new mongoose.Schema(
         "class_teacher",
         "subject_teacher",
         "examination_controller",
+        "academic_coordinator",
         "accounts",
         "hr",
         "principal",

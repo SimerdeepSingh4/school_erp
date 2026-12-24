@@ -12,7 +12,6 @@ import {
   Section,
   StaffIdentity,
   Student,
-  StudentAccess,
   StudentEnrolment,
   StudentPlacement,
   Subject,

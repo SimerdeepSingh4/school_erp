@@ -113,7 +113,7 @@ export async function resolvePortalStudentScope(req, { requiredScope = null } = 
 
   if (guardianLinks.length > 0) {
     const requestedStudentId = extractRequestedStudentId(req);
-    let selectedLink = null;
+    let selectedLink;
 
     if (requestedStudentId) {
       selectedLink =

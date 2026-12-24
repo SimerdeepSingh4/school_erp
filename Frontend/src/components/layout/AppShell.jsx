@@ -11,7 +11,7 @@ import { NotificationCenter } from "@/components/layout/NotificationCenter.jsx";
 
 const menuPanel = "min-w-48 max-w-[calc(100vw-2rem)] rounded-xl border border-border bg-popover p-1.5 text-sm shadow-(--shadow-overlay)";
 const menuItem = "flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-3 py-2 outline-none data-highlighted:bg-accent data-highlighted:text-accent-foreground md:min-h-9";
-const roleNames = { admin: "Administrator", principal: "Principal", teacher: "Teacher", class_teacher: "Class Teacher", subject_teacher: "Subject Teacher", examination_controller: "Examination Controller", admissions: "Admissions", accounts: "Accountant", hr: "HR Manager", student: "Student" };
+const roleNames = { admin: "Administrator", principal: "Principal", teacher: "Teacher", class_teacher: "Class Teacher", subject_teacher: "Subject Teacher", examination_controller: "Examination Controller", academic_coordinator: "Academic Coordinator", admissions: "Admissions", accounts: "Accountant", hr: "HR Manager", student: "Student" };
 
 function NavigationRail({ items, current, schoolName, user, collapsed, onToggleCollapse, onNavigate, onSignOut }) {
   const initials = user?.fullName?.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "S";

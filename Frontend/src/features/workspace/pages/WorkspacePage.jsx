@@ -60,11 +60,11 @@ const pages = {
   staff: { label: "Staff directory", group: "people", roles: ["admin", "principal", "hr"] },
   "admin-admissions": { label: "Admissions", group: "people", roles: ["principal", "admissions", "registrar"] },
   admissions: { label: "Admission portal", group: "people", roles: ["admissions"] },
-  management:{label:"Academic operations",group:"management",roles:["admin","principal"]},
+  management:{label:"Academic operations",group:"management",roles:["admin","principal","academic_coordinator"]},
   students: { label:"Student directory", group:"students", roles:["admin","principal","teacher","accounts","admissions","registrar","librarian"] },
   library: { label:"Library", group:"library", roles:["librarian"] },
-  setup: { label: "School setup", group: "academics", roles: ["admin"] },
-  subjects: { label: "Subjects", group: "academics", roles: ["principal"] },
+  setup: { label: "School setup", group: "academics", roles: ["admin", "principal", "academic_coordinator"] },
+  subjects: { label: "Subjects", group: "academics", roles: ["principal", "academic_coordinator"] },
   "admin-attendance": { label: "Attendance management", group: "academics", roles: ["admin", "principal"] },
   "attendance-reports": { label: "Attendance reports", group: "academics", roles: ["admin", "principal"] },
   leaves: { label: "Leave requests", group: "academics", roles: ["teacher", "class_teacher", "subject_teacher", "principal", "hr"] },
@@ -86,8 +86,8 @@ const pages = {
   "parent-portal": { label: "Messages & PTM", group: "academics", roles: ["parent"] },
   "my-salary-slips": { label: "My Salary Slips", group: "academics", roles: ["teacher", "class_teacher", "subject_teacher"] },
   "salary-slips": { label: "Salary Slips", group: "management", roles: ["principal", "admin", "hr"] },
-  "admin-timetable": { label: "Timetable & lessons", group: "academics", roles: ["principal"] },
-  substitutions: { label: "Substitutions", group: "academics", roles: ["principal"] },
+  "admin-timetable": { label: "Timetable & lessons", group: "academics", roles: ["principal", "academic_coordinator"] },
+  substitutions: { label: "Substitutions", group: "academics", roles: ["principal", "academic_coordinator"] },
   calendar: { label: "School calendar", group: "academics", roles: ["principal", "admin", "teacher", "class_teacher", "subject_teacher", "accounts", "registrar", "admissions", "librarian", "parent", "student"] },
   announcements: { label: "Announcements", group: "academics", roles: ["principal", "admin", "teacher", "class_teacher", "subject_teacher", "parent", "student"] },
   conduct: { label: "Discipline & PTM", group: "academics", roles: ["principal", "teacher", "class_teacher", "subject_teacher"] },
@@ -187,6 +187,7 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
   const isHr = user.roles.includes("hr");
   const isTeacher = user.roles.some((role) => ["teacher", "class_teacher", "subject_teacher"].includes(role));
   const isExamController = user.roles.includes("examination_controller");
+  const isAcademicCoordinator = user.roles.includes("academic_coordinator");
   const access = useQuery({
     queryKey: ["finance-access", token],
     queryFn: ({ signal }) => fetchFinanceAccess(token, signal),
@@ -194,7 +195,7 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
   });
   const allowed = Object.entries(pages).filter(([id, page]) => page.roles.some((role) => user.roles.includes(role))
     || (id === "finance/collect" && isManager && access.data?.permissions.includes("collect")));
-  const defaultPage = isAdmin ? "overview" : isPrincipal ? "principal-overview" : isExamController ? "exams" : isTeacher ? "teacher-dashboard" : user.roles.includes("accounts") ? "finance" : isHr ? "staff" : user.roles.includes("student") ? "student-overview" : allowed[0]?.[0];
+  const defaultPage = isAdmin ? "overview" : isPrincipal ? "principal-overview" : isExamController ? "exams" : isAcademicCoordinator ? "management" : isTeacher ? "teacher-dashboard" : user.roles.includes("accounts") ? "finance" : isHr ? "staff" : user.roles.includes("student") ? "student-overview" : allowed[0]?.[0];
   const routerLocation = useLocation();
   const routerNavigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -236,7 +237,7 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
       routerNavigate(`/${defaultPage}`, { replace: true });
     }
   }, [defaultPage, isAllowedPath, routerNavigate]);
-  const admin = useSetupData(token, isManager || isHr || isExamController, false);
+  const admin = useSetupData(token, isManager || isHr || isExamController || isAcademicCoordinator, false);
   const teacher = useSetupData(token, isTeacher && (!isManager || page === "teacher-dashboard" || page === "teaching" || page === "attendance" || page === "timetable" || page === "academic-content" || page === "academic-notices" || page === "results" || page === "exams"), true);
   const sessionData = page === "teacher-dashboard" || page === "teaching" || page === "attendance" || page === "academic-content" || page === "academic-notices" || (page === "timetable" && isTeacher && !isPrincipal) || (["results", "exams"].includes(page) && isTeacher && !isPrincipal) ? teacher.data : admin.data;
   const sessions = sessionData?.sessions ?? [];
@@ -362,7 +363,7 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
       <Panel>{teacher.error ? <DataState kind="error" onRetry={teacher.retry}>{teacher.error}</DataState> : <DataState kind="loading">Loading assigned classes…</DataState>}</Panel>
     );
   } else if (page === "timetable" || page === "admin-timetable") {
-    if (isPrincipal) content = admin.data ? <TimetablePage token={token} role="principal" data={admin.data} session={session} /> : adminLoading;
+    if (isPrincipal || isAcademicCoordinator) content = admin.data ? <TimetablePage token={token} role="principal" data={admin.data} session={session} /> : adminLoading;
     else if (isTeacher) content = teacher.data ? <TimetablePage key={`${session?.id ?? ""}-${teacherTimetableSectionId}`} token={token} role="teacher" session={session} initialSectionId={teacherTimetableSectionId} /> : (
       <Panel>{teacher.error ? <DataState kind="error" onRetry={teacher.retry}>{teacher.error}</DataState> : <DataState kind="loading">Loading assigned classes…</DataState>}</Panel>
     );
@@ -381,10 +382,10 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
       : <AcademicPublicationsPage token={token} teacher={false} contentType="notice" />;
   } else if (page === "exams") {
     const isOtherStaff = user.roles.some((r) => ["admin", "accounts", "registrar", "admissions", "librarian"].includes(r));
-    content = isPrincipal && !admin.data ? adminLoading : isTeacher && !isPrincipal && !teacher.data
+    content = (isPrincipal || isExamController || isAcademicCoordinator) && !admin.data ? adminLoading : isTeacher && !isPrincipal && !teacher.data
       ? teacher.error ? <DataState kind="error" onRetry={teacher.retry}>{teacher.error}</DataState> : <DataState kind="loading">Loading sessions…</DataState>
       : <Suspense fallback={<DataState kind="loading">Loading exams…</DataState>}>
-        <ExamsPage token={token} role={isPrincipal || isExamController ? "principal" : isTeacher ? "teacher" : isOtherStaff ? "staff" : "student"}
+        <ExamsPage token={token} role={isPrincipal || isExamController || isAcademicCoordinator ? "principal" : isTeacher ? "teacher" : isOtherStaff ? "staff" : "student"}
           data={admin.data} session={session} school={schoolName} />
       </Suspense>;
   } else if (page === "results") {

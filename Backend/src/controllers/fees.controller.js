@@ -1,6 +1,6 @@
 import { connectMongo, nextId, withMongoTransaction } from "../config/db.js";
 import { AppError } from "../middleware/requestContext.js";
-import { AcademicSession, AppUser, FeeConcession, FeeGatewayEvent, FeeGatewayOrder, FeeHead, FeeObligation, FeePayment, FeePolicy, FeeStructure, FeeStructureGroup, School, SchoolClass, Section, Student, StudentAccess, StudentEnrolment, StudentPlacement } from "../models/index.js";
+import { AcademicSession, AppUser, FeeConcession, FeeGatewayEvent, FeeGatewayOrder, FeeHead, FeeObligation, FeePayment, FeePolicy, FeeStructure, FeeStructureGroup, School, SchoolClass, Section, Student, StudentEnrolment, StudentPlacement } from "../models/index.js";
 import config from "../config/config.js";
 import { resolvePortalStudentScope } from "../utils/portalScope.js";
 import { audit, guard, policy } from "./feePolicy.js";
@@ -131,16 +131,6 @@ export async function getFeeWorkspace(req, res) {
   const state = sessionId && await db.collection("fee_sessions").findOne({ schoolId, sessionId });
   const locked = Boolean(state?.locked || session?.status === "closed");
   res.json({ permissions: await policy(req.actor), locked, session, sessions, classes, sections, heads, structures, obligations: obligations.map((o) => ({ ...o, student: byStudent.get(o.studentId) || null })), payments: payments.map((p) => ({ ...p, student: byStudent.get(p.studentId) || null, collectorName: (users.find((u) => u.id === p.collectedBy) || {}).fullName || "" })), school, totals, onlinePaymentsConfigured: Boolean(config.RAZORPAY_KEY_ID && config.RAZORPAY_KEY_SECRET), razorpayKeyId: config.RAZORPAY_KEY_ID });
-}
-
-async function resolveActiveStudentPlacement(schoolId, studentId) {
-  const enrolments = await StudentEnrolment.find({ schoolId, studentId, status: "active" }).sort({ enrolledAt: -1, id: -1 }).lean();
-  if (!enrolments.length) return { enrolment: null, placement: null };
-  const enrolmentIds = enrolments.map((e) => e.id);
-  const placement = await StudentPlacement.findOne({ schoolId, enrolmentId: { $in: enrolmentIds }, endsBefore: null }).sort({ startsOn: -1, id: -1 }).lean();
-  if (!placement) return { enrolment: null, placement: null };
-  const enrolment = enrolments.find((e) => e.id === placement.enrolmentId) || null;
-  return { enrolment, placement };
 }
 
 export async function getStudentFeeSummary(req, res) {

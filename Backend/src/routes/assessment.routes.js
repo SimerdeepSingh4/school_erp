@@ -29,7 +29,7 @@ export function createMongoAssessmentRouter({ requireAuth, identityAuth }) {
   router.get("/teacher/exams", requireRole("teacher"), teacherSheets);
   router.get(
     "/staff/exams",
-    requireRole("admin", "principal", "teacher", "class_teacher", "subject_teacher", "examination_controller", "accounts", "registrar", "admissions", "librarian"),
+    requireRole("admin", "principal", "teacher", "class_teacher", "subject_teacher", "examination_controller", "academic_coordinator", "accounts", "registrar", "admissions", "librarian"),
     staffSheets,
   );
   router.get("/exams", requireRole("principal", "examination_controller"), manageExams);
@@ -56,8 +56,8 @@ export function createMongoAssessmentRouter({ requireAuth, identityAuth }) {
     requireAction("assessment.release"),
     releaseExamResult,
   );
-  router.post("/admin/results/:resultId/unrelease", requireRole("principal"), unreleaseExamResult);
-  router.post("/admin/subjects/:resultSubjectId/reopen", requireRole("principal"), reopenResultSubject);
+  router.post("/admin/results/:resultId/unrelease", requireRole("principal", "examination_controller", "academic_coordinator"), unreleaseExamResult);
+  router.post("/admin/subjects/:resultSubjectId/reopen", requireRole("principal", "examination_controller", "academic_coordinator"), reopenResultSubject);
 
   router.get("/teacher/tasks", requireRole("teacher"), listTeacherResultTasks);
   router.post("/teacher/results", requireRole("teacher"), createTeacherResult);

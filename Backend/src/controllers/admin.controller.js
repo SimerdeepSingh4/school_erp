@@ -21,6 +21,7 @@ export const VALID_ROLES = [
   "class_teacher",
   "subject_teacher",
   "examination_controller",
+  "academic_coordinator",
   "accounts",
   "hr",
   "principal",

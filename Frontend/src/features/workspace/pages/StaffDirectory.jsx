@@ -39,6 +39,7 @@ const roleNames = {
   class_teacher: "Class Teacher",
   subject_teacher: "Subject Teacher",
   examination_controller: "Examination Controller",
+  academic_coordinator: "Academic Coordinator",
   admissions: "Admissions",
   accounts: "Accountant",
   hr: "HR Manager",

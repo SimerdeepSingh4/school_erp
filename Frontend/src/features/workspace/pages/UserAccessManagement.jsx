@@ -49,6 +49,11 @@ const ROLE_CATALOG = [
     description: "Creates exams, manages date sheets, seating, invigilation, marks windows, and results.",
   },
   {
+    id: "academic_coordinator",
+    label: "Academic Coordinator",
+    description: "Manages curriculum, classes, subjects, teacher assignments, timetables, examinations, and results.",
+  },
+  {
     id: "accounts",
     label: "Accountant",
     description: "Manage fees, payments, expenses, and financial reports.",

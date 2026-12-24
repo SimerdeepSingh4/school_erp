@@ -46,24 +46,24 @@ export function createMongoTimetableRouter({ requireAuth, identityAuth }) {
   router.get("/student/lesson-materials/:materialId/download", identityAuth, downloadLessonMaterial);
 
   router.use(requireAuth);
-  router.get("/admin/periods", requireRole("principal"), listAdminTimetablePeriods);
-  router.put("/admin/periods", requireRole("principal"), saveAdminTimetablePeriods);
-  router.put("/admin/teacher-limit", requireRole("principal"), saveAdminTeacherDailyLimit);
-  router.get("/admin/weekly", requireRole("principal"), getAdminWeeklyTimetable);
-  router.put("/admin/weekly/draft", requireRole("principal"), saveAdminWeeklyTimetableDraft);
-  router.post("/admin/weekly/publish", requireRole("principal"), publishAdminWeeklyTimetable);
-  router.get("/admin/entries", requireRole("principal"), listAdminTimetable);
-  router.get("/admin/syllabi", requireRole("principal"), listAdminSyllabi);
-  router.patch("/admin/syllabi/:syllabusId/status", requireRole("principal"), setAdminSyllabusActive);
-  router.post("/admin/entries", requireRole("principal"), saveAdminTimetableEntry);
-  router.put("/admin/entries/:entryId", requireRole("principal"), saveAdminTimetableEntry);
-  router.delete("/admin/entries/:entryId", requireRole("principal"), removeAdminTimetableEntry);
+  router.get("/admin/periods", requireRole("principal", "academic_coordinator"), listAdminTimetablePeriods);
+  router.put("/admin/periods", requireRole("principal", "academic_coordinator"), saveAdminTimetablePeriods);
+  router.put("/admin/teacher-limit", requireRole("principal", "academic_coordinator"), saveAdminTeacherDailyLimit);
+  router.get("/admin/weekly", requireRole("principal", "academic_coordinator"), getAdminWeeklyTimetable);
+  router.put("/admin/weekly/draft", requireRole("principal", "academic_coordinator"), saveAdminWeeklyTimetableDraft);
+  router.post("/admin/weekly/publish", requireRole("principal", "academic_coordinator"), publishAdminWeeklyTimetable);
+  router.get("/admin/entries", requireRole("principal", "academic_coordinator"), listAdminTimetable);
+  router.get("/admin/syllabi", requireRole("principal", "academic_coordinator"), listAdminSyllabi);
+  router.patch("/admin/syllabi/:syllabusId/status", requireRole("principal", "academic_coordinator"), setAdminSyllabusActive);
+  router.post("/admin/entries", requireRole("principal", "academic_coordinator"), saveAdminTimetableEntry);
+  router.put("/admin/entries/:entryId", requireRole("principal", "academic_coordinator"), saveAdminTimetableEntry);
+  router.delete("/admin/entries/:entryId", requireRole("principal", "academic_coordinator"), removeAdminTimetableEntry);
 
-  router.get("/admin/substitutions", requireRole("principal"), listAdminSubstitutions);
-  router.post("/admin/substitutions", requireRole("principal"), createAdminSubstitution);
+  router.get("/admin/substitutions", requireRole("principal", "academic_coordinator"), listAdminSubstitutions);
+  router.post("/admin/substitutions", requireRole("principal", "academic_coordinator"), createAdminSubstitution);
   router.delete(
     "/admin/substitutions/:substitutionId",
-    requireRole("principal"),
+    requireRole("principal", "academic_coordinator"),
     revokeAdminSubstitution,
   );
 
