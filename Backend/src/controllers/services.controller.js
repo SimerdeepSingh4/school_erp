@@ -4,6 +4,7 @@ import {
   ClassRegister,
   AuditEvent,
   ExamResult,
+  GuardianLink,
   LibraryCopy,
   LibraryLoan,
   LibraryTitle,
@@ -430,6 +431,58 @@ export async function listStudentCertificates(req, res) {
   res.json({ certificates });
 }
 
+export async function listStudentRecords(req, res) {
+  const schoolId = req.actor.schoolId;
+  const studentId = assertNonEmpty(String(req.params?.studentId ?? ""), "studentId");
+  const student = await Student.findOne({ schoolId, id: studentId }).select({ id: 1 }).lean();
+  if (!student) throw new AppError(404, "STUDENT_NOT_FOUND", "Student not found.");
+
+  const [guardians, certificates, loans] = await Promise.all([
+    GuardianLink.find({ schoolId, studentId }).sort({ createdAt: -1, id: -1 }).lean(),
+    StudentCertificate.find({ schoolId, studentId }).sort({ issuedAt: -1, id: -1 }).lean(),
+    LibraryLoan.find({ schoolId, studentId }).sort({ issuedAt: -1, id: -1 }).lean(),
+  ]);
+
+  const copyIds = [...new Set(loans.map((loan) => loan.copyId).filter(Boolean))];
+  const copies = copyIds.length
+    ? await LibraryCopy.find({ schoolId, id: { $in: copyIds } }).lean()
+    : [];
+  const titleIds = [...new Set(copies.map((copy) => copy.titleId).filter(Boolean))];
+  const titles = titleIds.length
+    ? await LibraryTitle.find({ schoolId, id: { $in: titleIds } }).lean()
+    : [];
+  const copyById = new Map(copies.map((copy) => [copy.id, copy]));
+  const titleById = new Map(titles.map((title) => [title.id, title]));
+
+  res.json({
+    guardians: guardians.map((guardian) => ({
+      id: guardian.id,
+      email: guardian.email,
+      relationship: guardian.relationship,
+      revoked_at: guardian.revokedAt,
+      activated_at: guardian.activatedAt,
+      invitation_expires: guardian.invitationExpires,
+      access_scope: guardian.accessScope,
+      expires_on: guardian.expiresOn,
+    })),
+    certificates: certificates.map((certificate) => ({
+      ...certificate,
+      issued_at: certificate.issuedAt,
+    })),
+    loans: loans.map((loan) => {
+      const copy = copyById.get(loan.copyId);
+      const title = titleById.get(copy?.titleId);
+      return {
+        id: loan.id,
+        title: title?.title ?? "Unknown title",
+        accession: copy?.accession ?? "—",
+        due_on: loan.dueOn,
+        returned_at: loan.returnedAt,
+      };
+    }),
+  });
+}
+
 const CALENDAR_KINDS = ["holiday", "exam", "event", "ptm", "activity", "notice", "period"];
 
 function formatCalendarEvent(e) {
@@ -447,7 +500,7 @@ function formatCalendarEvent(e) {
 
 export async function listCalendarEvents(req, res) {
   const { schoolId, roles = [] } = req.actor;
-  const isStaff = roles.some((r) => ["principal", "admin", "teacher", "accounts", "registrar", "admissions", "librarian"].includes(r));
+  const isStaff = roles.some((r) => ["principal", "admin", "teacher", "class_teacher", "subject_teacher", "examination_controller", "accounts", "registrar", "admissions", "librarian"].includes(r));
   const sessions = await AcademicSession.find({ schoolId }).sort({ startDate: -1 }).lean();
   const requestedSessionId = typeof req.query?.sessionId === "string" ? req.query.sessionId.trim() : "";
   const activeSession = requestedSessionId

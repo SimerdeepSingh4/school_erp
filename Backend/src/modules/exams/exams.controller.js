@@ -92,7 +92,7 @@ export async function manageExams(req, res) {
     School.findOne({ id: schoolId }, "name").lean(),
     SchoolCalendarEvent.find({ schoolId, sessionId, kind: "holiday" }).lean(),
     StaffIdentity.find({ schoolId, isActive: true }).lean(),
-    RoleGrant.find({ schoolId, role: "teacher" }).select("appUserId -_id").lean(),
+    RoleGrant.find({ schoolId, role: { $in: ["teacher", "class_teacher", "subject_teacher"] } }).select("appUserId -_id").lean(),
   ]);
   const schoolHolidays = expandHolidayDates(holidayEvents);
   const teacherUserIds = [...new Set(teacherGrants.map(grant => grant.appUserId).filter(Boolean))];

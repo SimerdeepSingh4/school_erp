@@ -222,7 +222,7 @@ function Certificate({ row }) {
 }
 function StudentDetails({ student, token, options, changed, revision, roles = [], limits = [] }) {
   const [issueKey, setIssueKey] = useState(() => crypto.randomUUID());
-  const history = useRecords("/api/v1/students/" + student.studentId + "/history", token, revision);
+  const history = useRecords("/api/v1/students/" + student.studentId + "/placements", token, revision);
   const records = useRecords(base + "/students/" + student.studentId + "/records", token, revision);
   const recordsPath = base + "/students/" + student.studentId;
   const isRegistrar = roles.includes("registrar");

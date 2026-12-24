@@ -67,30 +67,30 @@ const pages = {
   subjects: { label: "Subjects", group: "academics", roles: ["principal"] },
   "admin-attendance": { label: "Attendance management", group: "academics", roles: ["admin", "principal"] },
   "attendance-reports": { label: "Attendance reports", group: "academics", roles: ["admin", "principal"] },
-  leaves: { label: "Leave requests", group: "academics", roles: ["teacher", "principal", "hr"] },
-  "student-leaves": { label: "Student leave requests", group: "academics", roles: ["teacher"] },
-  "my-attendance": { label: "My attendance", group: "academics", roles: ["teacher"] },
+  leaves: { label: "Leave requests", group: "academics", roles: ["teacher", "class_teacher", "subject_teacher", "principal", "hr"] },
+  "student-leaves": { label: "Student leave requests", group: "academics", roles: ["teacher", "class_teacher", "subject_teacher"] },
+  "my-attendance": { label: "My attendance", group: "academics", roles: ["teacher", "class_teacher", "subject_teacher"] },
   "teacher-attendance": { label: "Teacher attendance", group: "academics", roles: ["principal", "admin"] },
   "attendance-links": { label: "Parent access", group: "people", roles: ["principal"] },
-  teaching: { label: "My classes", group: "academics", roles: ["teacher"] },
-  "teacher-dashboard": { label: "Teacher dashboard", group: "academics", roles: ["teacher"] },
-  attendance: { label: "Attendance", group: "academics", roles: ["teacher"] },
-  "academic-content": { label: "Assignments", group: "academics", roles: ["teacher", "student"] },
-  "academic-notices": { label: "Academic notices", group: "academics", roles: ["teacher", "student"] },
-  exams: { label: "Exams", group: "academics", roles: ["principal", "admin", "teacher", "accounts", "registrar", "admissions", "librarian", "student"] },
-  results: { label: "Results & marks", group: "academics", roles: ["principal", "teacher", "student"] },
-  timetable: { label: "My timetable", group: "academics", roles: ["teacher", "student"] },
-  "teacher-substitutions": { label: "My Substitution Schedule", group: "academics", roles: ["teacher"] },
-  "class-students": { label: "My Class Students", group: "academics", roles: ["teacher"] },
-  "parent-communication": { label: "Parent Communication", group: "academics", roles: ["teacher"] },
+  teaching: { label: "My classes", group: "academics", roles: ["teacher", "class_teacher", "subject_teacher"] },
+  "teacher-dashboard": { label: "Teacher dashboard", group: "academics", roles: ["teacher", "class_teacher", "subject_teacher"] },
+  attendance: { label: "Attendance", group: "academics", roles: ["teacher", "class_teacher", "subject_teacher"] },
+  "academic-content": { label: "Assignments", group: "academics", roles: ["teacher", "class_teacher", "subject_teacher", "student"] },
+  "academic-notices": { label: "Academic notices", group: "academics", roles: ["teacher", "class_teacher", "subject_teacher", "student"] },
+  exams: { label: "Exams", group: "academics", roles: ["principal", "admin", "teacher", "class_teacher", "subject_teacher", "examination_controller", "accounts", "registrar", "admissions", "librarian", "student"] },
+  results: { label: "Results & marks", group: "academics", roles: ["principal", "teacher", "class_teacher", "subject_teacher", "student"] },
+  timetable: { label: "My timetable", group: "academics", roles: ["teacher", "class_teacher", "subject_teacher", "student"] },
+  "teacher-substitutions": { label: "My Substitution Schedule", group: "academics", roles: ["teacher", "class_teacher", "subject_teacher"] },
+  "class-students": { label: "My Class Students", group: "academics", roles: ["teacher", "class_teacher", "subject_teacher"] },
+  "parent-communication": { label: "Parent Communication", group: "academics", roles: ["teacher", "class_teacher", "subject_teacher"] },
   "parent-portal": { label: "Messages & PTM", group: "academics", roles: ["parent"] },
-  "my-salary-slips": { label: "My Salary Slips", group: "academics", roles: ["teacher"] },
+  "my-salary-slips": { label: "My Salary Slips", group: "academics", roles: ["teacher", "class_teacher", "subject_teacher"] },
   "salary-slips": { label: "Salary Slips", group: "management", roles: ["principal", "admin", "hr"] },
   "admin-timetable": { label: "Timetable & lessons", group: "academics", roles: ["principal"] },
   substitutions: { label: "Substitutions", group: "academics", roles: ["principal"] },
-  calendar: { label: "School calendar", group: "academics", roles: ["principal", "admin", "teacher", "accounts", "registrar", "admissions", "librarian", "parent", "student"] },
-  announcements: { label: "Announcements", group: "academics", roles: ["principal", "admin", "teacher", "parent", "student"] },
-  conduct: { label: "Discipline & PTM", group: "academics", roles: ["principal", "teacher"] },
+  calendar: { label: "School calendar", group: "academics", roles: ["principal", "admin", "teacher", "class_teacher", "subject_teacher", "accounts", "registrar", "admissions", "librarian", "parent", "student"] },
+  announcements: { label: "Announcements", group: "academics", roles: ["principal", "admin", "teacher", "class_teacher", "subject_teacher", "parent", "student"] },
+  conduct: { label: "Discipline & PTM", group: "academics", roles: ["principal", "teacher", "class_teacher", "subject_teacher"] },
   "portal-attendance": { label: "Attendance", group: "academics", roles: ["parent", "student"] },
   finance: { label: "Finance overview", breadcrumb: "Overview", group: "finance", roles: ["accounts", "principal", "admin"] },
   "finance/collect": { label: "Collect fees & receipts", breadcrumb: "Collect fees", group: "finance", roles: ["accounts"] },
@@ -103,7 +103,7 @@ const pages = {
   "finance/controls": { label: "Requests & audit", breadcrumb: "Requests & audit", group: "finance", roles: ["accounts", "principal", "admin"] },
   "finance/expenses": { label: "Expenses & ledger", breadcrumb: "Expenses", group: "finance", roles: ["accounts", "principal", "admin"] },
   rooms: { label: "Labs & rooms", group: "campus", roles: ["admin"] },
-  inventory: { label: "Inventory & Assets", group: "inventory", roles: ["admin", "principal", "accounts", "teacher", "librarian"] },
+  inventory: { label: "Inventory & Assets", group: "inventory", roles: ["admin", "principal", "accounts", "teacher", "class_teacher", "subject_teacher", "librarian"] },
   settings: { label: "School profile", breadcrumb: "School profile", group: "admin", roles: ["admin"] },
   users: { label: "Users & access", breadcrumb: "Users & access", group: "admin", roles: ["admin"] },
   audit: { label: "Audit history", breadcrumb: "Audit history", group: "admin", roles: ["admin"] },
@@ -185,7 +185,8 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
   const isPrincipal = user.roles.includes("principal");
   const isManager = isAdmin || isPrincipal;
   const isHr = user.roles.includes("hr");
-  const isTeacher = user.roles.includes("teacher");
+  const isTeacher = user.roles.some((role) => ["teacher", "class_teacher", "subject_teacher"].includes(role));
+  const isExamController = user.roles.includes("examination_controller");
   const access = useQuery({
     queryKey: ["finance-access", token],
     queryFn: ({ signal }) => fetchFinanceAccess(token, signal),
@@ -193,7 +194,7 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
   });
   const allowed = Object.entries(pages).filter(([id, page]) => page.roles.some((role) => user.roles.includes(role))
     || (id === "finance/collect" && isManager && access.data?.permissions.includes("collect")));
-  const defaultPage = isAdmin ? "overview" : isPrincipal ? "principal-overview" : isTeacher ? "teacher-dashboard" : user.roles.includes("accounts") ? "finance" : isHr ? "staff" : user.roles.includes("student") ? "student-overview" : allowed[0]?.[0];
+  const defaultPage = isAdmin ? "overview" : isPrincipal ? "principal-overview" : isExamController ? "exams" : isTeacher ? "teacher-dashboard" : user.roles.includes("accounts") ? "finance" : isHr ? "staff" : user.roles.includes("student") ? "student-overview" : allowed[0]?.[0];
   const routerLocation = useLocation();
   const routerNavigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -235,7 +236,7 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
       routerNavigate(`/${defaultPage}`, { replace: true });
     }
   }, [defaultPage, isAllowedPath, routerNavigate]);
-  const admin = useSetupData(token, isManager || isHr, false);
+  const admin = useSetupData(token, isManager || isHr || isExamController, false);
   const teacher = useSetupData(token, isTeacher && (!isManager || page === "teacher-dashboard" || page === "teaching" || page === "attendance" || page === "timetable" || page === "academic-content" || page === "academic-notices" || page === "results" || page === "exams"), true);
   const sessionData = page === "teacher-dashboard" || page === "teaching" || page === "attendance" || page === "academic-content" || page === "academic-notices" || (page === "timetable" && isTeacher && !isPrincipal) || (["results", "exams"].includes(page) && isTeacher && !isPrincipal) ? teacher.data : admin.data;
   const sessions = sessionData?.sessions ?? [];
@@ -367,13 +368,13 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
     );
     else content = <TimetablePage token={token} role="student" />;
   } else if (page === "academic-content") {
-    content = user.roles.includes("teacher")
+    content = isTeacher
       ? teacher.data ? <AcademicPublicationsPage key={`${session?.id ?? ""}-assignment`} token={token} teacher assignments={teacher.data.assignments} session={session} contentType="assignment" /> : (
         <Panel>{teacher.error ? <DataState kind="error" onRetry={teacher.retry}>{teacher.error}</DataState> : <DataState kind="loading">Loading assigned classes…</DataState>}</Panel>
       )
       : <AcademicPublicationsPage token={token} teacher={false} contentType="assignment" />;
   } else if (page === "academic-notices") {
-    content = user.roles.includes("teacher")
+    content = isTeacher
       ? teacher.data ? <AcademicPublicationsPage key={`${session?.id ?? ""}-notice`} token={token} teacher assignments={teacher.data.assignments} session={session} contentType="notice" /> : (
         <Panel>{teacher.error ? <DataState kind="error" onRetry={teacher.retry}>{teacher.error}</DataState> : <DataState kind="loading">Loading assigned classes…</DataState>}</Panel>
       )
@@ -383,7 +384,7 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
     content = isPrincipal && !admin.data ? adminLoading : isTeacher && !isPrincipal && !teacher.data
       ? teacher.error ? <DataState kind="error" onRetry={teacher.retry}>{teacher.error}</DataState> : <DataState kind="loading">Loading sessions…</DataState>
       : <Suspense fallback={<DataState kind="loading">Loading exams…</DataState>}>
-        <ExamsPage token={token} role={isPrincipal ? "principal" : isTeacher ? "teacher" : isOtherStaff ? "staff" : "student"}
+        <ExamsPage token={token} role={isPrincipal || isExamController ? "principal" : isTeacher ? "teacher" : isOtherStaff ? "staff" : "student"}
           data={admin.data} session={session} school={schoolName} />
       </Suspense>;
   } else if (page === "results") {

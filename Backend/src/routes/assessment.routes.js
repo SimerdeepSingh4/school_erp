@@ -29,30 +29,30 @@ export function createMongoAssessmentRouter({ requireAuth, identityAuth }) {
   router.get("/teacher/exams", requireRole("teacher"), teacherSheets);
   router.get(
     "/staff/exams",
-    requireRole("admin", "principal", "teacher", "accounts", "registrar", "admissions", "librarian"),
+    requireRole("admin", "principal", "teacher", "class_teacher", "subject_teacher", "examination_controller", "accounts", "registrar", "admissions", "librarian"),
     staffSheets,
   );
-  router.get("/exams", requireRole("principal"), manageExams);
-  router.get("/presets", requireRole("principal"), presets);
-  router.post("/presets", requireRole("principal"), savePreset);
-  router.post("/schemes/:schemeId/generate", requireRole("principal"), generateSchemeExams);
-  router.put("/exams/:id/sheet", requireRole("principal"), saveSheet);
-  router.get("/exams/:id/cards", requireRole("principal"), admitRoster);
-  router.get("/exams/:id/seating", requireRole("principal"), getSeating);
-  router.post("/exams/:id/seating/generate", requireRole("principal"), generateSeating);
-  router.put("/exams/:id/seating", requireRole("principal"), saveSeating);
+  router.get("/exams", requireRole("principal", "examination_controller"), manageExams);
+  router.get("/presets", requireRole("principal", "examination_controller"), presets);
+  router.post("/presets", requireRole("principal", "examination_controller"), savePreset);
+  router.post("/schemes/:schemeId/generate", requireRole("principal", "examination_controller"), generateSchemeExams);
+  router.put("/exams/:id/sheet", requireRole("principal", "examination_controller"), saveSheet);
+  router.get("/exams/:id/cards", requireRole("principal", "examination_controller"), admitRoster);
+  router.get("/exams/:id/seating", requireRole("principal", "examination_controller"), getSeating);
+  router.post("/exams/:id/seating/generate", requireRole("principal", "examination_controller"), generateSeating);
+  router.put("/exams/:id/seating", requireRole("principal", "examination_controller"), saveSeating);
   router.get(
     "/exams/:id/seating/sheet",
     requireRole("admin", "principal", "teacher", "accounts", "registrar", "admissions", "librarian"),
     getSeatingSheet,
   );
-  router.get("/admin/results", requireRole("admin", "principal"), listAdminResults);
-  router.post("/admin/results", requireRole("principal"), createResult);
-  router.get("/admin/results/:resultId/marksheet", requireRole("admin", "principal"), getAdminResultMarksheet);
-  router.post("/admin/results/:resultId/window", requireRole("principal"), toggleExamWindow);
+  router.get("/admin/results", requireRole("admin", "principal", "examination_controller"), listAdminResults);
+  router.post("/admin/results", requireRole("principal", "examination_controller"), createResult);
+  router.get("/admin/results/:resultId/marksheet", requireRole("admin", "principal", "examination_controller"), getAdminResultMarksheet);
+  router.post("/admin/results/:resultId/window", requireRole("principal", "examination_controller"), toggleExamWindow);
   router.post(
     "/admin/results/:resultId/release",
-    requireRole("principal"),
+    requireRole("principal", "examination_controller"),
     requireAction("assessment.release"),
     releaseExamResult,
   );

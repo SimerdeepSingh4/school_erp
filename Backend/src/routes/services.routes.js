@@ -24,6 +24,7 @@ import {
   removeCalendarEvent,
   listLibraryCopies,
   listStudentCertificates,
+  listStudentRecords,
   returnLibraryLoan,
   updateCalendarEvent,
   updatePolicy,
@@ -56,6 +57,11 @@ export function createMongoServicesRouter({ requireAuth }) {
     "/students/:id/certificates",
     requireRole("admin", "registrar", "principal"),
     listStudentCertificates,
+  );
+  router.get(
+    "/students/:studentId/records",
+    requireRole("admin", "principal", "admissions", "registrar", "librarian"),
+    listStudentRecords,
   );
 
   router.get("/reports", requireRole("admin", "principal"), sectionReport);

@@ -34,6 +34,21 @@ const ROLE_CATALOG = [
     description: "Access assigned classes, sections, and teaching workspace.",
   },
   {
+    id: "class_teacher",
+    label: "Class Teacher",
+    description: "Owns a class section, attendance, communication, and class-level academic work.",
+  },
+  {
+    id: "subject_teacher",
+    label: "Subject Teacher",
+    description: "Teaches assigned subjects and manages subject attendance, content, and marks.",
+  },
+  {
+    id: "examination_controller",
+    label: "Examination Controller",
+    description: "Creates exams, manages date sheets, seating, invigilation, marks windows, and results.",
+  },
+  {
     id: "accounts",
     label: "Accountant",
     description: "Manage fees, payments, expenses, and financial reports.",

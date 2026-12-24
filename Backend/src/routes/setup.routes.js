@@ -38,7 +38,7 @@ export function createMongoSetupRouter({ requireAuth }) {
   router.use(requireAuth);
   router.get("/sessions/:id/history", requireRole("admin", "principal"), sessionHistory);
   router.get(["/teacher-assignments/workload", "/teacher-assignments/history"], requireRole("admin", "principal"), assignmentOverview);
-  router.get("/workspace", requireRole("admin", "principal", "hr"), getSchoolWorkspace);
+  router.get("/workspace", requireRole("admin", "principal", "hr", "examination_controller"), getSchoolWorkspace);
 
   router.get("/audit-events", requireRole("admin", "principal"), listAuditEvents);
 

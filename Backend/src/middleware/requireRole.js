@@ -10,7 +10,10 @@ export function requireRole(...allowedRoles) {
       return next(new AppError(401, "UNAUTHORIZED", "Authentication required."));
     }
 
-    const hasRole = req.actor.roles.some((role) => allowedRoles.includes(role));
+    const teacherRoles = new Set(["teacher", "class_teacher", "subject_teacher"]);
+    const hasRole = req.actor.roles.some((role) =>
+      allowedRoles.includes(role) || (allowedRoles.includes("teacher") && teacherRoles.has(role))
+    );
     if (!hasRole) {
       return next(
         new AppError(403, "FORBIDDEN", "You do not have permission to perform this action.")

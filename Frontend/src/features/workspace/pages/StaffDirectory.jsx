@@ -36,6 +36,9 @@ const columns = [
 const roleNames = {
   admin: "Administrator",
   teacher: "Teacher",
+  class_teacher: "Class Teacher",
+  subject_teacher: "Subject Teacher",
+  examination_controller: "Examination Controller",
   admissions: "Admissions",
   accounts: "Accountant",
   hr: "HR Manager",
