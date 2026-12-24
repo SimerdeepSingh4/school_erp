@@ -1,5 +1,6 @@
 import { AppError } from "../middleware/requestContext.js";
-import { AppUser, SalarySlip, School, StaffIdentity } from "../models/index.js";
+import { AppUser, SalarySlip, School, SchoolExpense, StaffIdentity } from "../models/index.js";
+import { syncSalarySlipFromExpense } from "./expenses.controller.js";
 import { buildTextPdf } from "../utils/simplePdf.js";
 
 function maskSensitive(value, visibleDigits = 4) {
@@ -136,6 +137,17 @@ export async function listMySalarySlips(req, res) {
   const schoolId = req.actor.schoolId;
   const staff = await resolveTeacherStaff(req.actor);
 
+  // Backfill any already-approved salary expenses for this teacher into SalarySlip.
+  const approvedExpenses = await SchoolExpense.find({
+    schoolId,
+    expenseKind: "salary",
+    staffIdentityId: staff.id,
+    status: "approved",
+  }).lean();
+  for (const exp of approvedExpenses) {
+    await syncSalarySlipFromExpense(exp);
+  }
+
   const filter = { schoolId, staffIdentityId: staff.id };
   const salaryMonth = typeof req.query?.salaryMonth === "string" ? req.query.salaryMonth.trim() : "";
   const financialYear = typeof req.query?.financialYear === "string" ? req.query.financialYear.trim() : "";
@@ -210,6 +222,17 @@ export async function downloadMySalarySlipPdf(req, res) {
 
 export async function listAdminSalarySlips(req, res) {
   const schoolId = req.actor.schoolId;
+
+  // Backfill any already-approved salary expenses in this school into SalarySlip.
+  const approvedExpenses = await SchoolExpense.find({
+    schoolId,
+    expenseKind: "salary",
+    status: "approved",
+  }).lean();
+  for (const exp of approvedExpenses) {
+    await syncSalarySlipFromExpense(exp);
+  }
+
   const filter = { schoolId };
 
   const salaryMonth = typeof req.query?.salaryMonth === "string" ? req.query.salaryMonth.trim() : "";

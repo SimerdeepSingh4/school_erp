@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Download, Eye, Plus, Search, XCircle } from "lucide-react";
 import {
   approveExpense,
@@ -82,6 +82,7 @@ const REPORT_TYPES = [
 ];
 
 export function ExpensesPage({ token, session, canApprove }) {
+  const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState("dashboard");
   const [detailExpenseId, setDetailExpenseId] = useState("");
   const [editingExpenseId, setEditingExpenseId] = useState("");
@@ -244,6 +245,17 @@ export function ExpensesPage({ token, session, canApprove }) {
     (Number(salBasic || 0) || 0) + (Number(salAllowances || 0) || 0) - (Number(salDeductions || 0) || 0),
   );
 
+  async function refreshAllExpenseViews() {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["expenses-main"] }),
+      queryClient.invalidateQueries({ queryKey: ["expense-ledger"] }),
+      queryClient.invalidateQueries({ queryKey: ["expense-reports"] }),
+      queryClient.invalidateQueries({ queryKey: ["expense-categories-all"] }),
+      queryClient.invalidateQueries({ queryKey: ["teacher-salary-slips"] }),
+      queryClient.invalidateQueries({ queryKey: ["admin-salary-slips"] }),
+    ]);
+  }
+
   function resetExpenseForm() {
     setEditingExpenseId("");
     setFormTitle("");
@@ -320,7 +332,7 @@ export function ExpensesPage({ token, session, canApprove }) {
       }
       resetExpenseForm();
       setActiveTab("list");
-      await mainQuery.refetch();
+      await refreshAllExpenseViews();
     } catch (err) {
       setError(err.message || "Could not save expense.");
     } finally {
@@ -369,7 +381,7 @@ export function ExpensesPage({ token, session, canApprove }) {
       setSalRef("");
       setSalRemarks("");
       setNotice("Salary expense recorded and submitted for approval.");
-      await mainQuery.refetch();
+      await refreshAllExpenseViews();
     } catch (err) {
       setError(err.message || "Could not record salary expense.");
     } finally {
@@ -384,7 +396,7 @@ export function ExpensesPage({ token, session, canApprove }) {
     try {
       await approveExpense(token, expenseId, (approvalNotes[expenseId] || "").trim());
       setNotice("Expense approved.");
-      await mainQuery.refetch();
+      await refreshAllExpenseViews();
     } catch (err) {
       setError(err.message || "Could not approve expense.");
     } finally {
@@ -404,7 +416,7 @@ export function ExpensesPage({ token, session, canApprove }) {
     try {
       await rejectExpense(token, expenseId, reason);
       setNotice("Expense rejected.");
-      await mainQuery.refetch();
+      await refreshAllExpenseViews();
     } catch (err) {
       setError(err.message || "Could not reject expense.");
     } finally {
@@ -421,7 +433,7 @@ export function ExpensesPage({ token, session, canApprove }) {
     try {
       await cancelExpense(token, expenseId, reason.trim());
       setNotice("Expense cancelled.");
-      await mainQuery.refetch();
+      await refreshAllExpenseViews();
     } catch (err) {
       setError(err.message || "Could not cancel expense.");
     } finally {
@@ -1358,7 +1370,7 @@ export function ExpensesPage({ token, session, canApprove }) {
         token={token}
         expenseId={detailExpenseId}
         onClose={() => setDetailExpenseId("")}
-        onUpdated={() => mainQuery.refetch()}
+        onUpdated={() => refreshAllExpenseViews()}
       />
     </div>
   );
