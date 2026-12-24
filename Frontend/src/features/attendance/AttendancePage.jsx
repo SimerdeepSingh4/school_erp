@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { CheckSquare, Search } from "lucide-react";
+import { CalendarOff, CheckSquare, Search } from "lucide-react";
 import {
   fetchTeacherRegister,
   saveAttendanceDraft,
@@ -310,6 +310,12 @@ export function AttendancePage({
           >
             {loading ? (
               <DataState kind="loading">Loading attendance register…</DataState>
+            ) : current.error && current.error.includes("is a school holiday") ? (
+              <div className="mx-5 my-5 rounded-xl border border-warning/50 bg-warning-surface px-5 py-7 text-center">
+                <CalendarOff size={30} className="mx-auto text-warning" aria-hidden="true" />
+                <p className="mt-3 text-lg font-bold text-warning">School holiday</p>
+                <p className="mt-1 text-sm text-muted-foreground">No classes or attendance are scheduled for {date}.</p>
+              </div>
             ) : current.error ? (
               <DataState
                 kind="error"
