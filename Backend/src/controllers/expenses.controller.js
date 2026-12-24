@@ -159,7 +159,7 @@ function mapExpensePaymentStatusToSlip(expense) {
   return "pending";
 }
 
-async function syncSalarySlipFromExpense(expense, mongoSession = null) {
+export async function syncSalarySlipFromExpense(expense, mongoSession = null) {
   if (!expense || expense.expenseKind !== "salary" || !expense.staffIdentityId) return null;
   if (!expense.salaryMonth || !expense.financialYear) return null;
 
@@ -437,7 +437,7 @@ export async function listExpenses(req, res) {
   if (["unpaid", "partially_paid", "paid"].includes(paymentStatus)) filter.paymentStatus = paymentStatus;
   if (PAYMENT_MODES.has(paymentMode)) filter.paymentMode = paymentMode;
   if (financialYear) filter.financialYear = financialYear;
-  if (sessionId) filter.sessionId = sessionId;
+  if (sessionId) filter.$or = [{ sessionId }, { sessionId: null }, { sessionId: "" }];
   if (["general", "salary"].includes(expenseKind)) filter.expenseKind = expenseKind;
   if (from || to) {
     filter.expenseDate = {};
