@@ -12,7 +12,15 @@ import {
   createRequest,
   createRoute,
   createVehicle,
+  deleteAllocation,
+  deleteFuelLog,
+  deleteIncident,
+  deleteMaintenance,
+  deleteRequest,
+  deleteRoute,
   deleteRouteStop,
+  deleteTransportStaff,
+  deleteVehicle,
   exportTransportReportPdf,
   getTransportDashboard,
   getTransportReport,
@@ -33,8 +41,14 @@ import {
   recordTrackingEvent,
   resolveIncident,
   reviewRequest,
+  updateAllocation,
   updateAllocationStatus,
+  updateFuelLog,
+  updateMaintenance,
+  updateRoute,
+  updateRouteStop,
   updateTransportSettings,
+  updateTransportStaff,
   updateVehicle,
 } from "../controllers/transport.controller.js";
 
@@ -60,45 +74,59 @@ export function createMongoTransportRouter({ requireAuth }) {
   router.get("/dashboard", getTransportDashboard);
 
   router.get("/vehicles", opsManagerRole, listVehicles);
-  router.post("/vehicles", requireRole("admin", "transport_manager"), createVehicle);
-  router.patch("/vehicles/:id", requireRole("admin", "transport_manager"), updateVehicle);
+  router.post("/vehicles", opsManagerRole, createVehicle);
+  router.patch("/vehicles/:id", opsManagerRole, updateVehicle);
+  router.delete("/vehicles/:id", opsManagerRole, deleteVehicle);
 
   router.get("/staff", opsManagerRole, listTransportStaff);
-  router.post("/staff", requireRole("admin", "transport_manager"), linkTransportStaff);
-  router.post("/staff/:id/assign", requireRole("admin", "transport_manager"), assignTransportStaffToVehicle);
+  router.post("/staff", opsManagerRole, linkTransportStaff);
+  router.patch("/staff/:id", opsManagerRole, updateTransportStaff);
+  router.delete("/staff/:id", opsManagerRole, deleteTransportStaff);
+  router.post("/staff/:id/assign", opsManagerRole, assignTransportStaffToVehicle);
 
   router.get("/routes", listRoutes);
-  router.post("/routes", requireRole("admin", "transport_manager"), createRoute);
-  router.post("/routes/:id/stops", requireRole("admin", "transport_manager"), addRouteStop);
-  router.delete("/routes/:id/stops/:stopId", requireRole("admin", "transport_manager"), deleteRouteStop);
+  router.post("/routes", opsManagerRole, createRoute);
+  router.patch("/routes/:id", opsManagerRole, updateRoute);
+  router.delete("/routes/:id", opsManagerRole, deleteRoute);
+  router.post("/routes/:id/stops", opsManagerRole, addRouteStop);
+  router.patch("/routes/:id/stops/:stopId", opsManagerRole, updateRouteStop);
+  router.delete("/routes/:id/stops/:stopId", opsManagerRole, deleteRouteStop);
 
   router.get("/allocations", listAllocations);
   router.post("/allocations", opsManagerRole, createAllocation);
   router.post("/allocations/bulk", opsManagerRole, createBulkAllocations);
+  router.patch("/allocations/:id", opsManagerRole, updateAllocation);
+  router.delete("/allocations/:id", opsManagerRole, deleteAllocation);
   router.post("/allocations/:id/:action", approverRole, updateAllocationStatus);
 
   router.get("/attendance", listTransportAttendance);
-  router.post("/attendance/:eventType", requireRole("admin", "transport_manager", "driver", "conductor"), markTransportAttendance);
+  router.post("/attendance/:eventType", requireRole("admin", "principal", "transport_manager", "driver", "conductor"), markTransportAttendance);
 
   router.get("/tracking/routes/:routeId", listTrackingEvents);
-  router.post("/tracking/events", requireRole("admin", "transport_manager", "driver", "conductor"), recordTrackingEvent);
+  router.post("/tracking/events", requireRole("admin", "principal", "transport_manager", "driver", "conductor"), recordTrackingEvent);
 
   router.get("/fuel", financeViewRole, listFuelLogs);
-  router.post("/fuel", requireRole("admin", "transport_manager", "accounts", "driver"), createFuelLog);
+  router.post("/fuel", requireRole("admin", "principal", "transport_manager", "accounts", "driver"), createFuelLog);
+  router.patch("/fuel/:id", requireRole("admin", "principal", "transport_manager", "accounts"), updateFuelLog);
+  router.delete("/fuel/:id", opsManagerRole, deleteFuelLog);
 
   router.get("/maintenance", requireRole("admin", "principal", "transport_manager", "accounts", "driver"), listMaintenance);
-  router.post("/maintenance", requireRole("admin", "transport_manager", "driver"), createMaintenance);
-  router.post("/maintenance/:id/complete", requireRole("admin", "principal", "transport_manager"), completeMaintenance);
+  router.post("/maintenance", requireRole("admin", "principal", "transport_manager", "driver"), createMaintenance);
+  router.patch("/maintenance/:id", opsManagerRole, updateMaintenance);
+  router.delete("/maintenance/:id", opsManagerRole, deleteMaintenance);
+  router.post("/maintenance/:id/complete", opsManagerRole, completeMaintenance);
 
   router.get("/expenses", financeViewRole, listTransportExpenses);
 
   router.get("/requests", listRequests);
-  router.post("/requests", requireRole("admin", "transport_manager", "parent"), createRequest);
+  router.post("/requests", requireRole("admin", "principal", "transport_manager", "parent"), createRequest);
   router.post("/requests/:id/:action", approverRole, reviewRequest);
+  router.delete("/requests/:id", requireRole("admin", "principal", "transport_manager", "parent"), deleteRequest);
 
   router.get("/incidents", requireRole("admin", "principal", "transport_manager", "driver", "conductor"), listIncidents);
-  router.post("/incidents", requireRole("admin", "transport_manager", "driver", "conductor"), createIncident);
+  router.post("/incidents", requireRole("admin", "principal", "transport_manager", "driver", "conductor"), createIncident);
   router.patch("/incidents/:id", approverRole, resolveIncident);
+  router.delete("/incidents/:id", opsManagerRole, deleteIncident);
 
   router.get("/settings", opsManagerRole, getTransportSettings);
   router.patch("/settings", requireRole("admin"), updateTransportSettings);

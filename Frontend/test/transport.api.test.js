@@ -2,12 +2,15 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import {
   createAllocation,
+  createBulkAllocations,
   createFuelLog,
   createRoute,
   createVehicle,
+  deleteVehicle,
   fetchTransportDashboard,
   fetchTransportReport,
   markTransportAttendance,
+  updateRoute,
 } from "../src/api/transport.api.js";
 
 const originalFetch = globalThis.fetch;
@@ -59,6 +62,9 @@ test("transport attendance, fuel log, and report API helpers encode paths and pa
   await markTransportAttendance("tok-2", "pickup", { routeId: "rt-1", studentId: "st-1", status: "boarded" });
   await createFuelLog("tok-2", { vehicleId: "vh-1", liters: 50, totalCost: 4800 });
   await fetchTransportReport("tok-2", "fuel-consumption");
+  await createBulkAllocations("tok-2", { studentIds: ["st-1", "st-2"], routeId: "rt-1", stopId: "sp-1" });
+  await updateRoute("tok-2", "rt-1", { name: "Updated Loop" });
+  await deleteVehicle("tok-2", "vh-1");
 
   assert.equal(calls[0].url, "/api/v1/transport/attendance/pickup");
   assert.equal(calls[0].method, "POST");
@@ -70,4 +76,14 @@ test("transport attendance, fuel log, and report API helpers encode paths and pa
 
   assert.equal(calls[2].url, "/api/v1/transport/reports/fuel-consumption");
   assert.equal(calls[2].method, "GET");
+
+  assert.equal(calls[3].url, "/api/v1/transport/allocations/bulk");
+  assert.equal(calls[3].method, "POST");
+  assert.deepEqual(JSON.parse(calls[3].body).studentIds, ["st-1", "st-2"]);
+
+  assert.equal(calls[4].url, "/api/v1/transport/routes/rt-1");
+  assert.equal(calls[4].method, "PATCH");
+
+  assert.equal(calls[5].url, "/api/v1/transport/vehicles/vh-1");
+  assert.equal(calls[5].method, "DELETE");
 });
