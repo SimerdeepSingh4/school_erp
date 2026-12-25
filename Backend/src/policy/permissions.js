@@ -183,21 +183,12 @@ export const DEFAULT_ROLE_PERMISSIONS = {
   academic_coordinator: ["view_overview", "manage_timetable", "manage_exams", "manage_results", "manage_students", "school.structure.manage"],
   admissions: ["manage_admissions"],
   registrar: ["manage_admissions", "manage_students"],
-<<<<<<< HEAD
-  accounts: ["view_overview", "manage_fees"],
-  hr: ["view_overview", "manage_staff", "manage_leaves", "manage_payroll"],
-  librarian: ["manage_library"],
-  transport_manager: ["transport.manage", "transport.routes.manage", "transport.vehicles.manage", "transport.assignments.manage", "transport.attendance.manage", "transport.incidents.manage", "transport.reports.view"],
-  driver: ["transport.driver.portal"],
-  conductor: ["transport.conductor.portal"],
-=======
   accounts: ["view_overview", "manage_fees", "finance.post", "finance.expenses.manage"],
   hr: ["view_overview", "manage_staff", "manage_leaves", "manage_payroll", "identity.account.manage"],
   librarian: ["manage_library", "inventory.manage"],
   transport_manager: [...TRANSPORT_PERMISSIONS],
-  driver: ["transport.attendance.manage", "transport.incidents.manage"],
-  conductor: ["transport.attendance.manage", "transport.incidents.manage"],
->>>>>>> 3593a4cdc696c543390a88b4cb5373f03cd343b0
+  driver: ["transport.driver.portal", "transport.attendance.manage", "transport.incidents.manage"],
+  conductor: ["transport.conductor.portal", "transport.attendance.manage", "transport.incidents.manage"],
   student: ["view_overview"],
   parent: ["view_overview"],
 };
@@ -225,13 +216,8 @@ const legacyToPolicy = {
 // legacy role itself. Keep admin/principal boundaries strictly scoped so
 // capability permissions (e.g. transport.manage) never bypass admin/principal checks.
 const routeRolePermissions = {
-<<<<<<< HEAD
-  admin: ["school.admin.manage", "school.operations.manage", "school.calendar.manage", "school.announcements.manage", "inventory.manage"],
-  principal: ["principal.overview", "school.operations.manage", "school.calendar.manage", "school.announcements.manage", "inventory.manage"],
-=======
   admin: ["school.admin.manage"],
   principal: ["principal.overview"],
->>>>>>> 3593a4cdc696c543390a88b4cb5373f03cd343b0
   teacher: ["teaching.manage", "classroom.communication.manage", "discipline.manage"],
   class_teacher: ["teaching.manage", "classroom.communication.manage", "discipline.manage"],
   subject_teacher: ["teaching.manage", "classroom.communication.manage"],
@@ -242,15 +228,9 @@ const routeRolePermissions = {
   accounts: ["fees.manage", "finance.post", "payroll.manage"],
   hr: ["staff.manage", "payroll.manage"],
   librarian: ["library.manage", "inventory.manage"],
-<<<<<<< HEAD
-  transport_manager: ["transport.manage", "transport.routes.manage", "transport.vehicles.manage", "transport.assignments.manage", "transport.attendance.manage", "transport.incidents.manage", "transport.reports.view"],
+  transport_manager: ["transport.manage"],
   driver: ["transport.driver.portal"],
   conductor: ["transport.conductor.portal"],
-=======
-  transport_manager: ["transport.manage"],
-  driver: ["transport.attendance.manage"],
-  conductor: ["transport.attendance.manage"],
->>>>>>> 3593a4cdc696c543390a88b4cb5373f03cd343b0
   student: ["portal.student"],
   parent: ["portal.parent"],
 };
@@ -289,20 +269,21 @@ export function permissionsForRoles(roles = [], configured = {}) {
     result.delete("students.view");
     result.add("portal.parent");
   }
-<<<<<<< HEAD
-  if (roles.includes("hr")) result.add("identity.account.manage");
-  if (roles.includes("transport_manager")) result.add("transport.manage");
-  if (roles.includes("driver")) result.add("transport.driver.portal");
-  if (roles.includes("conductor")) result.add("transport.conductor.portal");
-  if (roles.some((role) => ["teacher", "class_teacher", "subject_teacher"].includes(role))) result.add("teaching.manage");
-=======
   if (roles.includes("hr") && !Object.prototype.hasOwnProperty.call(configured, "hr")) {
     result.add("identity.account.manage");
+  }
+  if (roles.includes("transport_manager") && !Object.prototype.hasOwnProperty.call(configured, "transport_manager")) {
+    result.add("transport.manage");
+  }
+  if (roles.includes("driver") && !Object.prototype.hasOwnProperty.call(configured, "driver")) {
+    result.add("transport.driver.portal");
+  }
+  if (roles.includes("conductor") && !Object.prototype.hasOwnProperty.call(configured, "conductor")) {
+    result.add("transport.conductor.portal");
   }
   if (roles.some((role) => ["teacher", "class_teacher", "subject_teacher"].includes(role) && !Object.prototype.hasOwnProperty.call(configured, role))) {
     result.add("teaching.manage");
   }
->>>>>>> 3593a4cdc696c543390a88b4cb5373f03cd343b0
   return [...result];
 }
 

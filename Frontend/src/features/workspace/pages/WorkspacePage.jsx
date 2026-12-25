@@ -214,16 +214,6 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
   const isAdmin = hasPermission("school.admin.manage");
   const isPrincipal = hasPermission("principal.overview");
   const isManager = isAdmin || isPrincipal;
-<<<<<<< HEAD
-  const isHr = hasPermission("staff.manage") || hasPermission("identity.account.manage");
-  const isTeacher = hasPermission("teaching.manage");
-  const isExamController = hasPermission("exams.manage") || hasPermission("results.publish");
-  const isAcademicCoordinator = hasPermission("timetable.manage");
-  const isStudent = hasPermission("portal.student");
-  const isParent = hasPermission("portal.parent");
-  const isAccounts = hasPermission("fees.manage") || hasPermission("payroll.manage");
-  const isTransportManager = user.roles.includes("transport_manager") || hasPermission("transport.manage");
-=======
   const isTeacher = hasRole("teacher", "class_teacher", "subject_teacher") || (!isManager && hasPermission("teaching.manage"));
   const isHr = hasRole("hr") || (!isManager && !isTeacher && hasPermission("staff.manage", "identity.account.manage"));
   const isExamController = hasRole("examination_controller") || (!isManager && !isTeacher && hasPermission("exams.manage", "results.publish"));
@@ -231,15 +221,17 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
   const isStudent = !isManager && !isTeacher && hasPermission("portal.student");
   const isParent = !isManager && !isTeacher && hasPermission("portal.parent");
   const isAccounts = hasRole("accounts") || (!isManager && !isTeacher && !isHr && hasPermission("fees.manage", "fees.collect", "fees.view", "finance.post"));
-  const isTransportStaff = hasPermission(
-    "transport.manage",
+  const isTransportManager = hasRole("transport_manager") || hasPermission("transport.manage");
+  const isTransportStaff = isTransportManager || hasPermission(
     "transport.routes.manage",
     "transport.vehicles.manage",
     "transport.assignments.manage",
     "transport.attendance.manage",
     "transport.incidents.manage",
     "transport.reports.view",
-  ) || hasRole("transport_manager", "driver", "conductor");
+    "transport.driver.portal",
+    "transport.conductor.portal",
+  ) || hasRole("driver", "conductor");
   const teacherOnlyPages = new Set([
     "teacher-dashboard",
     "teaching",
@@ -262,7 +254,6 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
     "parent-portal",
     "portal-attendance",
   ]);
->>>>>>> 3593a4cdc696c543390a88b4cb5373f03cd343b0
   const allowed = Object.entries(pages).filter(([id, page]) => {
     if (portalOnlyPages.has(id)) {
       if (id === "parent-portal") return isParent;
@@ -306,11 +297,7 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
     if (required) return hasPermission(...required);
     return page.roles.some((role) => roleSet.has(role));
   });
-<<<<<<< HEAD
-  const defaultPage = isAdmin ? "overview" : isPrincipal ? "principal-overview" : isTransportManager ? "transport" : isExamController ? "exams" : isAcademicCoordinator ? "management" : isTeacher ? "teacher-dashboard" : isAccounts ? "finance" : isHr ? "staff" : (isStudent || isParent) ? "student-overview" : allowed[0]?.[0];
-=======
   const defaultPage = isAdmin ? "overview" : isPrincipal ? "principal-overview" : isExamController ? "exams" : isAcademicCoordinator ? "management" : isTeacher ? "teacher-dashboard" : isAccounts ? "finance" : isHr ? "staff" : isTransportStaff ? "transport" : isStudent ? "student-overview" : isParent ? "parent-portal" : allowed[0]?.[0];
->>>>>>> 3593a4cdc696c543390a88b4cb5373f03cd343b0
   const routerLocation = useLocation();
   const routerNavigate = useNavigate();
   const [searchParams] = useSearchParams();

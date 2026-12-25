@@ -77,6 +77,8 @@ export function createMongoTransportRouter({ requireAuth }) {
       "school.admin.manage",
       "principal.overview",
       ...TRANSPORT_PERMISSIONS,
+      "transport.driver.portal",
+      "transport.conductor.portal",
       "fees.manage",
       "fees.view",
       "finance.post",
@@ -125,12 +127,11 @@ export function createMongoTransportRouter({ requireAuth }) {
   router.patch("/vehicles/:id", vehiclesRole, updateVehicle);
   router.delete("/vehicles/:id", vehiclesRole, deleteVehicle);
 
-<<<<<<< HEAD
-  router.get("/staff", opsManagerRole, listTransportStaff);
-  router.post("/staff", opsManagerRole, linkTransportStaff);
-  router.patch("/staff/:id", opsManagerRole, updateTransportStaff);
-  router.delete("/staff/:id", opsManagerRole, deleteTransportStaff);
-  router.post("/staff/:id/assign", opsManagerRole, assignTransportStaffToVehicle);
+  router.get("/staff", requireAnyPermission(["school.admin.manage", "principal.overview", "transport.manage", "transport.assignments.manage", "transport.vehicles.manage"], { allowRoles: ["admin", "principal", "transport_manager"] }), listTransportStaff);
+  router.post("/staff", assignmentsRole, linkTransportStaff);
+  router.patch("/staff/:id", assignmentsRole, updateTransportStaff);
+  router.delete("/staff/:id", assignmentsRole, deleteTransportStaff);
+  router.post("/staff/:id/assign", assignmentsRole, assignTransportStaffToVehicle);
   router.post("/staff/:id/portal-access", approverRole, toggleTransportStaffPortalAccess);
 
   // Dedicated Driver Portal APIs (strictly scoped to authenticated driver)
@@ -164,13 +165,6 @@ export function createMongoTransportRouter({ requireAuth }) {
   router.post("/conductor/incident", conductorOnly, submitConductorIncident);
   router.post("/conductor/emergency", conductorOnly, submitConductorEmergency);
   router.get("/conductor/history", conductorOnly, getConductorHistory);
-=======
-  router.get("/staff", requireAnyPermission(["school.admin.manage", "principal.overview", "transport.manage", "transport.assignments.manage", "transport.vehicles.manage"], { allowRoles: ["admin", "principal", "transport_manager"] }), listTransportStaff);
-  router.post("/staff", assignmentsRole, linkTransportStaff);
-  router.patch("/staff/:id", assignmentsRole, updateTransportStaff);
-  router.delete("/staff/:id", assignmentsRole, deleteTransportStaff);
-  router.post("/staff/:id/assign", assignmentsRole, assignTransportStaffToVehicle);
->>>>>>> 3593a4cdc696c543390a88b4cb5373f03cd343b0
 
   router.get("/routes", listRoutes);
   router.post("/routes", routesManageRole, createRoute);
