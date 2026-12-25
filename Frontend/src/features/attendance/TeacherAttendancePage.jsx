@@ -30,9 +30,10 @@ function Stats({ summary, labels }) {
   return <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{labels.map(([key, label], index) => <div key={key} className={`rounded-xl border border-border bg-card p-4 shadow-sm ${index === 0 ? "border-l-4 border-l-primary" : ""}`}><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{label}</p><p className="mt-1 text-2xl font-bold tabular-nums">{key === "attendancePercentage" ? `${summary?.[key] ?? 0}%` : summary?.[key] ?? 0}</p><p className="mt-1 text-xs text-muted-foreground">{key === "pendingApprovals" ? "Needs review" : key === "attendancePercentage" ? "Based on submitted days" : "This period"}</p></div>)}</div>;
 }
 
-export function TeacherAttendancePage({ token, role }) {
-  const isTeacher = role === "teacher";
-  const canDecide = role === "principal";
+export function TeacherAttendancePage({ token, permissions = [] }) {
+  const has = (permission) => permissions.includes(permission);
+  const isTeacher = has("teaching.manage");
+  const canDecide = has("principal.overview");
   const [rows, setRows] = useState([]);
   const [summary, setSummary] = useState({});
   const [dailySummary, setDailySummary] = useState([]);
@@ -64,11 +65,11 @@ export function TeacherAttendancePage({ token, role }) {
     setLoading(true); setError("");
     try {
       const params = { ...(!date ? { month } : { date }), ...(isTeacher ? { page, limit: 100 } : {}), ...(!isTeacher && selectedTeacherId ? { teacherId: selectedTeacherId } : {}), ...(status ? { status } : {}) };
-      const result = isTeacher ? await getMyTeacherAttendance(token, params, signal) : await getSchoolTeacherAttendance(token, params, signal, role);
+      const result = isTeacher ? await getMyTeacherAttendance(token, params, signal) : await getSchoolTeacherAttendance(token, params, signal, canDecide ? "principal" : "admin");
       if (!signal?.aborted) { setRows(result.items ?? []); setSummary(result.summary ?? {}); setDailySummary(result.dailySummary ?? []); setProfile(result.teacher ?? null); setTeachers(result.teachers ?? []); setPages(result.pages ?? 1); setSelected([]); }
     } catch (failure) { if (!signal?.aborted) { setError(failure.message || "Attendance could not be loaded."); setRows([]); } }
     finally { if (!signal?.aborted) setLoading(false); }
-  }, [month, date, status, selectedTeacherId, isTeacher, role, token, page]);
+  }, [month, date, status, selectedTeacherId, isTeacher, canDecide, token, page]);
   useEffect(() => { const controller = new AbortController(); const timer = setTimeout(() => load(controller.signal), 0); return () => { clearTimeout(timer); controller.abort(); }; }, [load, reload]);
 
   const teacherStats = [["totalWorkingDays", "Submitted days"], ["presentDays", "Present"], ["absentDays", "Absent"], ["halfDays", "Half days"], ["leaveDays", "Leave"], ["pendingApprovals", "Pending"], ["approvedAttendance", "Approved"], ["rejectedAttendance", "Rejected"], ["attendancePercentage", "Attendance rate"]];

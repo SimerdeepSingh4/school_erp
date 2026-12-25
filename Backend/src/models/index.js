@@ -1,6 +1,11 @@
 export { School } from "./School.js";
 export { AppUser } from "./AppUser.js";
 export { RoleGrant } from "./RoleGrant.js";
+export { RoleDefinition } from "./RoleDefinition.js";
+export { RolePermission } from "./RolePermission.js";
+export { UserRoleAssignment } from "./UserRoleAssignment.js";
+export { RoleScopeAssignment } from "./RoleScopeAssignment.js";
+export { RoleChangeAudit } from "./RoleChangeAudit.js";
 export { StaffIdentity } from "./StaffIdentity.js";
 export { DepartmentActionLimit } from "./DepartmentActionLimit.js";
 export { SessionActionGrant } from "./SessionActionGrant.js";
@@ -61,3 +66,4 @@ export {
 export { FeeHead, FeeStructure, FeeStructureGroup, FeeObligation, FeePayment, FeeGatewayOrder, FeeConcession, FeePolicy, FeeGatewayEvent } from "./Fees.js";
 export { AuthCredential, AuthSession, AuthActionToken } from "./Authentication.js";
 export { AdminConfig } from "./AdminConfig.js";
+export { SchoolAuthorizationPolicy } from "./SchoolAuthorizationPolicy.js";

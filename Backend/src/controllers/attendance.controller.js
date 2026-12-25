@@ -24,6 +24,8 @@ import {
   TeacherAttendancePermission,
   LeaveRequest,
 } from "../models/index.js";
+import { getSchoolAuthorizationPolicy } from "../policy/schoolAuthorizationPolicy.js";
+import { assertScope } from "../policy/authorize.js";
 import { connectMongo, nextId, withMongoTransaction } from "../config/db.js";
 import { AppError } from "../middleware/requestContext.js";
 import config from "../config/config.js";
@@ -825,11 +827,19 @@ export async function correctAdminAttendance(req, res) {
   const reason = assertNonEmpty(req.body?.reason, "reason");
   const updates = normalizeRecords(req.body?.updates);
   const expectedRevision = req.body?.expectedRevision;
+  const authorizationPolicy = await getSchoolAuthorizationPolicy(schoolId);
 
   const result = await withMongoTransaction(async (session) => {
     const register = await ClassRegister.findOne({ id: registerId, schoolId }, null, { session });
     if (!register) {
       throw new AppError(404, "REGISTER_NOT_FOUND", "Attendance register not found.");
+    }
+    assertScope(req.actor, "academic_session", register.sessionId);
+    assertScope(req.actor, "section", register.sectionId);
+    const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+    if (register.schoolDate < today && !authorizationPolicy.attendance.teachersCanCorrectPastAttendance
+      && !req.actor.roles.some((role) => ["admin", "principal"].includes(role))) {
+      throw new AppError(403, "PAST_ATTENDANCE_CORRECTION_FORBIDDEN", "Past attendance corrections require an authorised school manager.");
     }
     if (expectedRevision !== undefined && expectedRevision !== null) {
       const expectedNum = Number(expectedRevision);

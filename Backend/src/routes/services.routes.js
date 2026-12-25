@@ -91,7 +91,7 @@ export function createMongoServicesRouter({ requireAuth }) {
       records: b.marks ?? b.records,
       reason: b.reason,
     };
-    return req.actor.roles.includes("teacher")
+    return (req.actor.permissions ?? []).includes("teaching.manage")
       ? submitTeacherAttendance(req, res, next)
       : submitAdminAttendance(req, res, next);
   });

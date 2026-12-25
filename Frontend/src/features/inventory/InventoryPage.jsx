@@ -91,10 +91,11 @@ const INVENTORY_REPORT_TYPES = [
 
 const UNITS = ["Pieces", "Boxes", "Packets", "Sets", "Kilograms", "Litres", "Metres", "Reams", "Units"];
 
-export function InventoryPage({ token, roles = [] }) {
-  const isAdmin = roles.includes("admin");
-  const isPrincipal = roles.includes("principal");
-  const isAccounts = roles.includes("accounts");
+export function InventoryPage({ token, permissions = [] }) {
+  const has = (permission) => permissions.includes(permission);
+  const isAdmin = has("school.admin.manage");
+  const isPrincipal = has("principal.overview");
+  const isAccounts = has("finance.post") || has("fees.manage");
   const isManager = isAdmin || isPrincipal || isAccounts;
   const canApprove = isAdmin || isPrincipal;
 

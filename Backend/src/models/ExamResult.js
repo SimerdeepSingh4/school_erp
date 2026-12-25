@@ -20,6 +20,8 @@ const examResultSchema = new mongoose.Schema(
     status: { type: String, required: true, enum: ["draft", "released"], default: "draft" },
     releasedBy: { type: String, default: null },
     releasedAt: { type: Date, default: null },
+    reviewedBy: { type: String, default: null },
+    reviewedAt: { type: Date, default: null },
     createdBy: { type: String, required: true },
     createdAt: { type: Date, required: true, default: () => new Date() },
     updatedAt: { type: Date, required: true, default: () => new Date() },

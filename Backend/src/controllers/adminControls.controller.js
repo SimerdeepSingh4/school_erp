@@ -10,65 +10,7 @@ import {
   StaffIdentity,
   Student,
 } from "../models/index.js";
-
-export const PERMISSION_CATALOG = [
-  { key: "view_overview", label: "View overview dashboards" },
-  { key: "manage_staff", label: "Manage staff directory" },
-  { key: "manage_admissions", label: "Manage admissions & inquiries" },
-  { key: "manage_students", label: "Manage student records & archive" },
-  { key: "manage_attendance", label: "Mark & manage attendance" },
-  { key: "manage_leaves", label: "Review student leave requests" },
-  { key: "manage_timetable", label: "Manage timetable & lessons" },
-  { key: "manage_exams", label: "Manage exams & date sheets" },
-  { key: "manage_results", label: "Enter & release results" },
-  { key: "manage_fees", label: "Collect & manage fees" },
-  { key: "manage_payroll", label: "View & manage payroll" },
-  { key: "manage_library", label: "Manage library titles & loans" },
-  { key: "export_data", label: "Export school data & backups" },
-];
-
-export const CONFIGURABLE_ROLES = [
-  "principal",
-  "teacher",
-  "class_teacher",
-  "subject_teacher",
-  "examination_controller",
-  "academic_coordinator",
-  "admissions",
-  "registrar",
-  "accounts",
-  "hr",
-  "librarian",
-  "student",
-  "parent",
-];
-
-const DEFAULT_ROLE_PERMISSIONS = {
-  principal: [
-    "view_overview",
-    "manage_staff",
-    "manage_admissions",
-    "manage_students",
-    "manage_attendance",
-    "manage_leaves",
-    "manage_timetable",
-    "manage_exams",
-    "manage_results",
-    "manage_fees",
-  ],
-  teacher: ["manage_attendance", "manage_leaves", "manage_timetable", "manage_exams", "manage_results"],
-  class_teacher: ["manage_attendance", "manage_leaves", "manage_timetable", "manage_exams", "manage_results"],
-  subject_teacher: ["manage_attendance", "manage_leaves", "manage_timetable", "manage_exams", "manage_results"],
-  examination_controller: ["view_overview", "manage_exams", "manage_results"],
-  academic_coordinator: ["view_overview", "manage_timetable", "manage_exams", "manage_results", "manage_students"],
-  admissions: ["manage_admissions"],
-  registrar: ["manage_admissions", "manage_students"],
-  accounts: ["view_overview", "manage_fees"],
-  hr: ["view_overview", "manage_staff", "manage_leaves", "manage_payroll"],
-  librarian: ["manage_library"],
-  student: ["view_overview"],
-  parent: ["view_overview"],
-};
+import { CONFIGURABLE_ROLES, DEFAULT_ROLE_PERMISSIONS, PERMISSION_CATALOG } from "../policy/permissions.js";
 
 const csvCell = (value) => {
   const text = String(value ?? "");

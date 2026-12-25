@@ -26,6 +26,17 @@ function shouldAttachStudentHeader(path, headers) {
   return STUDENT_SCOPED_PREFIXES.some((prefix) => path.startsWith(prefix));
 }
 
+function isBackendConnectionFailure(error) {
+  const values = [
+    error?.code,
+    error?.cause?.code,
+    error?.cause?.cause?.code,
+    error?.message,
+    error?.cause?.message,
+  ].filter(Boolean).map(String).join(" ");
+  return /ECONNREFUSED|ECONNRESET|ENOTFOUND|fetch failed|network error/i.test(values);
+}
+
 const nodeFetchAdapter = async (config) => {
   const timeout = AbortSignal.timeout(config.timeout || 30_000);
   const requestSignal = config.signal ? AbortSignal.any([config.signal, timeout]) : timeout;
@@ -169,6 +180,15 @@ export async function apiRequest(path, { token, headers, signal, method = "GET",
 
     return parsedBody;
   } catch (error) {
+    if (isBackendConnectionFailure(error)) {
+      const unavailable = new Error(
+        "The School ERP server is unavailable. Start the backend and try again.",
+        { cause: error },
+      );
+      unavailable.status = 503;
+      unavailable.code = "BACKEND_UNAVAILABLE";
+      throw unavailable;
+    }
     if (error.code === "ECONNABORTED" || error.name === "TimeoutError" || error.name === "AbortError") {
       const isRead = !method || method.toUpperCase() === "GET";
       const message = isRead

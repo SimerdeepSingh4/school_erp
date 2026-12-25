@@ -12,6 +12,7 @@ import {
   listStudentReleasedResults,
   listTeacherResultTasks,
   releaseExamResult,
+  reviewExamResult,
   reopenResultSubject,
   saveTeacherMarksDraft,
   submitTeacherMarks,
@@ -56,6 +57,7 @@ export function createMongoAssessmentRouter({ requireAuth, identityAuth }) {
     requireAction("assessment.release"),
     releaseExamResult,
   );
+  router.post("/admin/results/:resultId/review", requireRole("examination_controller"), reviewExamResult);
   router.post("/admin/results/:resultId/unrelease", requireRole("principal", "examination_controller", "academic_coordinator"), unreleaseExamResult);
   router.post("/admin/subjects/:resultSubjectId/reopen", requireRole("principal", "examination_controller", "academic_coordinator"), reopenResultSubject);
 

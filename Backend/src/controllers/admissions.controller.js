@@ -19,6 +19,8 @@ import {
 import { nextId, withMongoTransaction } from "../config/db.js";
 import config from "../config/config.js";
 import { AppError } from "../middleware/requestContext.js";
+import { getSchoolAuthorizationPolicy } from "../policy/schoolAuthorizationPolicy.js";
+import { assertScope } from "../policy/authorize.js";
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const ALLOWED_GENDERS = new Set(["male", "female", "other", "prefer-not-to-say"]);
@@ -588,6 +590,10 @@ export async function updateApplicationStatus(req, res) {
 
 export async function enrolApplication(req, res) {
   const schoolId = req.actor.schoolId;
+  const authorizationPolicy = await getSchoolAuthorizationPolicy(schoolId);
+  if (!authorizationPolicy.admissions.admissionsStaffCanConfirmEnrollment && !req.actor.roles.includes("principal")) {
+    throw new AppError(403, "PRINCIPAL_APPROVAL_REQUIRED", "Principal approval is required before enrolment confirmation.");
+  }
   const applicationId = assertNonEmpty(String(req.params.applicationId ?? ""), "applicationId");
   const academicSessionId = assertNonEmpty(
     String(req.body?.academicSessionId ?? ""),
@@ -595,6 +601,9 @@ export async function enrolApplication(req, res) {
   );
   const classId = assertNonEmpty(String(req.body?.classId ?? ""), "classId");
   const sectionId = assertNonEmpty(String(req.body?.sectionId ?? ""), "sectionId");
+  assertScope(req.actor, "academic_session", academicSessionId);
+  assertScope(req.actor, "class", classId);
+  assertScope(req.actor, "section", sectionId);
   const startsOn = req.body?.startsOn
     ? assertDate(req.body.startsOn, "startsOn")
     : (req.body?.admissionDate ? assertDate(req.body.admissionDate, "admissionDate") : new Date().toISOString().slice(0, 10));

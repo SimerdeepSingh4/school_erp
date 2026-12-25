@@ -220,14 +220,14 @@ function Certificate({ row }) {
     </details>
   );
 }
-function StudentDetails({ student, token, options, changed, revision, roles = [], limits = [] }) {
+function StudentDetails({ student, token, options, changed, revision, permissions = [], limits = [] }) {
   const [issueKey, setIssueKey] = useState(() => crypto.randomUUID());
   const history = useRecords("/api/v1/students/" + student.studentId + "/placements", token, revision);
   const records = useRecords(base + "/students/" + student.studentId + "/records", token, revision);
   const recordsPath = base + "/students/" + student.studentId;
-  const isRegistrar = roles.includes("registrar");
-  const isPrincipal = roles.includes("principal");
-  const isReadOnly = !isPrincipal && !roles.includes("registrar");
+  const isRegistrar = permissions.includes("students.manage");
+  const isPrincipal = permissions.includes("principal.overview");
+  const isReadOnly = !isPrincipal && !isRegistrar;
   const canTransfer = isPrincipal && !limits.includes("students.transfer");
   const canWithdraw = isPrincipal && !limits.includes("students.withdraw");
   const canAccess = isPrincipal && !limits.includes("students.access");
@@ -417,7 +417,7 @@ function StudentDetails({ student, token, options, changed, revision, roles = []
     </div>
   );
 }
-export function StudentsPage({ token, onChanged, roles = [], limits = [], initialStudent }) {
+export function StudentsPage({ token, onChanged, permissions = [], limits = [], initialStudent }) {
   const [term, setTerm] = useState(initialStudent?.admissionNumber || "");
   const [linkedId, setLinkedId] = useState(initialStudent?.id);
   const [id, setId] = useState("");
@@ -429,7 +429,7 @@ export function StudentsPage({ token, onChanged, roles = [], limits = [], initia
     setLinkedId(undefined);
     setTerm(value);
   }
-  const canLoadManagementOptions = roles.some((role) => ["principal", "admissions", "registrar"].includes(role));
+  const canLoadManagementOptions = permissions.some((permission) => ["principal.overview", "admissions.manage", "students.manage"].includes(permission));
   const options = useRecords(
     canLoadManagementOptions ? "/api/v1/admissions/options" : "",
     token,
@@ -445,7 +445,7 @@ export function StudentsPage({ token, onChanged, roles = [], limits = [], initia
     return true;
   });
   const student = rows.find((s) => s.studentId === id) || rows[0];
-  const canImportPreview = roles.includes("principal") && !limits.includes("students.import_preview");
+  const canImportPreview = permissions.includes("principal.overview") && !limits.includes("students.import_preview");
   return (
     <main className="management space-y-5">
       <PageHeader title="Student directory" />
@@ -479,7 +479,7 @@ export function StudentsPage({ token, onChanged, roles = [], limits = [], initia
             student={student}
             options={options.data}
             revision={revision}
-            roles={roles}
+            permissions={permissions}
             limits={limits}
             changed={() => {
               setRevision((v) => v + 1);

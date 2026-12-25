@@ -20,7 +20,7 @@ export function useAuthSession() {
       sessionStorage.setItem("school-erp:signed-out", "1");
       setSession(null);
       setSessionMessage("Your session has expired. Please sign in again.");
-      signOutApi().catch(() => {});
+      signOutApi(session.token).catch(() => {});
     };
     window.addEventListener("school-erp:token-refreshed", updateToken);
     window.addEventListener("school-erp:session-expired", expireSession);
@@ -64,7 +64,7 @@ export function useAuthSession() {
   const handleSignOut = async () => {
     sessionStorage.setItem("school-erp:signed-out", "1");
     setSession(null);
-    await signOutApi().catch(() => {});
+    await signOutApi(session?.token).catch(() => {});
   };
 
   return {
