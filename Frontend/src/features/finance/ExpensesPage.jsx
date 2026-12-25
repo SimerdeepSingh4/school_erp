@@ -371,7 +371,7 @@ export function ExpensesPage({ token, session, canApprove }) {
         paymentDate: salDate,
         paymentMode: salMode,
         paymentReference: salRef.trim(),
-        initialPaidAmount: computedNetSalary,
+        initialPaidAmount: 0,
         remarks: salRemarks.trim(),
         status: "pending_approval",
       });

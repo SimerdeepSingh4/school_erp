@@ -135,20 +135,32 @@ async function ensureDefaultCategories(schoolId, actorUserId) {
 
 function normalizeExpense(doc) {
   const finalAmount = Number(doc.finalAmount || doc.amount || 0);
-  const paidAmount = Number(doc.paidAmount ?? 0);
-  const remainingAmount = doc.remainingAmount !== undefined && doc.remainingAmount !== null
+  const approvalStatus = doc.status === "recorded" ? "pending_approval" : doc.status;
+  let paidAmount = Number(doc.paidAmount ?? 0);
+  let remainingAmount = doc.remainingAmount !== undefined && doc.remainingAmount !== null
     ? Number(doc.remainingAmount)
     : Math.max(0, round2(finalAmount - paidAmount));
-  const approvalStatus = doc.status === "recorded" ? "pending_approval" : doc.status;
+  let paymentStatus =
+    doc.paymentStatus ||
+    (paidAmount <= 0 ? "unpaid" : remainingAmount <= 0 ? "paid" : "partially_paid");
+
+  if (approvalStatus === "rejected" || approvalStatus === "cancelled") {
+    paidAmount = 0;
+    remainingAmount = finalAmount;
+    paymentStatus = "unpaid";
+  } else if (approvalStatus === "approved") {
+    paidAmount = finalAmount;
+    remainingAmount = 0;
+    paymentStatus = "paid";
+  }
+
   return {
     ...doc,
     finalAmount,
     paidAmount,
     remainingAmount,
     approvalStatus,
-    paymentStatus:
-      doc.paymentStatus ||
-      (paidAmount <= 0 ? "unpaid" : remainingAmount <= 0 ? "paid" : "partially_paid"),
+    paymentStatus,
   };
 }
 
@@ -940,11 +952,25 @@ export async function approveExpense(req, res) {
   const remarks = String(req.body?.remarks ?? "").trim().slice(0, 500);
   const now = new Date();
 
+  const existing = await SchoolExpense.findOne({
+    schoolId,
+    id: expenseId,
+    status: { $in: ["pending_approval", "recorded"] },
+  }).lean();
+  if (!existing) {
+    throw new AppError(404, "NOT_FOUND", "Pending expense not found or already processed.");
+  }
+
+  const finalAmount = round2(existing.finalAmount || existing.amount || 0);
   const updated = await SchoolExpense.findOneAndUpdate(
     { schoolId, id: expenseId, status: { $in: ["pending_approval", "recorded"] } },
     {
       $set: {
         status: "approved",
+        paymentStatus: "paid",
+        paidAmount: finalAmount,
+        remainingAmount: 0,
+        paymentDate: existing.paymentDate || todayIsoIST(),
         approvedByUserId: req.actor.appUserId,
         approvedByName: req.actor.fullName || "Principal",
         approvalRemarks: remarks,
@@ -956,7 +982,7 @@ export async function approveExpense(req, res) {
           action: "approved",
           actorUserId: req.actor.appUserId,
           actorName: req.actor.fullName || "Principal",
-          note: remarks || "Expense approved",
+          note: remarks || "Expense approved and marked paid",
           at: now,
         },
       },
@@ -998,11 +1024,25 @@ export async function rejectExpense(req, res) {
   }
 
   const now = new Date();
+  const existing = await SchoolExpense.findOne({
+    schoolId,
+    id: expenseId,
+    status: { $in: ["pending_approval", "recorded"] },
+  }).lean();
+  if (!existing) {
+    throw new AppError(404, "NOT_FOUND", "Pending expense not found or already processed.");
+  }
+
+  const finalAmount = round2(existing.finalAmount || existing.amount || 0);
   const updated = await SchoolExpense.findOneAndUpdate(
     { schoolId, id: expenseId, status: { $in: ["pending_approval", "recorded"] } },
     {
       $set: {
         status: "rejected",
+        paymentStatus: "unpaid",
+        paidAmount: 0,
+        remainingAmount: finalAmount,
+        paymentDate: null,
         rejectedByUserId: req.actor.appUserId,
         rejectedByName: req.actor.fullName || "Principal",
         rejectedReason: reason,
