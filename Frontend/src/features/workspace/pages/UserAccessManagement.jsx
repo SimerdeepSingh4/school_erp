@@ -18,6 +18,9 @@ const ROLE_CATALOG = [
   {id:"principal",label:"Principal",description:"Review admissions, academic records and progression."},
   {id:"registrar",label:"Registrar",description:"Manage admissions, student placements, guardians and certificates."},
   {id:"librarian",label:"Librarian",description:"Manage the school catalogue, book issues and returns."},
+  {id:"transport_manager",label:"Transport Manager",description:"Manage vehicles, routes, stops, allocations, maintenance and transport operations."},
+  {id:"driver",label:"Driver",description:"View assigned vehicle, route, stops, safety checklists and report issues."},
+  {id:"conductor",label:"Conductor",description:"View assigned route students and record pickup/drop attendance."},
   {
     id: "admin",
     label: "Administrator",
