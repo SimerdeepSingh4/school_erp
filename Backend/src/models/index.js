@@ -63,6 +63,19 @@ export {
   InventoryDamageReport,
   StockAudit,
 } from "./Inventory.js";
+export {
+  TransportVehicle,
+  TransportStaffProfile,
+  TransportRoute,
+  StudentTransportAllocation,
+  TransportAttendance,
+  TransportTrackingEvent,
+  TransportFuelLog,
+  TransportMaintenance,
+  TransportRequest,
+  TransportIncident,
+  TransportSettings,
+} from "./Transport.js";
 export { FeeHead, FeeStructure, FeeStructureGroup, FeeObligation, FeePayment, FeeGatewayOrder, FeeConcession, FeePolicy, FeeGatewayEvent } from "./Fees.js";
 export { AuthCredential, AuthSession, AuthActionToken } from "./Authentication.js";
 export { AdminConfig } from "./AdminConfig.js";

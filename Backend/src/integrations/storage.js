@@ -14,14 +14,14 @@ async function bucket() {
 export async function uploadObject(key, bytes, { contentType = "application/octet-stream" } = {}) {
   const store = await bucket();
   const stream = store.openUploadStream(key, { metadata: { contentType } });
-  const done = finished(stream);
+  const done = finished(stream);  
   stream.end(bytes);
   await done;
   return { key };
 }
 
 async function findFile(store, key) {
-  return store.find({ filename: key }).sort({ uploadDate: -1 }).limit(1).next();
+  return store.find({ filename: key }).sort({  uploadDate: -1 }).limit(1).next();
 }
 
 export async function downloadObject(key) {

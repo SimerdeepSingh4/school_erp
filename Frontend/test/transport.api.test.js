@@ -1,0 +1,73 @@
+import assert from "node:assert/strict";
+import { afterEach, test } from "node:test";
+import {
+  createAllocation,
+  createFuelLog,
+  createRoute,
+  createVehicle,
+  fetchTransportDashboard,
+  fetchTransportReport,
+  markTransportAttendance,
+} from "../src/api/transport.api.js";
+
+const originalFetch = globalThis.fetch;
+afterEach(() => {
+  globalThis.fetch = originalFetch;
+});
+
+test("transport dashboard, vehicle, route, and allocation API helpers call expected endpoints", async () => {
+  const calls = [];
+  globalThis.fetch = async (url, init = {}) => {
+    calls.push({ url: String(url), method: init.method || "GET", body: init.body });
+    return new Response(JSON.stringify({ ok: true }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  };
+
+  await fetchTransportDashboard("tok-1");
+  await createVehicle("tok-1", { vehicleNumber: "BUS-01", seatingCapacity: 40 });
+  await createRoute("tok-1", { routeCode: "R-01", routeName: "North Loop" });
+  await createAllocation("tok-1", { studentId: "st-1", routeId: "rt-1", stopId: "sp-1" });
+
+  assert.equal(calls[0].url, "/api/v1/transport/dashboard");
+  assert.equal(calls[0].method, "GET");
+
+  assert.equal(calls[1].url, "/api/v1/transport/vehicles");
+  assert.equal(calls[1].method, "POST");
+  assert.equal(JSON.parse(calls[1].body).vehicleNumber, "BUS-01");
+
+  assert.equal(calls[2].url, "/api/v1/transport/routes");
+  assert.equal(calls[2].method, "POST");
+  assert.equal(JSON.parse(calls[2].body).routeCode, "R-01");
+
+  assert.equal(calls[3].url, "/api/v1/transport/allocations");
+  assert.equal(calls[3].method, "POST");
+  assert.equal(JSON.parse(calls[3].body).studentId, "st-1");
+});
+
+test("transport attendance, fuel log, and report API helpers encode paths and payloads", async () => {
+  const calls = [];
+  globalThis.fetch = async (url, init = {}) => {
+    calls.push({ url: String(url), method: init.method || "GET", body: init.body });
+    return new Response(JSON.stringify({ ok: true, rows: [] }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  };
+
+  await markTransportAttendance("tok-2", "pickup", { routeId: "rt-1", studentId: "st-1", status: "boarded" });
+  await createFuelLog("tok-2", { vehicleId: "vh-1", liters: 50, totalCost: 4800 });
+  await fetchTransportReport("tok-2", "fuel-consumption");
+
+  assert.equal(calls[0].url, "/api/v1/transport/attendance/pickup");
+  assert.equal(calls[0].method, "POST");
+  assert.equal(JSON.parse(calls[0].body).status, "boarded");
+
+  assert.equal(calls[1].url, "/api/v1/transport/fuel");
+  assert.equal(calls[1].method, "POST");
+  assert.equal(JSON.parse(calls[1].body).liters, 50);
+
+  assert.equal(calls[2].url, "/api/v1/transport/reports/fuel-consumption");
+  assert.equal(calls[2].method, "GET");
+});

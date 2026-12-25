@@ -34,6 +34,7 @@ import { ParentPortalPage } from "@/features/parent/ParentPortalPage.jsx";
 import { SalarySlipsPage } from "@/features/payroll/SalarySlipsPage.jsx";
 import { ExpensesPage } from "@/features/finance/ExpensesPage.jsx";
 import { InventoryPage } from "@/features/inventory/InventoryPage.jsx";
+import { TransportPage } from "@/features/transport/TransportPage.jsx";
 import { TeacherClassesPage } from "@/features/school-setup/TeacherClassesPage.jsx";
 import { TeacherDashboard } from "./TeacherDashboard.jsx";
 import { AdminOverview } from "./AdminOverview.jsx";
@@ -105,6 +106,7 @@ const pages = {
   "finance/expenses": { label: "Expenses & ledger", breadcrumb: "Expenses", group: "finance", roles: ["accounts", "principal", "admin"] },
   rooms: { label: "Labs & rooms", group: "campus", roles: ["admin"] },
   inventory: { label: "Inventory & Assets", group: "inventory", roles: ["admin", "principal", "accounts", "teacher", "class_teacher", "subject_teacher", "librarian"] },
+  transport: { label: "Transport", group: "transport", roles: ["admin", "principal", "transport_manager", "accounts", "driver", "conductor", "teacher", "parent", "student"] },
   settings: { label: "School profile", breadcrumb: "School profile", group: "admin", roles: ["admin"] },
   users: { label: "Users & access", breadcrumb: "Users & access", group: "admin", roles: ["admin"] },
   audit: { label: "Audit history", breadcrumb: "Audit history", group: "admin", roles: ["admin"] },
@@ -127,6 +129,7 @@ const sections = [
   { id: "finance", label: "Finance", icon: Landmark },
   { id: "campus", label: "Campus", icon: GraduationCap },
   { id: "inventory", label: "Inventory & Assets", icon: Package },
+  { id: "transport", label: "Transport", icon: Bus },
   { id: "admin", label: "Admin", icon: Settings },
 ];
 

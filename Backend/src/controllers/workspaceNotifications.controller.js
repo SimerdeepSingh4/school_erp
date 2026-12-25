@@ -1,4 +1,3 @@
-import { connectMongo } from "../config/db.js";
 import { AppError } from "../middleware/requestContext.js";
 import {
   ExamResult,
@@ -30,7 +29,6 @@ export async function listWorkspaceNotifications(req, res) {
   const staff = roleSet.has("teacher")
     ? await StaffIdentity.findOne({ schoolId, appUserId, isActive: true }).select("id").lean()
     : null;
-  const db = await connectMongo();
   const today = schoolToday();
   const queries = [
     SchoolAnnouncement.find({
@@ -41,15 +39,8 @@ export async function listWorkspaceNotifications(req, res) {
     }).sort({ publishedAt: -1 }).limit(10).lean(),
     ExamResult.find({ schoolId, status: "released" })
       .sort({ releasedAt: -1 }).limit(10).select("id title examCode releasedAt").lean(),
-    db.collection("academic_publications").find({
-      schoolId,
-      status: "published",
-      type: { $in: ["assignment", "homework"] },
-      dueDate: { $gte: today },
-      ...(roleSet.has("teacher") && !roleSet.has("admin") && !roleSet.has("principal")
-        ? { ownerId: appUserId }
-        : {}),
-    }).project({ id: 1, title: 1, dueDate: 1, updatedAt: 1 }).sort({ dueDate: 1 }).limit(10).toArray(),
+    // Homework due reminders belong strictly to the student portal, not staff/principal/admin notifications.
+    Promise.resolve([]),
     TimetableSubstitution.find({
       schoolId,
       substitutionDate: { $gte: today },

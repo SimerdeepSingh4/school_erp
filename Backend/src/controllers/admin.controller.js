@@ -27,6 +27,9 @@ export const VALID_ROLES = [
   "principal",
   "registrar",
   "librarian",
+  "transport_manager",
+  "driver",
+  "conductor",
 ];
 
 export const GRANTABLE_ROLES = [...VALID_ROLES, "parent", "student"];
