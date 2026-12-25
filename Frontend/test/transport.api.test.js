@@ -7,9 +7,13 @@ import {
   createRoute,
   createVehicle,
   deleteVehicle,
+  fetchConductorDashboard,
+  fetchDriverDashboard,
   fetchTransportDashboard,
   fetchTransportReport,
   markTransportAttendance,
+  submitConductorPickup,
+  submitDriverChecklist,
   updateRoute,
 } from "../src/api/transport.api.js";
 
@@ -86,4 +90,27 @@ test("transport attendance, fuel log, and report API helpers encode paths and pa
 
   assert.equal(calls[5].url, "/api/v1/transport/vehicles/vh-1");
   assert.equal(calls[5].method, "DELETE");
+});
+
+test("driver and conductor portal API helpers call scoped portal endpoints", async () => {
+  const calls = [];
+  globalThis.fetch = async (url, init = {}) => {
+    calls.push({ url: String(url), method: init.method || "GET", body: init.body });
+    return new Response(JSON.stringify({ ok: true }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  };
+
+  await fetchDriverDashboard("d-tok");
+  await submitDriverChecklist("d-tok", { checklist: { brakes: true } });
+  await fetchConductorDashboard("c-tok");
+  await submitConductorPickup("c-tok", { studentId: "st-1", status: "boarded" });
+
+  assert.equal(calls[0].url, "/api/v1/transport/driver/dashboard");
+  assert.equal(calls[1].url, "/api/v1/transport/driver/checklist");
+  assert.equal(calls[1].method, "POST");
+  assert.equal(calls[2].url, "/api/v1/transport/conductor/dashboard");
+  assert.equal(calls[3].url, "/api/v1/transport/conductor/pickup");
+  assert.equal(calls[3].method, "POST");
 });

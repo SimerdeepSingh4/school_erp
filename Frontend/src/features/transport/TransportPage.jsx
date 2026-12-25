@@ -41,6 +41,7 @@ import {
   recordTrackingEvent,
   resolveTransportIncident,
   reviewTransportRequest,
+  toggleTransportStaffPortalAccess,
   updateAllocation,
   updateAllocationStatus,
   updateFuelLog,
@@ -581,6 +582,19 @@ export function TransportPage({ token, roles = [] }) {
                   <td className="text-xs">{p.assignedVehicleNumber || "—"} · {p.assignedRouteName || "—"}</td>
                   <td><StatusPill tone={statusTone(p.availability)}>{p.availability}</StatusPill></td>
                   <td>
+                    <div className="mb-1 flex flex-wrap items-center gap-1">
+                      <StatusPill tone={p.accountActive ? "success" : "error"}>{p.accountActive ? "Portal Active" : "Portal Suspended"}</StatusPill>
+                      {canApprove && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => runAction(`pa-${p.id}`, () => toggleTransportStaffPortalAccess(token, p.id, !p.accountActive), p.accountActive ? "Portal suspended." : "Portal activated.")}
+                        >
+                          {p.accountActive ? "Suspend" : "Activate"}
+                        </Button>
+                      )}
+                    </div>
                     {canEditMaster && (
                       <div className="flex flex-wrap items-center gap-1.5">
                         <select value={assignVehicleByProfile[p.id] || ""} onChange={(e) => setAssignVehicleByProfile((prev) => ({ ...prev, [p.id]: e.target.value }))} className="h-8 rounded-md border bg-background px-1.5 text-xs">
@@ -1126,12 +1140,18 @@ export function TransportPage({ token, roles = [] }) {
       {/* ATTENDANCE */}
       {tab === "attendance" && (
         <div className="space-y-4">
-          <div className="flex flex-wrap gap-3 rounded-xl border bg-card p-4">
+          <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-card p-4">
             <input type="date" value={attDate} onChange={(e) => setAttDate(e.target.value)} className="h-9 rounded-md border bg-background px-2 text-sm" />
             <select value={attRouteId} onChange={(e) => setAttRouteId(e.target.value)} className="h-9 rounded-md border bg-background px-2 text-sm">
               <option value="">All Routes</option>
               {routes.map((r) => <option key={r.id} value={r.id}>{r.routeCode} · {r.name}</option>)}
             </select>
+            <Button type="button" size="sm" variant="outline" onClick={() => attQuery.refetch()}>Refresh</Button>
+            <div className="ml-auto flex flex-wrap gap-2 text-xs font-semibold">
+              <StatusPill tone="success">Boarded: {(attQuery.data?.attendance ?? []).filter((r) => r.pickupStatus === "boarded").length}</StatusPill>
+              <StatusPill tone="success">Dropped: {(attQuery.data?.attendance ?? []).filter((r) => ["dropped", "parent_handover", "authorized_pickup"].includes(r.dropStatus)).length}</StatusPill>
+              <StatusPill tone="error">Absent / Missed: {(attQuery.data?.attendance ?? []).filter((r) => ["absent", "missed_pickup"].includes(r.pickupStatus)).length}</StatusPill>
+            </div>
           </div>
           {(canEditMaster || isDriverOrConductor) && (
             <Panel title="Quick Mark Pickup / Drop">

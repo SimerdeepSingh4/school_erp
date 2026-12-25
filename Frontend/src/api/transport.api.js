@@ -44,6 +44,53 @@ export function assignTransportStaff(token, profileId, vehicleId) {
   return apiRequest(`${root}/staff/${encodeURIComponent(profileId)}/assign`, { method: "POST", token, body: JSON.stringify({ vehicleId }) });
 }
 
+export function toggleTransportStaffPortalAccess(token, profileId, active) {
+  return apiRequest(`${root}/staff/${encodeURIComponent(profileId)}/portal-access`, { method: "POST", token, body: JSON.stringify({ active }) });
+}
+
+// Driver Portal APIs
+export function fetchDriverDashboard(token, signal) {
+  return apiRequest(`${root}/driver/dashboard`, { token, signal });
+}
+export function fetchDriverHistory(token, signal) {
+  return apiRequest(`${root}/driver/history`, { token, signal });
+}
+export function submitDriverChecklist(token, payload) {
+  return apiRequest(`${root}/driver/checklist`, { method: "POST", token, body: JSON.stringify(payload) });
+}
+export function submitDriverFuelEntry(token, payload) {
+  return apiRequest(`${root}/driver/fuel-entry`, { method: "POST", token, body: JSON.stringify(payload) });
+}
+export function submitDriverMaintenanceRequest(token, payload) {
+  return apiRequest(`${root}/driver/maintenance-request`, { method: "POST", token, body: JSON.stringify(payload) });
+}
+export function submitDriverIncident(token, payload) {
+  return apiRequest(`${root}/driver/incident`, { method: "POST", token, body: JSON.stringify(payload) });
+}
+export function submitDriverEmergency(token, payload) {
+  return apiRequest(`${root}/driver/emergency`, { method: "POST", token, body: JSON.stringify(payload) });
+}
+
+// Conductor Portal APIs
+export function fetchConductorDashboard(token, signal) {
+  return apiRequest(`${root}/conductor/dashboard`, { token, signal });
+}
+export function fetchConductorHistory(token, signal) {
+  return apiRequest(`${root}/conductor/history`, { token, signal });
+}
+export function submitConductorPickup(token, payload) {
+  return apiRequest(`${root}/conductor/pickup`, { method: "POST", token, body: JSON.stringify(payload) });
+}
+export function submitConductorDrop(token, payload) {
+  return apiRequest(`${root}/conductor/drop`, { method: "POST", token, body: JSON.stringify(payload) });
+}
+export function submitConductorException(token, payload) {
+  return apiRequest(`${root}/conductor/exception`, { method: "POST", token, body: JSON.stringify(payload) });
+}
+export function submitConductorEmergency(token, payload) {
+  return apiRequest(`${root}/conductor/emergency`, { method: "POST", token, body: JSON.stringify(payload) });
+}
+
 export function fetchRoutes(token, signal) {
   return apiRequest(`${root}/routes`, { token, signal });
 }

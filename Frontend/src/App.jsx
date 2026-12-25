@@ -9,6 +9,8 @@ import { PasswordRecoveryPage } from "@/features/auth/pages/PasswordRecoveryPage
 const WorkspacePage = lazy(async () => ({ default: (await import("@/features/workspace/pages/WorkspacePage.jsx")).WorkspacePage }));
 const StudentDashboard = lazy(() => import("@/features/students/StudentDashboard.jsx"));
 const ParentPortalPage = lazy(() => import("@/features/parent/ParentPortalPage.jsx"));
+const DriverPortal = lazy(() => import("@/features/transport/DriverPortal.jsx"));
+const ConductorPortal = lazy(() => import("@/features/transport/ConductorPortal.jsx"));
 const PublicAdmissionPage = lazy(async () => ({ default: (await import("@/features/admissions/PublicAdmissionPage.jsx")).PublicAdmissionPage }));
 
 const App = () => {
@@ -30,6 +32,10 @@ const App = () => {
         <StudentDashboard key={user.id} user={user} token={token} initialSchool={school} onSignOut={handleSignOut} />
       ) : user.roles?.length === 1 && user.roles[0] === "parent" ? (
         <ParentPortalPage key={user.id} user={user} token={token} initialSchool={school} onSignOut={handleSignOut} />
+      ) : user.roles?.includes("driver") && !user.roles.some((r) => ["admin", "principal", "transport_manager", "teacher"].includes(r)) ? (
+        <DriverPortal key={user.id} user={user} token={token} initialSchool={school} onSignOut={handleSignOut} />
+      ) : user.roles?.includes("conductor") && !user.roles.some((r) => ["admin", "principal", "transport_manager", "teacher"].includes(r)) ? (
+        <ConductorPortal key={user.id} user={user} token={token} initialSchool={school} onSignOut={handleSignOut} />
       ) : (
         <WorkspacePage key={user.id} user={user} token={token} initialSchool={school} onSignOut={handleSignOut} />
       )}

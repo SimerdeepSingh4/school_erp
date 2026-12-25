@@ -28,7 +28,7 @@ const admissionApplicationSchema = new mongoose.Schema(
     applicationReference: { type: String, required: true },
     status: {
       type: String,
-      required: true,
+      requirxed: true,
       enum: [
         "submitted",
         "under_review",

@@ -4,10 +4,12 @@ import { AppError } from "../middleware/requestContext.js";
 import {
   AppUser,
   AuditEvent,
+  AuthSession,
   ExpenseCategory,
   FeeHead,
   FeePayment,
   GuardianLink,
+  RoleGrant,
   SchoolClass,
   SchoolExpense,
   Section,
@@ -398,7 +400,29 @@ export async function listTransportStaff(req, res) {
   const filter = { schoolId };
   if (roleType) filter.roleType = roleType;
   const profiles = await TransportStaffProfile.find(filter).sort({ fullName: 1 }).lean();
-  return res.set("Cache-Control", "no-store").json({ profiles });
+  const userIds = [...new Set(profiles.map((p) => p.appUserId).filter(Boolean))];
+  const [users, grants] = userIds.length
+    ? await Promise.all([
+        AppUser.find({ schoolId, id: { $in: userIds } }).select("id email fullName isActive").lean(),
+        RoleGrant.find({ schoolId, appUserId: { $in: userIds }, revokedAt: null }).select("appUserId role").lean(),
+      ])
+    : [[], []];
+  const userById = new Map(users.map((u) => [u.id, u]));
+  const rolesByUser = new Map();
+  for (const g of grants) {
+    if (!rolesByUser.has(g.appUserId)) rolesByUser.set(g.appUserId, new Set());
+    rolesByUser.get(g.appUserId).add(g.role);
+  }
+  const enriched = profiles.map((p) => {
+    const u = userById.get(p.appUserId);
+    return {
+      ...p,
+      email: p.email || u?.email || "",
+      accountActive: u ? Boolean(u.isActive) : false,
+      portalRoleGranted: Boolean(rolesByUser.get(p.appUserId)?.has(p.roleType)),
+    };
+  });
+  return res.set("Cache-Control", "no-store").json({ profiles: enriched });
 }
 
 export async function linkTransportStaff(req, res) {
@@ -438,8 +462,40 @@ export async function linkTransportStaff(req, res) {
     createdAt: now,
     updatedAt: now,
   }]);
-  await logAudit(req.actor, `transport.${roleType}_linked`, "transport_staff_profile", id, { staffIdentityId });
-  return res.status(201).json({ profile: created.toObject() });
+
+  if (staff.appUserId) {
+    const existingGrant = await RoleGrant.findOne({ schoolId, appUserId: staff.appUserId, role: roleType, revokedAt: null }).lean();
+    if (!existingGrant) {
+      const grantId = await nextId("role_grants");
+      await RoleGrant.create([{ id: grantId, schoolId, appUserId: staff.appUserId, role: roleType, grantedBy: req.actor.appUserId, grantedAt: now }]);
+    }
+  }
+
+  await logAudit(req.actor, `transport.${roleType}_linked`, "transport_staff_profile", id, { staffIdentityId, appUserId: staff.appUserId });
+  return res.status(201).json({ profile: { ...created.toObject(), accountActive: Boolean(user?.isActive), portalRoleGranted: true } });
+}
+
+export async function toggleTransportStaffPortalAccess(req, res) {
+  const schoolId = req.actor.schoolId;
+  const profileId = String(req.params.id ?? "").trim();
+  const active = Boolean(req.body?.active);
+  const profile = await TransportStaffProfile.findOne({ schoolId, id: profileId }).lean();
+  if (!profile) throw new AppError(404, "NOT_FOUND", "Transport staff profile not found.");
+  if (!profile.appUserId) throw new AppError(400, "NO_USER_ACCOUNT", "Staff profile is not linked to an ERP user account.");
+
+  const now = new Date();
+  await AppUser.updateOne({ schoolId, id: profile.appUserId }, { $set: { isActive: active, updatedAt: now } });
+  if (active) {
+    const existingGrant = await RoleGrant.findOne({ schoolId, appUserId: profile.appUserId, role: profile.roleType, revokedAt: null }).lean();
+    if (!existingGrant) {
+      const grantId = await nextId("role_grants");
+      await RoleGrant.create([{ id: grantId, schoolId, appUserId: profile.appUserId, role: profile.roleType, grantedBy: req.actor.appUserId, grantedAt: now }]);
+    }
+  } else {
+    await AuthSession.updateMany({ schoolId, appUserId: profile.appUserId, revokedAt: null }, { $set: { revokedAt: now } });
+  }
+  await logAudit(req.actor, active ? "transport.portal_activated" : "transport.portal_suspended", "transport_staff_profile", profileId, { appUserId: profile.appUserId, roleType: profile.roleType });
+  return res.json({ ok: true, accountActive: active });
 }
 
 export async function assignTransportStaffToVehicle(req, res) {
@@ -1700,4 +1756,379 @@ export async function exportTransportReportPdf(req, res) {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Cache-Control", "private, no-store");
   return res.status(200).send(pdf);
+}
+
+// ---------------------------------------------------------------------------
+// DEDICATED DRIVER & CONDUCTOR PORTALS (Strictly scoped to authenticated user)
+// ---------------------------------------------------------------------------
+
+async function resolveTransportStaffContext(actor, roleType) {
+  const schoolId = actor.schoolId;
+  const staff = await StaffIdentity.findOne({ schoolId, appUserId: actor.appUserId, isActive: true }).lean();
+  const profile = await TransportStaffProfile.findOne({
+    schoolId,
+    roleType,
+    isActive: true,
+    $or: [
+      { appUserId: actor.appUserId },
+      ...(staff ? [{ staffIdentityId: staff.id }] : []),
+    ],
+  }).lean();
+
+  if (!profile) {
+    return { staff, profile: null, vehicle: null, route: null };
+  }
+
+  const routeFilter = roleType === "driver"
+    ? { schoolId, driverId: profile.id, status: "active" }
+    : { schoolId, conductorId: profile.id, status: "active" };
+
+  let route = await TransportRoute.findOne(routeFilter).lean();
+  let vehicle = profile.assignedVehicleId
+    ? await TransportVehicle.findOne({ schoolId, id: profile.assignedVehicleId }).lean()
+    : null;
+
+  if (!vehicle && route?.vehicleId) {
+    vehicle = await TransportVehicle.findOne({ schoolId, id: route.vehicleId }).lean();
+  }
+  if (!route && vehicle) {
+    route = await TransportRoute.findOne({ schoolId, vehicleId: vehicle.id, status: "active" }).lean();
+  }
+
+  return { staff, profile, vehicle, route };
+}
+
+export async function getDriverDashboard(req, res) {
+  const schoolId = req.actor.schoolId;
+  const today = todayIsoIST();
+  const ctx = await resolveTransportStaffContext(req.actor, "driver");
+  if (!ctx.profile) {
+    return res.set("Cache-Control", "no-store").json({ linked: false, profile: null, vehicle: null, route: null, summary: {}, students: [], notifications: [] });
+  }
+
+  const routeId = ctx.route?.id || null;
+  const vehicleId = ctx.vehicle?.id || null;
+
+  const [allocations, attendanceToday, checklistsToday, openMaintenance, recentEvents, incidents] = await Promise.all([
+    routeId ? StudentTransportAllocation.find({ schoolId, routeId, status: { $in: ["active", "approved"] } }).sort({ stopName: 1, studentName: 1 }).lean() : Promise.resolve([]),
+    routeId ? TransportAttendance.find({ schoolId, routeId, attendanceDate: today }).lean() : Promise.resolve([]),
+    vehicleId ? TransportIncident.find({ schoolId, vehicleId, incidentDate: today, incidentType: "safety_checklist" }).lean() : Promise.resolve([]),
+    vehicleId ? TransportMaintenance.find({ schoolId, vehicleId, status: { $nin: ["completed", "cancelled", "rejected"] } }).lean() : Promise.resolve([]),
+    routeId ? TransportTrackingEvent.find({ schoolId, routeId, serviceDate: today }).sort({ createdAt: -1 }).limit(10).lean() : Promise.resolve([]),
+    TransportIncident.find({ schoolId, $or: [{ reportedByUserId: req.actor.appUserId }, ...(vehicleId ? [{ vehicleId }] : [])] }).sort({ createdAt: -1 }).limit(10).lean(),
+  ]);
+
+  const attByStudent = new Map(attendanceToday.map((a) => [a.studentId, a]));
+  const students = allocations.map((a) => {
+    const att = attByStudent.get(a.studentId);
+    return {
+      id: a.studentId,
+      allocationId: a.id,
+      studentName: a.studentName,
+      admissionNumber: a.admissionNumber,
+      className: a.className || "",
+      sectionName: a.sectionName || "",
+      stopId: a.stopId,
+      stopName: a.stopName,
+      dropStopName: a.dropStopName || a.stopName,
+      pickupStatus: att?.pickupStatus || "pending",
+      pickupTime: att?.pickupTime || "",
+      dropStatus: att?.dropStatus || "pending",
+      dropTime: att?.dropTime || "",
+    };
+  });
+
+  return res.set("Cache-Control", "no-store").json({
+    linked: true,
+    today,
+    profile: ctx.profile,
+    staff: ctx.staff,
+    vehicle: ctx.vehicle,
+    route: ctx.route,
+    summary: {
+      totalStops: ctx.route?.stops?.length ?? 0,
+      totalStudents: students.length,
+      boardedCount: students.filter((s) => s.pickupStatus === "boarded").length,
+      droppedCount: students.filter((s) => ["dropped", "parent_handover", "authorized_pickup"].includes(s.dropStatus)).length,
+      checklistCompletedToday: checklistsToday.length > 0,
+      pendingMaintenanceCount: openMaintenance.length,
+      activeRouteState: recentEvents[0]?.eventState || "not_started",
+    },
+    students,
+    recentEvents,
+    incidents,
+  });
+}
+
+export async function getDriverStudents(req, res) {
+  const data = await getDriverDashboard(req, { set: () => ({ json: (d) => d }) });
+  return res.set("Cache-Control", "no-store").json({ students: data.students ?? [], route: data.route ?? null });
+}
+
+export async function submitDriverChecklist(req, res) {
+  const schoolId = req.actor.schoolId;
+  const ctx = await resolveTransportStaffContext(req.actor, "driver");
+  if (!ctx.profile || !ctx.vehicle) {
+    throw new AppError(400, "NO_ASSIGNED_VEHICLE", "You do not have an active assigned vehicle.");
+  }
+
+  const checklist = req.body?.checklist && typeof req.body.checklist === "object" ? req.body.checklist : {};
+  const failedItems = Object.entries(checklist).filter(([, ok]) => ok === false).map(([k]) => k);
+  const safetyCriticalFailed = Boolean(req.body?.safetyCriticalFailed) || failedItems.some((k) => ["brakes", "tyres", "headlights", "emergencyExit", "documentsValid"].includes(k));
+  const today = todayIsoIST();
+  const now = new Date();
+  const id = await nextId("transport_incidents");
+
+  const [created] = await TransportIncident.create([{
+    id,
+    schoolId,
+    incidentDate: today,
+    incidentType: "safety_checklist",
+    vehicleId: ctx.vehicle.id,
+    vehicleNumber: ctx.vehicle.vehicleNumber,
+    routeId: ctx.route?.id || null,
+    routeName: ctx.route?.name || "",
+    description: String(req.body?.remarks ?? (failedItems.length ? `Failed items: ${failedItems.join(", ")}` : "Pre-trip safety checklist passed")).trim(),
+    checklist,
+    status: failedItems.length ? "open" : "resolved",
+    reportedByUserId: req.actor.appUserId,
+    reportedByName: ctx.profile.fullName || req.actor.fullName || "Driver",
+    createdAt: now,
+    updatedAt: now,
+  }]);
+
+  if (safetyCriticalFailed) {
+    const maintId = await nextId("transport_maintenance");
+    await TransportMaintenance.create([{
+      id: maintId,
+      schoolId,
+      vehicleId: ctx.vehicle.id,
+      vehicleNumber: ctx.vehicle.vehicleNumber,
+      issueCategory: "brake",
+      description: `Pre-trip safety checklist failure: ${failedItems.join(", ") || "Safety critical item"}`,
+      reportedDate: today,
+      safetyCritical: true,
+      status: "reported",
+      recordedByUserId: req.actor.appUserId,
+      recordedByName: ctx.profile.fullName || "Driver",
+      createdAt: now,
+      updatedAt: now,
+    }]);
+    await TransportVehicle.updateOne({ schoolId, id: ctx.vehicle.id }, { $set: { status: "under_maintenance", updatedAt: now } });
+  }
+
+  await logAudit(req.actor, "transport.driver_checklist_submitted", "transport_incident", id, { vehicleId: ctx.vehicle.id, failedItems, safetyCriticalFailed });
+  return res.status(201).json({ checklist: created.toObject(), safetyCriticalFailed });
+}
+
+export async function submitDriverFuelEntry(req, res) {
+  const ctx = await resolveTransportStaffContext(req.actor, "driver");
+  if (!ctx.profile || !ctx.vehicle) {
+    throw new AppError(400, "NO_ASSIGNED_VEHICLE", "You do not have an active assigned vehicle.");
+  }
+  req.body = { ...req.body, vehicleId: ctx.vehicle.id, recordAsExpense: Boolean(req.body?.recordAsExpense) };
+  return createFuelLog(req, res);
+}
+
+export async function submitDriverMaintenanceRequest(req, res) {
+  const ctx = await resolveTransportStaffContext(req.actor, "driver");
+  if (!ctx.profile || !ctx.vehicle) {
+    throw new AppError(400, "NO_ASSIGNED_VEHICLE", "You do not have an active assigned vehicle.");
+  }
+  req.body = { ...req.body, vehicleId: ctx.vehicle.id };
+  return createMaintenance(req, res);
+}
+
+export async function submitDriverIncident(req, res) {
+  const ctx = await resolveTransportStaffContext(req.actor, "driver");
+  if (!ctx.profile) throw new AppError(400, "NO_DRIVER_PROFILE", "Driver profile not linked.");
+  req.body = { ...req.body, vehicleId: ctx.vehicle?.id || null, routeId: ctx.route?.id || null };
+  return createIncident(req, res);
+}
+
+export async function submitDriverEmergency(req, res) {
+  const ctx = await resolveTransportStaffContext(req.actor, "driver");
+  if (!ctx.profile) throw new AppError(400, "NO_DRIVER_PROFILE", "Driver profile not linked.");
+  req.body = {
+    ...req.body,
+    incidentType: "emergency",
+    vehicleId: ctx.vehicle?.id || null,
+    routeId: ctx.route?.id || null,
+    description: String(req.body?.description ?? "DRIVER EMERGENCY ALERT triggered from Driver Portal").trim(),
+  };
+  return createIncident(req, res);
+}
+
+export async function getDriverHistory(req, res) {
+  const schoolId = req.actor.schoolId;
+  const ctx = await resolveTransportStaffContext(req.actor, "driver");
+  if (!ctx.profile) {
+    return res.set("Cache-Control", "no-store").json({ checklists: [], fuelLogs: [], maintenance: [], incidents: [], assignmentHistory: [] });
+  }
+  const [incidents, fuelLogs, maintenance] = await Promise.all([
+    TransportIncident.find({ schoolId, reportedByUserId: req.actor.appUserId }).sort({ createdAt: -1 }).limit(50).lean(),
+    TransportFuelLog.find({ schoolId, recordedByUserId: req.actor.appUserId }).sort({ fuelDate: -1 }).limit(50).lean(),
+    TransportMaintenance.find({ schoolId, recordedByUserId: req.actor.appUserId }).sort({ reportedDate: -1 }).limit(50).lean(),
+  ]);
+  return res.set("Cache-Control", "no-store").json({
+    checklists: incidents.filter((i) => i.incidentType === "safety_checklist"),
+    incidents: incidents.filter((i) => i.incidentType !== "safety_checklist"),
+    fuelLogs,
+    maintenance,
+    assignmentHistory: ctx.profile.history ?? [],
+  });
+}
+
+// ---------------------------------------------------------------------------
+// CONDUCTOR PORTAL
+// ---------------------------------------------------------------------------
+
+export async function getConductorDashboard(req, res) {
+  const schoolId = req.actor.schoolId;
+  const today = todayIsoIST();
+  const ctx = await resolveTransportStaffContext(req.actor, "conductor");
+  if (!ctx.profile) {
+    return res.set("Cache-Control", "no-store").json({ linked: false, profile: null, vehicle: null, route: null, summary: {}, students: [], stops: [] });
+  }
+
+  const routeId = ctx.route?.id || null;
+  const [allocations, attendanceToday, exceptionsToday] = await Promise.all([
+    routeId ? StudentTransportAllocation.find({ schoolId, routeId, status: { $in: ["active", "approved"] } }).sort({ stopName: 1, studentName: 1 }).lean() : Promise.resolve([]),
+    routeId ? TransportAttendance.find({ schoolId, routeId, attendanceDate: today }).lean() : Promise.resolve([]),
+    routeId ? TransportIncident.find({ schoolId, routeId, incidentDate: today, incidentType: { $ne: "safety_checklist" } }).lean() : Promise.resolve([]),
+  ]);
+
+  const attByStudent = new Map(attendanceToday.map((a) => [a.studentId, a]));
+  const students = allocations.map((a) => {
+    const att = attByStudent.get(a.studentId);
+    return {
+      id: a.studentId,
+      allocationId: a.id,
+      studentName: a.studentName,
+      admissionNumber: a.admissionNumber,
+      className: a.className || "",
+      sectionName: a.sectionName || "",
+      guardianName: a.guardianName || "",
+      guardianPhone: a.guardianPhone || "",
+      stopId: a.stopId,
+      stopName: a.stopName,
+      dropStopName: a.dropStopName || a.stopName,
+      pickupStatus: att?.pickupStatus || "pending",
+      pickupTime: att?.pickupTime || "",
+      dropStatus: att?.dropStatus || "pending",
+      dropTime: att?.dropTime || "",
+    };
+  });
+
+  const stops = (ctx.route?.stops ?? []).map((stop) => ({
+    ...stop,
+    students: students.filter((s) => s.stopId === stop.id),
+  }));
+
+  return res.set("Cache-Control", "no-store").json({
+    linked: true,
+    today,
+    profile: ctx.profile,
+    staff: ctx.staff,
+    vehicle: ctx.vehicle,
+    route: ctx.route,
+    summary: {
+      totalStops: stops.length,
+      totalStudents: students.length,
+      boardedCount: students.filter((s) => s.pickupStatus === "boarded").length,
+      pendingPickupCount: students.filter((s) => s.pickupStatus === "pending").length,
+      droppedCount: students.filter((s) => ["dropped", "parent_handover", "authorized_pickup"].includes(s.dropStatus)).length,
+      pendingDropCount: students.filter((s) => s.dropStatus === "pending").length,
+      unresolvedExceptions: exceptionsToday.filter((e) => e.status !== "resolved").length,
+    },
+    stops,
+    students,
+    exceptions: exceptionsToday,
+  });
+}
+
+export async function getConductorStudents(req, res) {
+  const data = await getConductorDashboard(req, { set: () => ({ json: (d) => d }) });
+  const stopId = req.params?.stopId ? String(req.params.stopId).trim() : null;
+  const students = stopId ? (data.students ?? []).filter((s) => s.stopId === stopId) : (data.students ?? []);
+  return res.set("Cache-Control", "no-store").json({ students, stops: data.stops ?? [], route: data.route ?? null });
+}
+
+async function markConductorEvent(req, res, eventType) {
+  const schoolId = req.actor.schoolId;
+  const ctx = await resolveTransportStaffContext(req.actor, "conductor");
+  if (!ctx.profile || !ctx.route) {
+    throw new AppError(400, "NO_ASSIGNED_ROUTE", "You do not have an active assigned route.");
+  }
+  const studentId = String(req.body?.studentId ?? "").trim();
+  const status = String(req.body?.status ?? (eventType === "pickup" ? "boarded" : "dropped")).trim();
+  if (!studentId) throw new AppError(400, "VALIDATION_ERROR", "studentId is required.");
+
+  const alloc = await StudentTransportAllocation.findOne({
+    schoolId,
+    routeId: ctx.route.id,
+    studentId,
+    status: { $in: ["active", "approved"] },
+  }).lean();
+  if (!alloc) {
+    throw new AppError(403, "FORBIDDEN", "Student is not allocated to your assigned route.");
+  }
+
+  req.body = { ...req.body, routeId: ctx.route.id, date: req.body?.date || todayIsoIST(), status };
+  req.params = { ...req.params, eventType };
+  return markTransportAttendance(req, res);
+}
+
+export async function submitConductorPickup(req, res) {
+  return markConductorEvent(req, res, "pickup");
+}
+
+export async function submitConductorDrop(req, res) {
+  return markConductorEvent(req, res, "drop");
+}
+
+export async function submitConductorException(req, res) {
+  const ctx = await resolveTransportStaffContext(req.actor, "conductor");
+  if (!ctx.profile) throw new AppError(400, "NO_CONDUCTOR_PROFILE", "Conductor profile not linked.");
+  req.body = {
+    ...req.body,
+    incidentType: req.body?.incidentType || "missing_at_stop",
+    vehicleId: ctx.vehicle?.id || null,
+    routeId: ctx.route?.id || null,
+  };
+  return createIncident(req, res);
+}
+
+export async function submitConductorIncident(req, res) {
+  return submitConductorException(req, res);
+}
+
+export async function submitConductorEmergency(req, res) {
+  const ctx = await resolveTransportStaffContext(req.actor, "conductor");
+  if (!ctx.profile) throw new AppError(400, "NO_CONDUCTOR_PROFILE", "Conductor profile not linked.");
+  req.body = {
+    ...req.body,
+    incidentType: "emergency",
+    vehicleId: ctx.vehicle?.id || null,
+    routeId: ctx.route?.id || null,
+    description: String(req.body?.description ?? "CONDUCTOR EMERGENCY ALERT triggered from Conductor Portal").trim(),
+  };
+  return createIncident(req, res);
+}
+
+export async function getConductorHistory(req, res) {
+  const schoolId = req.actor.schoolId;
+  const ctx = await resolveTransportStaffContext(req.actor, "conductor");
+  if (!ctx.profile) {
+    return res.set("Cache-Control", "no-store").json({ attendance: [], incidents: [], assignmentHistory: [] });
+  }
+  const [attendance, incidents] = await Promise.all([
+    TransportAttendance.find({ schoolId, $or: [{ recordedByUserId: req.actor.appUserId }, ...(ctx.route ? [{ routeId: ctx.route.id }] : [])] }).sort({ attendanceDate: -1 }).limit(100).lean(),
+    TransportIncident.find({ schoolId, reportedByUserId: req.actor.appUserId }).sort({ createdAt: -1 }).limit(50).lean(),
+  ]);
+  return res.set("Cache-Control", "no-store").json({
+    attendance,
+    incidents,
+    assignmentHistory: ctx.profile.history ?? [],
+  });
 }

@@ -22,6 +22,12 @@ import {
   deleteTransportStaff,
   deleteVehicle,
   exportTransportReportPdf,
+  getConductorDashboard,
+  getConductorHistory,
+  getConductorStudents,
+  getDriverDashboard,
+  getDriverHistory,
+  getDriverStudents,
   getTransportDashboard,
   getTransportReport,
   getTransportSettings,
@@ -41,6 +47,17 @@ import {
   recordTrackingEvent,
   resolveIncident,
   reviewRequest,
+  submitConductorDrop,
+  submitConductorEmergency,
+  submitConductorException,
+  submitConductorIncident,
+  submitConductorPickup,
+  submitDriverChecklist,
+  submitDriverEmergency,
+  submitDriverFuelEntry,
+  submitDriverIncident,
+  submitDriverMaintenanceRequest,
+  toggleTransportStaffPortalAccess,
   updateAllocation,
   updateAllocationStatus,
   updateFuelLog,
@@ -83,6 +100,39 @@ export function createMongoTransportRouter({ requireAuth }) {
   router.patch("/staff/:id", opsManagerRole, updateTransportStaff);
   router.delete("/staff/:id", opsManagerRole, deleteTransportStaff);
   router.post("/staff/:id/assign", opsManagerRole, assignTransportStaffToVehicle);
+  router.post("/staff/:id/portal-access", approverRole, toggleTransportStaffPortalAccess);
+
+  // Dedicated Driver Portal APIs (strictly scoped to authenticated driver)
+  const driverOnly = requireRole("driver");
+  router.get("/driver/me", driverOnly, getDriverDashboard);
+  router.get("/driver/dashboard", driverOnly, getDriverDashboard);
+  router.get("/driver/vehicle", driverOnly, getDriverDashboard);
+  router.get("/driver/route", driverOnly, getDriverDashboard);
+  router.get("/driver/schedule", driverOnly, getDriverDashboard);
+  router.get("/driver/students", driverOnly, getDriverStudents);
+  router.post("/driver/checklist", driverOnly, submitDriverChecklist);
+  router.post("/driver/fuel-entry", driverOnly, submitDriverFuelEntry);
+  router.post("/driver/maintenance-request", driverOnly, submitDriverMaintenanceRequest);
+  router.post("/driver/incident", driverOnly, submitDriverIncident);
+  router.post("/driver/emergency", driverOnly, submitDriverEmergency);
+  router.get("/driver/history", driverOnly, getDriverHistory);
+
+  // Dedicated Conductor Portal APIs (strictly scoped to authenticated conductor)
+  const conductorOnly = requireRole("conductor");
+  router.get("/conductor/me", conductorOnly, getConductorDashboard);
+  router.get("/conductor/dashboard", conductorOnly, getConductorDashboard);
+  router.get("/conductor/vehicle", conductorOnly, getConductorDashboard);
+  router.get("/conductor/route", conductorOnly, getConductorDashboard);
+  router.get("/conductor/schedule", conductorOnly, getConductorDashboard);
+  router.get("/conductor/students", conductorOnly, getConductorStudents);
+  router.get("/conductor/stops/:stopId/students", conductorOnly, getConductorStudents);
+  router.post("/conductor/pickup", conductorOnly, submitConductorPickup);
+  router.post("/conductor/drop", conductorOnly, submitConductorDrop);
+  router.post("/conductor/missed-pickup", conductorOnly, submitConductorException);
+  router.post("/conductor/exception", conductorOnly, submitConductorException);
+  router.post("/conductor/incident", conductorOnly, submitConductorIncident);
+  router.post("/conductor/emergency", conductorOnly, submitConductorEmergency);
+  router.get("/conductor/history", conductorOnly, getConductorHistory);
 
   router.get("/routes", listRoutes);
   router.post("/routes", opsManagerRole, createRoute);

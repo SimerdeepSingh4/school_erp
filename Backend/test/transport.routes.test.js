@@ -150,3 +150,20 @@ test("driver and conductor cannot create transport requests or resolve incidents
     assert.equal(resInc.status, 403);
   }
 });
+
+test("driver cannot access conductor APIs and conductor cannot access driver APIs", async () => {
+  const resDriverOnConductor = await fetch(`${baseUrl}/api/v1/transport/conductor/dashboard`, {
+    headers: { "x-test-roles": "driver" },
+  });
+  assert.equal(resDriverOnConductor.status, 403);
+
+  const resConductorOnDriver = await fetch(`${baseUrl}/api/v1/transport/driver/dashboard`, {
+    headers: { "x-test-roles": "conductor" },
+  });
+  assert.equal(resConductorOnDriver.status, 403);
+
+  const resConductorSettings = await fetch(`${baseUrl}/api/v1/transport/settings`, {
+    headers: { "x-test-roles": "conductor" },
+  });
+  assert.equal(resConductorSettings.status, 403);
+});

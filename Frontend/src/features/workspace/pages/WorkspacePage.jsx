@@ -220,12 +220,13 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
   const isStudent = hasPermission("portal.student");
   const isParent = hasPermission("portal.parent");
   const isAccounts = hasPermission("fees.manage") || hasPermission("payroll.manage");
+  const isTransportManager = user.roles.includes("transport_manager") || hasPermission("transport.manage");
   const allowed = Object.entries(pages).filter(([id, page]) => {
     const required = pagePermissions[id];
     if (required) return hasPermission(...required);
     return page.roles.some((role) => user.roles.includes(role));
   });
-  const defaultPage = isAdmin ? "overview" : isPrincipal ? "principal-overview" : isExamController ? "exams" : isAcademicCoordinator ? "management" : isTeacher ? "teacher-dashboard" : isAccounts ? "finance" : isHr ? "staff" : (isStudent || isParent) ? "student-overview" : allowed[0]?.[0];
+  const defaultPage = isAdmin ? "overview" : isPrincipal ? "principal-overview" : isTransportManager ? "transport" : isExamController ? "exams" : isAcademicCoordinator ? "management" : isTeacher ? "teacher-dashboard" : isAccounts ? "finance" : isHr ? "staff" : (isStudent || isParent) ? "student-overview" : allowed[0]?.[0];
   const routerLocation = useLocation();
   const routerNavigate = useNavigate();
   const [searchParams] = useSearchParams();

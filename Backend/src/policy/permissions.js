@@ -64,6 +64,8 @@ export const POLICY_PERMISSION_CATALOG = [
   { key: "transport.attendance.manage", label: "Manage transport attendance" },
   { key: "transport.incidents.manage", label: "Manage transport incidents and safety" },
   { key: "transport.reports.view", label: "View transport reports" },
+  { key: "transport.driver.portal", label: "Use the Driver Portal" },
+  { key: "transport.conductor.portal", label: "Use the Conductor Portal" },
   { key: "reports.export", label: "Export school data" },
   { key: "reports.view", label: "View school reports" },
   { key: "audit.view", label: "View audit history" },
@@ -99,6 +101,9 @@ export const CONFIGURABLE_ROLES = [
   "accounts",
   "hr",
   "librarian",
+  "transport_manager",
+  "driver",
+  "conductor",
   "student",
   "parent",
 ];
@@ -115,6 +120,9 @@ export const DEFAULT_ROLE_PERMISSIONS = {
   accounts: ["view_overview", "manage_fees"],
   hr: ["view_overview", "manage_staff", "manage_leaves", "manage_payroll"],
   librarian: ["manage_library"],
+  transport_manager: ["transport.manage", "transport.routes.manage", "transport.vehicles.manage", "transport.assignments.manage", "transport.attendance.manage", "transport.incidents.manage", "transport.reports.view"],
+  driver: ["transport.driver.portal"],
+  conductor: ["transport.conductor.portal"],
   student: ["view_overview"],
   parent: ["view_overview"],
 };
@@ -141,8 +149,8 @@ const legacyToPolicy = {
 // Custom roles can receive these capabilities directly without receiving the
 // legacy role itself.
 const routeRolePermissions = {
-  admin: ["school.admin.manage", "school.operations.manage", "school.calendar.manage", "school.announcements.manage", "inventory.manage", "transport.manage"],
-  principal: ["principal.overview", "school.operations.manage", "school.calendar.manage", "school.announcements.manage", "inventory.manage", "transport.manage"],
+  admin: ["school.admin.manage", "school.operations.manage", "school.calendar.manage", "school.announcements.manage", "inventory.manage"],
+  principal: ["principal.overview", "school.operations.manage", "school.calendar.manage", "school.announcements.manage", "inventory.manage"],
   teacher: ["teaching.manage", "classroom.communication.manage", "discipline.manage"],
   class_teacher: ["teaching.manage", "classroom.communication.manage", "discipline.manage"],
   subject_teacher: ["teaching.manage", "classroom.communication.manage"],
@@ -153,6 +161,9 @@ const routeRolePermissions = {
   accounts: ["fees.manage", "finance.post", "payroll.manage"],
   hr: ["staff.manage", "payroll.manage"],
   librarian: ["library.manage", "inventory.manage"],
+  transport_manager: ["transport.manage", "transport.routes.manage", "transport.vehicles.manage", "transport.assignments.manage", "transport.attendance.manage", "transport.incidents.manage", "transport.reports.view"],
+  driver: ["transport.driver.portal"],
+  conductor: ["transport.conductor.portal"],
   student: ["portal.student"],
   parent: ["portal.parent"],
 };
@@ -190,6 +201,9 @@ export function permissionsForRoles(roles = [], configured = {}) {
     result.add("portal.parent");
   }
   if (roles.includes("hr")) result.add("identity.account.manage");
+  if (roles.includes("transport_manager")) result.add("transport.manage");
+  if (roles.includes("driver")) result.add("transport.driver.portal");
+  if (roles.includes("conductor")) result.add("transport.conductor.portal");
   if (roles.some((role) => ["teacher", "class_teacher", "subject_teacher"].includes(role))) result.add("teaching.manage");
   return [...result];
 }
