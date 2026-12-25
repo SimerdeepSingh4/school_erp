@@ -143,14 +143,15 @@ export function isKnownPermission(permission) {
 export function permissionsForRoles(roles = [], configured = {}) {
   const result = new Set();
   for (const role of roles) {
+    const hasConfiguredPermissions = Object.prototype.hasOwnProperty.call(configured, role);
     const configuredPermissions = configured[role] ?? [];
-    const source = configuredPermissions.length ? configuredPermissions : DEFAULT_ROLE_PERMISSIONS[role] ?? [];
+    const source = hasConfiguredPermissions ? configuredPermissions : DEFAULT_ROLE_PERMISSIONS[role] ?? [];
     for (const permission of source) {
       const policyPermission = legacyToPolicy[permission] ?? permission;
       if (isKnownPermission(policyPermission)) result.add(policyPermission);
     }
   }
-  if (roles.includes("admin")) {
+  if (roles.includes("admin") && !Object.prototype.hasOwnProperty.call(configured, "admin")) {
     for (const { key } of POLICY_PERMISSION_CATALOG) result.add(key);
   }
   if (roles.includes("principal")) result.add("principal.overview");

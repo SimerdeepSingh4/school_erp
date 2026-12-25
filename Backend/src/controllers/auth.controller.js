@@ -194,10 +194,18 @@ export function createMongoRequireAuth({
           ])
         : [[], [], []];
       const customRoles = customDefinitions.map((definition) => definition.key);
-      const customPermissionKeys = customPermissions.map((permission) => permission.permission);
+      const rolePermissionOverrides = {};
+      for (const definition of customDefinitions) rolePermissionOverrides[definition.key] = [];
+      for (const permission of customPermissions) {
+        const definition = customDefinitions.find((item) => item.id === permission.roleDefinitionId);
+        if (definition) rolePermissionOverrides[definition.key].push(permission.permission);
+      }
       const permissions = addExplicitPermissions(
-        permissionsForRoles([...roles, ...customRoles], adminConfig?.rolePermissions ?? {}),
-        customPermissionKeys,
+        permissionsForRoles([...roles, ...customRoles], {
+          ...(adminConfig?.rolePermissions ?? {}),
+          ...rolePermissionOverrides,
+        }),
+        [],
       );
       const schoolWideLegacyRole = roles.some((role) => [
         "admin", "principal", "accounts", "hr", "registrar", "admissions",

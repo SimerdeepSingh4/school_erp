@@ -16,6 +16,17 @@ export function AdminCustomRolesPanel({ token }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const normalizedScopeType = String(assignment.scopeType ?? "").trim().toLowerCase();
+  const scopeNeedsRecordId = [
+    "academic_session",
+    "session",
+    "class",
+    "section",
+    "subject",
+    "department",
+    "employee",
+    "payroll_period",
+  ].includes(normalizedScopeType);
 
   async function load(signal) {
     const [roleResult, assignmentResult] = await Promise.all([fetchCustomRoles(token, signal), fetchRoleAssignments(token, signal)]);
@@ -59,7 +70,7 @@ export function AdminCustomRolesPanel({ token }) {
 
   async function submitAssignment(event) {
     event.preventDefault(); setSaving(true); setError(""); setNotice("");
-    try { await assignCustomRole(token, { roleDefinitionId: assignment.roleDefinitionId, appUserId: assignment.appUserId, scopes: [{ scopeType: assignment.scopeType, ...(assignment.scopeId ? { scopeId: assignment.scopeId } : {}) }] }); await load(); setNotice("Role assigned."); }
+    try { await assignCustomRole(token, { roleDefinitionId: assignment.roleDefinitionId, appUserId: assignment.appUserId, scopes: [{ scopeType: assignment.scopeType, ...(scopeNeedsRecordId && assignment.scopeId.trim() ? { scopeId: assignment.scopeId.trim() } : {}) }] }); await load(); setNotice("Role assigned."); }
     catch (err) { setError(err.message || "Could not assign role."); } finally { setSaving(false); }
   }
 
@@ -74,10 +85,10 @@ export function AdminCustomRolesPanel({ token }) {
     {error && <DataState kind="error">{error}</DataState>}
     {notice && <p role="status" className="rounded-md bg-success-surface p-3 text-sm text-success">{notice}</p>}
     {loading ? <Panel><DataState kind="loading">Loading custom roles…</DataState></Panel> : <>
-      <Panel title="Create custom role" description="Permissions are additive. Record scope and workflow policies still apply on the server.">
+      <Panel title={editingRoleId ? "Edit role template" : "Create custom role"} description="Built-in role keys stay fixed. Permissions, names, and descriptions can be adjusted for this school.">
         <form onSubmit={submitRole} className="grid gap-3 p-4 sm:grid-cols-2">
           <input className="h-10 rounded-md border bg-card px-3" placeholder="Role name" value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} required />
-          <input className="h-10 rounded-md border bg-card px-3" placeholder="Role key (optional)" value={form.key} onChange={(event) => setForm({ ...form, key: event.target.value })} />
+          <input className="h-10 rounded-md border bg-card px-3" placeholder="Role key (optional)" value={form.key} onChange={(event) => setForm({ ...form, key: event.target.value })} disabled={Boolean(editingRoleId)} />
           <input className="h-10 rounded-md border bg-card px-3 sm:col-span-2" placeholder="Description" value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} />
           <div className="grid gap-2 sm:col-span-2 sm:grid-cols-2">
             {permissions.map((permission) => <label key={permission.key} className="flex gap-2 text-sm"><input type="checkbox" checked={form.permissions.includes(permission.key)} onChange={() => togglePermission(permission.key)} />{permission.label}</label>)}
@@ -85,9 +96,9 @@ export function AdminCustomRolesPanel({ token }) {
           <div className="flex gap-2 sm:col-span-2"><Button type="submit" disabled={saving}>{saving ? "Saving…" : editingRoleId ? "Save role" : "Create role"}</Button>{editingRoleId && <Button type="button" variant="outline" disabled={saving} onClick={() => { setEditingRoleId(""); setForm({ name: "", key: "", description: "", permissions: [] }); }}>Cancel</Button>}</div>
         </form>
       </Panel>
-      <Panel title="Role templates" description="Built-in roles are read-only. Custom roles can be edited without changing existing assignments.">
+      <Panel title="Role templates" description="Edit permissions for built-in and custom roles without changing existing user assignments.">
         <WorkspaceTable caption="Role templates" columns={[{ label: "Role" }, { label: "Type" }, { label: "Permissions" }, { label: "Action" }]} empty="No role templates.">
-          {roles.map((role) => <tr key={role.id}><td>{role.name}<span className="block text-xs text-muted-foreground">{role.key}</span></td><td>{role.kind === "custom" ? "Custom" : "Built-in"}</td><td>{role.permissions?.length ?? 0}</td><td>{role.kind === "custom" && <Button size="sm" variant="outline" onClick={() => { setEditingRoleId(role.id); setForm({ name: role.name, key: role.key, description: role.description ?? "", permissions: role.permissions ?? [] }); }}>Edit</Button>}</td></tr>)}
+          {roles.map((role) => <tr key={role.id}><td>{role.name}<span className="block text-xs text-muted-foreground">{role.key}</span></td><td>{role.kind === "custom" ? "Custom" : "Built-in"}</td><td>{role.permissions?.length ?? 0}</td><td><Button size="sm" variant="outline" onClick={() => { setEditingRoleId(role.id); setForm({ name: role.name, key: role.key, description: role.description ?? "", permissions: role.permissions ?? [] }); }}>Edit</Button></td></tr>)}
         </WorkspaceTable>
       </Panel>
       <Panel title="Assign custom role" description="Limit the assignment to the selected school, session, class, section, subject, or department scope.">
@@ -95,7 +106,7 @@ export function AdminCustomRolesPanel({ token }) {
           <select className="h-10 rounded-md border bg-card px-3" value={assignment.roleDefinitionId} onChange={(event) => setAssignment({ ...assignment, roleDefinitionId: event.target.value })} required><option value="">Select role</option>{roles.filter((role) => role.kind === "custom").map((role) => <option key={role.id} value={role.id}>{role.name}</option>)}</select>
           <select className="h-10 rounded-md border bg-card px-3" value={assignment.appUserId} onChange={(event) => setAssignment({ ...assignment, appUserId: event.target.value })} required><option value="">Select staff account</option>{users.filter((user) => user.isActive).map((user) => <option key={user.id} value={user.id}>{user.fullName} · {user.email}</option>)}</select>
           <select className="h-10 rounded-md border bg-card px-3" value={assignment.scopeType} onChange={(event) => setAssignment({ ...assignment, scopeType: event.target.value, scopeId: "" })}><option value="school">Whole school</option><option value="academic_session">Academic session</option><option value="session">Session</option><option value="class">Class</option><option value="section">Section</option><option value="subject">Subject</option><option value="department">Department</option><option value="employee">Employee</option><option value="payroll_period">Payroll period</option><option value="own">Own records</option><option value="linked_children">Linked children</option></select>
-          {!["school", "own", "linked_children"].includes(assignment.scopeType) && <input className="h-10 rounded-md border bg-card px-3" placeholder="Scope record ID" value={assignment.scopeId} onChange={(event) => setAssignment({ ...assignment, scopeId: event.target.value })} required />}
+          <input key={assignment.scopeType} className={scopeNeedsRecordId ? "h-10 rounded-md border bg-card px-3" : "hidden"} aria-hidden={!scopeNeedsRecordId} tabIndex={scopeNeedsRecordId ? 0 : -1} disabled={!scopeNeedsRecordId} placeholder="Scope record ID" value={scopeNeedsRecordId ? assignment.scopeId : ""} onChange={(event) => setAssignment({ ...assignment, scopeId: event.target.value })} required={scopeNeedsRecordId} />
           <Button type="submit" disabled={saving}>Assign role</Button>
         </form>
       </Panel>

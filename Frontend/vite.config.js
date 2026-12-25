@@ -21,10 +21,6 @@ export default defineConfig(({ mode }) => {
     frontendEnv.VITE_API_PROXY_TARGET || `http://localhost:${backendPort}`;
 
   return {
-    devtools: {
-      // Remove this `apply` property to enable devtools for build as well
-      apply: "serve",
-    },
     resolve: {
       alias: {
         "@": path.resolve(__dirname, "src"),

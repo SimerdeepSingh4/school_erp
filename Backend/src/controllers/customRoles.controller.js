@@ -49,7 +49,9 @@ function scopes(input, schoolId, createdBy) {
   return input.map((item) => {
     const scopeType = String(item?.scopeType ?? "").trim();
     if (!SCOPE_TYPES.has(scopeType)) throw new AppError(400, "VALIDATION_ERROR", "Invalid role scope.");
-    const scopeId = item?.scopeId == null ? null : text(item.scopeId, "scopeId", 120);
+    const scopeId = ["school", "own", "linked_children"].includes(scopeType)
+      ? null
+      : (item?.scopeId == null ? null : text(item.scopeId, "scopeId", 120));
     const startsAt = item?.startsAt ? new Date(item.startsAt) : new Date(0);
     const endsAt = item?.endsAt ? new Date(item.endsAt) : null;
     if (Number.isNaN(startsAt.getTime()) || (endsAt && Number.isNaN(endsAt.getTime())) || (endsAt && endsAt <= startsAt)) {
@@ -100,7 +102,6 @@ export async function updateCustomRole(req, res) {
   const schoolId = req.actor.schoolId;
   const role = await RoleDefinition.findOne({ schoolId, id: req.params.roleId }).lean();
   if (!role) throw new AppError(404, "ROLE_NOT_FOUND", "Role not found.");
-  if (role.kind !== "custom") throw new AppError(403, "BUILT_IN_ROLE_IMMUTABLE", "Built-in roles cannot be edited here.");
   const current = await roleWithPermissions(schoolId, role);
   const name = text(req.body?.name ?? role.name, "name");
   const description = typeof req.body?.description === "string" ? req.body.description.trim().slice(0, 500) : role.description;
