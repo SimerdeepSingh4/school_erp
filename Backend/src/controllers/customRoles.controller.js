@@ -89,7 +89,7 @@ export async function createCustomRole(req, res) {
   const id = await nextId("role_definitions");
   await withMongoTransaction(async (session) => {
     if (await RoleDefinition.exists({ schoolId, key }).session(session)) throw new AppError(409, "ROLE_EXISTS", "A role with this key already exists.");
-    await RoleDefinition.create([{ id, schoolId, key, name, description, kind: "custom", isActive: true, createdBy: req.actor.appUserId, updatedBy: req.actor.appUserId }], { session });
+    await RoleDefinition.create([{ id, schoolId, key, name, description, kind: "custom", isActive: true, permissionsConfigured: true, createdBy: req.actor.appUserId, updatedBy: req.actor.appUserId }], { session });
     if (selected.length) {
       await RolePermission.insertMany(selected.map((permission) => ({ id: `${id}:${permission}`, schoolId, roleDefinitionId: id, permission, grantedBy: req.actor.appUserId })), { session });
     }
@@ -107,7 +107,11 @@ export async function updateCustomRole(req, res) {
   const description = typeof req.body?.description === "string" ? req.body.description.trim().slice(0, 500) : role.description;
   const selected = req.body?.permissions === undefined ? current.permissions : permissions(req.body.permissions);
   await withMongoTransaction(async (session) => {
-    await RoleDefinition.updateOne({ schoolId, id: role.id }, { $set: { name, description, updatedBy: req.actor.appUserId, updatedAt: new Date() } }, { session });
+    await RoleDefinition.updateOne(
+      { schoolId, id: role.id },
+      { $set: { name, description, ...(req.body?.permissions !== undefined ? { permissionsConfigured: true } : {}), updatedBy: req.actor.appUserId, updatedAt: new Date() } },
+      { session },
+    );
     if (req.body?.permissions !== undefined) {
       await RolePermission.deleteMany({ schoolId, roleDefinitionId: role.id }, { session });
       if (selected.length) await RolePermission.insertMany(selected.map((permission) => ({ id: `${role.id}:${permission}`, schoolId, roleDefinitionId: role.id, permission, grantedBy: req.actor.appUserId })), { session });

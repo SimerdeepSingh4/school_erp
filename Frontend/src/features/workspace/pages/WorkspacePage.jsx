@@ -3,7 +3,7 @@ import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ModuleNavigation } from "@/components/layout/ModuleNavigation.jsx";
 import { useWorkspaceStore } from "@/stores/workspaceStore.js";
-import { BookOpen, GraduationCap, LayoutDashboard, Landmark, Package, Settings, UsersRound } from "lucide-react";
+import { BookOpen, Bus, GraduationCap, LayoutDashboard, Landmark, Package, Settings, UsersRound } from "lucide-react";
 import { fetchSchoolSettings } from "@/api/admin.api.js";
 import { loadSchoolSetup } from "@/api/setup.api.js";
 import { AppShell } from "@/components/layout/AppShell.jsx";
@@ -106,7 +106,7 @@ const pages = {
   "finance/expenses": { label: "Expenses & ledger", breadcrumb: "Expenses", group: "finance", roles: ["accounts", "principal", "admin"] },
   rooms: { label: "Labs & rooms", group: "campus", roles: ["admin"] },
   inventory: { label: "Inventory & Assets", group: "inventory", roles: ["admin", "principal", "accounts", "teacher", "class_teacher", "subject_teacher", "librarian"] },
-  transport: { label: "Transport", group: "transport", roles: ["admin", "principal", "transport_manager", "accounts", "driver", "conductor", "teacher", "parent", "student"] },
+  transport: { label: "Transport", group: "transport", roles: ["admin", "principal", "transport_manager"] },
   settings: { label: "School profile", breadcrumb: "School profile", group: "admin", roles: ["admin"] },
   users: { label: "Users & access", breadcrumb: "Users & access", group: "admin", roles: ["admin"] },
   audit: { label: "Audit history", breadcrumb: "Audit history", group: "admin", roles: ["admin"] },
@@ -151,7 +151,7 @@ const pagePermissions = {
   "finance/verification": ["fees.manage"], "finance/settings": ["fees.manage"], "finance/reports": ["fees.view"],
   "finance/controls": ["fees.manage"], "finance/expenses": ["fees.manage"], rooms: ["school.admin.manage"], inventory: ["school.structure.manage"],
   settings: ["school.admin.manage"], users: ["identity.account.manage"], audit: ["audit.view"], exports: ["reports.export"],
-  communications: ["school.admin.manage"], security: ["school.admin.manage"], "role-matrix": ["roles.manage"], "authorization-policy": ["school.admin.manage"], "custom-roles": ["school.admin.manage"],
+  communications: ["school.admin.manage"], security: ["school.admin.manage"], "role-matrix": ["roles.manage"], "authorization-policy": ["school.admin.manage"], "custom-roles": ["school.admin.manage"], transport: ["transport.manage"],
 };
 
 function useSetupData(token, enabled, teacherView) {
@@ -487,6 +487,8 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
     content = <SalarySlipsPage token={token} mode="admin" />;
   } else if (page === "inventory") {
     content = <InventoryPage token={token} permissions={user.permissions ?? []} />;
+  } else if (page === "transport") {
+    content = <TransportPage token={token} roles={user.roles} />;
   } else if (page === "conduct") {
     content = <ConductPtmPage token={token} isPrincipal={isPrincipal} />;
   } else if (page === "settings" || page === "users" || page === "audit") {
@@ -507,7 +509,7 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
         {page === "custom-roles" && <AdminCustomRolesPanel token={token} />}
       </div>
     );
-  } else if (page === "finance" || page.startsWith("finance/")) {
+  } else if (page === "finance" || (typeof page === "string" && page.startsWith("finance/"))) {
     const financeSection = page === "finance" ? "dashboard" : page.slice("finance/".length);
     const financeTabs = allowed.filter(([, config]) => config.group === "finance")
       .map(([id, config]) => ({ id, label: config.breadcrumb }));

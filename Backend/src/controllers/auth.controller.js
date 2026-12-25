@@ -195,10 +195,16 @@ export function createMongoRequireAuth({
         : [[], [], []];
       const customRoles = customDefinitions.map((definition) => definition.key);
       const rolePermissionOverrides = {};
-      for (const definition of customDefinitions) rolePermissionOverrides[definition.key] = [];
+      for (const definition of customDefinitions) {
+        if (definition.kind === "custom" || definition.permissionsConfigured === true) {
+          rolePermissionOverrides[definition.key] = [];
+        }
+      }
       for (const permission of customPermissions) {
         const definition = customDefinitions.find((item) => item.id === permission.roleDefinitionId);
-        if (definition) rolePermissionOverrides[definition.key].push(permission.permission);
+        if (definition && Object.prototype.hasOwnProperty.call(rolePermissionOverrides, definition.key)) {
+          rolePermissionOverrides[definition.key].push(permission.permission);
+        }
       }
       const permissions = addExplicitPermissions(
         permissionsForRoles([...roles, ...customRoles], {
