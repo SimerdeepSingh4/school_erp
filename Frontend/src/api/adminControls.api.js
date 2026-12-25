@@ -53,3 +53,39 @@ export function saveRolePermissions(token, matrix) {
     body: JSON.stringify({ matrix }),
   });
 }
+
+export function fetchAuthorizationPolicy(token, signal) {
+  return apiRequest("/api/v1/admin/authorization-policy", { token, signal });
+}
+
+export function saveAuthorizationPolicy(token, policy) {
+  return apiRequest("/api/v1/admin/authorization-policy", {
+    method: "PUT",
+    token,
+    body: JSON.stringify({ policy }),
+  });
+}
+
+export function fetchCustomRoles(token, signal) {
+  return apiRequest("/api/v1/admin/custom-roles", { token, signal });
+}
+
+export function createCustomRole(token, role) {
+  return apiRequest("/api/v1/admin/custom-roles", { method: "POST", token, body: JSON.stringify(role) });
+}
+
+export function updateCustomRole(token, roleId, role) {
+  return apiRequest(`/api/v1/admin/custom-roles/${encodeURIComponent(roleId)}`, { method: "PATCH", token, body: JSON.stringify(role) });
+}
+
+export function assignCustomRole(token, assignment) {
+  return apiRequest("/api/v1/admin/role-assignments", { method: "POST", token, body: JSON.stringify(assignment) });
+}
+
+export function fetchRoleAssignments(token, signal) {
+  return apiRequest("/api/v1/admin/role-assignments", { token, signal });
+}
+
+export function revokeCustomRole(token, assignmentId) {
+  return apiRequest(`/api/v1/admin/role-assignments/${encodeURIComponent(assignmentId)}/revoke`, { method: "POST", token });
+}

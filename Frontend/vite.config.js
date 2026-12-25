@@ -35,17 +35,49 @@ export default defineConfig(({ mode }) => {
         "/api": {
           target: apiProxyTarget,
           changeOrigin: true,
+          configure: configureApiProxy,
         },
         "/health": {
           target: apiProxyTarget,
           changeOrigin: true,
+          configure: configureApiProxy,
         },
         "/ready": {
           target: apiProxyTarget,
           changeOrigin: true,
+          configure: configureApiProxy,
         },
       },
     },
     plugins: [react(), tailwindcss()],
   };
 });
+
+/**
+ * Keep the Vite console useful when the API is intentionally stopped or still
+ * starting. http-proxy otherwise prints a noisy ECONNREFUSED stack for every
+ * request, including best-effort logout and session cleanup requests.
+ */
+function configureApiProxy(proxy) {
+  const handleProxyError = (_error, _request, response) => {
+    if (!response || response.headersSent || response.writableEnded) return;
+    response.writeHead(503, {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+    });
+    response.end(JSON.stringify({
+      error: {
+        code: "BACKEND_UNAVAILABLE",
+        message: "The School ERP server is unavailable. Start the backend and try again.",
+      },
+    }));
+  };
+
+  // Vite adds its own logging listener immediately after configure() returns.
+  // Replace it on the next microtask so connection failures are handled as a
+  // normal API 503 instead of being printed as a dev-server proxy exception.
+  queueMicrotask(() => {
+    proxy.removeAllListeners("error");
+    proxy.on("error", handleProxyError);
+  });
+}

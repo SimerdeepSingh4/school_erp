@@ -19,6 +19,8 @@ import {
 } from "../models/index.js";
 import { nextId, nextIds, withMongoTransaction } from "../config/db.js";
 import { AppError } from "../middleware/requestContext.js";
+import { getSchoolAuthorizationPolicy } from "../policy/schoolAuthorizationPolicy.js";
+import { assertScope } from "../policy/authorize.js";
 
 function assertNonEmpty(raw, field) {
   const value = typeof raw === "string" ? raw.trim() : "";
@@ -749,6 +751,13 @@ export async function releaseExamResult(req, res) {
   const updated = await withMongoTransaction(async (session) => {
     const result = await ExamResult.findOne({ id: resultId, schoolId }, null, { session });
     if (!result) throw new AppError(404, "RESULT_NOT_FOUND", "Exam result not found.");
+    assertScope(req.actor, "academic_session", result.sessionId);
+    const resultSubjects = await ExamResultSubject.find({ schoolId, resultId }, "sectionId", { session }).lean();
+    for (const subject of resultSubjects) assertScope(req.actor, "section", subject.sectionId);
+    const authorizationPolicy = await getSchoolAuthorizationPolicy(schoolId, session);
+    if (authorizationPolicy.results.examinationControllerReviewRequired && !result.reviewedBy) {
+      throw new AppError(409, "EXAMINATION_REVIEW_REQUIRED", "An Examination Controller must review this result before release.");
+    }
 
     const now = new Date();
     result.status = "released";
@@ -780,6 +789,22 @@ export async function releaseExamResult(req, res) {
   res.json({ result: updated });
 }
 
+export async function reviewExamResult(req, res) {
+  const schoolId = req.actor.schoolId;
+  const resultId = assertNonEmpty(String(req.params?.resultId ?? ""), "resultId");
+  const current = await ExamResult.findOne({ id: resultId, schoolId, status: "draft" }).lean();
+  if (!current) throw new AppError(404, "RESULT_NOT_FOUND", "Draft exam result not found.");
+  assertScope(req.actor, "academic_session", current.sessionId);
+  const resultSubjects = await ExamResultSubject.find({ schoolId, resultId: current.id }, "sectionId").lean();
+  for (const subject of resultSubjects) assertScope(req.actor, "section", subject.sectionId);
+  const result = await ExamResult.findOneAndUpdate(
+    { id: resultId, schoolId, status: "draft" },
+    { $set: { reviewedBy: req.actor.appUserId, reviewedAt: new Date(), updatedAt: new Date() } },
+    { returnDocument: "after" },
+  ).lean();
+  res.json({ result });
+}
+
 export async function toggleExamWindow(req, res) {
   const schoolId = req.actor.schoolId;
   const resultId = assertNonEmpty(String(req.params?.resultId ?? ""), "resultId");
@@ -798,7 +823,7 @@ export async function unreleaseExamResult(req, res) {
   const resultId = assertNonEmpty(String(req.params?.resultId ?? ""), "resultId");
   const result = await ExamResult.findOneAndUpdate(
     { id: resultId, schoolId },
-    { $set: { status: "draft", releasedBy: null, releasedAt: null, updatedAt: new Date() } },
+    { $set: { status: "draft", releasedBy: null, releasedAt: null, reviewedBy: null, reviewedAt: null, updatedAt: new Date() } },
     { returnDocument: "after" },
   ).lean();
   if (!result) throw new AppError(404, "RESULT_NOT_FOUND", "Exam result not found.");

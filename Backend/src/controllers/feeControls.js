@@ -5,6 +5,7 @@ import { AppError } from "../middleware/requestContext.js";
 import { AcademicSession, AppUser, AuditEvent, FeeGatewayOrder, FeeObligation, FeePayment, Student } from "../models/index.js";
 import { audit, delegable, guard, policy, requireCapability, templates } from "./feePolicy.js";
 import { parseFeeAmount, prepareHead, prepareStructure } from "./fees.controller.js";
+import { getSchoolAuthorizationPolicy } from "../policy/schoolAuthorizationPolicy.js";
 
 const invalid = message => new AppError(400, "INVALID_FINANCE_REQUEST", message);
 const conflict = message => new AppError(409, "FINANCE_CONFLICT", message);
@@ -13,16 +14,16 @@ function required(value, field) {
   return value.trim();
 }
 
-export function checkDecision(request, action, actorId, permissions) {
+export function checkDecision(request, action, actorId, permissions, authorizationPolicy = null) {
   if (!["approve", "reject", "process"].includes(action)) throw invalid("Choose a valid action.");
   if (action === "process") {
     requireCapability(permissions, "refund");
     if (request.kind !== "refund" || request.status !== "approved") throw conflict("Only approved refunds can be processed.");
-    if (request.reviewedBy === actorId) throw conflict("The approver cannot process this refund.");
+    if ((authorizationPolicy?.refunds?.twoPersonApprovalRequired ?? true) && request.reviewedBy === actorId) throw conflict("The approver cannot process this refund.");
   } else {
     requireCapability(permissions, "approve");
     if (request.status !== "pending") throw conflict("This request is no longer pending.");
-    if (request.requestedBy === actorId) throw conflict("Another principal must review your request.");
+    if (!(authorizationPolicy?.refunds?.requesterCanApprove ?? false) && request.requestedBy === actorId) throw conflict("Another principal must review your request.");
   }
 }
 
@@ -142,7 +143,8 @@ export async function decide(req, res) {
     const scope = { schoolId, _id: req.params.id };
     const row = await requests.findOne(scope, { session });
     if (!row) throw new AppError(404, "REQUEST_NOT_FOUND", "Request not found.");
-    checkDecision(row, action, appUserId, await policy(req.actor, session));
+    const authorizationPolicy = await getSchoolAuthorizationPolicy(schoolId, session);
+    checkDecision(row, action, appUserId, await policy(req.actor, session), authorizationPolicy);
     const process = action === "process";
     const reject = action === "reject";
     const awaitPayout = row.kind === "refund" && action === "approve";

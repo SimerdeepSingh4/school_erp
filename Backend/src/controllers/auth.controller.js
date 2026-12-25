@@ -10,6 +10,11 @@ import {
   AuthActionToken,
   AuthCredential,
   AuthSession,
+  AdminConfig,
+  RoleDefinition,
+  RolePermission,
+  RoleScopeAssignment,
+  UserRoleAssignment,
   DepartmentActionLimit,
   GuardianLink,
   StaffInvitation,
@@ -17,6 +22,7 @@ import {
   School,
   StudentAccess,
 } from "../models/index.js";
+import { addExplicitPermissions, permissionsForRoles } from "../policy/permissions.js";
 
 const REFRESH_COOKIE_NAME = "erp_refresh";
 const fallbackDevSecret = crypto.randomBytes(32).toString("hex");
@@ -162,14 +168,47 @@ export function createMongoRequireAuth({
         );
       }
 
-      const [grantDocs, limitDocs, schoolDoc] = await Promise.all([
+      const [grantDocs, limitDocs, schoolDoc, adminConfig] = await Promise.all([
         RoleGrant.find({ schoolId: user.schoolId, appUserId: user.id }).lean(),
         DepartmentActionLimit.find({ schoolId: user.schoolId, userId: user.id }).lean(),
         includeSchool ? School.findOne({ id: user.schoolId }).lean() : Promise.resolve(null),
+        AdminConfig.findOne({ schoolId: user.schoolId }).select("rolePermissions").lean(),
       ]);
 
       const roles = grantDocs.map((g) => g.role);
       const limits = limitDocs.map((l) => l.action);
+      const now = new Date();
+      const roleAssignments = await UserRoleAssignment.find({
+        schoolId: user.schoolId,
+        appUserId: user.id,
+        revokedAt: null,
+        startsAt: { $lte: now },
+        $or: [{ endsAt: null }, { endsAt: { $gt: now } }],
+      }).lean();
+      const roleDefinitionIds = roleAssignments.map((assignment) => assignment.roleDefinitionId);
+      const [customDefinitions, customPermissions, scopeAssignments] = roleDefinitionIds.length
+        ? await Promise.all([
+            RoleDefinition.find({ schoolId: user.schoolId, id: { $in: roleDefinitionIds }, isActive: true }).lean(),
+            RolePermission.find({ schoolId: user.schoolId, roleDefinitionId: { $in: roleDefinitionIds } }).lean(),
+            RoleScopeAssignment.find({ schoolId: user.schoolId, userRoleAssignmentId: { $in: roleAssignments.map((assignment) => assignment.id) }, startsAt: { $lte: now }, $or: [{ endsAt: null }, { endsAt: { $gt: now } }] }).lean(),
+          ])
+        : [[], [], []];
+      const customRoles = customDefinitions.map((definition) => definition.key);
+      const customPermissionKeys = customPermissions.map((permission) => permission.permission);
+      const permissions = addExplicitPermissions(
+        permissionsForRoles([...roles, ...customRoles], adminConfig?.rolePermissions ?? {}),
+        customPermissionKeys,
+      );
+      const schoolWideLegacyRole = roles.some((role) => [
+        "admin", "principal", "accounts", "hr", "registrar", "admissions",
+        "librarian", "academic_coordinator", "examination_controller",
+      ].includes(role));
+      const scopes = schoolWideLegacyRole ? { school: ["school"] } : {};
+      if (roles.includes("student")) scopes.own = ["own"];
+      if (roles.includes("parent")) scopes.linked_children = ["linked_children"];
+      for (const scope of scopeAssignments) {
+        scopes[scope.scopeType] = [...new Set([...(scopes[scope.scopeType] ?? []), scope.scopeId ?? scope.scopeType])];
+      }
 
       req.actor = {
         appUserId: user.id,
@@ -178,8 +217,10 @@ export function createMongoRequireAuth({
         sessionId: typeof payload?.sid === "string" ? payload.sid : null,
         email: user.email,
         fullName: user.fullName,
-        roles,
+        roles: [...new Set([...roles, ...customRoles])],
         limits,
+        permissions,
+        scopes,
         ...(includeSchool && roles.includes("admin") && schoolDoc
           ? {
               school: {
@@ -623,6 +664,8 @@ export function getMe(req, res) {
       fullName: req.actor.fullName,
       roles: req.actor.roles,
       limits: req.actor.limits,
+      permissions: req.actor.permissions ?? [],
+      scopes: req.actor.scopes ?? {},
     },
     ...(req.actor.school ? { school: req.actor.school } : {}),
   });

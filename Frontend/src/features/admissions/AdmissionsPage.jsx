@@ -528,10 +528,11 @@ function ApplicantDetails({
   );
 }
 
-export function AdmissionsPage({ token, onEnrolled, isAdmin = false, roles = [], limits = [], onNavigate, onOpenStudent }) {
-  const officer = roles.includes("admissions") || roles.includes("principal");
+export function AdmissionsPage({ token, onEnrolled, isAdmin = false, permissions = [], limits = [], onNavigate, onOpenStudent }) {
+  const has = (permission) => permissions.includes(permission);
+  const officer = has("admissions.manage") || has("principal.overview");
   const canDecide =
-    roles.some((role) => ["admissions", "principal", "registrar"].includes(role)) &&
+    (has("admissions.manage") || has("principal.overview") || has("students.manage")) &&
     !limits.includes("admissions.review");
   const canReview = officer && canDecide;
   const canIntake = officer && !limits.includes("admissions.intake");
@@ -774,7 +775,7 @@ export function AdmissionsPage({ token, onEnrolled, isAdmin = false, roles = [],
         <InquiriesPanel
           token={token}
           canManage={officer}
-          isPrincipal={roles.includes("principal")}
+          isPrincipal={has("principal.overview")}
           options={options}
         />
       )}

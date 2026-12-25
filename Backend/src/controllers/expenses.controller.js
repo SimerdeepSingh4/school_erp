@@ -13,6 +13,8 @@ import {
   StaffIdentity,
 } from "../models/index.js";
 import { buildTextPdf } from "../utils/simplePdf.js";
+import { getSchoolAuthorizationPolicy } from "../policy/schoolAuthorizationPolicy.js";
+import { assertScope } from "../policy/authorize.js";
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const PAYMENT_MODES = new Set(["cash", "bank_transfer", "upi", "cheque", "card", "other"]);
@@ -679,6 +681,9 @@ export async function createExpense(req, res) {
     if (!staff) {
       throw new AppError(404, "STAFF_NOT_FOUND", "Staff member not found.");
     }
+    assertScope(req.actor, "employee", staffIdentityId);
+    if (staff.department) assertScope(req.actor, "department", staff.department);
+    assertScope(req.actor, "payroll_period", [financialYear, `${financialYear}:${salaryMonth}`]);
     const user = await AppUser.findOne({ schoolId, id: staff.appUserId }).lean();
     const duplicate = await SchoolExpense.findOne({
       schoolId,
@@ -696,6 +701,7 @@ export async function createExpense(req, res) {
       employeeCode: staff.employeeCode,
       staffName: user?.fullName || staff.employeeCode,
       designation: String(req.body?.designation ?? staff.jobTitle ?? "").trim(),
+      department: department || staff.department || "",
       salaryMonth,
       basicSalary: round2(req.body?.basicSalary ?? 0),
       allowances: round2(req.body?.allowances ?? 0),
@@ -951,6 +957,7 @@ export async function approveExpense(req, res) {
   const expenseId = String(req.params.expenseId ?? "").trim();
   const remarks = String(req.body?.remarks ?? "").trim().slice(0, 500);
   const now = new Date();
+  const authorizationPolicy = await getSchoolAuthorizationPolicy(schoolId);
 
   const existing = await SchoolExpense.findOne({
     schoolId,
@@ -959,6 +966,17 @@ export async function approveExpense(req, res) {
   }).lean();
   if (!existing) {
     throw new AppError(404, "NOT_FOUND", "Pending expense not found or already processed.");
+  }
+  if (existing.expenseKind === "salary") {
+    assertScope(req.actor, "employee", existing.staffIdentityId);
+    if (existing.department) assertScope(req.actor, "department", existing.department);
+    assertScope(req.actor, "payroll_period", [existing.financialYear, `${existing.financialYear}:${existing.salaryMonth}`]);
+    if (authorizationPolicy.payroll.principalApprovalRequired && !req.actor.roles.includes("principal")) {
+      throw new AppError(403, "PRINCIPAL_PAYROLL_APPROVAL_REQUIRED", "Principal approval is required for payroll.");
+    }
+    if (!req.actor.roles.some((role) => ["principal", "admin"].includes(role)) && !authorizationPolicy.payroll.accountantCanProcess) {
+      throw new AppError(403, "PAYROLL_PROCESSING_FORBIDDEN", "Accountant payroll processing is disabled by school policy.");
+    }
   }
 
   const finalAmount = round2(existing.finalAmount || existing.amount || 0);

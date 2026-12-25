@@ -1,4 +1,6 @@
 import { attendanceAccounts, changeAttendanceLink } from "../controllers/attendanceAccounts.controller.js";
+import { getAuthorizationPolicy, updateAuthorizationPolicy } from "../controllers/authorizationPolicy.controller.js";
+import { assignCustomRole, createCustomRole, listCustomRoles, listRoleAssignments, revokeCustomRole, updateCustomRole } from "../controllers/customRoles.controller.js";
 import { getPrincipalOverview } from "../controllers/principalOverview.controller.js";
 import { Router } from "express";
 import {
@@ -24,6 +26,8 @@ import {
 } from "../controllers/adminControls.controller.js";
 import { requireRole } from "../middleware/requireRole.js";
 import { AppError } from "../middleware/requestContext.js";
+import { requirePermission } from "../policy/authorize.js";
+import { permissionsForRoles } from "../policy/permissions.js";
 
 function parsePositiveId(raw, fieldName) {
   const text = String(raw ?? "").trim();
@@ -42,7 +46,10 @@ async function createUserRoute(req, res, next, provisionAuthUser) {
       : req.body?.role
         ? [req.body.role]
         : [];
-    if (!req.actor.roles.includes("admin") && requestedRoles.some((role) => ["admin", "principal"].includes(role))) {
+    const actorPermissions = req.actor.permissions?.length
+      ? req.actor.permissions
+      : permissionsForRoles(req.actor.roles);
+    if (!actorPermissions.includes("school.admin.manage") && requestedRoles.some((role) => ["admin", "principal"].includes(role))) {
       return next(new AppError(403, "FORBIDDEN", "HR cannot grant Administrator or Principal roles."));
     }
     const user = await createSchoolUser({
@@ -86,7 +93,10 @@ export function createMongoAdminRouter({ requireAuth, provisionAuthUser } = {}) 
     try {
       const targetUserId = parsePositiveId(req.params.userId, "userId");
       const role = typeof req.body?.role === "string" ? req.body.role.trim() : "";
-      if (!req.actor.roles.includes("admin") && !FAMILY_ROLES.has(role)) {
+      const actorPermissions = req.actor.permissions?.length
+        ? req.actor.permissions
+        : permissionsForRoles(req.actor.roles);
+      if (!actorPermissions.includes("school.admin.manage") && !FAMILY_ROLES.has(role)) {
         return next(new AppError(403, "FORBIDDEN", "You do not have permission to perform this action."));
       }
       const user = await grantRole({
@@ -105,7 +115,10 @@ export function createMongoAdminRouter({ requireAuth, provisionAuthUser } = {}) 
     try {
       const targetUserId = parsePositiveId(req.params.userId, "userId");
       const role = typeof req.params.role === "string" ? req.params.role.trim() : "";
-      if (!req.actor.roles.includes("admin") && !FAMILY_ROLES.has(role)) {
+      const actorPermissions = req.actor.permissions?.length
+        ? req.actor.permissions
+        : permissionsForRoles(req.actor.roles);
+      if (!actorPermissions.includes("school.admin.manage") && !FAMILY_ROLES.has(role)) {
         return next(new AppError(403, "FORBIDDEN", "You do not have permission to perform this action."));
       }
       const user = await revokeRole({
@@ -120,10 +133,10 @@ export function createMongoAdminRouter({ requireAuth, provisionAuthUser } = {}) 
     }
   });
 
-  router.post("/users", requireRole("admin", "hr"), (req, res, next) =>
+  router.post("/users", requirePermission("identity.account.manage"), (req, res, next) =>
     createUserRoute(req, res, next, provisionAuthUser));
 
-  router.use(requireRole("admin"));
+  router.use(requirePermission("school.admin.manage"));
 
   router.get("/settings", async (req, res, next) => {
     try {
@@ -194,10 +207,18 @@ export function createMongoAdminRouter({ requireAuth, provisionAuthUser } = {}) 
   router.get("/security", getSecuritySettings);
   router.put("/security", updateSecuritySettings);
   router.post("/security/sessions/:sessionId/revoke", forceRevokeSession);
+  router.get("/authorization-policy", getAuthorizationPolicy);
+  router.put("/authorization-policy", updateAuthorizationPolicy);
+  router.get("/custom-roles", listCustomRoles);
+  router.post("/custom-roles", createCustomRole);
+  router.patch("/custom-roles/:roleId", updateCustomRole);
+  router.get("/role-assignments", listRoleAssignments);
+  router.post("/role-assignments", assignCustomRole);
+  router.post("/role-assignments/:assignmentId/revoke", revokeCustomRole);
 
   // Custom Role / Permission Matrix
   router.get("/role-permissions", getRolePermissions);
-  router.put("/role-permissions", updateRolePermissions);
+  router.put("/role-permissions", requirePermission("roles.manage"), updateRolePermissions);
 
   return router;
 }

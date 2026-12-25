@@ -1,0 +1,176 @@
+/**
+ * Central permission catalog and compatibility mapping.
+ *
+ * The current application stores role names in RoleGrant. These mappings let
+ * the policy resolver make permission decisions without breaking existing
+ * accounts while custom role storage is introduced.
+ */
+
+export const POLICY_PERMISSION_CATALOG = [
+  { key: "school.admin.manage", label: "Manage school administration" },
+  { key: "principal.overview", label: "View Principal oversight" },
+  { key: "portal.student", label: "Use the student portal" },
+  { key: "portal.parent", label: "Use the parent portal" },
+  { key: "identity.account.manage", label: "Manage school user accounts" },
+  { key: "roles.manage", label: "Manage school roles and permissions" },
+  { key: "school.settings.manage", label: "Manage school settings" },
+  { key: "school.structure.manage", label: "Manage academic structure" },
+  { key: "staff.manage", label: "Manage staff records" },
+  { key: "staff.assignments.manage", label: "Manage staff assignments" },
+  { key: "students.view", label: "View permitted student records" },
+  { key: "students.manage", label: "Manage student records" },
+  { key: "admissions.manage", label: "Manage admissions" },
+  { key: "attendance.manage", label: "Manage attendance" },
+  { key: "attendance.review", label: "Review staff attendance" },
+  { key: "leave.review", label: "Review leave requests" },
+  { key: "teaching.manage", label: "Manage assigned teaching work" },
+  { key: "exams.manage", label: "Manage examinations" },
+  { key: "results.manage", label: "Enter and manage results" },
+  { key: "results.publish", label: "Publish results" },
+  { key: "timetable.manage", label: "Manage timetable and lessons" },
+  { key: "fees.view", label: "View permitted finance records" },
+  { key: "fees.collect", label: "Collect fees and issue receipts" },
+  { key: "fees.manage", label: "Manage fees and collections" },
+  { key: "finance.post", label: "Post approved financial transactions" },
+  { key: "payroll.view", label: "View permitted payroll records" },
+  { key: "payroll.view_basic", label: "View basic payroll totals" },
+  { key: "payroll.prepare", label: "Prepare payroll" },
+  { key: "payroll.approve", label: "Approve payroll" },
+  { key: "payroll.disburse", label: "Disburse approved payroll" },
+  { key: "payroll.view_own", label: "View own salary slips" },
+  { key: "payroll.manage", label: "Manage payroll" },
+  { key: "library.manage", label: "Manage library" },
+  { key: "reports.export", label: "Export school data" },
+  { key: "audit.view", label: "View audit history" },
+];
+
+// Kept for the current Admin role-matrix API. These keys must remain readable
+// until that client is migrated to the policy catalog.
+export const PERMISSION_CATALOG = [
+  { key: "view_overview", label: "View overview dashboards" },
+  { key: "manage_staff", label: "Manage staff directory" },
+  { key: "manage_admissions", label: "Manage admissions & inquiries" },
+  { key: "manage_students", label: "Manage student records & archive" },
+  { key: "manage_attendance", label: "Mark & manage attendance" },
+  { key: "manage_leaves", label: "Review student leave requests" },
+  { key: "manage_timetable", label: "Manage timetable & lessons" },
+  { key: "manage_exams", label: "Manage exams & date sheets" },
+  { key: "manage_results", label: "Enter & release results" },
+  { key: "manage_fees", label: "Collect & manage fees" },
+  { key: "manage_payroll", label: "View & manage payroll" },
+  { key: "manage_library", label: "Manage library titles & loans" },
+  { key: "export_data", label: "Export school data & backups" },
+];
+
+export const CONFIGURABLE_ROLES = [
+  "principal",
+  "teacher",
+  "class_teacher",
+  "subject_teacher",
+  "examination_controller",
+  "academic_coordinator",
+  "admissions",
+  "registrar",
+  "accounts",
+  "hr",
+  "librarian",
+  "student",
+  "parent",
+];
+
+export const DEFAULT_ROLE_PERMISSIONS = {
+  principal: ["view_overview", "manage_staff", "manage_admissions", "manage_students", "manage_attendance", "manage_leaves", "manage_timetable", "manage_exams", "manage_results", "manage_fees"],
+  teacher: ["manage_attendance", "manage_leaves", "manage_timetable", "manage_exams", "manage_results"],
+  class_teacher: ["manage_attendance", "manage_leaves", "manage_timetable", "manage_exams", "manage_results"],
+  subject_teacher: ["manage_attendance", "manage_leaves", "manage_timetable", "manage_exams", "manage_results"],
+  examination_controller: ["view_overview", "manage_exams", "manage_results"],
+  academic_coordinator: ["view_overview", "manage_timetable", "manage_exams", "manage_results", "manage_students"],
+  admissions: ["manage_admissions"],
+  registrar: ["manage_admissions", "manage_students"],
+  accounts: ["view_overview", "manage_fees"],
+  hr: ["view_overview", "manage_staff", "manage_leaves", "manage_payroll"],
+  librarian: ["manage_library"],
+  student: ["view_overview"],
+  parent: ["view_overview"],
+};
+
+const policyPermissionKeys = new Set(POLICY_PERMISSION_CATALOG.map(({ key }) => key));
+
+const legacyToPolicy = {
+  view_overview: "students.view",
+  manage_staff: "staff.manage",
+  manage_admissions: "admissions.manage",
+  manage_students: "students.manage",
+  manage_attendance: "attendance.manage",
+  manage_leaves: "leave.review",
+  manage_timetable: "timetable.manage",
+  manage_exams: "exams.manage",
+  manage_results: "results.manage",
+  manage_fees: "fees.manage",
+  manage_payroll: "payroll.manage",
+  manage_library: "library.manage",
+  export_data: "reports.export",
+};
+
+// Boundary permissions used by legacy route declarations during migration.
+// Custom roles can receive these capabilities directly without receiving the
+// legacy role itself.
+const routeRolePermissions = {
+  admin: ["school.admin.manage"],
+  principal: ["principal.overview"],
+  teacher: ["teaching.manage"],
+  class_teacher: ["teaching.manage"],
+  subject_teacher: ["teaching.manage"],
+  examination_controller: ["exams.manage", "results.publish"],
+  academic_coordinator: ["timetable.manage", "exams.manage", "results.manage"],
+  admissions: ["admissions.manage"],
+  registrar: ["students.manage", "admissions.manage"],
+  accounts: ["fees.manage", "finance.post", "payroll.manage"],
+  hr: ["staff.manage", "payroll.manage"],
+  librarian: ["library.manage"],
+  student: ["portal.student"],
+  parent: ["portal.parent"],
+};
+
+export function permissionsForRouteRoles(roles = []) {
+  return [...new Set(roles.flatMap((role) => routeRolePermissions[role] ?? []))];
+}
+
+export function isKnownPermission(permission) {
+  return typeof permission === "string" && policyPermissionKeys.has(permission);
+}
+
+export function permissionsForRoles(roles = [], configured = {}) {
+  const result = new Set();
+  for (const role of roles) {
+    const configuredPermissions = configured[role] ?? [];
+    const source = configuredPermissions.length ? configuredPermissions : DEFAULT_ROLE_PERMISSIONS[role] ?? [];
+    for (const permission of source) {
+      const policyPermission = legacyToPolicy[permission] ?? permission;
+      if (isKnownPermission(policyPermission)) result.add(policyPermission);
+    }
+  }
+  if (roles.includes("admin")) {
+    for (const { key } of POLICY_PERMISSION_CATALOG) result.add(key);
+  }
+  if (roles.includes("principal")) result.add("principal.overview");
+  if (roles.includes("student")) {
+    result.delete("students.view");
+    result.add("portal.student");
+  }
+  if (roles.includes("parent")) {
+    result.delete("students.view");
+    result.add("portal.parent");
+  }
+  if (roles.includes("hr")) result.add("identity.account.manage");
+  if (roles.some((role) => ["teacher", "class_teacher", "subject_teacher"].includes(role))) result.add("teaching.manage");
+  return [...result];
+}
+
+export function addExplicitPermissions(permissions, explicit = []) {
+  const result = new Set(permissions);
+  for (const permission of explicit) {
+    if (isKnownPermission(permission)) result.add(permission);
+  }
+  return [...result];
+}
