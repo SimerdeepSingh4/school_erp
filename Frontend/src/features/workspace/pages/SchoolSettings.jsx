@@ -16,6 +16,8 @@ const adminTabs = [
   { id: "exports", label: "Data exports", icon: Download },
   { id: "communications", label: "Communications", icon: Mail },
   { id: "security", label: "Security & sessions", icon: Lock },
+  { id: "authorization-policy", label: "Authorization policy", icon: Shield },
+  { id: "custom-roles", label: "Custom roles", icon: Shield },
 ];
 
 function formatDate(value) {

@@ -49,16 +49,43 @@ function assertDate(raw, field) {
   return value;
 }
 
-function isManagerRole(roles = []) {
-  return roles.some((r) => ["admin", "principal", "transport_manager"].includes(r));
+const TRANSPORT_MANAGER_PERMS = [
+  "school.admin.manage",
+  "principal.overview",
+  "transport.manage",
+  "transport.routes.manage",
+  "transport.vehicles.manage",
+  "transport.assignments.manage",
+];
+
+const TRANSPORT_FINANCE_PERMS = [
+  "school.admin.manage",
+  "principal.overview",
+  "transport.manage",
+  "transport.reports.view",
+  "fees.manage",
+  "fees.view",
+  "finance.post",
+];
+
+function isManagerRole(roles = [], permissions = []) {
+  return roles.some((r) => ["admin", "principal", "transport_manager"].includes(r))
+    || permissions.some((p) => TRANSPORT_MANAGER_PERMS.includes(p));
 }
 
-function isApproverRole(roles = []) {
-  return roles.some((r) => ["admin", "principal"].includes(r));
+function isApproverRole(roles = [], permissions = []) {
+  return roles.some((r) => ["admin", "principal"].includes(r))
+    || permissions.some((p) => ["school.admin.manage", "principal.overview"].includes(p));
 }
 
-function isOpsRole(roles = []) {
-  return roles.some((r) => ["driver", "conductor"].includes(r));
+function isOpsRole(roles = [], permissions = []) {
+  return roles.some((r) => ["driver", "conductor"].includes(r))
+    || permissions.some((p) => ["transport.attendance.manage", "transport.incidents.manage"].includes(p));
+}
+
+function hasFinanceAccess(roles = [], permissions = []) {
+  return roles.some((r) => ["admin", "principal", "accounts"].includes(r))
+    || permissions.some((p) => TRANSPORT_FINANCE_PERMS.includes(p));
 }
 
 async function logAudit(actor, action, targetType, targetId, metadata = {}, session = null) {
@@ -70,7 +97,7 @@ async function logAudit(actor, action, targetType, targetId, metadata = {}, sess
 }
 
 async function getAssignedRouteIdsForUser(actor) {
-  if (isManagerRole(actor.roles) || actor.roles.includes("accounts")) return null;
+  if (isManagerRole(actor.roles, actor.permissions) || hasFinanceAccess(actor.roles, actor.permissions)) return null;
   const profiles = await TransportStaffProfile.find({
     schoolId: actor.schoolId,
     appUserId: actor.appUserId,
@@ -233,7 +260,8 @@ export async function getTransportDashboard(req, res) {
   );
 
   // Fee collection from existing Fees module (read-only)
-  const showFinance = roles.some((r) => ["admin", "principal", "accounts"].includes(r));
+  const permissions = req.actor.permissions ?? [];
+  const showFinance = hasFinanceAccess(roles, permissions);
   let monthlyFeeCollection = 0;
   if (showFinance) {
     const transportHeads = await FeeHead.find({ schoolId, name: { $regex: "transport|bus", $options: "i" } }).select("id").lean();
@@ -280,9 +308,9 @@ export async function getTransportDashboard(req, res) {
       pollutionExpiry: v.pollutionExpiry,
     })),
     staff,
-    students: isManagerRole(roles) || roles.includes("accounts") ? enrichedStudents : [],
-    classes: isManagerRole(roles) || roles.includes("accounts") ? schoolClasses : [],
-    sections: isManagerRole(roles) || roles.includes("accounts") ? sections : [],
+    students: isManagerRole(roles, permissions) || showFinance ? enrichedStudents : [],
+    classes: isManagerRole(roles, permissions) || showFinance ? schoolClasses : [],
+    sections: isManagerRole(roles, permissions) || showFinance ? sections : [],
     settings,
   });
 }
@@ -752,10 +780,10 @@ export async function deleteRouteStop(req, res) {
 export async function listAllocations(req, res) {
   const schoolId = req.actor.schoolId;
   const filter = { schoolId };
-  if (isOpsRole(req.actor.roles) && !isManagerRole(req.actor.roles)) {
+  if (isOpsRole(req.actor.roles, req.actor.permissions) && !isManagerRole(req.actor.roles, req.actor.permissions)) {
     const routeIds = await getAssignedRouteIdsForUser(req.actor);
     filter.routeId = { $in: routeIds };
-  } else if (req.actor.roles.some((r) => ["parent", "student"].includes(r)) && !isManagerRole(req.actor.roles) && !req.actor.roles.includes("accounts")) {
+  } else if (req.actor.roles.some((r) => ["parent", "student"].includes(r)) && !isManagerRole(req.actor.roles, req.actor.permissions) && !hasFinanceAccess(req.actor.roles, req.actor.permissions)) {
     const stuIds = await getParentOrStudentIds(req.actor);
     filter.studentId = { $in: stuIds };
   }
@@ -824,7 +852,7 @@ export async function createBulkAllocations(req, res) {
   let activeCount = await StudentTransportAllocation.countDocuments({ schoolId, routeId, status: { $in: ["active", "approved"] } });
   const capacity = vehicle?.seatingCapacity ?? null;
   const now = new Date();
-  const status = isApproverRole(req.actor.roles) ? "active" : "pending";
+  const status = isApproverRole(req.actor.roles, req.actor.permissions) ? "active" : "pending";
   const created = [];
   const skipped = [];
 
@@ -957,7 +985,7 @@ export async function createAllocation(req, res) {
     startDate: req.body?.startDate || todayIsoIST(),
     monthlyFee: round2(req.body?.monthlyFee ?? stop.monthlyFee ?? route.defaultMonthlyFee ?? 0),
     feeFrequency: req.body?.feeFrequency || "monthly",
-    status: isApproverRole(req.actor.roles) ? "active" : "pending",
+    status: isApproverRole(req.actor.roles, req.actor.permissions) ? "active" : "pending",
     remarks: String(req.body?.remarks ?? "").trim(),
     createdAt: now,
     updatedAt: now,
@@ -1048,10 +1076,10 @@ export async function listTransportAttendance(req, res) {
   if (req.query?.date) filter.attendanceDate = assertDate(req.query.date, "date");
   if (req.query?.routeId) filter.routeId = String(req.query.routeId).trim();
 
-  if (isOpsRole(req.actor.roles) && !isManagerRole(req.actor.roles)) {
+  if (isOpsRole(req.actor.roles, req.actor.permissions) && !isManagerRole(req.actor.roles, req.actor.permissions)) {
     const allowedRoutes = await getAssignedRouteIdsForUser(req.actor);
     filter.routeId = filter.routeId ? (allowedRoutes.includes(filter.routeId) ? filter.routeId : "__none__") : { $in: allowedRoutes };
-  } else if (req.actor.roles.some((r) => ["parent", "student"].includes(r)) && !isManagerRole(req.actor.roles)) {
+  } else if (req.actor.roles.some((r) => ["parent", "student"].includes(r)) && !isManagerRole(req.actor.roles, req.actor.permissions)) {
     const stuIds = await getParentOrStudentIds(req.actor);
     filter.studentId = { $in: stuIds };
   }
@@ -1070,7 +1098,7 @@ export async function markTransportAttendance(req, res) {
 
   if (!studentId || !routeId) throw new AppError(400, "VALIDATION_ERROR", "studentId and routeId are required.");
 
-  if (isOpsRole(req.actor.roles) && !isManagerRole(req.actor.roles)) {
+  if (isOpsRole(req.actor.roles, req.actor.permissions) && !isManagerRole(req.actor.roles, req.actor.permissions)) {
     const allowedRoutes = await getAssignedRouteIdsForUser(req.actor);
     if (!allowedRoutes.includes(routeId)) {
       throw new AppError(403, "FORBIDDEN", "You can only mark attendance for your assigned route.");
@@ -1436,7 +1464,7 @@ export async function listTransportExpenses(req, res) {
 export async function listRequests(req, res) {
   const schoolId = req.actor.schoolId;
   const filter = { schoolId };
-  if (req.actor.roles.some((r) => ["parent", "student"].includes(r)) && !isManagerRole(req.actor.roles)) {
+  if (req.actor.roles.some((r) => ["parent", "student"].includes(r)) && !isManagerRole(req.actor.roles, req.actor.permissions)) {
     const stuIds = await getParentOrStudentIds(req.actor);
     filter.studentId = { $in: stuIds };
   }
@@ -1449,7 +1477,7 @@ export async function createRequest(req, res) {
   const studentId = String(req.body?.studentId ?? "").trim();
   if (!studentId) throw new AppError(400, "VALIDATION_ERROR", "studentId is required.");
 
-  if (req.actor.roles.includes("parent") && !isManagerRole(req.actor.roles)) {
+  if (req.actor.roles.includes("parent") && !isManagerRole(req.actor.roles, req.actor.permissions)) {
     const stuIds = await getParentOrStudentIds(req.actor);
     if (!stuIds.includes(studentId)) {
       throw new AppError(403, "FORBIDDEN", "You can only submit requests for your linked children.");
@@ -1515,7 +1543,7 @@ export async function deleteRequest(req, res) {
   const id = String(req.params.id ?? "").trim();
   const existing = await TransportRequest.findOne({ schoolId, id }).lean();
   if (!existing) throw new AppError(404, "NOT_FOUND", "Transport request not found.");
-  if (!isManagerRole(req.actor.roles) && existing.requestedByUserId !== req.actor.appUserId) {
+  if (!isManagerRole(req.actor.roles, req.actor.permissions) && existing.requestedByUserId !== req.actor.appUserId) {
     throw new AppError(403, "FORBIDDEN", "You can only delete your own transport request.");
   }
   await TransportRequest.deleteOne({ schoolId, id });

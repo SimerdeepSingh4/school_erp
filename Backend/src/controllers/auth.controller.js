@@ -186,22 +186,35 @@ export function createMongoRequireAuth({
         $or: [{ endsAt: null }, { endsAt: { $gt: now } }],
       }).lean();
       const roleDefinitionIds = roleAssignments.map((assignment) => assignment.roleDefinitionId);
-      const [customDefinitions, customPermissions, scopeAssignments] = roleDefinitionIds.length
-        ? await Promise.all([
-            RoleDefinition.find({ schoolId: user.schoolId, id: { $in: roleDefinitionIds }, isActive: true }).lean(),
-            RolePermission.find({ schoolId: user.schoolId, roleDefinitionId: { $in: roleDefinitionIds } }).lean(),
-            RoleScopeAssignment.find({ schoolId: user.schoolId, userRoleAssignmentId: { $in: roleAssignments.map((assignment) => assignment.id) }, startsAt: { $lte: now }, $or: [{ endsAt: null }, { endsAt: { $gt: now } }] }).lean(),
-          ])
-        : [[], [], []];
-      const customRoles = customDefinitions.map((definition) => definition.key);
+      const [assignedDefinitions, builtInDefinitions, scopeAssignments] = await Promise.all([
+        roleDefinitionIds.length
+          ? RoleDefinition.find({ schoolId: user.schoolId, id: { $in: roleDefinitionIds }, isActive: true }).lean()
+          : Promise.resolve([]),
+        roles.length
+          ? RoleDefinition.find({ schoolId: user.schoolId, key: { $in: roles }, kind: "built_in", isActive: true }).lean()
+          : Promise.resolve([]),
+        roleAssignments.length
+          ? RoleScopeAssignment.find({ schoolId: user.schoolId, userRoleAssignmentId: { $in: roleAssignments.map((assignment) => assignment.id) }, startsAt: { $lte: now }, $or: [{ endsAt: null }, { endsAt: { $gt: now } }] }).lean()
+          : Promise.resolve([]),
+      ]);
+      const definitionMap = new Map();
+      for (const definition of [...builtInDefinitions, ...assignedDefinitions]) {
+        definitionMap.set(definition.id, definition);
+      }
+      const allActiveDefinitions = [...definitionMap.values()];
+      const allActiveDefinitionIds = allActiveDefinitions.map((definition) => definition.id);
+      const customPermissions = allActiveDefinitionIds.length
+        ? await RolePermission.find({ schoolId: user.schoolId, roleDefinitionId: { $in: allActiveDefinitionIds } }).lean()
+        : [];
+      const customRoles = assignedDefinitions.map((definition) => definition.key);
       const rolePermissionOverrides = {};
-      for (const definition of customDefinitions) {
+      for (const definition of allActiveDefinitions) {
         if (definition.kind === "custom" || definition.permissionsConfigured === true) {
           rolePermissionOverrides[definition.key] = [];
         }
       }
       for (const permission of customPermissions) {
-        const definition = customDefinitions.find((item) => item.id === permission.roleDefinitionId);
+        const definition = definitionMap.get(permission.roleDefinitionId);
         if (definition && Object.prototype.hasOwnProperty.call(rolePermissionOverrides, definition.key)) {
           rolePermissionOverrides[definition.key].push(permission.permission);
         }
