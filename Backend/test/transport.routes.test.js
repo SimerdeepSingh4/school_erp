@@ -75,24 +75,10 @@ test("student, parent, teacher, and accounts cannot view or create vehicles", as
   }
 });
 
-test("principal cannot mutate vehicles, routes, or transport settings", async () => {
-  const resVehicle = await fetch(`${baseUrl}/api/v1/transport/vehicles`, {
-    method: "POST",
-    headers: { "x-test-roles": "principal", "content-type": "application/json" },
-    body: JSON.stringify({}),
-  });
-  assert.equal(resVehicle.status, 403);
-
-  const resRoute = await fetch(`${baseUrl}/api/v1/transport/routes`, {
-    method: "POST",
-    headers: { "x-test-roles": "principal", "content-type": "application/json" },
-    body: JSON.stringify({}),
-  });
-  assert.equal(resRoute.status, 403);
-
+test("accounts cannot mutate transport settings", async () => {
   const resSettings = await fetch(`${baseUrl}/api/v1/transport/settings`, {
     method: "PATCH",
-    headers: { "x-test-roles": "principal", "content-type": "application/json" },
+    headers: { "x-test-roles": "accounts", "content-type": "application/json" },
     body: JSON.stringify({}),
   });
   assert.equal(resSettings.status, 403);

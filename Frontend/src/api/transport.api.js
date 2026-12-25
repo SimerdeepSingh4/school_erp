@@ -19,6 +19,10 @@ export function updateVehicle(token, id, payload) {
   return apiRequest(`${root}/vehicles/${encodeURIComponent(id)}`, { method: "PATCH", token, body: JSON.stringify(payload) });
 }
 
+export function deleteVehicle(token, id) {
+  return apiRequest(`${root}/vehicles/${encodeURIComponent(id)}`, { method: "DELETE", token });
+}
+
 export function fetchTransportStaff(token, roleType = "", signal) {
   const query = roleType ? `?roleType=${encodeURIComponent(roleType)}` : "";
   return apiRequest(`${root}/staff${query}`, { token, signal });
@@ -26,6 +30,14 @@ export function fetchTransportStaff(token, roleType = "", signal) {
 
 export function linkTransportStaff(token, payload) {
   return apiRequest(`${root}/staff`, { method: "POST", token, body: JSON.stringify(payload) });
+}
+
+export function updateTransportStaff(token, id, payload) {
+  return apiRequest(`${root}/staff/${encodeURIComponent(id)}`, { method: "PATCH", token, body: JSON.stringify(payload) });
+}
+
+export function deleteTransportStaff(token, id) {
+  return apiRequest(`${root}/staff/${encodeURIComponent(id)}`, { method: "DELETE", token });
 }
 
 export function assignTransportStaff(token, profileId, vehicleId) {
@@ -40,8 +52,20 @@ export function createRoute(token, payload) {
   return apiRequest(`${root}/routes`, { method: "POST", token, body: JSON.stringify(payload) });
 }
 
+export function updateRoute(token, id, payload) {
+  return apiRequest(`${root}/routes/${encodeURIComponent(id)}`, { method: "PATCH", token, body: JSON.stringify(payload) });
+}
+
+export function deleteRoute(token, id) {
+  return apiRequest(`${root}/routes/${encodeURIComponent(id)}`, { method: "DELETE", token });
+}
+
 export function addRouteStop(token, routeId, payload) {
   return apiRequest(`${root}/routes/${encodeURIComponent(routeId)}/stops`, { method: "POST", token, body: JSON.stringify(payload) });
+}
+
+export function updateRouteStop(token, routeId, stopId, payload) {
+  return apiRequest(`${root}/routes/${encodeURIComponent(routeId)}/stops/${encodeURIComponent(stopId)}`, { method: "PATCH", token, body: JSON.stringify(payload) });
 }
 
 export function deleteRouteStop(token, routeId, stopId) {
@@ -62,6 +86,14 @@ export function createBulkAllocations(token, payload) {
 
 export function updateAllocationStatus(token, id, action, remarks = "") {
   return apiRequest(`${root}/allocations/${encodeURIComponent(id)}/${encodeURIComponent(action)}`, { method: "POST", token, body: JSON.stringify({ remarks }) });
+}
+
+export function updateAllocation(token, id, payload) {
+  return apiRequest(`${root}/allocations/${encodeURIComponent(id)}`, { method: "PATCH", token, body: JSON.stringify(payload) });
+}
+
+export function deleteAllocation(token, id) {
+  return apiRequest(`${root}/allocations/${encodeURIComponent(id)}`, { method: "DELETE", token });
 }
 
 export function fetchTransportAttendance(token, { date = "", routeId = "" } = {}, signal) {
@@ -92,12 +124,28 @@ export function createFuelLog(token, payload) {
   return apiRequest(`${root}/fuel`, { method: "POST", token, body: JSON.stringify(payload) });
 }
 
+export function updateFuelLog(token, id, payload) {
+  return apiRequest(`${root}/fuel/${encodeURIComponent(id)}`, { method: "PATCH", token, body: JSON.stringify(payload) });
+}
+
+export function deleteFuelLog(token, id) {
+  return apiRequest(`${root}/fuel/${encodeURIComponent(id)}`, { method: "DELETE", token });
+}
+
 export function fetchTransportMaintenance(token, signal) {
   return apiRequest(`${root}/maintenance`, { token, signal });
 }
 
 export function createTransportMaintenance(token, payload) {
   return apiRequest(`${root}/maintenance`, { method: "POST", token, body: JSON.stringify(payload) });
+}
+
+export function updateTransportMaintenance(token, id, payload) {
+  return apiRequest(`${root}/maintenance/${encodeURIComponent(id)}`, { method: "PATCH", token, body: JSON.stringify(payload) });
+}
+
+export function deleteTransportMaintenance(token, id) {
+  return apiRequest(`${root}/maintenance/${encodeURIComponent(id)}`, { method: "DELETE", token });
 }
 
 export function completeTransportMaintenance(token, id, payload) {
@@ -120,6 +168,10 @@ export function reviewTransportRequest(token, id, action, remarks = "") {
   return apiRequest(`${root}/requests/${encodeURIComponent(id)}/${encodeURIComponent(action)}`, { method: "POST", token, body: JSON.stringify({ remarks }) });
 }
 
+export function deleteTransportRequest(token, id) {
+  return apiRequest(`${root}/requests/${encodeURIComponent(id)}`, { method: "DELETE", token });
+}
+
 export function fetchTransportIncidents(token, signal) {
   return apiRequest(`${root}/incidents`, { token, signal });
 }
@@ -130,6 +182,10 @@ export function createTransportIncident(token, payload) {
 
 export function resolveTransportIncident(token, id, payload) {
   return apiRequest(`${root}/incidents/${encodeURIComponent(id)}`, { method: "PATCH", token, body: JSON.stringify(payload) });
+}
+
+export function deleteTransportIncident(token, id) {
+  return apiRequest(`${root}/incidents/${encodeURIComponent(id)}`, { method: "DELETE", token });
 }
 
 export function fetchTransportSettings(token, signal) {

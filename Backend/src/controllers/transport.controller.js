@@ -371,6 +371,23 @@ export async function updateVehicle(req, res) {
   return res.json({ vehicle: updated });
 }
 
+export async function deleteVehicle(req, res) {
+  const schoolId = req.actor.schoolId;
+  const id = String(req.params.id ?? "").trim();
+  const activeRoute = await TransportRoute.findOne({ schoolId, vehicleId: id, status: "active" }).lean();
+  if (activeRoute) {
+    throw new AppError(409, "VEHICLE_IN_USE", `Unassign vehicle from active route ${activeRoute.routeCode} before deleting.`);
+  }
+  const deleted = await TransportVehicle.findOneAndDelete({ schoolId, id }).lean();
+  if (!deleted) throw new AppError(404, "NOT_FOUND", "Vehicle not found.");
+  await TransportStaffProfile.updateMany(
+    { schoolId, assignedVehicleId: id },
+    { $set: { assignedVehicleId: null, assignedVehicleNumber: "", availability: "available", updatedAt: new Date() } },
+  );
+  await logAudit(req.actor, "transport.vehicle_deleted", "transport_vehicle", id, { vehicleNumber: deleted.vehicleNumber });
+  return res.json({ ok: true });
+}
+
 // ---------------------------------------------------------------------------
 // DRIVERS & CONDUCTORS (Linked to existing StaffIdentity)
 // ---------------------------------------------------------------------------
@@ -459,6 +476,48 @@ export async function assignTransportStaffToVehicle(req, res) {
     { $set: { ...vehicleUpdate, status: "assigned", updatedAt: now } },
   );
 
+  return res.json({ ok: true });
+}
+
+export async function updateTransportStaff(req, res) {
+  const schoolId = req.actor.schoolId;
+  const id = String(req.params.id ?? "").trim();
+  const updates = { updatedAt: new Date() };
+  for (const k of ["licenceNumber", "licenceType", "licenceExpiry", "mobile", "emergencyContact", "availability"]) {
+    if (req.body?.[k] !== undefined) updates[k] = req.body[k];
+  }
+  if (req.body?.experienceYears !== undefined) updates.experienceYears = Math.max(0, Number(req.body.experienceYears) || 0);
+  if (req.body?.verified !== undefined) updates.verified = Boolean(req.body.verified);
+
+  const updated = await TransportStaffProfile.findOneAndUpdate(
+    { schoolId, id },
+    { $set: updates },
+    { returnDocument: "after" },
+  ).lean();
+  if (!updated) throw new AppError(404, "NOT_FOUND", "Transport staff profile not found.");
+  return res.json({ profile: updated });
+}
+
+export async function deleteTransportStaff(req, res) {
+  const schoolId = req.actor.schoolId;
+  const id = String(req.params.id ?? "").trim();
+  const deleted = await TransportStaffProfile.findOneAndDelete({ schoolId, id }).lean();
+  if (!deleted) throw new AppError(404, "NOT_FOUND", "Transport staff profile not found.");
+  const now = new Date();
+  if (deleted.assignedVehicleId) {
+    const clearFields = deleted.roleType === "driver"
+      ? { assignedDriverId: null, assignedDriverName: "" }
+      : { assignedConductorId: null, assignedConductorName: "" };
+    await TransportVehicle.updateOne({ schoolId, id: deleted.assignedVehicleId }, { $set: { ...clearFields, updatedAt: now } });
+  }
+  const routeClear = deleted.roleType === "driver"
+    ? { driverId: null, driverName: "" }
+    : { conductorId: null, conductorName: "" };
+  await TransportRoute.updateMany(
+    { schoolId, ...(deleted.roleType === "driver" ? { driverId: id } : { conductorId: id }) },
+    { $set: { ...routeClear, updatedAt: now } },
+  );
+  await logAudit(req.actor, "transport.staff_deleted", "transport_staff_profile", id, { roleType: deleted.roleType });
   return res.json({ ok: true });
 }
 
@@ -572,6 +631,104 @@ export async function addRouteStop(req, res) {
   ).lean();
 
   return res.status(201).json({ route: updated, stop });
+}
+
+export async function updateRoute(req, res) {
+  const schoolId = req.actor.schoolId;
+  const id = String(req.params.id ?? "").trim();
+  const existing = await TransportRoute.findOne({ schoolId, id }).lean();
+  if (!existing) throw new AppError(404, "NOT_FOUND", "Route not found.");
+
+  const updates = { updatedAt: new Date() };
+  if (req.body?.name !== undefined) updates.name = String(req.body.name).trim();
+  if (req.body?.routeCode !== undefined) updates.routeCode = String(req.body.routeCode).trim().toUpperCase();
+  if (req.body?.status !== undefined) updates.status = String(req.body.status).trim();
+  if (req.body?.defaultMonthlyFee !== undefined) updates.defaultMonthlyFee = Math.max(0, round2(req.body.defaultMonthlyFee));
+
+  if (req.body?.vehicleId !== undefined) {
+    if (!req.body.vehicleId) {
+      updates.vehicleId = null;
+      updates.vehicleNumber = "";
+    } else {
+      const vehicle = await TransportVehicle.findOne({ schoolId, id: req.body.vehicleId }).lean();
+      if (!vehicle || ["inactive", "retired", "out_of_service", "under_maintenance"].includes(vehicle.status)) {
+        throw new AppError(400, "VEHICLE_UNAVAILABLE", "Selected vehicle cannot be assigned.");
+      }
+      const conflict = await TransportRoute.findOne({ schoolId, vehicleId: vehicle.id, status: "active", id: { $ne: id } }).lean();
+      if (conflict) throw new AppError(409, "VEHICLE_CONFLICT", `Vehicle is already assigned to route ${conflict.routeCode}.`);
+      updates.vehicleId = vehicle.id;
+      updates.vehicleNumber = vehicle.vehicleNumber;
+    }
+  }
+
+  if (req.body?.driverId !== undefined) {
+    if (!req.body.driverId) {
+      updates.driverId = null;
+      updates.driverName = "";
+    } else {
+      const driver = await TransportStaffProfile.findOne({ schoolId, id: req.body.driverId, roleType: "driver" }).lean();
+      if (!driver) throw new AppError(404, "NOT_FOUND", "Driver profile not found.");
+      const conflict = await TransportRoute.findOne({ schoolId, driverId: driver.id, status: "active", id: { $ne: id } }).lean();
+      if (conflict) throw new AppError(409, "DRIVER_CONFLICT", `Driver is already assigned to route ${conflict.routeCode}.`);
+      updates.driverId = driver.id;
+      updates.driverName = driver.fullName;
+    }
+  }
+
+  if (req.body?.conductorId !== undefined) {
+    if (!req.body.conductorId) {
+      updates.conductorId = null;
+      updates.conductorName = "";
+    } else {
+      const conductor = await TransportStaffProfile.findOne({ schoolId, id: req.body.conductorId, roleType: "conductor" }).lean();
+      if (!conductor) throw new AppError(404, "NOT_FOUND", "Conductor profile not found.");
+      updates.conductorId = conductor.id;
+      updates.conductorName = conductor.fullName;
+    }
+  }
+
+  const updated = await TransportRoute.findOneAndUpdate({ schoolId, id }, { $set: updates }, { returnDocument: "after" }).lean();
+  return res.json({ route: updated });
+}
+
+export async function deleteRoute(req, res) {
+  const schoolId = req.actor.schoolId;
+  const id = String(req.params.id ?? "").trim();
+  const activeCount = await StudentTransportAllocation.countDocuments({ schoolId, routeId: id, status: { $in: ["active", "approved"] } });
+  if (activeCount > 0) {
+    throw new AppError(409, "ROUTE_HAS_STUDENTS", `Cancel or reassign ${activeCount} active student allocation(s) before deleting this route.`);
+  }
+  const deleted = await TransportRoute.findOneAndDelete({ schoolId, id }).lean();
+  if (!deleted) throw new AppError(404, "NOT_FOUND", "Route not found.");
+  await logAudit(req.actor, "transport.route_deleted", "transport_route", id, { routeCode: deleted.routeCode });
+  return res.json({ ok: true });
+}
+
+export async function updateRouteStop(req, res) {
+  const schoolId = req.actor.schoolId;
+  const routeId = String(req.params.id ?? "").trim();
+  const stopId = String(req.params.stopId ?? "").trim();
+  const route = await TransportRoute.findOne({ schoolId, id: routeId }).lean();
+  if (!route) throw new AppError(404, "NOT_FOUND", "Route not found.");
+
+  const nextStops = (route.stops ?? []).map((s) => {
+    if (s.id !== stopId) return s;
+    return {
+      ...s,
+      name: req.body?.name !== undefined ? String(req.body.name).trim() : s.name,
+      pickupTime: req.body?.pickupTime !== undefined ? String(req.body.pickupTime).trim() : s.pickupTime,
+      dropTime: req.body?.dropTime !== undefined ? String(req.body.dropTime).trim() : s.dropTime,
+      monthlyFee: req.body?.monthlyFee !== undefined ? Math.max(0, round2(req.body.monthlyFee)) : s.monthlyFee,
+      sequence: req.body?.sequence !== undefined ? Number(req.body.sequence) || s.sequence : s.sequence,
+    };
+  }).sort((a, b) => a.sequence - b.sequence);
+
+  const updated = await TransportRoute.findOneAndUpdate(
+    { schoolId, id: routeId },
+    { $set: { stops: nextStops, updatedAt: new Date() } },
+    { returnDocument: "after" },
+  ).lean();
+  return res.json({ route: updated });
 }
 
 export async function deleteRouteStop(req, res) {
@@ -836,6 +993,51 @@ export async function updateAllocationStatus(req, res) {
   return res.json({ allocation: updated });
 }
 
+export async function updateAllocation(req, res) {
+  const schoolId = req.actor.schoolId;
+  const id = String(req.params.id ?? "").trim();
+  const existing = await StudentTransportAllocation.findOne({ schoolId, id }).lean();
+  if (!existing) throw new AppError(404, "NOT_FOUND", "Allocation not found.");
+
+  const updates = { updatedAt: new Date() };
+  if (req.body?.routeId || req.body?.stopId) {
+    const targetRouteId = String(req.body?.routeId || existing.routeId).trim();
+    const route = await TransportRoute.findOne({ schoolId, id: targetRouteId }).lean();
+    if (!route) throw new AppError(404, "ROUTE_NOT_FOUND", "Route not found.");
+    const targetStopId = String(req.body?.stopId || existing.stopId).trim();
+    const stop = (route.stops ?? []).find((s) => s.id === targetStopId);
+    if (!stop) throw new AppError(400, "INVALID_STOP", "Selected stop does not belong to this route.");
+    updates.routeId = route.id;
+    updates.routeName = route.name;
+    updates.stopId = stop.id;
+    updates.stopName = stop.name;
+    updates.dropStopId = stop.id;
+    updates.dropStopName = stop.name;
+    if (req.body?.monthlyFee === undefined) {
+      updates.monthlyFee = round2(stop.monthlyFee ?? route.defaultMonthlyFee ?? existing.monthlyFee ?? 0);
+    }
+  }
+  if (req.body?.monthlyFee !== undefined) updates.monthlyFee = Math.max(0, round2(req.body.monthlyFee));
+  if (req.body?.status !== undefined) updates.status = String(req.body.status).trim();
+  if (req.body?.remarks !== undefined) updates.remarks = String(req.body.remarks).trim();
+
+  const updated = await StudentTransportAllocation.findOneAndUpdate(
+    { schoolId, id },
+    { $set: updates },
+    { returnDocument: "after" },
+  ).lean();
+  return res.json({ allocation: updated });
+}
+
+export async function deleteAllocation(req, res) {
+  const schoolId = req.actor.schoolId;
+  const id = String(req.params.id ?? "").trim();
+  const deleted = await StudentTransportAllocation.findOneAndDelete({ schoolId, id }).lean();
+  if (!deleted) throw new AppError(404, "NOT_FOUND", "Allocation not found.");
+  await logAudit(req.actor, "transport.allocation_deleted", "transport_allocation", id, { studentId: deleted.studentId });
+  return res.json({ ok: true });
+}
+
 // ---------------------------------------------------------------------------
 // ATTENDANCE & PICKUP/DROP TRACKING
 // ---------------------------------------------------------------------------
@@ -1051,6 +1253,44 @@ export async function createFuelLog(req, res) {
   return res.status(201).json({ fuelLog: created });
 }
 
+export async function updateFuelLog(req, res) {
+  const schoolId = req.actor.schoolId;
+  const id = String(req.params.id ?? "").trim();
+  const existing = await TransportFuelLog.findOne({ schoolId, id }).lean();
+  if (!existing) throw new AppError(404, "NOT_FOUND", "Fuel log not found.");
+
+  const litres = req.body?.litres !== undefined ? Number(req.body.litres) : existing.litres;
+  const ratePerLitre = req.body?.ratePerLitre !== undefined ? Number(req.body.ratePerLitre) : existing.ratePerLitre;
+  if (!Number.isFinite(litres) || litres <= 0 || !Number.isFinite(ratePerLitre) || ratePerLitre < 0) {
+    throw new AppError(400, "VALIDATION_ERROR", "Positive litres and valid rate are required.");
+  }
+
+  const updates = {
+    litres,
+    ratePerLitre,
+    totalAmount: round2(litres * ratePerLitre),
+  };
+  if (req.body?.odometerKm !== undefined) updates.odometerKm = Math.max(0, Number(req.body.odometerKm) || 0);
+  if (req.body?.fuelStation !== undefined) updates.fuelStation = String(req.body.fuelStation).trim();
+  if (req.body?.remarks !== undefined) updates.remarks = String(req.body.remarks).trim();
+
+  const updated = await TransportFuelLog.findOneAndUpdate(
+    { schoolId, id },
+    { $set: updates },
+    { returnDocument: "after" },
+  ).lean();
+  return res.json({ fuelLog: updated });
+}
+
+export async function deleteFuelLog(req, res) {
+  const schoolId = req.actor.schoolId;
+  const id = String(req.params.id ?? "").trim();
+  const deleted = await TransportFuelLog.findOneAndDelete({ schoolId, id }).lean();
+  if (!deleted) throw new AppError(404, "NOT_FOUND", "Fuel log not found.");
+  await logAudit(req.actor, "transport.fuel_deleted", "transport_fuel_log", id, { vehicleNumber: deleted.vehicleNumber });
+  return res.json({ ok: true });
+}
+
 export async function listMaintenance(req, res) {
   const schoolId = req.actor.schoolId;
   const records = await TransportMaintenance.find({ schoolId }).sort({ reportedDate: -1, createdAt: -1 }).lean();
@@ -1148,6 +1388,34 @@ export async function completeMaintenance(req, res) {
   return res.json({ maintenance: updated });
 }
 
+export async function updateMaintenance(req, res) {
+  const schoolId = req.actor.schoolId;
+  const id = String(req.params.id ?? "").trim();
+  const updates = { updatedAt: new Date() };
+  for (const k of ["issueCategory", "description", "vendorName", "status"]) {
+    if (req.body?.[k] !== undefined) updates[k] = String(req.body[k]).trim();
+  }
+  if (req.body?.estimatedCost !== undefined) updates.estimatedCost = Math.max(0, round2(req.body.estimatedCost));
+  if (req.body?.safetyCritical !== undefined) updates.safetyCritical = Boolean(req.body.safetyCritical);
+
+  const updated = await TransportMaintenance.findOneAndUpdate(
+    { schoolId, id },
+    { $set: updates },
+    { returnDocument: "after" },
+  ).lean();
+  if (!updated) throw new AppError(404, "NOT_FOUND", "Maintenance record not found.");
+  return res.json({ maintenance: updated });
+}
+
+export async function deleteMaintenance(req, res) {
+  const schoolId = req.actor.schoolId;
+  const id = String(req.params.id ?? "").trim();
+  const deleted = await TransportMaintenance.findOneAndDelete({ schoolId, id }).lean();
+  if (!deleted) throw new AppError(404, "NOT_FOUND", "Maintenance record not found.");
+  await logAudit(req.actor, "transport.maintenance_deleted", "transport_maintenance", id, { vehicleNumber: deleted.vehicleNumber });
+  return res.json({ ok: true });
+}
+
 // ---------------------------------------------------------------------------
 // TRANSPORT EXPENSES (Read-only view over existing SchoolExpense)
 // ---------------------------------------------------------------------------
@@ -1242,6 +1510,18 @@ export async function reviewRequest(req, res) {
   return res.json({ request: updated });
 }
 
+export async function deleteRequest(req, res) {
+  const schoolId = req.actor.schoolId;
+  const id = String(req.params.id ?? "").trim();
+  const existing = await TransportRequest.findOne({ schoolId, id }).lean();
+  if (!existing) throw new AppError(404, "NOT_FOUND", "Transport request not found.");
+  if (!isManagerRole(req.actor.roles) && existing.requestedByUserId !== req.actor.appUserId) {
+    throw new AppError(403, "FORBIDDEN", "You can only delete your own transport request.");
+  }
+  await TransportRequest.deleteOne({ schoolId, id });
+  return res.json({ ok: true });
+}
+
 export async function listIncidents(req, res) {
   const schoolId = req.actor.schoolId;
   const incidents = await TransportIncident.find({ schoolId }).sort({ incidentDate: -1, createdAt: -1 }).lean();
@@ -1296,6 +1576,14 @@ export async function resolveIncident(req, res) {
   ).lean();
   if (!updated) throw new AppError(404, "NOT_FOUND", "Incident not found.");
   return res.json({ incident: updated });
+}
+
+export async function deleteIncident(req, res) {
+  const schoolId = req.actor.schoolId;
+  const id = String(req.params.id ?? "").trim();
+  const deleted = await TransportIncident.findOneAndDelete({ schoolId, id }).lean();
+  if (!deleted) throw new AppError(404, "NOT_FOUND", "Incident not found.");
+  return res.json({ ok: true });
 }
 
 export async function getTransportSettings(req, res) {

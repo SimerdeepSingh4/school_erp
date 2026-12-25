@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Download, Plus, ShieldAlert, Trash2, Wrench } from "lucide-react";
+import { AlertTriangle, Download, Pencil, Plus, ShieldAlert, Trash2, Wrench } from "lucide-react";
 import {
   addRouteStop,
   assignTransportStaff,
@@ -12,7 +12,15 @@ import {
   createTransportMaintenance,
   createTransportRequest,
   createVehicle,
+  deleteAllocation,
+  deleteFuelLog,
+  deleteRoute,
   deleteRouteStop,
+  deleteTransportIncident,
+  deleteTransportMaintenance,
+  deleteTransportRequest,
+  deleteTransportStaff,
+  deleteVehicle,
   downloadTransportReportPdf,
   fetchAllocations,
   fetchFuelLogs,
@@ -33,8 +41,14 @@ import {
   recordTrackingEvent,
   resolveTransportIncident,
   reviewTransportRequest,
+  updateAllocation,
   updateAllocationStatus,
+  updateFuelLog,
+  updateRoute,
+  updateRouteStop,
+  updateTransportMaintenance,
   updateTransportSettings,
+  updateTransportStaff,
   updateVehicle,
 } from "@/api/transport.api.js";
 import { PageHeader } from "@/components/layout/PageHeader.jsx";
@@ -96,7 +110,7 @@ export function TransportPage({ token, roles = [] }) {
   const isAccounts = roles.includes("accounts");
   const isOpsManager = isAdmin || isPrincipal || isTM;
   const isFinance = isAdmin || isPrincipal || isTM || isAccounts;
-  const canEditMaster = isAdmin || isTM;
+  const canEditMaster = isOpsManager;
   const canApprove = isAdmin || isPrincipal;
   const isDriverOrConductor = roles.includes("driver") || roles.includes("conductor");
   const isParent = roles.includes("parent");
@@ -113,23 +127,30 @@ export function TransportPage({ token, roles = [] }) {
   const [vehCap, setVehCap] = useState("40");
   const [vehInsExp, setVehInsExp] = useState("");
   const [vehFitExp, setVehFitExp] = useState("");
+  const [editVehicleId, setEditVehicleId] = useState("");
 
   const [linkStaffId, setLinkStaffId] = useState("");
   const [linkLicNo, setLinkLicNo] = useState("");
   const [linkLicExp, setLinkLicExp] = useState("");
   const [assignVehicleByProfile, setAssignVehicleByProfile] = useState({});
+  const [editStaffId, setEditStaffId] = useState("");
+  const [editStaffLic, setEditStaffLic] = useState("");
+  const [editStaffLicExp, setEditStaffLicExp] = useState("");
+  const [editStaffMobile, setEditStaffMobile] = useState("");
 
   const [rtCode, setRtCode] = useState("");
   const [rtName, setRtName] = useState("");
   const [rtVehId, setRtVehId] = useState("");
   const [rtDriverId, setRtDriverId] = useState("");
   const [rtFee, setRtFee] = useState("1000");
+  const [editRouteId, setEditRouteId] = useState("");
 
   const [stopRouteId, setStopRouteId] = useState("");
   const [stopName, setStopName] = useState("");
   const [stopPickup, setStopPickup] = useState("07:30");
   const [stopDrop, setStopDrop] = useState("14:30");
   const [stopFee, setStopFee] = useState("1000");
+  const [editStopId, setEditStopId] = useState("");
 
   const [allocRouteId, setAllocRouteId] = useState("");
   const [allocStopId, setAllocStopId] = useState("");
@@ -143,6 +164,10 @@ export function TransportPage({ token, roles = [] }) {
   const [allocListStatus, setAllocListStatus] = useState("");
   const [allocListSearch, setAllocListSearch] = useState("");
   const [allocViewMode, setAllocViewMode] = useState("class");
+  const [editAllocId, setEditAllocId] = useState("");
+  const [editAllocRouteId, setEditAllocRouteId] = useState("");
+  const [editAllocStopId, setEditAllocStopId] = useState("");
+  const [editAllocFee, setEditAllocFee] = useState("");
 
   const [attDate, setAttDate] = useState(todayIso());
   const [attRouteId, setAttRouteId] = useState("");
@@ -157,12 +182,14 @@ export function TransportPage({ token, roles = [] }) {
   const [fuelOdo, setFuelOdo] = useState("");
   const [fuelStation, setFuelStation] = useState("");
   const [fuelRecordExp, setFuelRecordExp] = useState(true);
+  const [editFuelId, setEditFuelId] = useState("");
 
   const [maintVehId, setMaintVehId] = useState("");
   const [maintCat, setMaintCat] = useState("routine_service");
   const [maintDesc, setMaintDesc] = useState("");
   const [maintCost, setMaintCost] = useState("");
   const [maintSafety, setMaintSafety] = useState(false);
+  const [editMaintId, setEditMaintId] = useState("");
 
   const [reqStudentId, setReqStudentId] = useState("");
   const [reqType, setReqType] = useState("new_allocation");
@@ -398,31 +425,42 @@ export function TransportPage({ token, roles = [] }) {
       {tab === "vehicles" && (
         <div className="space-y-4">
           {canEditMaster && (
-            <Panel title="Add Vehicle">
+            <Panel title={editVehicleId ? "Edit Vehicle" : "Add Vehicle"}>
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
-                  runAction("veh", () => createVehicle(token, {
+                  const payload = {
                     vehicleNumber: vehNum.trim(),
                     registrationNumber: vehReg.trim(),
                     vehicleType: vehType,
                     seatingCapacity: Number(vehCap || 40),
                     insuranceExpiry: vehInsExp || null,
                     fitnessExpiry: vehFitExp || null,
-                  }), "Vehicle added.");
-                  setVehNum(""); setVehReg("");
+                  };
+                  if (editVehicleId) {
+                    runAction("veh", () => updateVehicle(token, editVehicleId, payload), "Vehicle updated.");
+                    setEditVehicleId("");
+                  } else {
+                    runAction("veh", () => createVehicle(token, payload), "Vehicle added.");
+                  }
+                  setVehNum(""); setVehReg(""); setVehInsExp(""); setVehFitExp("");
                 }}
                 className="grid gap-3 p-4 sm:grid-cols-3 lg:grid-cols-7"
               >
                 <input required placeholder="Bus # (e.g. BUS-01)" value={vehNum} onChange={(e) => setVehNum(e.target.value)} className="h-9 rounded-md border bg-background px-2 text-sm" />
-                <input required placeholder="Reg No (e.g. RJ14PA1234)" value={vehReg} onChange={(e) => setVehReg(e.target.value)} className="h-9 rounded-md border bg-background px-2 text-sm" />
+                <input required disabled={Boolean(editVehicleId)} placeholder="Reg No (e.g. RJ14PA1234)" value={vehReg} onChange={(e) => setVehReg(e.target.value)} className="h-9 rounded-md border bg-background px-2 text-sm disabled:opacity-60" />
                 <select value={vehType} onChange={(e) => setVehType(e.target.value)} className="h-9 rounded-md border bg-background px-2 text-sm">
                   <option value="bus">Bus</option><option value="van">Van</option><option value="cab">Cab</option><option value="auto">Auto</option>
                 </select>
                 <input required type="number" min="1" placeholder="Capacity" value={vehCap} onChange={(e) => setVehCap(e.target.value)} className="h-9 rounded-md border bg-background px-2 text-sm" />
                 <input type="date" title="Insurance Expiry" value={vehInsExp} onChange={(e) => setVehInsExp(e.target.value)} className="h-9 rounded-md border bg-background px-2 text-xs" />
                 <input type="date" title="Fitness Expiry" value={vehFitExp} onChange={(e) => setVehFitExp(e.target.value)} className="h-9 rounded-md border bg-background px-2 text-xs" />
-                <Button type="submit" size="sm" disabled={busyId === "veh"}><Plus size={14} /> Add</Button>
+                <div className="flex gap-1.5">
+                  <Button type="submit" size="sm" disabled={busyId === "veh"}><Plus size={14} /> {editVehicleId ? "Save" : "Add"}</Button>
+                  {editVehicleId && (
+                    <Button type="button" size="sm" variant="outline" onClick={() => { setEditVehicleId(""); setVehNum(""); setVehReg(""); setVehCap("40"); setVehInsExp(""); setVehFitExp(""); }}>Cancel</Button>
+                  )}
+                </div>
               </form>
             </Panel>
           )}
@@ -440,15 +478,47 @@ export function TransportPage({ token, roles = [] }) {
                   <td><StatusPill tone={statusTone(v.status)}>{v.status.replace("_", " ")}</StatusPill></td>
                   <td>
                     {canEditMaster && (
-                      <select
-                        value={v.status}
-                        onChange={(e) => runAction(v.id, () => updateVehicle(token, v.id, { status: e.target.value }), "Vehicle status updated.")}
-                        className="h-8 rounded-md border bg-background px-1.5 text-xs"
-                      >
-                        {["available", "assigned", "active", "under_maintenance", "out_of_service", "inactive", "retired"].map((s) => (
-                          <option key={s} value={s}>{s.replace("_", " ")}</option>
-                        ))}
-                      </select>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <select
+                          value={v.status}
+                          onChange={(e) => runAction(v.id, () => updateVehicle(token, v.id, { status: e.target.value }), "Vehicle status updated.")}
+                          className="h-8 rounded-md border bg-background px-1.5 text-xs"
+                        >
+                          {["available", "assigned", "active", "under_maintenance", "out_of_service", "inactive", "retired"].map((s) => (
+                            <option key={s} value={s}>{s.replace("_", " ")}</option>
+                          ))}
+                        </select>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          title="Edit vehicle"
+                          onClick={() => {
+                            setEditVehicleId(v.id);
+                            setVehNum(v.vehicleNumber || "");
+                            setVehReg(v.registrationNumber || "");
+                            setVehType(v.vehicleType || "bus");
+                            setVehCap(String(v.seatingCapacity || 40));
+                            setVehInsExp(v.insuranceExpiry || "");
+                            setVehFitExp(v.fitnessExpiry || "");
+                          }}
+                        >
+                          <Pencil size={13} />
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          title="Delete vehicle"
+                          onClick={() => {
+                            if (window.confirm(`Delete vehicle ${v.vehicleNumber}?`)) {
+                              runAction(v.id, () => deleteVehicle(token, v.id), "Vehicle deleted.");
+                            }
+                          }}
+                        >
+                          <Trash2 size={13} />
+                        </Button>
+                      </div>
                     )}
                   </td>
                 </tr>
@@ -489,21 +559,56 @@ export function TransportPage({ token, roles = [] }) {
             </Panel>
           )}
           <Panel title={tab === "drivers" ? "Drivers" : "Conductors"}>
-            <WorkspaceTable caption="Transport staff" columns={[{ label: "Employee" }, { label: "Licence" }, { label: "Assigned Vehicle / Route" }, { label: "Status" }, { label: "Assign Vehicle" }]} empty="No linked staff found.">
+            <WorkspaceTable caption="Transport staff" columns={[{ label: "Employee" }, { label: "Licence" }, { label: "Assigned Vehicle / Route" }, { label: "Status" }, { label: "Assign & Actions" }]} empty="No linked staff found.">
               {transportStaff.filter((p) => p.roleType === (tab === "drivers" ? "driver" : "conductor")).map((p) => (
                 <tr key={p.id}>
-                  <td><div className="font-semibold">{p.fullName}</div><div className="text-xs text-muted-foreground">{p.employeeCode} · {p.mobile}</div></td>
-                  <td className="text-xs">{p.licenceNumber || "—"}<br />{p.licenceExpiry ? `Exp: ${p.licenceExpiry}` : ""}</td>
+                  <td>
+                    <div className="font-semibold">{p.fullName}</div>
+                    <div className="text-xs text-muted-foreground">{p.employeeCode} · {editStaffId === p.id ? (
+                      <input value={editStaffMobile} onChange={(e) => setEditStaffMobile(e.target.value)} placeholder="Mobile" className="mt-1 h-7 w-28 rounded border bg-background px-1.5 text-xs" />
+                    ) : (p.mobile || "—")}</div>
+                  </td>
+                  <td className="text-xs">
+                    {editStaffId === p.id ? (
+                      <div className="flex flex-col gap-1">
+                        <input value={editStaffLic} onChange={(e) => setEditStaffLic(e.target.value)} placeholder="Licence No" className="h-7 w-28 rounded border bg-background px-1.5 text-xs" />
+                        <input type="date" value={editStaffLicExp} onChange={(e) => setEditStaffLicExp(e.target.value)} className="h-7 w-28 rounded border bg-background px-1.5 text-xs" />
+                      </div>
+                    ) : (
+                      <>{p.licenceNumber || "—"}<br />{p.licenceExpiry ? `Exp: ${p.licenceExpiry}` : ""}</>
+                    )}
+                  </td>
                   <td className="text-xs">{p.assignedVehicleNumber || "—"} · {p.assignedRouteName || "—"}</td>
                   <td><StatusPill tone={statusTone(p.availability)}>{p.availability}</StatusPill></td>
                   <td>
                     {canEditMaster && (
-                      <div className="flex gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <select value={assignVehicleByProfile[p.id] || ""} onChange={(e) => setAssignVehicleByProfile((prev) => ({ ...prev, [p.id]: e.target.value }))} className="h-8 rounded-md border bg-background px-1.5 text-xs">
                           <option value="">Select vehicle…</option>
                           {vehicles.filter((v) => ["available", "assigned", "active"].includes(v.status)).map((v) => <option key={v.id} value={v.id}>{v.vehicleNumber}</option>)}
                         </select>
                         <Button type="button" size="sm" disabled={!assignVehicleByProfile[p.id]} onClick={() => runAction(p.id, () => assignTransportStaff(token, p.id, assignVehicleByProfile[p.id]), "Assigned to vehicle.")}>Assign</Button>
+                        {editStaffId === p.id ? (
+                          <>
+                            <Button type="button" size="sm" onClick={() => {
+                              runAction(p.id, () => updateTransportStaff(token, p.id, { mobile: editStaffMobile.trim(), licenceNumber: editStaffLic.trim(), licenceExpiry: editStaffLicExp || null }), "Staff updated.");
+                              setEditStaffId("");
+                            }}>Save</Button>
+                            <Button type="button" size="sm" variant="outline" onClick={() => setEditStaffId("")}>Cancel</Button>
+                          </>
+                        ) : (
+                          <Button type="button" size="sm" variant="outline" title="Edit" onClick={() => {
+                            setEditStaffId(p.id);
+                            setEditStaffMobile(p.mobile || "");
+                            setEditStaffLic(p.licenceNumber || "");
+                            setEditStaffLicExp(p.licenceExpiry || "");
+                          }}><Pencil size={13} /></Button>
+                        )}
+                        <Button type="button" size="sm" variant="outline" title="Remove" onClick={() => {
+                          if (window.confirm(`Remove ${p.fullName} from transport?`)) {
+                            runAction(p.id, () => deleteTransportStaff(token, p.id), "Removed from transport.");
+                          }
+                        }}><Trash2 size={13} /></Button>
                       </div>
                     )}
                   </td>
@@ -518,12 +623,18 @@ export function TransportPage({ token, roles = [] }) {
       {tab === "routes" && (
         <div className="space-y-4">
           {canEditMaster && (
-            <Panel title="Create Route">
+            <Panel title={editRouteId ? "Edit Route" : "Create Route"}>
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
-                  runAction("rt", () => createRoute(token, { routeCode: rtCode.trim(), name: rtName.trim(), vehicleId: rtVehId || null, driverId: rtDriverId || null, defaultMonthlyFee: Number(rtFee || 0) }), "Route created.");
-                  setRtCode(""); setRtName("");
+                  const payload = { routeCode: rtCode.trim(), name: rtName.trim(), vehicleId: rtVehId || null, driverId: rtDriverId || null, defaultMonthlyFee: Number(rtFee || 0) };
+                  if (editRouteId) {
+                    runAction("rt", () => updateRoute(token, editRouteId, payload), "Route updated.");
+                    setEditRouteId("");
+                  } else {
+                    runAction("rt", () => createRoute(token, payload), "Route created.");
+                  }
+                  setRtCode(""); setRtName(""); setRtVehId(""); setRtDriverId("");
                 }}
                 className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-6"
               >
@@ -538,12 +649,15 @@ export function TransportPage({ token, roles = [] }) {
                   {transportStaff.filter((p) => p.roleType === "driver").map((p) => <option key={p.id} value={p.id}>{p.fullName}</option>)}
                 </select>
                 <input type="number" min="0" placeholder="Monthly fee" value={rtFee} onChange={(e) => setRtFee(e.target.value)} className="h-9 rounded-md border bg-background px-2 text-sm" />
-                <Button type="submit" size="sm">Save Route</Button>
+                <div className="flex gap-1.5">
+                  <Button type="submit" size="sm">{editRouteId ? "Save" : "Save Route"}</Button>
+                  {editRouteId && <Button type="button" size="sm" variant="outline" onClick={() => { setEditRouteId(""); setRtCode(""); setRtName(""); setRtVehId(""); setRtDriverId(""); setRtFee("1000"); }}>Cancel</Button>}
+                </div>
               </form>
             </Panel>
           )}
           <Panel title="Routes">
-            <WorkspaceTable caption="Routes" columns={[{ label: "Code & Name" }, { label: "Vehicle" }, { label: "Driver / Conductor" }, { label: "Stops" }, { label: "Default Fee", numeric: true }, { label: "Status" }]} empty="No routes configured.">
+            <WorkspaceTable caption="Routes" columns={[{ label: "Code & Name" }, { label: "Vehicle" }, { label: "Driver / Conductor" }, { label: "Stops" }, { label: "Default Fee", numeric: true }, { label: "Status" }, { label: "Actions" }]} empty="No routes configured.">
               {routes.map((r) => (
                 <tr key={r.id}>
                   <td><div className="font-semibold">{r.routeCode} · {r.name}</div></td>
@@ -552,6 +666,25 @@ export function TransportPage({ token, roles = [] }) {
                   <td className="text-xs">{r.stops?.length ?? 0} stops</td>
                   <td className="text-right tabular-nums">{formatInr(r.defaultMonthlyFee)}</td>
                   <td><StatusPill tone={statusTone(r.status)}>{r.status}</StatusPill></td>
+                  <td>
+                    {canEditMaster && (
+                      <div className="flex gap-1.5">
+                        <Button type="button" size="sm" variant="outline" title="Edit route" onClick={() => {
+                          setEditRouteId(r.id);
+                          setRtCode(r.routeCode || "");
+                          setRtName(r.name || "");
+                          setRtVehId(r.vehicleId || "");
+                          setRtDriverId(r.driverId || "");
+                          setRtFee(String(r.defaultMonthlyFee ?? 0));
+                        }}><Pencil size={13} /></Button>
+                        <Button type="button" size="sm" variant="outline" title="Delete route" onClick={() => {
+                          if (window.confirm(`Delete route ${r.routeCode} (${r.name})?`)) {
+                            runAction(r.id, () => deleteRoute(token, r.id), "Route deleted.");
+                          }
+                        }}><Trash2 size={13} /></Button>
+                      </div>
+                    )}
+                  </td>
                 </tr>
               ))}
             </WorkspaceTable>
@@ -564,16 +697,22 @@ export function TransportPage({ token, roles = [] }) {
         <div className="space-y-4">
           <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-card p-4">
             <label className="text-sm font-semibold">Route:</label>
-            <select value={stopRouteId || routes[0]?.id || ""} onChange={(e) => setStopRouteId(e.target.value)} className="h-9 rounded-md border bg-background px-2 text-sm">
+            <select value={stopRouteId || routes[0]?.id || ""} onChange={(e) => { setStopRouteId(e.target.value); setEditStopId(""); }} className="h-9 rounded-md border bg-background px-2 text-sm">
               {routes.map((r) => <option key={r.id} value={r.id}>{r.routeCode} · {r.name}</option>)}
             </select>
           </div>
           {canEditMaster && activeStopRoute && (
-            <Panel title={`Add Stop to ${activeStopRoute.name}`}>
+            <Panel title={`${editStopId ? "Edit Stop on" : "Add Stop to"} ${activeStopRoute.name}`}>
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
-                  runAction("stop", () => addRouteStop(token, activeStopRoute.id, { name: stopName.trim(), pickupTime: stopPickup, dropTime: stopDrop, monthlyFee: Number(stopFee || 0) }), "Stop added.");
+                  const payload = { name: stopName.trim(), pickupTime: stopPickup, dropTime: stopDrop, monthlyFee: Number(stopFee || 0) };
+                  if (editStopId) {
+                    runAction("stop", () => updateRouteStop(token, activeStopRoute.id, editStopId, payload), "Stop updated.");
+                    setEditStopId("");
+                  } else {
+                    runAction("stop", () => addRouteStop(token, activeStopRoute.id, payload), "Stop added.");
+                  }
                   setStopName("");
                 }}
                 className="grid gap-3 p-4 sm:grid-cols-5"
@@ -582,7 +721,10 @@ export function TransportPage({ token, roles = [] }) {
                 <input type="time" value={stopPickup} onChange={(e) => setStopPickup(e.target.value)} className="h-9 rounded-md border bg-background px-2 text-sm" />
                 <input type="time" value={stopDrop} onChange={(e) => setStopDrop(e.target.value)} className="h-9 rounded-md border bg-background px-2 text-sm" />
                 <input type="number" min="0" placeholder="Monthly Fee" value={stopFee} onChange={(e) => setStopFee(e.target.value)} className="h-9 rounded-md border bg-background px-2 text-sm" />
-                <Button type="submit" size="sm">Add Stop</Button>
+                <div className="flex gap-1.5">
+                  <Button type="submit" size="sm">{editStopId ? "Save" : "Add Stop"}</Button>
+                  {editStopId && <Button type="button" size="sm" variant="outline" onClick={() => { setEditStopId(""); setStopName(""); }}>Cancel</Button>}
+                </div>
               </form>
             </Panel>
           )}
@@ -594,7 +736,24 @@ export function TransportPage({ token, roles = [] }) {
                   <td className="font-semibold">{s.name}</td>
                   <td className="text-xs tabular-nums">{s.pickupTime || "—"} / {s.dropTime || "—"}</td>
                   <td className="text-right tabular-nums">{formatInr(s.monthlyFee)}</td>
-                  <td>{canEditMaster && <Button type="button" size="sm" variant="outline" onClick={() => runAction(s.id, () => deleteRouteStop(token, activeStopRoute.id, s.id), "Stop removed.")}><Trash2 size={13} /></Button>}</td>
+                  <td>
+                    {canEditMaster && (
+                      <div className="flex gap-1.5">
+                        <Button type="button" size="sm" variant="outline" title="Edit stop" onClick={() => {
+                          setEditStopId(s.id);
+                          setStopName(s.name || "");
+                          setStopPickup(s.pickupTime || "07:30");
+                          setStopDrop(s.dropTime || "14:30");
+                          setStopFee(String(s.monthlyFee ?? 0));
+                        }}><Pencil size={13} /></Button>
+                        <Button type="button" size="sm" variant="outline" title="Delete stop" onClick={() => {
+                          if (window.confirm(`Delete stop ${s.name}?`)) {
+                            runAction(s.id, () => deleteRouteStop(token, activeStopRoute.id, s.id), "Stop removed.");
+                          }
+                        }}><Trash2 size={13} /></Button>
+                      </div>
+                    )}
+                  </td>
                 </tr>
               ))}
             </WorkspaceTable>
@@ -839,12 +998,55 @@ export function TransportPage({ token, roles = [] }) {
                         {rows.map((a) => (
                           <tr key={a.id}>
                             <td><div className="font-semibold">{a.studentName}</div><div className="text-xs text-muted-foreground">{a.admissionNumber}</div></td>
-                            <td className="text-xs">{a.routeName} · {a.stopName}</td>
-                            <td className="text-right tabular-nums">{formatInr(a.monthlyFee)}</td>
+                            <td className="text-xs">
+                              {editAllocId === a.id ? (
+                                <div className="flex flex-wrap gap-1">
+                                  <select value={editAllocRouteId} onChange={(e) => { setEditAllocRouteId(e.target.value); setEditAllocStopId(""); }} className="h-7 rounded border bg-background px-1.5 text-xs">
+                                    {routes.map((r) => <option key={r.id} value={r.id}>{r.routeCode} · {r.name}</option>)}
+                                  </select>
+                                  <select value={editAllocStopId || (routes.find((r) => r.id === editAllocRouteId)?.stops?.[0]?.id ?? "")} onChange={(e) => setEditAllocStopId(e.target.value)} className="h-7 rounded border bg-background px-1.5 text-xs">
+                                    {(routes.find((r) => r.id === editAllocRouteId)?.stops ?? []).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                                  </select>
+                                </div>
+                              ) : (
+                                `${a.routeName} · ${a.stopName}`
+                              )}
+                            </td>
+                            <td className="text-right tabular-nums">
+                              {editAllocId === a.id ? (
+                                <input type="number" min="0" value={editAllocFee} onChange={(e) => setEditAllocFee(e.target.value)} className="h-7 w-20 rounded border bg-background px-1.5 text-right text-xs" />
+                              ) : (
+                                formatInr(a.monthlyFee)
+                              )}
+                            </td>
                             <td><StatusPill tone={statusTone(a.status)}>{a.status}</StatusPill></td>
                             <td className="space-x-1">
                               {canApprove && a.status === "pending" && <Button type="button" size="sm" onClick={() => runAction(a.id, () => updateAllocationStatus(token, a.id, "approve"), "Allocation approved.")}>Approve</Button>}
                               {canApprove && ["active", "approved"].includes(a.status) && <Button type="button" size="sm" variant="outline" onClick={() => runAction(a.id, () => updateAllocationStatus(token, a.id, "cancel"), "Allocation cancelled.")}>Cancel</Button>}
+                              {canEditMaster && (editAllocId === a.id ? (
+                                <>
+                                  <Button type="button" size="sm" onClick={() => {
+                                    const stopId = editAllocStopId || routes.find((r) => r.id === editAllocRouteId)?.stops?.[0]?.id;
+                                    runAction(a.id, () => updateAllocation(token, a.id, { routeId: editAllocRouteId, stopId, monthlyFee: Number(editAllocFee || 0) }), "Allocation updated.");
+                                    setEditAllocId("");
+                                  }}>Save</Button>
+                                  <Button type="button" size="sm" variant="outline" onClick={() => setEditAllocId("")}>Close</Button>
+                                </>
+                              ) : (
+                                <>
+                                  <Button type="button" size="sm" variant="outline" title="Edit allocation" onClick={() => {
+                                    setEditAllocId(a.id);
+                                    setEditAllocRouteId(a.routeId || "");
+                                    setEditAllocStopId(a.stopId || "");
+                                    setEditAllocFee(String(a.monthlyFee ?? 0));
+                                  }}><Pencil size={13} /></Button>
+                                  <Button type="button" size="sm" variant="outline" title="Delete allocation" onClick={() => {
+                                    if (window.confirm(`Delete transport allocation for ${a.studentName}?`)) {
+                                      runAction(a.id, () => deleteAllocation(token, a.id), "Allocation deleted.");
+                                    }
+                                  }}><Trash2 size={13} /></Button>
+                                </>
+                              ))}
                             </td>
                           </tr>
                         ))}
@@ -863,12 +1065,55 @@ export function TransportPage({ token, roles = [] }) {
                   <tr key={a.id}>
                     <td><div className="font-semibold">{a.studentName}</div><div className="text-xs text-muted-foreground">{a.admissionNumber}</div></td>
                     <td className="text-xs">{[a.className || "—", a.sectionName].filter(Boolean).join(" / ")}</td>
-                    <td className="text-xs">{a.routeName} · {a.stopName}</td>
-                    <td className="text-right tabular-nums">{formatInr(a.monthlyFee)}</td>
+                    <td className="text-xs">
+                      {editAllocId === a.id ? (
+                        <div className="flex flex-wrap gap-1">
+                          <select value={editAllocRouteId} onChange={(e) => { setEditAllocRouteId(e.target.value); setEditAllocStopId(""); }} className="h-7 rounded border bg-background px-1.5 text-xs">
+                            {routes.map((r) => <option key={r.id} value={r.id}>{r.routeCode} · {r.name}</option>)}
+                          </select>
+                          <select value={editAllocStopId || (routes.find((r) => r.id === editAllocRouteId)?.stops?.[0]?.id ?? "")} onChange={(e) => setEditAllocStopId(e.target.value)} className="h-7 rounded border bg-background px-1.5 text-xs">
+                            {(routes.find((r) => r.id === editAllocRouteId)?.stops ?? []).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                          </select>
+                        </div>
+                      ) : (
+                        `${a.routeName} · ${a.stopName}`
+                      )}
+                    </td>
+                    <td className="text-right tabular-nums">
+                      {editAllocId === a.id ? (
+                        <input type="number" min="0" value={editAllocFee} onChange={(e) => setEditAllocFee(e.target.value)} className="h-7 w-20 rounded border bg-background px-1.5 text-right text-xs" />
+                      ) : (
+                        formatInr(a.monthlyFee)
+                      )}
+                    </td>
                     <td><StatusPill tone={statusTone(a.status)}>{a.status}</StatusPill></td>
                     <td className="space-x-1">
                       {canApprove && a.status === "pending" && <Button type="button" size="sm" onClick={() => runAction(a.id, () => updateAllocationStatus(token, a.id, "approve"), "Allocation approved.")}>Approve</Button>}
                       {canApprove && ["active", "approved"].includes(a.status) && <Button type="button" size="sm" variant="outline" onClick={() => runAction(a.id, () => updateAllocationStatus(token, a.id, "cancel"), "Allocation cancelled.")}>Cancel</Button>}
+                      {canEditMaster && (editAllocId === a.id ? (
+                        <>
+                          <Button type="button" size="sm" onClick={() => {
+                            const stopId = editAllocStopId || routes.find((r) => r.id === editAllocRouteId)?.stops?.[0]?.id;
+                            runAction(a.id, () => updateAllocation(token, a.id, { routeId: editAllocRouteId, stopId, monthlyFee: Number(editAllocFee || 0) }), "Allocation updated.");
+                            setEditAllocId("");
+                          }}>Save</Button>
+                          <Button type="button" size="sm" variant="outline" onClick={() => setEditAllocId("")}>Close</Button>
+                        </>
+                      ) : (
+                        <>
+                          <Button type="button" size="sm" variant="outline" title="Edit allocation" onClick={() => {
+                            setEditAllocId(a.id);
+                            setEditAllocRouteId(a.routeId || "");
+                            setEditAllocStopId(a.stopId || "");
+                            setEditAllocFee(String(a.monthlyFee ?? 0));
+                          }}><Pencil size={13} /></Button>
+                          <Button type="button" size="sm" variant="outline" title="Delete allocation" onClick={() => {
+                            if (window.confirm(`Delete transport allocation for ${a.studentName}?`)) {
+                              runAction(a.id, () => deleteAllocation(token, a.id), "Allocation deleted.");
+                            }
+                          }}><Trash2 size={13} /></Button>
+                        </>
+                      ))}
                     </td>
                   </tr>
                 ))}
@@ -968,16 +1213,21 @@ export function TransportPage({ token, roles = [] }) {
       {/* FUEL */}
       {tab === "fuel" && (
         <div className="space-y-4">
-          <Panel title="Record Fuel Entry" description="Optionally links once to Expenses & Ledger (Pending Approval).">
+          <Panel title={editFuelId ? "Edit Fuel Entry" : "Record Fuel Entry"} description="Optionally links once to Expenses & Ledger (Pending Approval).">
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                runAction("fuel", () => createFuelLog(token, { vehicleId: fuelVehId || vehicles[0]?.id, litres: Number(fuelLitres), ratePerLitre: Number(fuelRate), odometerKm: Number(fuelOdo || 0), fuelStation: fuelStation.trim(), recordAsExpense: fuelRecordExp }), "Fuel log saved.");
-                setFuelLitres(""); setFuelRate(""); setFuelOdo("");
+                if (editFuelId) {
+                  runAction("fuel", () => updateFuelLog(token, editFuelId, { litres: Number(fuelLitres), ratePerLitre: Number(fuelRate), odometerKm: Number(fuelOdo || 0), fuelStation: fuelStation.trim() }), "Fuel log updated.");
+                  setEditFuelId("");
+                } else {
+                  runAction("fuel", () => createFuelLog(token, { vehicleId: fuelVehId || vehicles[0]?.id, litres: Number(fuelLitres), ratePerLitre: Number(fuelRate), odometerKm: Number(fuelOdo || 0), fuelStation: fuelStation.trim(), recordAsExpense: fuelRecordExp }), "Fuel log saved.");
+                }
+                setFuelLitres(""); setFuelRate(""); setFuelOdo(""); setFuelStation("");
               }}
               className="grid gap-3 p-4 sm:grid-cols-3 lg:grid-cols-6"
             >
-              <select value={fuelVehId || vehicles[0]?.id || ""} onChange={(e) => setFuelVehId(e.target.value)} className="h-9 rounded-md border bg-background px-2 text-sm">
+              <select disabled={Boolean(editFuelId)} value={fuelVehId || vehicles[0]?.id || ""} onChange={(e) => setFuelVehId(e.target.value)} className="h-9 rounded-md border bg-background px-2 text-sm disabled:opacity-60">
                 {vehicles.map((v) => <option key={v.id} value={v.id}>{v.vehicleNumber}</option>)}
               </select>
               <input required type="number" min="0.01" step="0.01" placeholder="Litres" value={fuelLitres} onChange={(e) => setFuelLitres(e.target.value)} className="h-9 rounded-md border bg-background px-2 text-sm" />
@@ -985,13 +1235,14 @@ export function TransportPage({ token, roles = [] }) {
               <input type="number" min="0" placeholder="Odometer km" value={fuelOdo} onChange={(e) => setFuelOdo(e.target.value)} className="h-9 rounded-md border bg-background px-2 text-sm" />
               <input placeholder="Fuel Station" value={fuelStation} onChange={(e) => setFuelStation(e.target.value)} className="h-9 rounded-md border bg-background px-2 text-sm" />
               <div className="flex items-center gap-2">
-                <label className="flex items-center gap-1 text-xs"><input type="checkbox" checked={fuelRecordExp} onChange={(e) => setFuelRecordExp(e.target.checked)} /> Expense</label>
-                <Button type="submit" size="sm">Save</Button>
+                {!editFuelId && <label className="flex items-center gap-1 text-xs"><input type="checkbox" checked={fuelRecordExp} onChange={(e) => setFuelRecordExp(e.target.checked)} /> Expense</label>}
+                <Button type="submit" size="sm">{editFuelId ? "Save" : "Save"}</Button>
+                {editFuelId && <Button type="button" size="sm" variant="outline" onClick={() => { setEditFuelId(""); setFuelLitres(""); setFuelRate(""); setFuelOdo(""); setFuelStation(""); }}>Cancel</Button>}
               </div>
             </form>
           </Panel>
           <Panel title="Fuel Logs">
-            <WorkspaceTable caption="Fuel logs" columns={[{ label: "Date" }, { label: "Vehicle" }, { label: "Litres" }, { label: "Total", numeric: true }, { label: "Mileage" }, { label: "Expense Link" }]} empty="No fuel logs.">
+            <WorkspaceTable caption="Fuel logs" columns={[{ label: "Date" }, { label: "Vehicle" }, { label: "Litres" }, { label: "Total", numeric: true }, { label: "Mileage" }, { label: "Expense Link" }, { label: "Actions" }]} empty="No fuel logs.">
               {(fuelQuery.data?.fuelLogs ?? []).map((f) => (
                 <tr key={f.id}>
                   <td className="text-xs tabular-nums">{f.fuelDate}</td>
@@ -1000,6 +1251,25 @@ export function TransportPage({ token, roles = [] }) {
                   <td className="text-right font-bold tabular-nums">{formatInr(f.totalAmount)}</td>
                   <td className="text-xs">{f.odometerRegressionWarning ? "⚠️ Odometer check" : f.mileageKmPerLitre ? `${f.mileageKmPerLitre} km/L` : "—"}</td>
                   <td className="text-xs">{f.linkedExpenseId ? `Expense #${f.linkedExpenseId}` : "—"}</td>
+                  <td>
+                    {canEditMaster && (
+                      <div className="flex gap-1.5">
+                        <Button type="button" size="sm" variant="outline" title="Edit fuel log" onClick={() => {
+                          setEditFuelId(f.id);
+                          setFuelVehId(f.vehicleId || "");
+                          setFuelLitres(String(f.litres ?? ""));
+                          setFuelRate(String(f.ratePerLitre ?? ""));
+                          setFuelOdo(String(f.odometerKm ?? ""));
+                          setFuelStation(f.fuelStation || "");
+                        }}><Pencil size={13} /></Button>
+                        <Button type="button" size="sm" variant="outline" title="Delete fuel log" onClick={() => {
+                          if (window.confirm(`Delete fuel entry for ${f.vehicleNumber} (${f.fuelDate})?`)) {
+                            runAction(f.id, () => deleteFuelLog(token, f.id), "Fuel log deleted.");
+                          }
+                        }}><Trash2 size={13} /></Button>
+                      </div>
+                    )}
+                  </td>
                 </tr>
               ))}
             </WorkspaceTable>
@@ -1010,16 +1280,21 @@ export function TransportPage({ token, roles = [] }) {
       {/* MAINTENANCE */}
       {tab === "maintenance" && (
         <div className="space-y-4">
-          <Panel title="Report Vehicle Maintenance">
+          <Panel title={editMaintId ? "Edit Vehicle Maintenance" : "Report Vehicle Maintenance"}>
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                runAction("maint", () => createTransportMaintenance(token, { vehicleId: maintVehId || vehicles[0]?.id, issueCategory: maintCat, description: maintDesc.trim(), estimatedCost: Number(maintCost || 0), safetyCritical: maintSafety }), "Maintenance reported.");
+                if (editMaintId) {
+                  runAction("maint", () => updateTransportMaintenance(token, editMaintId, { issueCategory: maintCat, description: maintDesc.trim(), estimatedCost: Number(maintCost || 0), safetyCritical: maintSafety }), "Maintenance updated.");
+                  setEditMaintId("");
+                } else {
+                  runAction("maint", () => createTransportMaintenance(token, { vehicleId: maintVehId || vehicles[0]?.id, issueCategory: maintCat, description: maintDesc.trim(), estimatedCost: Number(maintCost || 0), safetyCritical: maintSafety }), "Maintenance reported.");
+                }
                 setMaintDesc(""); setMaintCost("");
               }}
               className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-5"
             >
-              <select value={maintVehId || vehicles[0]?.id || ""} onChange={(e) => setMaintVehId(e.target.value)} className="h-9 rounded-md border bg-background px-2 text-sm">
+              <select disabled={Boolean(editMaintId)} value={maintVehId || vehicles[0]?.id || ""} onChange={(e) => setMaintVehId(e.target.value)} className="h-9 rounded-md border bg-background px-2 text-sm disabled:opacity-60">
                 {vehicles.map((v) => <option key={v.id} value={v.id}>{v.vehicleNumber}</option>)}
               </select>
               <select value={maintCat} onChange={(e) => setMaintCat(e.target.value)} className="h-9 rounded-md border bg-background px-2 text-sm">
@@ -1030,6 +1305,7 @@ export function TransportPage({ token, roles = [] }) {
               <div className="flex items-center gap-2">
                 <label className="flex items-center gap-1 text-xs"><input type="checkbox" checked={maintSafety} onChange={(e) => setMaintSafety(e.target.checked)} /> Safety</label>
                 <Button type="submit" size="sm"><Wrench size={13} /> Save</Button>
+                {editMaintId && <Button type="button" size="sm" variant="outline" onClick={() => { setEditMaintId(""); setMaintDesc(""); setMaintCost(""); }}>Cancel</Button>}
               </div>
             </form>
           </Panel>
@@ -1042,7 +1318,28 @@ export function TransportPage({ token, roles = [] }) {
                   <td className="text-xs">{m.issueCategory} · {m.description}</td>
                   <td className="text-right tabular-nums">{formatInr(m.actualCost || m.estimatedCost)}</td>
                   <td><StatusPill tone={statusTone(m.status)}>{m.status}</StatusPill></td>
-                  <td>{isOpsManager && m.status !== "completed" && <Button type="button" size="sm" onClick={() => runAction(m.id, () => completeTransportMaintenance(token, m.id, { actualCost: m.estimatedCost, recordAsExpense: m.estimatedCost > 0 }), "Maintenance completed.")}>Complete</Button>}</td>
+                  <td>
+                    <div className="flex flex-wrap gap-1.5">
+                      {isOpsManager && m.status !== "completed" && <Button type="button" size="sm" onClick={() => runAction(m.id, () => completeTransportMaintenance(token, m.id, { actualCost: m.estimatedCost, recordAsExpense: m.estimatedCost > 0 }), "Maintenance completed.")}>Complete</Button>}
+                      {canEditMaster && (
+                        <>
+                          <Button type="button" size="sm" variant="outline" title="Edit maintenance" onClick={() => {
+                            setEditMaintId(m.id);
+                            setMaintVehId(m.vehicleId || "");
+                            setMaintCat(m.issueCategory || "routine_service");
+                            setMaintDesc(m.description || "");
+                            setMaintCost(String(m.estimatedCost ?? 0));
+                            setMaintSafety(Boolean(m.safetyCritical));
+                          }}><Pencil size={13} /></Button>
+                          <Button type="button" size="sm" variant="outline" title="Delete maintenance" onClick={() => {
+                            if (window.confirm(`Delete maintenance record for ${m.vehicleNumber}?`)) {
+                              runAction(m.id, () => deleteTransportMaintenance(token, m.id), "Maintenance deleted.");
+                            }
+                          }}><Trash2 size={13} /></Button>
+                        </>
+                      )}
+                    </div>
+                  </td>
                 </tr>
               ))}
             </WorkspaceTable>
@@ -1110,6 +1407,13 @@ export function TransportPage({ token, roles = [] }) {
                         <Button type="button" size="sm" variant="outline" onClick={() => runAction(r.id, () => reviewTransportRequest(token, r.id, "reject"), "Rejected.")}>Reject</Button>
                       </>
                     )}
+                    {(canEditMaster || isParent) && (
+                      <Button type="button" size="sm" variant="outline" title="Delete request" onClick={() => {
+                        if (window.confirm(`Delete transport request for ${r.studentName}?`)) {
+                          runAction(r.id, () => deleteTransportRequest(token, r.id), "Request deleted.");
+                        }
+                      }}><Trash2 size={13} /></Button>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -1150,7 +1454,18 @@ export function TransportPage({ token, roles = [] }) {
                   <td className="text-xs">{i.vehicleNumber || "—"}</td>
                   <td className="text-xs">{i.description}</td>
                   <td><StatusPill tone={statusTone(i.status)}>{i.status}</StatusPill></td>
-                  <td>{canApprove && i.status !== "resolved" && <Button type="button" size="sm" onClick={() => runAction(i.id, () => resolveTransportIncident(token, i.id, { status: "resolved", resolutionNotes: "Resolved by management" }), "Resolved.")}>Resolve</Button>}</td>
+                  <td>
+                    <div className="flex gap-1.5">
+                      {canApprove && i.status !== "resolved" && <Button type="button" size="sm" onClick={() => runAction(i.id, () => resolveTransportIncident(token, i.id, { status: "resolved", resolutionNotes: "Resolved by management" }), "Resolved.")}>Resolve</Button>}
+                      {canEditMaster && (
+                        <Button type="button" size="sm" variant="outline" title="Delete incident" onClick={() => {
+                          if (window.confirm("Delete this incident/safety record?")) {
+                            runAction(i.id, () => deleteTransportIncident(token, i.id), "Incident deleted.");
+                          }
+                        }}><Trash2 size={13} /></Button>
+                      )}
+                    </div>
+                  </td>
                 </tr>
               ))}
             </WorkspaceTable>
