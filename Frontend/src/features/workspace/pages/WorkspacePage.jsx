@@ -43,7 +43,6 @@ import { SchoolSettings } from "./SchoolSettings.jsx";
 import { AdminExportsPanel } from "./AdminExportsPanel.jsx";
 import { AdminCommunicationsPanel } from "./AdminCommunicationsPanel.jsx";
 import { AdminSecurityPanel } from "./AdminSecurityPanel.jsx";
-import { AdminRoleMatrixPanel } from "./AdminRoleMatrixPanel.jsx";
 import { AdminAuthorizationPolicyPanel } from "./AdminAuthorizationPolicyPanel.jsx";
 import { AdminCustomRolesPanel } from "./AdminCustomRolesPanel.jsx";
 import { AnnouncementsPage } from "@/features/operations/AnnouncementsPage.jsx";
@@ -86,8 +85,8 @@ const pages = {
   "class-students": { label: "My Class Students", group: "academics", roles: ["teacher", "class_teacher", "subject_teacher"] },
   "parent-communication": { label: "Parent Communication", group: "academics", roles: ["teacher", "class_teacher", "subject_teacher"] },
   "parent-portal": { label: "Messages & PTM", group: "academics", roles: ["parent"] },
-  "my-salary-slips": { label: "My Salary Slips", group: "academics", roles: ["teacher", "class_teacher", "subject_teacher"] },
-  "salary-slips": { label: "Salary Slips", group: "management", roles: ["principal", "admin", "hr"] },
+  "my-salary-slips": { label: "My Salary Slips", group: "finance", roles: ["teacher", "class_teacher", "subject_teacher"] },
+  "salary-slips": { label: "Salary Slips", group: "finance", roles: ["principal", "admin", "hr"] },
   "admin-timetable": { label: "Timetable & lessons", group: "academics", roles: ["principal", "academic_coordinator"] },
   substitutions: { label: "Substitutions", group: "academics", roles: ["principal", "academic_coordinator"] },
   calendar: { label: "School calendar", group: "academics", roles: ["principal", "admin", "teacher", "class_teacher", "subject_teacher", "accounts", "registrar", "admissions", "librarian", "parent", "student"] },
@@ -113,7 +112,6 @@ const pages = {
   exports: { label: "Data exports & backup", breadcrumb: "Data exports", group: "admin", roles: ["admin"] },
   communications: { label: "Communication settings", breadcrumb: "Communications", group: "admin", roles: ["admin"] },
   security: { label: "Security & sessions", breadcrumb: "Security & sessions", group: "admin", roles: ["admin"] },
-  "role-matrix": { label: "Role permissions", breadcrumb: "Role permissions", group: "admin", roles: ["admin"] },
   "authorization-policy": { label: "Authorization policy", breadcrumb: "Authorization policy", group: "admin", roles: ["admin"] },
   "custom-roles": { label: "Custom roles", breadcrumb: "Custom roles", group: "admin", roles: ["admin"] },
 };
@@ -133,25 +131,26 @@ const sections = [
   { id: "admin", label: "Admin", icon: Settings },
 ];
 
-const pagePermissions = {
+  const pagePermissions = {
   "student-overview": ["portal.student"], overview: ["school.admin.manage"], "principal-overview": ["principal.overview"],
   operations: ["school.admin.manage"], staff: ["staff.manage"], "admin-admissions": ["admissions.manage"], admissions: ["admissions.manage"],
-  management: ["school.structure.manage"], students: ["students.view"], library: ["library.manage"], setup: ["school.structure.manage"],
-  subjects: ["school.structure.manage"], "admin-attendance": ["attendance.manage"], "attendance-reports": ["attendance.manage"],
-  leaves: ["leave.review", "leave.request_own"], "student-leaves": ["leave.review"], "my-attendance": ["attendance.manage"],
+  management: ["school.structure.manage"], students: ["students.view", "students.manage"], library: ["library.manage"], setup: ["school.structure.manage"],
+  subjects: ["school.structure.manage"], "admin-attendance": ["attendance.manage", "attendance.correct"], "attendance-reports": ["attendance.manage", "attendance.correct"],
+  leaves: ["leave.review", "leave.request_own"], "student-leaves": ["leave.review"], "my-attendance": ["teaching.manage"],
   "teacher-attendance": ["attendance.review"], "attendance-links": ["students.manage"], teaching: ["teaching.manage"],
-  "teacher-dashboard": ["teaching.manage"], attendance: ["attendance.manage"], "academic-content": ["teaching.manage", "portal.student"],
+  "teacher-dashboard": ["teaching.manage"], attendance: ["attendance.manage", "teaching.manage"], "academic-content": ["teaching.manage", "portal.student"],
   "academic-notices": ["teaching.manage", "portal.student"], exams: ["exams.manage", "portal.student"], results: ["results.manage", "portal.student"],
-  timetable: ["timetable.manage", "portal.student"], "teacher-substitutions": ["teaching.manage"], "class-students": ["students.view"],
-  "parent-communication": ["teaching.manage"], "parent-portal": ["portal.parent"], "my-salary-slips": ["payroll.view"],
-  "salary-slips": ["payroll.view"], "admin-timetable": ["timetable.manage"], substitutions: ["timetable.manage"],
-  calendar: ["students.view", "portal.student", "portal.parent"], announcements: ["teaching.manage", "portal.student", "portal.parent"], conduct: ["teaching.manage"],
-  "portal-attendance": ["portal.student", "portal.parent"], finance: ["fees.view"], "finance/collect": ["fees.manage"],
-  "finance/structures": ["fees.manage"], "finance/students": ["fees.view"], "finance/dues": ["fees.view"],
-  "finance/verification": ["fees.manage"], "finance/settings": ["fees.manage"], "finance/reports": ["fees.view"],
-  "finance/controls": ["fees.manage"], "finance/expenses": ["fees.manage"], rooms: ["school.admin.manage"], inventory: ["school.structure.manage"],
-  settings: ["school.admin.manage"], users: ["identity.account.manage"], audit: ["audit.view"], exports: ["reports.export"],
-  communications: ["school.admin.manage"], security: ["school.admin.manage"], "role-matrix": ["roles.manage"], "authorization-policy": ["school.admin.manage"], "custom-roles": ["school.admin.manage"], transport: ["transport.manage"],
+  timetable: ["timetable.manage", "teaching.manage", "portal.student"], "teacher-substitutions": ["teaching.manage"], "class-students": ["teaching.manage"],
+  "parent-communication": ["teaching.manage"], "parent-portal": ["portal.parent"], "my-salary-slips": ["payroll.view_own"],
+  "salary-slips": ["payroll.view", "payroll.manage", "payroll.prepare", "payroll.approve", "payroll.disburse"], "admin-timetable": ["timetable.manage", "school.structure.manage"], substitutions: ["timetable.manage", "school.structure.manage"],
+  calendar: ["school.calendar.manage", "school.operations.manage", "students.view", "teaching.manage", "portal.student", "portal.parent"], announcements: ["school.announcements.manage", "school.operations.manage", "principal.overview", "school.admin.manage", "teaching.manage", "portal.student", "portal.parent"], conduct: ["teaching.manage", "discipline.manage", "principal.overview"],
+  "portal-attendance": ["portal.student", "portal.parent"], finance: ["fees.view", "fees.manage", "fees.collect", "finance.post"], "finance/collect": ["fees.collect", "fees.manage"],
+  "finance/structures": ["fees.configure", "fees.manage"], "finance/students": ["fees.view", "fees.manage", "fees.collect"], "finance/dues": ["fees.view", "fees.manage", "fees.collect"],
+  "finance/verification": ["fees.clear", "fees.manage"], "finance/settings": ["fees.configure", "school.admin.manage", "principal.overview"], "finance/reports": ["fees.view", "fees.manage", "reports.view"],
+  "finance/controls": ["fees.manage", "finance.approve"], "finance/expenses": ["finance.expenses.manage", "finance.post", "fees.manage"], rooms: ["school.admin.manage"], inventory: ["inventory.manage"],
+  settings: ["school.admin.manage"], users: ["school.admin.manage"], audit: ["audit.view"], exports: ["reports.export"],
+  communications: ["school.admin.manage"], security: ["school.admin.manage"], "authorization-policy": ["school.admin.manage"], "custom-roles": ["school.admin.manage", "roles.manage"],
+  transport: ["transport.manage", "transport.routes.manage", "transport.vehicles.manage", "transport.assignments.manage", "transport.attendance.manage", "transport.incidents.manage", "transport.reports.view"],
 };
 
 function useSetupData(token, enabled, teacherView) {
@@ -209,10 +208,13 @@ function getSearchEntries(allowed, adminData, teacherData) {
 
 export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
   const permissions = new Set(Array.isArray(user.permissions) ? user.permissions : []);
+  const roleSet = new Set(Array.isArray(user.roles) ? user.roles : []);
   const hasPermission = (...required) => required.some((permission) => permissions.has(permission));
+  const hasRole = (...required) => required.some((role) => roleSet.has(role));
   const isAdmin = hasPermission("school.admin.manage");
   const isPrincipal = hasPermission("principal.overview");
   const isManager = isAdmin || isPrincipal;
+<<<<<<< HEAD
   const isHr = hasPermission("staff.manage") || hasPermission("identity.account.manage");
   const isTeacher = hasPermission("teaching.manage");
   const isExamController = hasPermission("exams.manage") || hasPermission("results.publish");
@@ -221,12 +223,94 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
   const isParent = hasPermission("portal.parent");
   const isAccounts = hasPermission("fees.manage") || hasPermission("payroll.manage");
   const isTransportManager = user.roles.includes("transport_manager") || hasPermission("transport.manage");
+=======
+  const isTeacher = hasRole("teacher", "class_teacher", "subject_teacher") || (!isManager && hasPermission("teaching.manage"));
+  const isHr = hasRole("hr") || (!isManager && !isTeacher && hasPermission("staff.manage", "identity.account.manage"));
+  const isExamController = hasRole("examination_controller") || (!isManager && !isTeacher && hasPermission("exams.manage", "results.publish"));
+  const isAcademicCoordinator = hasRole("academic_coordinator") || (!isManager && !isTeacher && hasPermission("school.structure.manage"));
+  const isStudent = !isManager && !isTeacher && hasPermission("portal.student");
+  const isParent = !isManager && !isTeacher && hasPermission("portal.parent");
+  const isAccounts = hasRole("accounts") || (!isManager && !isTeacher && !isHr && hasPermission("fees.manage", "fees.collect", "fees.view", "finance.post"));
+  const isTransportStaff = hasPermission(
+    "transport.manage",
+    "transport.routes.manage",
+    "transport.vehicles.manage",
+    "transport.assignments.manage",
+    "transport.attendance.manage",
+    "transport.incidents.manage",
+    "transport.reports.view",
+  ) || hasRole("transport_manager", "driver", "conductor");
+  const teacherOnlyPages = new Set([
+    "teacher-dashboard",
+    "teaching",
+    "my-attendance",
+    "attendance",
+    "teacher-substitutions",
+    "class-students",
+    "parent-communication",
+    "my-salary-slips",
+    "student-leaves",
+  ]);
+  const managerOnlyPages = new Set([
+    "admin-attendance",
+    "attendance-reports",
+    "teacher-attendance",
+    "attendance-links",
+  ]);
+  const portalOnlyPages = new Set([
+    "student-overview",
+    "parent-portal",
+    "portal-attendance",
+  ]);
+>>>>>>> 3593a4cdc696c543390a88b4cb5373f03cd343b0
   const allowed = Object.entries(pages).filter(([id, page]) => {
+    if (portalOnlyPages.has(id)) {
+      if (id === "parent-portal") return isParent;
+      if (id === "student-overview") return isStudent;
+      return isStudent || isParent;
+    }
+    if (id === "student-leaves") return isTeacher;
+    if (teacherOnlyPages.has(id)) {
+      if (id === "my-salary-slips") return isTeacher || (!isManager && !isHr && hasPermission("payroll.view_own"));
+      return isTeacher;
+    }
+    if (managerOnlyPages.has(id)) {
+      if (id === "attendance-links") return isPrincipal;
+      return isManager || (!isTeacher && hasPermission(...(pagePermissions[id] ?? [])));
+    }
+    if (id === "admin-timetable" || id === "substitutions") {
+      return isPrincipal || isAcademicCoordinator;
+    }
+    if (id === "timetable") {
+      return isTeacher || isStudent;
+    }
+    if (id === "finance/collect") {
+      return isAccounts || (!isManager && hasPermission("fees.collect"));
+    }
+    if (id === "finance/settings") {
+      return isManager || (!isAccounts && hasPermission("fees.configure"));
+    }
+    if (id === "inventory") {
+      return hasPermission("inventory.manage") || hasRole("admin", "principal", "accounts", "teacher", "class_teacher", "subject_teacher", "librarian");
+    }
+    if (id === "transport") {
+      return isManager || isTransportStaff;
+    }
+    if (id === "calendar") {
+      return isManager || hasPermission(...pagePermissions.calendar) || hasRole("accounts", "registrar", "admissions", "librarian");
+    }
+    if (id === "students") {
+      return hasPermission("students.view", "students.manage") || isTeacher || hasRole("accounts", "admissions", "registrar", "librarian");
+    }
     const required = pagePermissions[id];
     if (required) return hasPermission(...required);
-    return page.roles.some((role) => user.roles.includes(role));
+    return page.roles.some((role) => roleSet.has(role));
   });
+<<<<<<< HEAD
   const defaultPage = isAdmin ? "overview" : isPrincipal ? "principal-overview" : isTransportManager ? "transport" : isExamController ? "exams" : isAcademicCoordinator ? "management" : isTeacher ? "teacher-dashboard" : isAccounts ? "finance" : isHr ? "staff" : (isStudent || isParent) ? "student-overview" : allowed[0]?.[0];
+=======
+  const defaultPage = isAdmin ? "overview" : isPrincipal ? "principal-overview" : isExamController ? "exams" : isAcademicCoordinator ? "management" : isTeacher ? "teacher-dashboard" : isAccounts ? "finance" : isHr ? "staff" : isTransportStaff ? "transport" : isStudent ? "student-overview" : isParent ? "parent-portal" : allowed[0]?.[0];
+>>>>>>> 3593a4cdc696c543390a88b4cb5373f03cd343b0
   const routerLocation = useLocation();
   const routerNavigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -312,7 +396,6 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
     ["exports", "Data exports"],
     ["communications", "Communications"],
     ["security", "Security & sessions"],
-    ["role-matrix", "Role permissions"],
     ["authorization-policy", "Authorization policy"],
     ["custom-roles", "Custom roles"],
   ].filter(([id]) => allowed.some(([allowedId]) => allowedId === id))
@@ -427,7 +510,7 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
       )
       : <AcademicPublicationsPage token={token} teacher={false} contentType="notice" />;
   } else if (page === "exams") {
-    const isOtherStaff = user.roles.some((r) => ["admin", "accounts", "registrar", "admissions", "librarian"].includes(r));
+    const isOtherStaff = hasRole("admin", "accounts", "registrar", "admissions", "librarian");
     content = (isPrincipal || isExamController || isAcademicCoordinator) && !admin.data ? adminLoading : isTeacher && !isPrincipal && !teacher.data
       ? teacher.error ? <DataState kind="error" onRetry={teacher.retry}>{teacher.error}</DataState> : <DataState kind="loading">Loading sessions…</DataState>
       : <Suspense fallback={<DataState kind="loading">Loading exams…</DataState>}>
@@ -469,9 +552,9 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
   } else if (page === "student-leaves") {
     content = <LeaveRequestsPage token={token} />;
   } else if (page === "calendar") {
-    content = <SchoolCalendarPage token={token} session={session} canManage={isPrincipal || isAdmin} />;
+    content = <SchoolCalendarPage token={token} session={session} canManage={isPrincipal || isAdmin || hasPermission("school.calendar.manage", "school.operations.manage")} />;
   } else if (page === "announcements") {
-    content = <AnnouncementsPage token={token} canPublish={isManager} />;
+    content = <AnnouncementsPage token={token} canPublish={isManager || hasPermission("school.announcements.manage", "school.operations.manage")} />;
   } else if (page === "substitutions") {
     content = <SubstitutionsPage token={token} session={session} staff={admin.data?.staff ?? []} />;
   } else if (page === "teacher-substitutions") {
@@ -489,14 +572,14 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
   } else if (page === "inventory") {
     content = <InventoryPage token={token} permissions={user.permissions ?? []} />;
   } else if (page === "transport") {
-    content = <TransportPage token={token} roles={user.roles} />;
+    content = <TransportPage token={token} roles={user.roles} permissions={user.permissions ?? []} />;
   } else if (page === "conduct") {
     content = <ConductPtmPage token={token} isPrincipal={isPrincipal} />;
   } else if (page === "settings" || page === "users" || page === "audit") {
     content = <SchoolSettings token={token} currentUserId={user.id} school={school} error={schoolError} tab={page} onSave={setSchool}
       onRetry={() => { setSchoolError(""); setSchoolRetry((value) => value + 1); }} onNavigate={navigate} />;
-  } else if (page === "exports" || page === "communications" || page === "security" || page === "role-matrix" || page === "authorization-policy" || page === "custom-roles") {
-    const adminControlPageIds = new Set(["exports", "communications", "security", "role-matrix", "authorization-policy", "custom-roles"]);
+  } else if (page === "exports" || page === "communications" || page === "security" || page === "authorization-policy" || page === "custom-roles") {
+    const adminControlPageIds = new Set(["settings", "users", "audit", "exports", "communications", "security", "authorization-policy", "custom-roles"]);
     const adminControlTabs = allowed.filter(([id]) => adminControlPageIds.has(id))
       .map(([id, config]) => ({ id, label: config.breadcrumb }));
     content = (
@@ -505,7 +588,6 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
         {page === "exports" && <AdminExportsPanel token={token} />}
         {page === "communications" && <AdminCommunicationsPanel token={token} />}
         {page === "security" && <AdminSecurityPanel token={token} />}
-        {page === "role-matrix" && <AdminRoleMatrixPanel token={token} />}
         {page === "authorization-policy" && <AdminAuthorizationPolicyPanel token={token} />}
         {page === "custom-roles" && <AdminCustomRolesPanel token={token} />}
       </div>

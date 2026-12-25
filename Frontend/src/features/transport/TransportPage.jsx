@@ -103,18 +103,20 @@ const REPORT_TYPES = [
   { id: "requests", label: "Transport Requests Report" },
 ];
 
-export function TransportPage({ token, roles = [] }) {
+export function TransportPage({ token, roles = [], permissions = [] }) {
   const queryClient = useQueryClient();
-  const isAdmin = roles.includes("admin");
-  const isPrincipal = roles.includes("principal");
-  const isTM = roles.includes("transport_manager");
-  const isAccounts = roles.includes("accounts");
-  const isOpsManager = isAdmin || isPrincipal || isTM;
-  const isFinance = isAdmin || isPrincipal || isTM || isAccounts;
+  const permSet = new Set(Array.isArray(permissions) ? permissions : []);
+  const hasPerm = (...keys) => keys.some((k) => permSet.has(k));
+  const isAdmin = roles.includes("admin") || hasPerm("school.admin.manage");
+  const isPrincipal = roles.includes("principal") || hasPerm("principal.overview");
+  const isTM = roles.includes("transport_manager") || hasPerm("transport.manage");
+  const isAccounts = roles.includes("accounts") || hasPerm("fees.manage", "fees.view", "finance.post");
+  const isOpsManager = isAdmin || isPrincipal || isTM || hasPerm("transport.routes.manage", "transport.vehicles.manage", "transport.assignments.manage");
+  const isFinance = isAdmin || isPrincipal || isTM || isAccounts || hasPerm("transport.reports.view");
   const canEditMaster = isOpsManager;
   const canApprove = isAdmin || isPrincipal;
-  const isDriverOrConductor = roles.includes("driver") || roles.includes("conductor");
-  const isParent = roles.includes("parent");
+  const isDriverOrConductor = roles.includes("driver") || roles.includes("conductor") || hasPerm("transport.attendance.manage", "transport.incidents.manage");
+  const isParent = roles.includes("parent") || hasPerm("portal.parent");
 
   const [tab, setTab] = useState("dashboard");
   const [error, setError] = useState("");

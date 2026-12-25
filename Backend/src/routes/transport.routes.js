@@ -1,5 +1,6 @@
 import { Router } from "express";
-import { requireRole } from "../middleware/requireRole.js";
+import { requireAnyPermission, requireRole } from "../middleware/requireRole.js";
+import { TRANSPORT_PERMISSIONS } from "../policy/permissions.js";
 import {
   addRouteStop,
   assignTransportStaffToVehicle,
@@ -71,30 +72,60 @@ import {
 
 export function createMongoTransportRouter({ requireAuth }) {
   const router = Router();
-  const anyTransportRole = requireRole(
-    "admin",
-    "principal",
-    "transport_manager",
-    "accounts",
-    "driver",
-    "conductor",
-    "teacher",
-    "parent",
-    "student",
+  const anyTransportAccess = requireAnyPermission(
+    [
+      "school.admin.manage",
+      "principal.overview",
+      ...TRANSPORT_PERMISSIONS,
+      "fees.manage",
+      "fees.view",
+      "finance.post",
+      "teaching.manage",
+      "portal.parent",
+      "portal.student",
+    ],
+    { allowRoles: ["admin", "principal", "transport_manager", "accounts", "driver", "conductor", "teacher", "parent", "student"] },
   );
-  const opsManagerRole = requireRole("admin", "principal", "transport_manager");
-  const financeViewRole = requireRole("admin", "principal", "accounts", "transport_manager");
+  const opsManagerRole = requireAnyPermission(
+    ["school.admin.manage", "principal.overview", "transport.manage"],
+    { allowRoles: ["admin", "principal", "transport_manager"] },
+  );
+  const vehiclesRole = requireAnyPermission(
+    ["school.admin.manage", "principal.overview", "transport.manage", "transport.vehicles.manage"],
+    { allowRoles: ["admin", "principal", "transport_manager"] },
+  );
+  const routesManageRole = requireAnyPermission(
+    ["school.admin.manage", "principal.overview", "transport.manage", "transport.routes.manage"],
+    { allowRoles: ["admin", "principal", "transport_manager"] },
+  );
+  const assignmentsRole = requireAnyPermission(
+    ["school.admin.manage", "principal.overview", "transport.manage", "transport.assignments.manage"],
+    { allowRoles: ["admin", "principal", "transport_manager"] },
+  );
+  const attendanceManageRole = requireAnyPermission(
+    ["school.admin.manage", "principal.overview", "transport.manage", "transport.attendance.manage"],
+    { allowRoles: ["admin", "principal", "transport_manager", "driver", "conductor"] },
+  );
+  const incidentsManageRole = requireAnyPermission(
+    ["school.admin.manage", "principal.overview", "transport.manage", "transport.incidents.manage"],
+    { allowRoles: ["admin", "principal", "transport_manager", "driver", "conductor"] },
+  );
+  const financeViewRole = requireAnyPermission(
+    ["school.admin.manage", "principal.overview", "transport.manage", "transport.reports.view", "fees.manage", "fees.view", "finance.post"],
+    { allowRoles: ["admin", "principal", "accounts", "transport_manager"] },
+  );
   const approverRole = requireRole("admin", "principal");
 
-  router.use(requireAuth, anyTransportRole);
+  router.use(requireAuth, anyTransportAccess);
 
   router.get("/dashboard", getTransportDashboard);
 
-  router.get("/vehicles", opsManagerRole, listVehicles);
-  router.post("/vehicles", opsManagerRole, createVehicle);
-  router.patch("/vehicles/:id", opsManagerRole, updateVehicle);
-  router.delete("/vehicles/:id", opsManagerRole, deleteVehicle);
+  router.get("/vehicles", requireAnyPermission(["school.admin.manage", "principal.overview", "transport.manage", "transport.vehicles.manage", "transport.routes.manage", "transport.assignments.manage", "transport.reports.view"], { allowRoles: ["admin", "principal", "transport_manager"] }), listVehicles);
+  router.post("/vehicles", vehiclesRole, createVehicle);
+  router.patch("/vehicles/:id", vehiclesRole, updateVehicle);
+  router.delete("/vehicles/:id", vehiclesRole, deleteVehicle);
 
+<<<<<<< HEAD
   router.get("/staff", opsManagerRole, listTransportStaff);
   router.post("/staff", opsManagerRole, linkTransportStaff);
   router.patch("/staff/:id", opsManagerRole, updateTransportStaff);
@@ -133,50 +164,57 @@ export function createMongoTransportRouter({ requireAuth }) {
   router.post("/conductor/incident", conductorOnly, submitConductorIncident);
   router.post("/conductor/emergency", conductorOnly, submitConductorEmergency);
   router.get("/conductor/history", conductorOnly, getConductorHistory);
+=======
+  router.get("/staff", requireAnyPermission(["school.admin.manage", "principal.overview", "transport.manage", "transport.assignments.manage", "transport.vehicles.manage"], { allowRoles: ["admin", "principal", "transport_manager"] }), listTransportStaff);
+  router.post("/staff", assignmentsRole, linkTransportStaff);
+  router.patch("/staff/:id", assignmentsRole, updateTransportStaff);
+  router.delete("/staff/:id", assignmentsRole, deleteTransportStaff);
+  router.post("/staff/:id/assign", assignmentsRole, assignTransportStaffToVehicle);
+>>>>>>> 3593a4cdc696c543390a88b4cb5373f03cd343b0
 
   router.get("/routes", listRoutes);
-  router.post("/routes", opsManagerRole, createRoute);
-  router.patch("/routes/:id", opsManagerRole, updateRoute);
-  router.delete("/routes/:id", opsManagerRole, deleteRoute);
-  router.post("/routes/:id/stops", opsManagerRole, addRouteStop);
-  router.patch("/routes/:id/stops/:stopId", opsManagerRole, updateRouteStop);
-  router.delete("/routes/:id/stops/:stopId", opsManagerRole, deleteRouteStop);
+  router.post("/routes", routesManageRole, createRoute);
+  router.patch("/routes/:id", routesManageRole, updateRoute);
+  router.delete("/routes/:id", routesManageRole, deleteRoute);
+  router.post("/routes/:id/stops", routesManageRole, addRouteStop);
+  router.patch("/routes/:id/stops/:stopId", routesManageRole, updateRouteStop);
+  router.delete("/routes/:id/stops/:stopId", routesManageRole, deleteRouteStop);
 
   router.get("/allocations", listAllocations);
-  router.post("/allocations", opsManagerRole, createAllocation);
-  router.post("/allocations/bulk", opsManagerRole, createBulkAllocations);
-  router.patch("/allocations/:id", opsManagerRole, updateAllocation);
-  router.delete("/allocations/:id", opsManagerRole, deleteAllocation);
+  router.post("/allocations", assignmentsRole, createAllocation);
+  router.post("/allocations/bulk", assignmentsRole, createBulkAllocations);
+  router.patch("/allocations/:id", assignmentsRole, updateAllocation);
+  router.delete("/allocations/:id", assignmentsRole, deleteAllocation);
   router.post("/allocations/:id/:action", approverRole, updateAllocationStatus);
 
   router.get("/attendance", listTransportAttendance);
-  router.post("/attendance/:eventType", requireRole("admin", "principal", "transport_manager", "driver", "conductor"), markTransportAttendance);
+  router.post("/attendance/:eventType", attendanceManageRole, markTransportAttendance);
 
   router.get("/tracking/routes/:routeId", listTrackingEvents);
-  router.post("/tracking/events", requireRole("admin", "principal", "transport_manager", "driver", "conductor"), recordTrackingEvent);
+  router.post("/tracking/events", attendanceManageRole, recordTrackingEvent);
 
   router.get("/fuel", financeViewRole, listFuelLogs);
-  router.post("/fuel", requireRole("admin", "principal", "transport_manager", "accounts", "driver"), createFuelLog);
-  router.patch("/fuel/:id", requireRole("admin", "principal", "transport_manager", "accounts"), updateFuelLog);
-  router.delete("/fuel/:id", opsManagerRole, deleteFuelLog);
+  router.post("/fuel", requireAnyPermission(["school.admin.manage", "principal.overview", "transport.manage", "transport.vehicles.manage", "fees.manage", "finance.post"], { allowRoles: ["admin", "principal", "transport_manager", "accounts", "driver"] }), createFuelLog);
+  router.patch("/fuel/:id", requireAnyPermission(["school.admin.manage", "principal.overview", "transport.manage", "transport.vehicles.manage", "fees.manage", "finance.post"], { allowRoles: ["admin", "principal", "transport_manager", "accounts"] }), updateFuelLog);
+  router.delete("/fuel/:id", vehiclesRole, deleteFuelLog);
 
-  router.get("/maintenance", requireRole("admin", "principal", "transport_manager", "accounts", "driver"), listMaintenance);
-  router.post("/maintenance", requireRole("admin", "principal", "transport_manager", "driver"), createMaintenance);
-  router.patch("/maintenance/:id", opsManagerRole, updateMaintenance);
-  router.delete("/maintenance/:id", opsManagerRole, deleteMaintenance);
-  router.post("/maintenance/:id/complete", opsManagerRole, completeMaintenance);
+  router.get("/maintenance", requireAnyPermission(["school.admin.manage", "principal.overview", "transport.manage", "transport.vehicles.manage", "transport.incidents.manage", "transport.reports.view", "fees.manage", "fees.view", "finance.post"], { allowRoles: ["admin", "principal", "transport_manager", "accounts", "driver"] }), listMaintenance);
+  router.post("/maintenance", requireAnyPermission(["school.admin.manage", "principal.overview", "transport.manage", "transport.vehicles.manage", "transport.incidents.manage"], { allowRoles: ["admin", "principal", "transport_manager", "driver"] }), createMaintenance);
+  router.patch("/maintenance/:id", requireAnyPermission(["school.admin.manage", "principal.overview", "transport.manage", "transport.vehicles.manage", "transport.incidents.manage"], { allowRoles: ["admin", "principal", "transport_manager"] }), updateMaintenance);
+  router.delete("/maintenance/:id", vehiclesRole, deleteMaintenance);
+  router.post("/maintenance/:id/complete", requireAnyPermission(["school.admin.manage", "principal.overview", "transport.manage", "transport.vehicles.manage", "transport.incidents.manage"], { allowRoles: ["admin", "principal", "transport_manager"] }), completeMaintenance);
 
   router.get("/expenses", financeViewRole, listTransportExpenses);
 
   router.get("/requests", listRequests);
-  router.post("/requests", requireRole("admin", "principal", "transport_manager", "parent"), createRequest);
+  router.post("/requests", requireAnyPermission(["school.admin.manage", "principal.overview", "transport.manage", "transport.assignments.manage", "portal.parent"], { allowRoles: ["admin", "principal", "transport_manager", "parent"] }), createRequest);
   router.post("/requests/:id/:action", approverRole, reviewRequest);
-  router.delete("/requests/:id", requireRole("admin", "principal", "transport_manager", "parent"), deleteRequest);
+  router.delete("/requests/:id", requireAnyPermission(["school.admin.manage", "principal.overview", "transport.manage", "transport.assignments.manage", "portal.parent"], { allowRoles: ["admin", "principal", "transport_manager", "parent"] }), deleteRequest);
 
-  router.get("/incidents", requireRole("admin", "principal", "transport_manager", "driver", "conductor"), listIncidents);
-  router.post("/incidents", requireRole("admin", "principal", "transport_manager", "driver", "conductor"), createIncident);
+  router.get("/incidents", incidentsManageRole, listIncidents);
+  router.post("/incidents", incidentsManageRole, createIncident);
   router.patch("/incidents/:id", approverRole, resolveIncident);
-  router.delete("/incidents/:id", opsManagerRole, deleteIncident);
+  router.delete("/incidents/:id", incidentsManageRole, deleteIncident);
 
   router.get("/settings", opsManagerRole, getTransportSettings);
   router.patch("/settings", requireRole("admin"), updateTransportSettings);

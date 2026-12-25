@@ -89,6 +89,56 @@ export const PERMISSION_CATALOG = [
   { key: "export_data", label: "Export school data & backups" },
 ];
 
+export const BUILT_IN_ROLE_KEYS = [
+  "admin",
+  "principal",
+  "teacher",
+  "class_teacher",
+  "subject_teacher",
+  "examination_controller",
+  "academic_coordinator",
+  "admissions",
+  "registrar",
+  "accounts",
+  "hr",
+  "librarian",
+  "transport_manager",
+  "driver",
+  "conductor",
+  "parent",
+  "student",
+];
+
+export const BUILT_IN_ROLE_LABELS = {
+  admin: "School Administrator",
+  principal: "Principal",
+  teacher: "Teacher",
+  class_teacher: "Class Teacher",
+  subject_teacher: "Subject Teacher",
+  examination_controller: "Examination Controller",
+  academic_coordinator: "Academic Coordinator",
+  admissions: "Admissions Officer",
+  registrar: "Registrar",
+  accounts: "Accountant",
+  hr: "HR Manager",
+  librarian: "Librarian",
+  transport_manager: "Transport Manager",
+  driver: "Driver",
+  conductor: "Conductor",
+  parent: "Parent or Guardian",
+  student: "Student",
+};
+
+export const TRANSPORT_PERMISSIONS = [
+  "transport.manage",
+  "transport.routes.manage",
+  "transport.vehicles.manage",
+  "transport.assignments.manage",
+  "transport.attendance.manage",
+  "transport.incidents.manage",
+  "transport.reports.view",
+];
+
 export const CONFIGURABLE_ROLES = [
   "principal",
   "teacher",
@@ -109,20 +159,45 @@ export const CONFIGURABLE_ROLES = [
 ];
 
 export const DEFAULT_ROLE_PERMISSIONS = {
-  principal: ["view_overview", "manage_staff", "manage_admissions", "manage_students", "manage_attendance", "manage_leaves", "manage_timetable", "manage_exams", "manage_results", "manage_fees"],
-  teacher: ["manage_attendance", "manage_leaves", "manage_timetable", "manage_exams", "manage_results"],
-  class_teacher: ["manage_attendance", "manage_leaves", "manage_timetable", "manage_exams", "manage_results"],
-  subject_teacher: ["manage_attendance", "manage_leaves", "manage_timetable", "manage_exams", "manage_results"],
-  examination_controller: ["view_overview", "manage_exams", "manage_results"],
-  academic_coordinator: ["view_overview", "manage_timetable", "manage_exams", "manage_results", "manage_students"],
+  principal: [
+    "view_overview",
+    "manage_staff",
+    "manage_admissions",
+    "manage_students",
+    "manage_attendance",
+    "manage_leaves",
+    "manage_timetable",
+    "manage_exams",
+    "manage_results",
+    "manage_fees",
+    "school.operations.manage",
+    "school.calendar.manage",
+    "school.announcements.manage",
+    "inventory.manage",
+    "transport.manage",
+  ],
+  teacher: ["manage_attendance", "manage_leaves", "manage_timetable", "manage_exams", "manage_results", "leave.request_own", "payroll.view_own"],
+  class_teacher: ["manage_attendance", "manage_leaves", "manage_timetable", "manage_exams", "manage_results", "leave.request_own", "payroll.view_own"],
+  subject_teacher: ["manage_attendance", "manage_leaves", "manage_timetable", "manage_exams", "manage_results", "leave.request_own", "payroll.view_own"],
+  examination_controller: ["view_overview", "manage_exams", "manage_results", "results.review", "results.publish"],
+  academic_coordinator: ["view_overview", "manage_timetable", "manage_exams", "manage_results", "manage_students", "school.structure.manage"],
   admissions: ["manage_admissions"],
   registrar: ["manage_admissions", "manage_students"],
+<<<<<<< HEAD
   accounts: ["view_overview", "manage_fees"],
   hr: ["view_overview", "manage_staff", "manage_leaves", "manage_payroll"],
   librarian: ["manage_library"],
   transport_manager: ["transport.manage", "transport.routes.manage", "transport.vehicles.manage", "transport.assignments.manage", "transport.attendance.manage", "transport.incidents.manage", "transport.reports.view"],
   driver: ["transport.driver.portal"],
   conductor: ["transport.conductor.portal"],
+=======
+  accounts: ["view_overview", "manage_fees", "finance.post", "finance.expenses.manage"],
+  hr: ["view_overview", "manage_staff", "manage_leaves", "manage_payroll", "identity.account.manage"],
+  librarian: ["manage_library", "inventory.manage"],
+  transport_manager: [...TRANSPORT_PERMISSIONS],
+  driver: ["transport.attendance.manage", "transport.incidents.manage"],
+  conductor: ["transport.attendance.manage", "transport.incidents.manage"],
+>>>>>>> 3593a4cdc696c543390a88b4cb5373f03cd343b0
   student: ["view_overview"],
   parent: ["view_overview"],
 };
@@ -147,10 +222,16 @@ const legacyToPolicy = {
 
 // Boundary permissions used by legacy route declarations during migration.
 // Custom roles can receive these capabilities directly without receiving the
-// legacy role itself.
+// legacy role itself. Keep admin/principal boundaries strictly scoped so
+// capability permissions (e.g. transport.manage) never bypass admin/principal checks.
 const routeRolePermissions = {
+<<<<<<< HEAD
   admin: ["school.admin.manage", "school.operations.manage", "school.calendar.manage", "school.announcements.manage", "inventory.manage"],
   principal: ["principal.overview", "school.operations.manage", "school.calendar.manage", "school.announcements.manage", "inventory.manage"],
+=======
+  admin: ["school.admin.manage"],
+  principal: ["principal.overview"],
+>>>>>>> 3593a4cdc696c543390a88b4cb5373f03cd343b0
   teacher: ["teaching.manage", "classroom.communication.manage", "discipline.manage"],
   class_teacher: ["teaching.manage", "classroom.communication.manage", "discipline.manage"],
   subject_teacher: ["teaching.manage", "classroom.communication.manage"],
@@ -161,9 +242,15 @@ const routeRolePermissions = {
   accounts: ["fees.manage", "finance.post", "payroll.manage"],
   hr: ["staff.manage", "payroll.manage"],
   librarian: ["library.manage", "inventory.manage"],
+<<<<<<< HEAD
   transport_manager: ["transport.manage", "transport.routes.manage", "transport.vehicles.manage", "transport.assignments.manage", "transport.attendance.manage", "transport.incidents.manage", "transport.reports.view"],
   driver: ["transport.driver.portal"],
   conductor: ["transport.conductor.portal"],
+=======
+  transport_manager: ["transport.manage"],
+  driver: ["transport.attendance.manage"],
+  conductor: ["transport.attendance.manage"],
+>>>>>>> 3593a4cdc696c543390a88b4cb5373f03cd343b0
   student: ["portal.student"],
   parent: ["portal.parent"],
 };
@@ -190,8 +277,10 @@ export function permissionsForRoles(roles = [], configured = {}) {
   if (roles.includes("admin") && !Object.prototype.hasOwnProperty.call(configured, "admin")) {
     for (const { key } of POLICY_PERMISSION_CATALOG) result.add(key);
   }
-  if (roles.includes("principal")) result.add("principal.overview");
-  if (roles.includes("principal")) result.add("transport.manage");
+  if (roles.includes("principal") && !Object.prototype.hasOwnProperty.call(configured, "principal")) {
+    result.add("principal.overview");
+    result.add("transport.manage");
+  }
   if (roles.includes("student")) {
     result.delete("students.view");
     result.add("portal.student");
@@ -200,11 +289,20 @@ export function permissionsForRoles(roles = [], configured = {}) {
     result.delete("students.view");
     result.add("portal.parent");
   }
+<<<<<<< HEAD
   if (roles.includes("hr")) result.add("identity.account.manage");
   if (roles.includes("transport_manager")) result.add("transport.manage");
   if (roles.includes("driver")) result.add("transport.driver.portal");
   if (roles.includes("conductor")) result.add("transport.conductor.portal");
   if (roles.some((role) => ["teacher", "class_teacher", "subject_teacher"].includes(role))) result.add("teaching.manage");
+=======
+  if (roles.includes("hr") && !Object.prototype.hasOwnProperty.call(configured, "hr")) {
+    result.add("identity.account.manage");
+  }
+  if (roles.some((role) => ["teacher", "class_teacher", "subject_teacher"].includes(role) && !Object.prototype.hasOwnProperty.call(configured, role))) {
+    result.add("teaching.manage");
+  }
+>>>>>>> 3593a4cdc696c543390a88b4cb5373f03cd343b0
   return [...result];
 }
 

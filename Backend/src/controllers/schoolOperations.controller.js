@@ -52,8 +52,10 @@ export async function getOperationsLookup(req, res) {
 // ---------- Announcements / Broadcasts ----------
 
 export async function listAnnouncements(req, res) {
-  const { schoolId, roles } = req.actor;
-  const isManager = roles.includes("principal") || roles.includes("admin");
+  const { schoolId, roles, permissions = [] } = req.actor;
+  const isManager = roles.includes("principal")
+    || roles.includes("admin")
+    || permissions.some((p) => ["principal.overview", "school.admin.manage", "school.operations.manage", "school.announcements.manage"].includes(p));
 
   const filter = { schoolId };
   if (!isManager) {
