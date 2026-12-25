@@ -9,7 +9,7 @@ import {
   RoleScopeAssignment,
   UserRoleAssignment,
 } from "../models/index.js";
-import { isKnownPermission, POLICY_PERMISSION_CATALOG } from "../policy/permissions.js";
+import { isKnownPermission, permissionsForRoles, POLICY_PERMISSION_CATALOG } from "../policy/permissions.js";
 
 const SCOPE_TYPES = new Set(["school", "academic_session", "session", "class", "section", "subject", "department", "employee", "payroll_period", "own", "linked_children"]);
 
@@ -71,7 +71,9 @@ async function audit(session, actorUserId, schoolId, action, data) {
 
 async function roleWithPermissions(schoolId, role) {
   const rows = await RolePermission.find({ schoolId, roleDefinitionId: role.id }).sort({ permission: 1 }).lean();
-  return { ...role, permissions: rows.map((row) => row.permission) };
+  const storedPermissions = rows.map((row) => row.permission);
+  const hasExplicitPermissions = role.kind === "custom" || role.permissionsConfigured === true || storedPermissions.length > 0;
+  return { ...role, permissions: hasExplicitPermissions ? storedPermissions : permissionsForRoles([role.key]) };
 }
 
 export async function listCustomRoles(req, res) {

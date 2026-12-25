@@ -43,7 +43,6 @@ import { SchoolSettings } from "./SchoolSettings.jsx";
 import { AdminExportsPanel } from "./AdminExportsPanel.jsx";
 import { AdminCommunicationsPanel } from "./AdminCommunicationsPanel.jsx";
 import { AdminSecurityPanel } from "./AdminSecurityPanel.jsx";
-import { AdminRoleMatrixPanel } from "./AdminRoleMatrixPanel.jsx";
 import { AdminAuthorizationPolicyPanel } from "./AdminAuthorizationPolicyPanel.jsx";
 import { AdminCustomRolesPanel } from "./AdminCustomRolesPanel.jsx";
 import { AnnouncementsPage } from "@/features/operations/AnnouncementsPage.jsx";
@@ -113,7 +112,6 @@ const pages = {
   exports: { label: "Data exports & backup", breadcrumb: "Data exports", group: "admin", roles: ["admin"] },
   communications: { label: "Communication settings", breadcrumb: "Communications", group: "admin", roles: ["admin"] },
   security: { label: "Security & sessions", breadcrumb: "Security & sessions", group: "admin", roles: ["admin"] },
-  "role-matrix": { label: "Role permissions", breadcrumb: "Role permissions", group: "admin", roles: ["admin"] },
   "authorization-policy": { label: "Authorization policy", breadcrumb: "Authorization policy", group: "admin", roles: ["admin"] },
   "custom-roles": { label: "Custom roles", breadcrumb: "Custom roles", group: "admin", roles: ["admin"] },
 };
@@ -142,7 +140,7 @@ const pagePermissions = {
   "teacher-attendance": ["attendance.review"], "attendance-links": ["students.manage"], teaching: ["teaching.manage"],
   "teacher-dashboard": ["teaching.manage"], attendance: ["attendance.manage"], "academic-content": ["teaching.manage", "portal.student"],
   "academic-notices": ["teaching.manage", "portal.student"], exams: ["exams.manage", "portal.student"], results: ["results.manage", "portal.student"],
-  timetable: ["timetable.manage", "portal.student"], "teacher-substitutions": ["teaching.manage"], "class-students": ["students.view"],
+  timetable: ["timetable.manage", "portal.student"], "teacher-substitutions": ["teaching.manage"], "class-students": ["teaching.manage"],
   "parent-communication": ["teaching.manage"], "parent-portal": ["portal.parent"], "my-salary-slips": ["payroll.view"],
   "salary-slips": ["payroll.view"], "admin-timetable": ["timetable.manage"], substitutions: ["timetable.manage"],
   calendar: ["students.view", "portal.student", "portal.parent"], announcements: ["teaching.manage", "portal.student", "portal.parent"], conduct: ["teaching.manage"],
@@ -151,7 +149,7 @@ const pagePermissions = {
   "finance/verification": ["fees.manage"], "finance/settings": ["fees.manage"], "finance/reports": ["fees.view"],
   "finance/controls": ["fees.manage"], "finance/expenses": ["fees.manage"], rooms: ["school.admin.manage"], inventory: ["school.structure.manage"],
   settings: ["school.admin.manage"], users: ["identity.account.manage"], audit: ["audit.view"], exports: ["reports.export"],
-  communications: ["school.admin.manage"], security: ["school.admin.manage"], "role-matrix": ["roles.manage"], "authorization-policy": ["school.admin.manage"], "custom-roles": ["school.admin.manage"], transport: ["transport.manage"],
+  communications: ["school.admin.manage"], security: ["school.admin.manage"], "authorization-policy": ["school.admin.manage"], "custom-roles": ["school.admin.manage"], transport: ["transport.manage"],
 };
 
 function useSetupData(token, enabled, teacherView) {
@@ -311,7 +309,6 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
     ["exports", "Data exports"],
     ["communications", "Communications"],
     ["security", "Security & sessions"],
-    ["role-matrix", "Role permissions"],
     ["authorization-policy", "Authorization policy"],
     ["custom-roles", "Custom roles"],
   ].filter(([id]) => allowed.some(([allowedId]) => allowedId === id))
@@ -494,8 +491,8 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
   } else if (page === "settings" || page === "users" || page === "audit") {
     content = <SchoolSettings token={token} currentUserId={user.id} school={school} error={schoolError} tab={page} onSave={setSchool}
       onRetry={() => { setSchoolError(""); setSchoolRetry((value) => value + 1); }} onNavigate={navigate} />;
-  } else if (page === "exports" || page === "communications" || page === "security" || page === "role-matrix" || page === "authorization-policy" || page === "custom-roles") {
-    const adminControlPageIds = new Set(["exports", "communications", "security", "role-matrix", "authorization-policy", "custom-roles"]);
+  } else if (page === "exports" || page === "communications" || page === "security" || page === "authorization-policy" || page === "custom-roles") {
+    const adminControlPageIds = new Set(["exports", "communications", "security", "authorization-policy", "custom-roles"]);
     const adminControlTabs = allowed.filter(([id]) => adminControlPageIds.has(id))
       .map(([id, config]) => ({ id, label: config.breadcrumb }));
     content = (
@@ -504,7 +501,6 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
         {page === "exports" && <AdminExportsPanel token={token} />}
         {page === "communications" && <AdminCommunicationsPanel token={token} />}
         {page === "security" && <AdminSecurityPanel token={token} />}
-        {page === "role-matrix" && <AdminRoleMatrixPanel token={token} />}
         {page === "authorization-policy" && <AdminAuthorizationPolicyPanel token={token} />}
         {page === "custom-roles" && <AdminCustomRolesPanel token={token} />}
       </div>

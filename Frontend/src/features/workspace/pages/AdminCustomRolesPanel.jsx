@@ -11,6 +11,8 @@ export function AdminCustomRolesPanel({ token }) {
   const [users, setUsers] = useState([]);
   const [form, setForm] = useState({ name: "", key: "", description: "", permissions: [] });
   const [editingRoleId, setEditingRoleId] = useState("");
+  const [copyRoleId, setCopyRoleId] = useState("");
+  const [permissionSearch, setPermissionSearch] = useState("");
   const [assignment, setAssignment] = useState({ roleDefinitionId: "", appUserId: "", scopeType: "school", scopeId: "" });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -27,6 +29,14 @@ export function AdminCustomRolesPanel({ token }) {
     "employee",
     "payroll_period",
   ].includes(normalizedScopeType);
+  const permissionQuery = permissionSearch.trim().toLowerCase();
+  const visiblePermissions = permissions.filter((permission) => !permissionQuery || `${permission.key} ${permission.label}`.toLowerCase().includes(permissionQuery));
+  const permissionGroups = visiblePermissions.reduce((groups, permission) => {
+    const group = permission.key.split(".")[0];
+    if (!groups[group]) groups[group] = [];
+    groups[group].push(permission);
+    return groups;
+  }, {});
 
   async function load(signal) {
     const [roleResult, assignmentResult] = await Promise.all([fetchCustomRoles(token, signal), fetchRoleAssignments(token, signal)]);
@@ -59,12 +69,33 @@ export function AdminCustomRolesPanel({ token }) {
     setForm((current) => ({ ...current, permissions: current.permissions.includes(key) ? current.permissions.filter((item) => item !== key) : [...current.permissions, key] }));
   }
 
+  function copyRolePermissions(roleId) {
+    setCopyRoleId(roleId);
+    if (!roleId) {
+      setForm((current) => ({ ...current, permissions: [] }));
+      return;
+    }
+    const source = roles.find((role) => role.id === roleId);
+    setForm((current) => ({ ...current, permissions: source?.permissions ?? [] }));
+  }
+
+  function togglePermissionGroup(groupPermissions) {
+    const keys = groupPermissions.map((permission) => permission.key);
+    const allSelected = keys.every((key) => form.permissions.includes(key));
+    setForm((current) => ({
+      ...current,
+      permissions: allSelected
+        ? current.permissions.filter((permission) => !keys.includes(permission))
+        : [...new Set([...current.permissions, ...keys])],
+    }));
+  }
+
   async function submitRole(event) {
     event.preventDefault(); setSaving(true); setError(""); setNotice("");
     try {
       if (editingRoleId) await updateCustomRole(token, editingRoleId, form);
       else await createCustomRole(token, form);
-      setForm({ name: "", key: "", description: "", permissions: [] }); setEditingRoleId(""); await load(); setNotice(editingRoleId ? "Custom role updated." : "Custom role created.");
+      setForm({ name: "", key: "", description: "", permissions: [] }); setEditingRoleId(""); setCopyRoleId(""); setPermissionSearch(""); await load(); setNotice(editingRoleId ? "Role updated." : "Custom role created.");
     } catch (err) { setError(err.message || "Could not create custom role."); } finally { setSaving(false); }
   }
 
@@ -81,7 +112,7 @@ export function AdminCustomRolesPanel({ token }) {
   }
 
   return <div className="space-y-4">
-    <PageHeader title="Custom roles" context="Create role templates and assign scoped school work" />
+    <PageHeader title="Roles & permissions" context="Edit built-in templates, create custom roles, and assign scoped school work" />
     {error && <DataState kind="error">{error}</DataState>}
     {notice && <p role="status" className="rounded-md bg-success-surface p-3 text-sm text-success">{notice}</p>}
     {loading ? <Panel><DataState kind="loading">Loading custom roles…</DataState></Panel> : <>
@@ -90,15 +121,43 @@ export function AdminCustomRolesPanel({ token }) {
           <input className="h-10 rounded-md border bg-card px-3" placeholder="Role name" value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} required />
           <input className="h-10 rounded-md border bg-card px-3" placeholder="Role key (optional)" value={form.key} onChange={(event) => setForm({ ...form, key: event.target.value })} disabled={Boolean(editingRoleId)} />
           <input className="h-10 rounded-md border bg-card px-3 sm:col-span-2" placeholder="Description" value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} />
-          <div className="grid gap-2 sm:col-span-2 sm:grid-cols-2">
-            {permissions.map((permission) => <label key={permission.key} className="flex gap-2 text-sm"><input type="checkbox" checked={form.permissions.includes(permission.key)} onChange={() => togglePermission(permission.key)} />{permission.label}</label>)}
+          <div className="grid gap-3 rounded-md border bg-muted/30 p-3 sm:col-span-2">
+            <div className="grid gap-2 sm:grid-cols-2">
+              <label className="grid gap-1 text-sm font-semibold">
+                Start from an existing role
+                <select className="h-10 rounded-md border bg-card px-3 font-normal" value={copyRoleId} onChange={(event) => copyRolePermissions(event.target.value)}>
+                  <option value="">Start from blank role</option>
+                  {roles.map((role) => <option key={role.id} value={role.id}>{role.name} ({role.kind === "custom" ? "Custom" : "Built-in"})</option>)}
+                </select>
+              </label>
+              <label className="grid gap-1 text-sm font-semibold">
+                Find permissions
+                <input className="h-10 rounded-md border bg-card px-3 font-normal" placeholder="Search by work or module" value={permissionSearch} onChange={(event) => setPermissionSearch(event.target.value)} />
+              </label>
+            </div>
+            <p className="text-xs text-muted-foreground">Copy a role’s starting permissions, then adjust only the work this staff member should receive.</p>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {Object.entries(permissionGroups).map(([group, groupPermissions]) => {
+                const allSelected = groupPermissions.every((permission) => form.permissions.includes(permission.key));
+                return <section key={group} className="rounded-md border bg-card">
+                  <div className="flex items-center justify-between gap-2 border-b px-3 py-2">
+                    <h3 className="text-sm font-semibold capitalize">{group.replaceAll("_", " ")}</h3>
+                    <Button type="button" size="sm" variant="ghost" onClick={() => togglePermissionGroup(groupPermissions)}>{allSelected ? "Clear group" : "Select group"}</Button>
+                  </div>
+                  <div className="grid gap-2 p-3">
+                    {groupPermissions.map((permission) => <label key={permission.key} className="flex gap-2 text-sm"><input type="checkbox" checked={form.permissions.includes(permission.key)} onChange={() => togglePermission(permission.key)} />{permission.label}</label>)}
+                  </div>
+                </section>;
+              })}
+            </div>
+            {!visiblePermissions.length && <p className="text-sm text-muted-foreground">No permissions match your search.</p>}
           </div>
-          <div className="flex gap-2 sm:col-span-2"><Button type="submit" disabled={saving}>{saving ? "Saving…" : editingRoleId ? "Save role" : "Create role"}</Button>{editingRoleId && <Button type="button" variant="outline" disabled={saving} onClick={() => { setEditingRoleId(""); setForm({ name: "", key: "", description: "", permissions: [] }); }}>Cancel</Button>}</div>
+          <div className="flex gap-2 sm:col-span-2"><Button type="submit" disabled={saving}>{saving ? "Saving…" : editingRoleId ? "Save role" : "Create role"}</Button>{editingRoleId && <Button type="button" variant="outline" disabled={saving} onClick={() => { setEditingRoleId(""); setCopyRoleId(""); setPermissionSearch(""); setForm({ name: "", key: "", description: "", permissions: [] }); }}>Cancel</Button>}</div>
         </form>
       </Panel>
-      <Panel title="Role templates" description="Edit permissions for built-in and custom roles without changing existing user assignments.">
+      <Panel title="Role templates" description="Edit built-in role permissions or use a template as the starting point for a custom staff role. Existing assignments stay unchanged.">
         <WorkspaceTable caption="Role templates" columns={[{ label: "Role" }, { label: "Type" }, { label: "Permissions" }, { label: "Action" }]} empty="No role templates.">
-          {roles.map((role) => <tr key={role.id}><td>{role.name}<span className="block text-xs text-muted-foreground">{role.key}</span></td><td>{role.kind === "custom" ? "Custom" : "Built-in"}</td><td>{role.permissions?.length ?? 0}</td><td><Button size="sm" variant="outline" onClick={() => { setEditingRoleId(role.id); setForm({ name: role.name, key: role.key, description: role.description ?? "", permissions: role.permissions ?? [] }); }}>Edit</Button></td></tr>)}
+          {roles.map((role) => <tr key={role.id}><td>{role.name}<span className="block text-xs text-muted-foreground">{role.key}</span></td><td>{role.kind === "custom" ? "Custom" : "Built-in"}</td><td>{role.permissions?.length ?? 0}</td><td><Button size="sm" variant="outline" onClick={() => { setEditingRoleId(role.id); setCopyRoleId(""); setPermissionSearch(""); setForm({ name: role.name, key: role.key, description: role.description ?? "", permissions: role.permissions ?? [] }); }}>Edit</Button></td></tr>)}
         </WorkspaceTable>
       </Panel>
       <Panel title="Assign custom role" description="Limit the assignment to the selected school, session, class, section, subject, or department scope.">

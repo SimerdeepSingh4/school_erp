@@ -236,9 +236,12 @@ export function SchoolCalendarView({
   const holidayCount = events.filter((e) => e.kind === "holiday").length;
   const examPtmCount = events.filter((e) => e.kind === "exam" || e.kind === "ptm").length;
   const upcomingNext = useMemo(
-    () => filtered.find((e) => (e.endDate || e.eventDate) >= today) || null,
+    () => [...filtered]
+      .filter((e) => (e.endDate || e.eventDate) >= today)
+      .sort((left, right) => left.eventDate.localeCompare(right.eventDate))[0] || null,
     [filtered, today],
   );
+  const upcomingIsToday = upcomingNext ? eventCoversDate(upcomingNext, today) : false;
 
   // Build month grid cells (Monday-start)
   const calendarCells = useMemo(() => {
@@ -300,10 +303,10 @@ export function SchoolCalendarView({
         </div>
         <div className="flex items-center justify-between rounded-xl border border-border bg-warm p-4">
           <div className="min-w-0">
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Next upcoming</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{upcomingIsToday ? "Today" : "Next upcoming"}</p>
             <p className="mt-1 truncate text-base font-bold">{upcomingNext ? upcomingNext.title : "None upcoming"}</p>
             <p className="text-xs text-muted-foreground">
-              {upcomingNext ? formatDateLong(upcomingNext.eventDate) : "No events scheduled ahead"}
+              {upcomingNext ? (upcomingIsToday ? "Today" : formatDateLong(upcomingNext.eventDate)) : "No events scheduled ahead"}
             </p>
           </div>
         </div>
