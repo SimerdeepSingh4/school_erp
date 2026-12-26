@@ -3,7 +3,7 @@ import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ModuleNavigation } from "@/components/layout/ModuleNavigation.jsx";
 import { useWorkspaceStore } from "@/stores/workspaceStore.js";
-import { BookOpen, Bus, GraduationCap, LayoutDashboard, Landmark, Package, Settings, UsersRound } from "lucide-react";
+import { BookOpen, Bus, GraduationCap, LayoutDashboard, Landmark, Package, Settings, Sparkles, UsersRound } from "lucide-react";
 import { fetchSchoolSettings } from "@/api/admin.api.js";
 import { loadSchoolSetup } from "@/api/setup.api.js";
 import { AppShell } from "@/components/layout/AppShell.jsx";
@@ -35,6 +35,7 @@ import { SalarySlipsPage } from "@/features/payroll/SalarySlipsPage.jsx";
 import { ExpensesPage } from "@/features/finance/ExpensesPage.jsx";
 import { InventoryPage } from "@/features/inventory/InventoryPage.jsx";
 import { TransportPage } from "@/features/transport/TransportPage.jsx";
+import { AIIntelligencePage } from "@/features/ai/AIIntelligencePage.jsx";
 import { TeacherClassesPage } from "@/features/school-setup/TeacherClassesPage.jsx";
 import { TeacherDashboard } from "./TeacherDashboard.jsx";
 import { AdminOverview } from "./AdminOverview.jsx";
@@ -106,6 +107,7 @@ const pages = {
   rooms: { label: "Labs & rooms", group: "campus", roles: ["admin"] },
   inventory: { label: "Inventory & Assets", group: "inventory", roles: ["admin", "principal", "accounts", "teacher", "class_teacher", "subject_teacher", "librarian"] },
   transport: { label: "Transport", group: "transport", roles: ["admin", "principal", "transport_manager"] },
+  ai: { label: "AI Intelligence", group: "ai", roles: ["admin", "principal", "teacher", "class_teacher", "subject_teacher", "accounts", "student", "parent"] },
   settings: { label: "School profile", breadcrumb: "School profile", group: "admin", roles: ["admin"] },
   users: { label: "Users & access", breadcrumb: "Users & access", group: "admin", roles: ["admin"] },
   audit: { label: "Audit history", breadcrumb: "Audit history", group: "admin", roles: ["admin"] },
@@ -128,6 +130,7 @@ const sections = [
   { id: "campus", label: "Campus", icon: GraduationCap },
   { id: "inventory", label: "Inventory & Assets", icon: Package },
   { id: "transport", label: "Transport", icon: Bus },
+  { id: "ai", label: "AI Intelligence", icon: Sparkles },
   { id: "admin", label: "Admin", icon: Settings },
 ];
 
@@ -151,6 +154,7 @@ const sections = [
   settings: ["school.admin.manage"], users: ["school.admin.manage"], audit: ["audit.view"], exports: ["reports.export"],
   communications: ["school.admin.manage"], security: ["school.admin.manage"], "authorization-policy": ["school.admin.manage"], "custom-roles": ["school.admin.manage", "roles.manage"],
   transport: ["transport.manage", "transport.routes.manage", "transport.vehicles.manage", "transport.assignments.manage", "transport.attendance.manage", "transport.incidents.manage", "transport.reports.view"],
+  ai: ["ai.use"],
 };
 
 function useSetupData(token, enabled, teacherView) {
@@ -560,6 +564,8 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
     content = <InventoryPage token={token} permissions={user.permissions ?? []} />;
   } else if (page === "transport") {
     content = <TransportPage token={token} roles={user.roles} permissions={user.permissions ?? []} />;
+  } else if (page === "ai") {
+    content = <AIIntelligencePage token={token} roles={user.roles} />;
   } else if (page === "conduct") {
     content = <ConductPtmPage token={token} isPrincipal={isPrincipal} />;
   } else if (page === "settings" || page === "users" || page === "audit") {

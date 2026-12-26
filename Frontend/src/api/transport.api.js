@@ -55,6 +55,12 @@ export function fetchDriverDashboard(token, signal) {
 export function fetchDriverHistory(token, signal) {
   return apiRequest(`${root}/driver/history`, { token, signal });
 }
+export function submitDriverPickup(token, payload) {
+  return apiRequest(`${root}/driver/pickup`, { method: "POST", token, body: JSON.stringify(payload) });
+}
+export function submitDriverDrop(token, payload) {
+  return apiRequest(`${root}/driver/drop`, { method: "POST", token, body: JSON.stringify(payload) });
+}
 export function submitDriverChecklist(token, payload) {
   return apiRequest(`${root}/driver/checklist`, { method: "POST", token, body: JSON.stringify(payload) });
 }

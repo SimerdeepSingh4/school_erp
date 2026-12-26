@@ -77,6 +77,15 @@ export {
   TransportSettings,
 } from "./Transport.js";
 export { FeeHead, FeeStructure, FeeStructureGroup, FeeObligation, FeePayment, FeeGatewayOrder, FeeConcession, FeePolicy, FeeGatewayEvent } from "./Fees.js";
+export {
+  AIConversation,
+  AIMessage,
+  AIUsageLog,
+  AISettings,
+  AIPromptTemplate,
+  AIEarlyWarning,
+  AIOCRTask,
+} from "./AI.js";
 export { AuthCredential, AuthSession, AuthActionToken } from "./Authentication.js";
 export { AdminConfig } from "./AdminConfig.js";
 export { SchoolAuthorizationPolicy } from "./SchoolAuthorizationPolicy.js";

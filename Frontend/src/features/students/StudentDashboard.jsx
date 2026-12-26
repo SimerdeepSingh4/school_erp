@@ -14,6 +14,7 @@ import {
   LayoutDashboard,
   Library,
   Printer,
+  Sparkles,
   UserCircle2,
 } from "lucide-react";
 import { apiRequest } from "@/api/client.js";
@@ -40,9 +41,11 @@ import { Button } from "@/components/ui/button.jsx";
 import { DataState, Panel, StatusPill, WorkspaceTable } from "@/components/ui/workspace.jsx";
 
 import { StudentOverview } from "./StudentOverview.jsx";
+import { AIIntelligencePage } from "@/features/ai/AIIntelligencePage.jsx";
 
 const STUDENT_TABS = [
   { id: "dashboard", label: "Overview", icon: LayoutDashboard },
+  { id: "ai-tutor", label: "AI Study Tutor", icon: Sparkles },
   { id: "timetable", label: "Timetable", icon: CalendarDays },
   { id: "homework", label: "Assignments", icon: FileText },
   { id: "notices", label: "Academic notices", icon: Bell },
@@ -664,6 +667,7 @@ export default function StudentDashboard({
         {activeTab === "calendar" && <StudentCalendarTab token={token} />}
         {activeTab === "notifications" && <StudentNotificationsTab token={token} onNavigate={handleNavigate} onNotificationsRead={onNotificationsRead} />}
         {activeTab === "profile" && <StudentProfileTab token={token} />}
+        {activeTab === "ai-tutor" && <AIIntelligencePage token={token} roles={["student"]} defaultTab="student" />}
 
         {activeTab === "dashboard" && (
           error ? <DataState kind="error" onRetry={reload}>{error}</DataState> :

@@ -19,10 +19,12 @@ import {
   fetchDriverDashboard,
   fetchDriverHistory,
   submitDriverChecklist,
+  submitDriverDrop,
   submitDriverEmergency,
   submitDriverFuelEntry,
   submitDriverIncident,
   submitDriverMaintenanceRequest,
+  submitDriverPickup,
 } from "@/api/transport.api.js";
 import { AppShell } from "@/components/layout/AppShell.jsx";
 import { PageHeader } from "@/components/layout/PageHeader.jsx";
@@ -61,19 +63,21 @@ function toneFor(s) {
   return "warning";
 }
 
-export default function DriverPortal({ user, token, initialSchool, onSignOut }) {
+export default function DriverPortal({ user, token, initialSchool, onSignOut, portalRole = "driver" }) {
   const location = useLocation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const basePath = portalRole === "conductor" ? "/conductor" : "/driver";
+  const roleLabel = portalRole === "conductor" ? "Conductor" : "Driver";
 
   const rawPage = location.pathname.replace(/^\/+/, "").split("/")[1] || "dashboard";
   const page = DRIVER_NAV.some((n) => n.id === rawPage) ? rawPage : "dashboard";
 
   useEffect(() => {
-    if (!location.pathname.startsWith("/driver")) {
-      navigate("/driver/dashboard", { replace: true });
+    if (!location.pathname.startsWith(basePath)) {
+      navigate(`${basePath}/dashboard`, { replace: true });
     }
-  }, [location.pathname, navigate]);
+  }, [basePath, location.pathname, navigate]);
 
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -119,7 +123,7 @@ export default function DriverPortal({ user, token, initialSchool, onSignOut }) 
     try {
       await fn();
       if (msg) setNotice(msg);
-      await queryClient.invalidateQueries({ predicate: (q) => String(q.queryKey[0] || "").startsWith("driver-portal") });
+      await queryClient.invalidateQueries({ predicate: (q) => String(q.queryKey[0] || "").startsWith("driver-portal") || String(q.queryKey[0] || "").startsWith("transport-") });
     } catch (err) {
       setError(err.message || "Request failed. Check network and retry.");
     } finally {
@@ -167,10 +171,10 @@ export default function DriverPortal({ user, token, initialSchool, onSignOut }) 
           ))}
         </div>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <Button type="button" className="h-12" onClick={() => navigate("/driver/checklist")}><CheckSquare size={16} /> Pre-Trip Safety Checklist</Button>
-          <Button type="button" variant="outline" className="h-12" onClick={() => navigate("/driver/students")}><Users size={16} /> Student Pickup List</Button>
-          <Button type="button" variant="outline" className="h-12" onClick={() => navigate("/driver/fuel")}><Fuel size={16} /> Submit Fuel Entry</Button>
-          <Button type="button" variant="destructive" className="h-12" onClick={() => navigate("/driver/emergency")}><AlertTriangle size={16} /> Emergency Alert</Button>
+          <Button type="button" className="h-12" onClick={() => navigate(`${basePath}/checklist`)}><CheckSquare size={16} /> Pre-Trip Safety Checklist</Button>
+          <Button type="button" variant="outline" className="h-12" onClick={() => navigate(`${basePath}/students`)}><Users size={16} /> Student Pickup List</Button>
+          <Button type="button" variant="outline" className="h-12" onClick={() => navigate(`${basePath}/fuel`)}><Fuel size={16} /> Submit Fuel Entry</Button>
+          <Button type="button" variant="destructive" className="h-12" onClick={() => navigate(`${basePath}/emergency`)}><AlertTriangle size={16} /> Emergency Alert</Button>
         </div>
       </div>
     );
@@ -218,8 +222,8 @@ export default function DriverPortal({ user, token, initialSchool, onSignOut }) 
     );
   } else if (page === "students") {
     content = (
-      <Panel title={`Assigned Route Students (${students.length})`} description="Scoped strictly to your active route.">
-        <WorkspaceTable caption="Students" columns={[{ label: "Student" }, { label: "Class" }, { label: "Stop" }, { label: "Pickup" }, { label: "Drop" }]} empty="No students allocated to your route.">
+      <Panel title={`Assigned Route Students — Pickup & Drop (${students.length})`} description="Mark student pickup and drop attendance for your active route. Principal and Transport Manager see updates live.">
+        <WorkspaceTable caption="Students" columns={[{ label: "Student" }, { label: "Class" }, { label: "Stop" }, { label: "Pickup" }, { label: "Drop" }, { label: "Mark Attendance" }]} empty="No students allocated to your route.">
           {students.map((s) => (
             <tr key={s.id}>
               <td><div className="font-semibold">{s.studentName}</div><div className="text-xs text-muted-foreground">{s.admissionNumber}</div></td>
@@ -227,6 +231,13 @@ export default function DriverPortal({ user, token, initialSchool, onSignOut }) 
               <td className="text-xs">{s.stopName}</td>
               <td><StatusPill tone={toneFor(s.pickupStatus)}>{s.pickupStatus} {s.pickupTime}</StatusPill></td>
               <td><StatusPill tone={toneFor(s.dropStatus)}>{s.dropStatus} {s.dropTime}</StatusPill></td>
+              <td>
+                <div className="flex flex-wrap gap-1.5">
+                  <Button type="button" size="sm" disabled={busy} onClick={() => runAction(() => submitDriverPickup(token, { studentId: s.id, status: "boarded" }), `${s.studentName} marked Boarded.`)}>Boarded</Button>
+                  <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => runAction(() => submitDriverPickup(token, { studentId: s.id, status: "absent" }), `${s.studentName} marked Absent.`)}>Absent</Button>
+                  <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => runAction(() => submitDriverDrop(token, { studentId: s.id, status: "dropped" }), `${s.studentName} marked Dropped.`)}>Dropped</Button>
+                </div>
+              </td>
             </tr>
           ))}
         </WorkspaceTable>
@@ -363,7 +374,7 @@ export default function DriverPortal({ user, token, initialSchool, onSignOut }) 
     );
   } else {
     content = (
-      <Panel title="My Driver Profile">
+      <Panel title={`My ${roleLabel} Profile`}>
         <div className="grid gap-3 p-4 text-sm sm:grid-cols-2">
           <div><span className="text-muted-foreground">Name:</span> <strong>{profile.fullName}</strong></div>
           <div><span className="text-muted-foreground">Employee ID:</span> <strong>{profile.employeeCode}</strong></div>
@@ -383,8 +394,8 @@ export default function DriverPortal({ user, token, initialSchool, onSignOut }) 
       token={token}
       items={sidebarItems}
       group={page}
-      title={`Driver · ${DRIVER_NAV.find((n) => n.id === page)?.label || "Dashboard"}`}
-      onNavigate={(dest) => navigate(`/driver/${dest?.page || "dashboard"}`)}
+      title={`${roleLabel} · ${DRIVER_NAV.find((n) => n.id === page)?.label || "Dashboard"}`}
+      onNavigate={(dest) => navigate(`${basePath}/${dest?.page || "dashboard"}`)}
       onSignOut={onSignOut}
     >
       <div className="space-y-4">

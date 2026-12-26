@@ -66,6 +66,8 @@ export const POLICY_PERMISSION_CATALOG = [
   { key: "transport.reports.view", label: "View transport reports" },
   { key: "transport.driver.portal", label: "Use the Driver Portal" },
   { key: "transport.conductor.portal", label: "Use the Conductor Portal" },
+  { key: "ai.use", label: "Use AI Intelligence assistants" },
+  { key: "ai.manage", label: "Manage AI settings, usage, and early warnings" },
   { key: "reports.export", label: "Export school data" },
   { key: "reports.view", label: "View school reports" },
   { key: "audit.view", label: "View audit history" },
@@ -280,6 +282,12 @@ export function permissionsForRoles(roles = [], configured = {}) {
   }
   if (roles.includes("conductor") && !Object.prototype.hasOwnProperty.call(configured, "conductor")) {
     result.add("transport.conductor.portal");
+  }
+  if (roles.some((role) => ["admin", "principal", "teacher", "class_teacher", "subject_teacher", "student", "parent", "accounts"].includes(role))) {
+    result.add("ai.use");
+  }
+  if (roles.includes("admin")) {
+    result.add("ai.manage");
   }
   if (roles.some((role) => ["teacher", "class_teacher", "subject_teacher"].includes(role) && !Object.prototype.hasOwnProperty.call(configured, role))) {
     result.add("teaching.manage");

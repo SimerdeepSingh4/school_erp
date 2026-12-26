@@ -56,6 +56,15 @@ const config = {
   RAZORPAY_KEY_ID: process.env.RAZORPAY_KEY_ID || null,
   RAZORPAY_KEY_SECRET: process.env.RAZORPAY_KEY_SECRET || null,
   RAZORPAY_WEBHOOK_SECRET: process.env.RAZORPAY_WEBHOOK_SECRET || null,
+  OPENAI_API_KEY: process.env.OPENAI_API_KEY || "",
+  OPENAI_MODEL: process.env.OPENAI_MODEL || "gpt-4o-mini",
+  AI_PROVIDER: String(process.env.AI_PROVIDER || "").trim().toLowerCase(),
+  GEMINI_API_KEY: process.env.GEMINI_API_KEY || "",
+  GEMINI_MODEL: process.env.GEMINI_MODEL || "gemini-3.5-flash-lite",
+  AI_ENABLED: String(process.env.AI_ENABLED ?? "true").toLowerCase() !== "false",
+  AI_MONTHLY_LIMIT: Math.max(1, Number(process.env.AI_MONTHLY_LIMIT || 1000)),
+  AI_MAX_REQUESTS_PER_MINUTE: Math.max(1, Number(process.env.AI_MAX_REQUESTS_PER_MINUTE || 10)),
+  AI_REQUEST_TIMEOUT_MS: Math.max(5000, Number(process.env.AI_REQUEST_TIMEOUT_MS || 60000)),
 };
 
 export default config;

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Menu } from "@base-ui/react/menu";
-import { ChevronRight, LogOut, PanelLeftClose, PanelLeftOpen, Plus, Search } from "lucide-react";
+import { ChevronRight, LogOut, Menu as MenuIcon, PanelLeftClose, PanelLeftOpen, Plus, Search, X } from "lucide-react";
 import { SchoolEmblem } from "@/components/common/SchoolBrandMark.jsx";
 import { cn } from "@/lib/utils.js";
 import { Button } from "@/components/ui/button.jsx";
@@ -11,17 +11,85 @@ import { NotificationCenter } from "@/components/layout/NotificationCenter.jsx";
 
 const menuPanel = "min-w-48 max-w-[calc(100vw-2rem)] rounded-xl border border-border bg-popover p-1.5 text-sm shadow-(--shadow-overlay)";
 const menuItem = "flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-3 py-2 outline-none data-highlighted:bg-accent data-highlighted:text-accent-foreground md:min-h-9";
-const roleNames = { admin: "Administrator", principal: "Principal", teacher: "Teacher", class_teacher: "Class Teacher", subject_teacher: "Subject Teacher", examination_controller: "Examination Controller", academic_coordinator: "Academic Coordinator", admissions: "Admissions", accounts: "Accountant", hr: "HR Manager", student: "Student" };
+const roleNames = { admin: "Administrator", principal: "Principal", teacher: "Teacher", class_teacher: "Class Teacher", subject_teacher: "Subject Teacher", examination_controller: "Examination Controller", academic_coordinator: "Academic Coordinator", admissions: "Admissions", accounts: "Accountant", hr: "HR Manager", transport_manager: "Transport Manager", driver: "Driver", conductor: "Conductor", student: "Student", parent: "Parent" };
 
-function NavigationRail({ items, current, schoolName, user, collapsed, onToggleCollapse, onNavigate, onSignOut }) {
+function MobileDrawer({ open, onClose, items, current, schoolName, user, onNavigate, onSignOut }) {
+  if (!open) return null;
   const initials = user?.fullName?.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "S";
   const primaryRole = user?.roles?.[0] ? (roleNames[user.roles[0]] ?? user.roles[0]) : "Member";
+
+  return (
+    <div className="fixed inset-0 z-50 flex md:hidden" role="dialog" aria-modal="true" aria-label="Navigation menu">
+      <div className="fixed inset-0 bg-black/50" onClick={onClose} aria-hidden="true" />
+      <aside className="relative z-10 flex h-full w-72 max-w-[85vw] flex-col justify-between bg-rail p-3 text-rail-foreground shadow-xl">
+        <div className="flex min-h-0 flex-1 flex-col">
+          <div className="mb-3 flex items-center justify-between border-b border-white/10 pb-3">
+            <span className="flex min-w-0 items-center gap-2.5">
+              <SchoolEmblem className="shrink-0" />
+              <span className="truncate text-sm font-bold text-rail-foreground">{schoolName}</span>
+            </span>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close navigation menu"
+              className="flex size-8 items-center justify-center rounded-lg text-rail-foreground/80 hover:bg-rail-active hover:text-rail-foreground"
+            >
+              <X size={18} />
+            </button>
+          </div>
+          <div className="flex-1 space-y-1 overflow-y-auto pr-1">
+            {items.map(({ id, label, icon: Icon, destination }) => {
+              const active = current === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  aria-current={active ? "page" : undefined}
+                  onClick={() => {
+                    onNavigate(destination);
+                    onClose();
+                  }}
+                  className={cn(
+                    "flex min-h-10 w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm font-medium transition-colors",
+                    active ? "bg-rail-active font-semibold text-lime" : "text-rail-foreground/85 hover:bg-rail-active/70 hover:text-rail-foreground",
+                  )}
+                >
+                  <Icon size={18} aria-hidden="true" className={cn("shrink-0", active ? "text-lime" : "text-rail-foreground/75")} />
+                  <span className="truncate">{label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+        {user && (
+          <div className="mt-3 flex items-center justify-between gap-2 border-t border-white/10 pt-3">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-rail-active text-xs font-bold text-lime">{initials}</span>
+              <div className="min-w-0">
+                <p className="truncate text-xs font-semibold text-rail-foreground">{user.fullName}</p>
+                <p className="truncate text-[0.6875rem] capitalize text-rail-foreground/65">{primaryRole}</p>
+              </div>
+            </div>
+            <button type="button" onClick={onSignOut} aria-label="Sign out" className="flex size-8 shrink-0 items-center justify-center rounded-lg text-rail-foreground/80 hover:bg-rail-active">
+              <LogOut size={15} />
+            </button>
+          </div>
+        )}
+      </aside>
+    </div>
+  );
+}
+
+function NavigationRail({ items, current, schoolName, user, collapsed, onToggleCollapse, onOpenMobileMenu, onNavigate, onSignOut }) {
+  const initials = user?.fullName?.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "S";
+  const primaryRole = user?.roles?.[0] ? (roleNames[user.roles[0]] ?? user.roles[0]) : "Member";
+  const mobileBarItems = items.slice(0, 4);
 
   return (
     <nav
       aria-label="Main navigation"
       className={cn(
-        "fixed inset-x-0 bottom-0 z-30 flex items-center gap-1 overflow-x-auto border-t border-rail-active bg-rail px-2 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] text-rail-foreground transition-[width] duration-200 md:sticky md:top-3 md:flex md:h-[calc(100dvh-1.5rem)] md:flex-col md:justify-between md:self-start md:overflow-x-hidden md:rounded-(--radius-shell) md:border-0 md:p-2.5 md:shadow-sm",
+        "fixed inset-x-0 bottom-0 z-30 flex items-center gap-1 border-t border-rail-active bg-rail px-2 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] text-rail-foreground transition-[width] duration-200 md:sticky md:top-3 md:flex md:h-[calc(100dvh-1.5rem)] md:flex-col md:justify-between md:self-start md:overflow-x-hidden md:rounded-(--radius-shell) md:border-0 md:p-2.5 md:shadow-sm",
         collapsed ? "md:w-[68px]" : "md:w-60",
       )}
     >
@@ -54,7 +122,39 @@ function NavigationRail({ items, current, schoolName, user, collapsed, onToggleC
           </button>
         </div>
 
-        <div className="flex w-full items-center gap-1 md:flex-col md:items-stretch md:gap-1">
+        <div className="flex w-full items-center gap-1 md:hidden">
+          {mobileBarItems.map(({ id, label, icon: Icon, destination }) => {
+            const active = current === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                aria-current={active ? "page" : undefined}
+                onClick={() => onNavigate(destination)}
+                className={cn(
+                  "flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[0.6875rem]/4 font-medium transition-colors",
+                  active ? "bg-rail-active font-semibold text-lime" : "text-rail-foreground/80 hover:bg-rail-active/70",
+                )}
+              >
+                <Icon size={18} aria-hidden="true" className={cn("shrink-0", active ? "text-lime" : "text-rail-foreground/75")} />
+                <span className="max-w-full truncate">{label}</span>
+              </button>
+            );
+          })}
+          {items.length > 4 && (
+            <button
+              type="button"
+              onClick={onOpenMobileMenu}
+              aria-label="More navigation items"
+              className="flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[0.6875rem]/4 font-medium text-rail-foreground/80 hover:bg-rail-active/70"
+            >
+              <MenuIcon size={18} aria-hidden="true" />
+              <span className="truncate">Menu</span>
+            </button>
+          )}
+        </div>
+
+        <div className="hidden w-full md:flex md:flex-col md:items-stretch md:gap-1">
           {items.map(({ id, label, icon: Icon, destination }) => {
             const active = current === id;
             return (
@@ -260,6 +360,7 @@ function SessionSelector({ sessions, sessionId, onSessionChange, disabled }) {
 export function AppShell({ schoolName, user, token, items, group, title, searchEntries, sessions, sessionId, onSessionChange, quickActions, busy, onNavigate, onSignOut, children }) {
   const [searchOpen, setSearchOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const searchButton = useRef(null);
   const activeItem = items.find((item) => item.id === group);
   const showGroup = activeItem && activeItem.label !== title;
@@ -293,12 +394,31 @@ export function AppShell({ schoolName, user, token, items, group, title, searchE
         user={user}
         collapsed={sidebarCollapsed}
         onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
+        onOpenMobileMenu={() => setMobileMenuOpen(true)}
+        onNavigate={onNavigate}
+        onSignOut={onSignOut}
+      />
+      <MobileDrawer
+        open={mobileMenuOpen}
+        onClose={() => setMobileMenuOpen(false)}
+        items={items}
+        current={group}
+        schoolName={schoolName}
+        user={user}
         onNavigate={onNavigate}
         onSignOut={onSignOut}
       />
       <div className="min-w-0 bg-card pb-[calc(3.75rem+env(safe-area-inset-bottom))] md:rounded-(--radius-shell) md:border md:border-border md:pb-0">
         <header className="sticky top-0 z-20 flex min-h-13 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border bg-card px-4 py-2 md:top-3 md:rounded-t-(--radius-shell) lg:px-5">
           <nav aria-label="Breadcrumb" className="flex min-w-0 flex-1 items-center gap-1.5 text-sm md:gap-2">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label="Open navigation menu"
+              className="mr-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-muted text-foreground hover:bg-accent md:hidden"
+            >
+              <MenuIcon size={18} aria-hidden="true" />
+            </button>
             <SchoolEmblem className="mr-1 size-7 rounded-md [&_svg]:size-4 md:hidden" />
             <ol className="flex min-w-0 items-center gap-2">
               <li className="min-w-0 max-w-44 truncate text-muted-foreground" title={schoolName}>{schoolName}</li>

@@ -133,10 +133,11 @@ export function TransportPage({ token, roles = [], permissions = [] }) {
   const [editVehicleId, setEditVehicleId] = useState("");
 
   const [linkStaffId, setLinkStaffId] = useState("");
+  const [linkVehId, setLinkVehId] = useState("");
   const [linkLicNo, setLinkLicNo] = useState("");
   const [linkLicExp, setLinkLicExp] = useState("");
-  const [assignVehicleByProfile, setAssignVehicleByProfile] = useState({});
   const [editStaffId, setEditStaffId] = useState("");
+  const [editStaffVehId, setEditStaffVehId] = useState("");
   const [editStaffLic, setEditStaffLic] = useState("");
   const [editStaffLicExp, setEditStaffLicExp] = useState("");
   const [editStaffMobile, setEditStaffMobile] = useState("");
@@ -539,21 +540,31 @@ export function TransportPage({ token, roles = [], permissions = [] }) {
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
-                  runAction("staff", () => linkTransportStaff(token, {
-                    staffIdentityId: linkStaffId || schoolStaff[0]?.id,
-                    roleType: tab === "drivers" ? "driver" : "conductor",
-                    licenceNumber: linkLicNo.trim(),
-                    licenceExpiry: linkLicExp || null,
-                  }), tab === "drivers" ? "Driver linked to transport." : "Conductor linked to transport.");
+                  runAction("staff", async () => {
+                    const res = await linkTransportStaff(token, {
+                      staffIdentityId: linkStaffId || schoolStaff[0]?.id,
+                      roleType: tab === "drivers" ? "driver" : "conductor",
+                      licenceNumber: linkLicNo.trim(),
+                      licenceExpiry: linkLicExp || null,
+                    });
+                    if (linkVehId && res?.profile?.id) {
+                      await assignTransportStaff(token, res.profile.id, linkVehId);
+                    }
+                  }, tab === "drivers" ? "Driver linked to transport." : "Conductor linked to transport.");
                   setLinkLicNo("");
+                  setLinkVehId("");
                 }}
-                className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-5"
+                className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-6"
               >
                 <select required value={linkStaffId || schoolStaff[0]?.id || ""} onChange={(e) => setLinkStaffId(e.target.value)} className="h-9 rounded-md border bg-background px-2 text-sm">
                   {schoolStaff.map((s) => <option key={s.id} value={s.id}>{s.fullName} ({s.employeeCode})</option>)}
                 </select>
                 <select value={tab === "drivers" ? "driver" : "conductor"} disabled className="h-9 rounded-md border bg-background px-2 text-sm">
                   <option value="driver">Driver</option><option value="conductor">Conductor</option>
+                </select>
+                <select value={linkVehId} onChange={(e) => setLinkVehId(e.target.value)} className="h-9 rounded-md border bg-background px-2 text-sm">
+                  <option value="">Assign vehicle (optional)</option>
+                  {vehicles.filter((v) => ["available", "assigned", "active"].includes(v.status)).map((v) => <option key={v.id} value={v.id}>{v.vehicleNumber}</option>)}
                 </select>
                 {tab === "drivers" && <input placeholder="Licence Number" value={linkLicNo} onChange={(e) => setLinkLicNo(e.target.value)} className="h-9 rounded-md border bg-background px-2 text-sm" />}
                 {tab === "drivers" && <input type="date" title="Licence Expiry" value={linkLicExp} onChange={(e) => setLinkLicExp(e.target.value)} className="h-9 rounded-md border bg-background px-2 text-xs" />}
@@ -562,7 +573,7 @@ export function TransportPage({ token, roles = [], permissions = [] }) {
             </Panel>
           )}
           <Panel title={tab === "drivers" ? "Drivers" : "Conductors"}>
-            <WorkspaceTable caption="Transport staff" columns={[{ label: "Employee" }, { label: "Licence" }, { label: "Assigned Vehicle / Route" }, { label: "Status" }, { label: "Assign & Actions" }]} empty="No linked staff found.">
+            <WorkspaceTable caption="Transport staff" columns={[{ label: "Employee" }, { label: "Licence" }, { label: "Assigned Vehicle / Route" }, { label: "Status" }, { label: "Actions" }]} empty="No linked staff found.">
               {transportStaff.filter((p) => p.roleType === (tab === "drivers" ? "driver" : "conductor")).map((p) => (
                 <tr key={p.id}>
                   <td>
@@ -599,15 +610,19 @@ export function TransportPage({ token, roles = [], permissions = [] }) {
                     </div>
                     {canEditMaster && (
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <select value={assignVehicleByProfile[p.id] || ""} onChange={(e) => setAssignVehicleByProfile((prev) => ({ ...prev, [p.id]: e.target.value }))} className="h-8 rounded-md border bg-background px-1.5 text-xs">
-                          <option value="">Select vehicle…</option>
-                          {vehicles.filter((v) => ["available", "assigned", "active"].includes(v.status)).map((v) => <option key={v.id} value={v.id}>{v.vehicleNumber}</option>)}
-                        </select>
-                        <Button type="button" size="sm" disabled={!assignVehicleByProfile[p.id]} onClick={() => runAction(p.id, () => assignTransportStaff(token, p.id, assignVehicleByProfile[p.id]), "Assigned to vehicle.")}>Assign</Button>
                         {editStaffId === p.id ? (
                           <>
+                            <select value={editStaffVehId} onChange={(e) => setEditStaffVehId(e.target.value)} className="h-8 rounded-md border bg-background px-1.5 text-xs">
+                              <option value="">Keep / Select vehicle…</option>
+                              {vehicles.filter((v) => ["available", "assigned", "active"].includes(v.status)).map((v) => <option key={v.id} value={v.id}>{v.vehicleNumber}</option>)}
+                            </select>
                             <Button type="button" size="sm" onClick={() => {
-                              runAction(p.id, () => updateTransportStaff(token, p.id, { mobile: editStaffMobile.trim(), licenceNumber: editStaffLic.trim(), licenceExpiry: editStaffLicExp || null }), "Staff updated.");
+                              runAction(p.id, async () => {
+                                await updateTransportStaff(token, p.id, { mobile: editStaffMobile.trim(), licenceNumber: editStaffLic.trim(), licenceExpiry: editStaffLicExp || null });
+                                if (editStaffVehId && editStaffVehId !== p.assignedVehicleId) {
+                                  await assignTransportStaff(token, p.id, editStaffVehId);
+                                }
+                              }, "Staff updated.");
                               setEditStaffId("");
                             }}>Save</Button>
                             <Button type="button" size="sm" variant="outline" onClick={() => setEditStaffId("")}>Cancel</Button>
@@ -615,6 +630,7 @@ export function TransportPage({ token, roles = [], permissions = [] }) {
                         ) : (
                           <Button type="button" size="sm" variant="outline" title="Edit" onClick={() => {
                             setEditStaffId(p.id);
+                            setEditStaffVehId(p.assignedVehicleId || "");
                             setEditStaffMobile(p.mobile || "");
                             setEditStaffLic(p.licenceNumber || "");
                             setEditStaffLicExp(p.licenceExpiry || "");
@@ -1155,7 +1171,7 @@ export function TransportPage({ token, roles = [], permissions = [] }) {
               <StatusPill tone="error">Absent / Missed: {(attQuery.data?.attendance ?? []).filter((r) => ["absent", "missed_pickup"].includes(r.pickupStatus)).length}</StatusPill>
             </div>
           </div>
-          {(canEditMaster || isDriverOrConductor) && (
+          {(isTM || isDriverOrConductor) && (
             <Panel title="Quick Mark Pickup / Drop">
               <WorkspaceTable caption="Mark attendance" columns={[{ label: "Student" }, { label: "Route & Stop" }, { label: "Pickup" }, { label: "Drop" }]} empty="No allocated students.">
                 {allocations.filter((a) => (!attRouteId || a.routeId === attRouteId) && ["active", "approved"].includes(a.status)).map((a) => (

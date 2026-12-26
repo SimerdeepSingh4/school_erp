@@ -19,6 +19,7 @@ import { createMongoPayrollRouter } from "./payroll.routes.js";
 import { createMongoExpensesRouter } from "./expenses.routes.js";
 import { createMongoInventoryRouter } from "./inventory.routes.js";
 import { createMongoTransportRouter } from "./transport.routes.js";
+import { createMongoAIRouter } from "./ai.routes.js";
 import { createMongoOperationsRouter } from "./operations.routes.js";
 import { createMongoProgressionRouter } from "./progression.routes.js";
 import { createMongoServicesRouter } from "./services.routes.js";
@@ -89,6 +90,7 @@ export function createMongoApp({ verifyToken, provisionAuthUser, onResetTokenIss
   app.use("/api/v1/expenses", createMongoExpensesRouter({ requireAuth }));
   app.use("/api/v1/inventory", createMongoInventoryRouter({ requireAuth }));
   app.use("/api/v1/transport", createMongoTransportRouter({ requireAuth }));
+  app.use("/api/v1/ai", createMongoAIRouter({ requireAuth }));
   app.use("/api/v1/leaves", createMongoLeaveRouter({ requireAuth, identityAuth  }));
   app.use("/api/v1/operations", createMongoOperationsRouter({ requireAuth }));
   app.use("/api/v1/attendance", createMongoAttendanceRouter({ requireAuth, identityAuth }));

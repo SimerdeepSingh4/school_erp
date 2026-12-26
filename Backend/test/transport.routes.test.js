@@ -151,19 +151,21 @@ test("driver and conductor cannot create transport requests or resolve incidents
   }
 });
 
-test("driver cannot access conductor APIs and conductor cannot access driver APIs", async () => {
-  const resDriverOnConductor = await fetch(`${baseUrl}/api/v1/transport/conductor/dashboard`, {
-    headers: { "x-test-roles": "driver" },
-  });
-  assert.equal(resDriverOnConductor.status, 403);
-
-  const resConductorOnDriver = await fetch(`${baseUrl}/api/v1/transport/driver/dashboard`, {
-    headers: { "x-test-roles": "conductor" },
-  });
-  assert.equal(resConductorOnDriver.status, 403);
+test("non-crew roles cannot access driver or conductor crew APIs and crew cannot access transport settings", async () => {
+  for (const role of ["teacher", "student", "parent", "accounts"]) {
+    const resCrew = await fetch(`${baseUrl}/api/v1/transport/driver/dashboard`, {
+      headers: { "x-test-roles": role },
+    });
+    assert.equal(resCrew.status, 403, `${role} should not access crew portal APIs`);
+  }
 
   const resConductorSettings = await fetch(`${baseUrl}/api/v1/transport/settings`, {
     headers: { "x-test-roles": "conductor" },
   });
   assert.equal(resConductorSettings.status, 403);
+
+  const resDriverSettings = await fetch(`${baseUrl}/api/v1/transport/settings`, {
+    headers: { "x-test-roles": "driver" },
+  });
+  assert.equal(resDriverSettings.status, 403);
 });

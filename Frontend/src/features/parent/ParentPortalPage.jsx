@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Calendar, CheckCircle2, Clock, CreditCard, LayoutDashboard, MessageSquare } from "lucide-react";
+import { Calendar, CheckCircle2, Clock, CreditCard, LayoutDashboard, MessageSquare, Sparkles } from "lucide-react";
 import { fetchParentMessages, fetchParentPtms, respondParentPtm } from "@/api/classTeacher.api.js";
 import { AppShell } from "@/components/layout/AppShell.jsx";
 import { PageHeader } from "@/components/layout/PageHeader.jsx";
@@ -12,6 +12,7 @@ import { FamilySummaryPage } from "./FamilySummaryPage.jsx";
 import { ParentProvider } from "./ParentContext.jsx";
 import { useParent } from "./parentContext.js";
 import { ParentFeesPage } from "./ParentFeesPage.jsx";
+import { AIIntelligencePage } from "@/features/ai/AIIntelligencePage.jsx";
 
 function ptmTone(status, requested) {
   if (requested) return "warning";
@@ -69,12 +70,13 @@ function ParentPortalContent({ user, token, initialSchool, onSignOut }) {
     { id: "summary", label: "Family overview", icon: LayoutDashboard, destination: { page: "summary" } },
     { id: "fees", label: "Family fees", icon: CreditCard, destination: { page: "fees" } },
     { id: "messages", label: "Messages & PTM", icon: MessageSquare, destination: { page: "messages" } },
+    { id: "ai-assistant", label: "AI Assistant", icon: Sparkles, destination: { page: "ai-assistant" } },
   ];
   function openStudentPortal(studentId) { parent.selectChild(studentId); setView("student"); navigate("/student/dashboard"); }
   if (view === "student" && parent.activeChild) return <StudentDashboard user={{ id: parent.activeChild.studentId, fullName: parent.activeChild.fullName, email: user?.email || "", roles: ["student"] }} token={token} initialSchool={initialSchool} onSignOut={onSignOut} parentControls={<Button type="button" variant="outline" onClick={() => { setView("summary"); navigate("/"); }}>Back to parent portal</Button>} />;
-  const handleNavigate = ({ page }) => { setView(["fees", "messages"].includes(page) ? page : "summary"); navigate("/"); };
+  const handleNavigate = ({ page }) => { setView(["fees", "messages", "ai-assistant"].includes(page) ? page : "summary"); navigate("/"); };
   return <AppShell schoolName={initialSchool?.name || "School ERP"} user={parentUser} items={navItems} group={view} title={navItems.find((item) => item.id === view)?.label || "Parent portal"} onNavigate={handleNavigate} onSignOut={onSignOut}>
-    {view === "fees" ? <ParentFeesPage token={token} focusStudentId={focusStudentId} onPaid={() => parent.refreshChildren()} /> : view === "messages" ? <ParentMessagesAndPtmView token={token} /> : <FamilySummaryPage childrenList={parent.childrenList} date={parent.date} highlightedCount={parent.highlightedCount} loading={parent.loading} error={parent.error} onRetry={() => parent.refreshChildren()} onOpenChild={openStudentPortal} onOpenFees={(studentId) => { setFocusStudentId(studentId); setView("fees"); navigate("/"); }} />}
+    {view === "fees" ? <ParentFeesPage token={token} focusStudentId={focusStudentId} onPaid={() => parent.refreshChildren()} /> : view === "messages" ? <ParentMessagesAndPtmView token={token} /> : view === "ai-assistant" ? <AIIntelligencePage token={token} roles={["parent"]} defaultTab="parent" /> : <FamilySummaryPage childrenList={parent.childrenList} date={parent.date} highlightedCount={parent.highlightedCount} loading={parent.loading} error={parent.error} onRetry={() => parent.refreshChildren()} onOpenChild={openStudentPortal} onOpenFees={(studentId) => { setFocusStudentId(studentId); setView("fees"); navigate("/"); }} />}
   </AppShell>;
 }
 

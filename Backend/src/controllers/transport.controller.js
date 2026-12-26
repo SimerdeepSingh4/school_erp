@@ -100,19 +100,28 @@ async function logAudit(actor, action, targetType, targetId, metadata = {}, sess
 
 async function getAssignedRouteIdsForUser(actor) {
   if (isManagerRole(actor.roles, actor.permissions) || hasFinanceAccess(actor.roles, actor.permissions)) return null;
+  const staff = await StaffIdentity.findOne({ schoolId: actor.schoolId, appUserId: actor.appUserId, isActive: true }).lean();
   const profiles = await TransportStaffProfile.find({
     schoolId: actor.schoolId,
-    appUserId: actor.appUserId,
     isActive: true,
-  }).lean();
-  const routeIds = profiles.map((p) => p.assignedRouteId).filter(Boolean);
-  const directRoutes = await TransportRoute.find({
-    schoolId: actor.schoolId,
     $or: [
-      { driverId: { $in: profiles.map((p) => p.id) } },
-      { conductorId: { $in: profiles.map((p) => p.id) } },
+      { appUserId: actor.appUserId },
+      ...(staff ? [{ staffIdentityId: staff.id }] : []),
     ],
-  }).select("id").lean();
+  }).lean();
+  const profileIds = profiles.map((p) => p.id);
+  const routeIds = profiles.map((p) => p.assignedRouteId).filter(Boolean);
+  const vehicleIds = profiles.map((p) => p.assignedVehicleId).filter(Boolean);
+  const routeOr = [];
+  if (profileIds.length) {
+    routeOr.push({ driverId: { $in: profileIds } }, { conductorId: { $in: profileIds } });
+  }
+  if (vehicleIds.length) {
+    routeOr.push({ vehicleId: { $in: vehicleIds } });
+  }
+  const directRoutes = routeOr.length
+    ? await TransportRoute.find({ schoolId: actor.schoolId, $or: routeOr }).select("id").lean()
+    : [];
   return [...new Set([...routeIds, ...directRoutes.map((r) => r.id)])];
 }
 
@@ -1790,24 +1799,24 @@ export async function exportTransportReportPdf(req, res) {
 // DEDICATED DRIVER & CONDUCTOR PORTALS (Strictly scoped to authenticated user)
 // ---------------------------------------------------------------------------
 
-async function resolveTransportStaffContext(actor, roleType) {
+async function resolveTransportStaffContext(actor, preferredRole = "driver") {
   const schoolId = actor.schoolId;
   const staff = await StaffIdentity.findOne({ schoolId, appUserId: actor.appUserId, isActive: true }).lean();
-  const profile = await TransportStaffProfile.findOne({
+  const profiles = await TransportStaffProfile.find({
     schoolId,
-    roleType,
     isActive: true,
     $or: [
       { appUserId: actor.appUserId },
       ...(staff ? [{ staffIdentityId: staff.id }] : []),
     ],
   }).lean();
+  const profile = profiles.find((p) => p.roleType === preferredRole) || profiles[0] || null;
 
   if (!profile) {
     return { staff, profile: null, vehicle: null, route: null };
   }
 
-  const routeFilter = roleType === "driver"
+  const routeFilter = profile.roleType === "driver"
     ? { schoolId, driverId: profile.id, status: "active" }
     : { schoolId, conductorId: profile.id, status: "active" };
 
@@ -1893,6 +1902,39 @@ export async function getDriverStudents(req, res) {
   return res.set("Cache-Control", "no-store").json({ students: data.students ?? [], route: data.route ?? null });
 }
 
+async function markDriverEvent(req, res, eventType) {
+  const schoolId = req.actor.schoolId;
+  const ctx = await resolveTransportStaffContext(req.actor, "driver");
+  if (!ctx.profile || !ctx.route) {
+    throw new AppError(400, "NO_ASSIGNED_ROUTE", "You do not have an active assigned route.");
+  }
+  const studentId = String(req.body?.studentId ?? "").trim();
+  const status = String(req.body?.status ?? (eventType === "pickup" ? "boarded" : "dropped")).trim();
+  if (!studentId) throw new AppError(400, "VALIDATION_ERROR", "studentId is required.");
+
+  const alloc = await StudentTransportAllocation.findOne({
+    schoolId,
+    routeId: ctx.route.id,
+    studentId,
+    status: { $in: ["active", "approved"] },
+  }).lean();
+  if (!alloc) {
+    throw new AppError(403, "FORBIDDEN", "Student is not allocated to your assigned route.");
+  }
+
+  req.body = { ...req.body, routeId: ctx.route.id, date: req.body?.date || todayIsoIST(), status };
+  req.params = { ...req.params, eventType };
+  return markTransportAttendance(req, res);
+}
+
+export async function submitDriverPickup(req, res) {
+  return markDriverEvent(req, res, "pickup");
+}
+
+export async function submitDriverDrop(req, res) {
+  return markDriverEvent(req, res, "drop");
+}
+
 export async function submitDriverChecklist(req, res) {
   const schoolId = req.actor.schoolId;
   const ctx = await resolveTransportStaffContext(req.actor, "driver");
@@ -1916,7 +1958,7 @@ export async function submitDriverChecklist(req, res) {
     vehicleNumber: ctx.vehicle.vehicleNumber,
     routeId: ctx.route?.id || null,
     routeName: ctx.route?.name || "",
-    description: String(req.body?.remarks ?? (failedItems.length ? `Failed items: ${failedItems.join(", ")}` : "Pre-trip safety checklist passed")).trim(),
+    description: String(req.body?.remarks ?? "").trim() || (failedItems.length ? `Failed items: ${failedItems.join(", ")}` : "Pre-trip safety checklist passed"),
     checklist,
     status: failedItems.length ? "open" : "resolved",
     reportedByUserId: req.actor.appUserId,
