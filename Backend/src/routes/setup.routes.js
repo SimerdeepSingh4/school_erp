@@ -15,6 +15,8 @@ import {
   createStarterSubjectPreset,
   createSubject,
   createTeacherAssignment,
+  bulkCreateTeacherAssignments,
+  updateTeacherAssignment,
   deleteClass,
   deleteSection,
   getSchoolWorkspace,
@@ -75,6 +77,8 @@ export function createMongoSetupRouter({ requireAuth }) {
 
   router.get("/teacher-assignments", requireRole("admin", "principal", "academic_coordinator", "admissions", "registrar", "teacher"), listTeacherAssignments);
   router.post("/teacher-assignments", requireRole("admin", "principal", "academic_coordinator"), createTeacherAssignment);
+  router.post("/teacher-assignments/bulk", requireRole("admin", "principal", "academic_coordinator"), bulkCreateTeacherAssignments);
+  router.patch("/teacher-assignments/:assignmentId", requireRole("admin", "principal", "academic_coordinator"), updateTeacherAssignment);
   router.get("/teacher-assignments/check", requireRole("admin", "principal", "academic_coordinator", "admissions", "registrar", "teacher"), checkTeacherAssignment);
 
   return router;

@@ -1,14 +1,18 @@
 import { nextId } from "../config/db.js";
 import { AppError } from "../middleware/requestContext.js";
 import {
+  GuardianLink,
   IncidentRecord,
   PtmRecord,
   SchoolAnnouncement,
   SchoolClass,
   Section,
+  StaffIdentity,
   Student,
+  StudentAccess,
   StudentEnrolment,
   StudentPlacement,
+  TeacherAssignment,
 } from "../models/index.js";
 
 const AUDIENCES = new Set(["all", "staff", "teachers", "students", "parents", "class"]);
@@ -52,21 +56,62 @@ export async function getOperationsLookup(req, res) {
 // ---------- Announcements / Broadcasts ----------
 
 export async function listAnnouncements(req, res) {
-  const { schoolId, roles, permissions = [] } = req.actor;
+  const { schoolId, appUserId, authUserId, roles, permissions = [] } = req.actor;
   const isManager = roles.includes("principal")
     || roles.includes("admin")
     || permissions.some((p) => ["principal.overview", "school.admin.manage", "school.operations.manage", "school.announcements.manage"].includes(p));
 
   const filter = { schoolId };
   if (!isManager) {
+    const today = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Kolkata",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date());
     const allowedAudiences = ["all"];
-    if (roles.includes("teacher")) allowedAudiences.push("staff", "teachers", "class");
-    if (roles.some((r) => ["admissions", "registrar", "accounts", "librarian"].includes(r))) {
+    const userClassIds = new Set();
+
+    const isTeacher = roles.some((r) => ["teacher", "class_teacher", "subject_teacher"].includes(r));
+    if (isTeacher) {
+      allowedAudiences.push("staff", "teachers");
+      const staff = await StaffIdentity.findOne({ schoolId, appUserId, isActive: true }).select("id").lean();
+      if (staff) {
+        const assignments = await TeacherAssignment.find({ schoolId, staffIdentityId: staff.id, isActive: true }).select("classId").lean();
+        for (const a of assignments) if (a.classId) userClassIds.add(a.classId);
+      }
+    }
+    if (roles.some((r) => ["admissions", "registrar", "accounts", "librarian", "hr", "examination_controller", "academic_coordinator", "transport_manager", "driver", "conductor"].includes(r))) {
       allowedAudiences.push("staff");
     }
-    if (roles.includes("parent")) allowedAudiences.push("parents", "class");
-    if (roles.includes("student")) allowedAudiences.push("students", "class");
-    filter.audience = { $in: allowedAudiences };
+    if (roles.includes("parent")) {
+      allowedAudiences.push("parents");
+      const gFilter = { schoolId, activatedAt: { $ne: null }, revokedAt: null, expiresOn: { $gte: today } };
+      if (authUserId) gFilter.authSubject = authUserId;
+      const links = authUserId ? await GuardianLink.find(gFilter).select("studentId").lean() : [];
+      const stuIds = links.map((l) => l.studentId).filter(Boolean);
+      if (stuIds.length) {
+        const enrs = await StudentEnrolment.find({ schoolId, studentId: { $in: stuIds }, status: "active" }).select("classId").lean();
+        for (const e of enrs) if (e.classId) userClassIds.add(e.classId);
+      }
+    }
+    if (roles.includes("student")) {
+      allowedAudiences.push("students");
+      const access = await StudentAccess.findOne({ schoolId, appUserId, revokedAt: null }).select("studentId").lean();
+      if (access?.studentId) {
+        const enrs = await StudentEnrolment.find({ schoolId, studentId: access.studentId, status: "active" }).select("classId").lean();
+        for (const e of enrs) if (e.classId) userClassIds.add(e.classId);
+      }
+    }
+
+    const audienceOr = [{ audience: { $in: allowedAudiences } }];
+    if (userClassIds.size > 0) {
+      audienceOr.push({ audience: "class", classId: { $in: [...userClassIds] } });
+    }
+    filter.$and = [
+      { $or: audienceOr },
+      { $or: [{ expiresOn: null }, { expiresOn: "" }, { expiresOn: { $gte: today } }] },
+    ];
   }
 
   const rows = await SchoolAnnouncement.find(filter).sort({ publishedAt: -1 }).limit(100).lean();

@@ -5,6 +5,7 @@ import {
   LeaveRequest,
   NotificationRead,
   SchoolAnnouncement,
+  StudentAccess,
 } from "../models/index.js";
 import { AppError } from "../middleware/requestContext.js";
 import {
@@ -336,7 +337,18 @@ export async function markParentNotificationsRead(req, res) {
 
   const links = await getActiveGuardianLinksForSubject(subject);
   const matchingLink = links.find((link) => link.studentId === studentId);
-  if (!matchingLink) {
+  let schoolId = matchingLink?.schoolId ?? null;
+  if (!schoolId && subject) {
+    const studentAccess = await StudentAccess.findOne({
+      authSubject: subject,
+      studentId,
+      revokedAt: null,
+    })
+      .select("schoolId")
+      .lean();
+    schoolId = studentAccess?.schoolId ?? null;
+  }
+  if (!schoolId) {
     throw new AppError(
       403,
       "STUDENT_ACCESS_DENIED",
@@ -349,14 +361,14 @@ export async function markParentNotificationsRead(req, res) {
     notificationIds.map((notificationId) => ({
       updateOne: {
         filter: {
-          schoolId: matchingLink.schoolId,
+          schoolId,
           authSubject: subject,
           studentId,
           notificationId,
         },
         update: {
           $setOnInsert: {
-            schoolId: matchingLink.schoolId,
+            schoolId,
             authSubject: subject,
             studentId,
             notificationId,

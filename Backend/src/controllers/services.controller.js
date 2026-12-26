@@ -98,9 +98,37 @@ export async function listLibraryCopies(req, res) {
   const schoolId = req.actor.schoolId;
   const q = String(req.query?.q ?? "").trim();
 
-  const titles = await LibraryTitle.find({ schoolId }).lean();
-  const titleMap = new Map(titles.map((t) => [t.id, t]));
-  const copies = await LibraryCopy.find({ schoolId }).sort({ accession: 1 }).limit(100).lean();
+  let copyFilter = { schoolId };
+  let titleMap;
+  if (q) {
+    const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const rx = new RegExp(escaped, "i");
+    const matchedTitles = await LibraryTitle.find({
+      schoolId,
+      $or: [{ title: rx }, { author: rx }],
+    }).lean();
+    titleMap = new Map(matchedTitles.map((t) => [t.id, t]));
+    const matchedTitleIds = matchedTitles.map((t) => t.id);
+    copyFilter = {
+      schoolId,
+      $or: [
+        { accession: rx },
+        ...(matchedTitleIds.length ? [{ titleId: { $in: matchedTitleIds } }] : []),
+      ],
+    };
+  }
+
+  const copies = await LibraryCopy.find(copyFilter).sort({ accession: 1 }).limit(100).lean();
+  const missingTitleIds = q
+    ? [...new Set(copies.map((c) => c.titleId).filter((id) => !titleMap.has(id)))]
+    : null;
+  if (!titleMap) {
+    const titles = await LibraryTitle.find({ schoolId }).lean();
+    titleMap = new Map(titles.map((t) => [t.id, t]));
+  } else if (missingTitleIds.length) {
+    const extraTitles = await LibraryTitle.find({ schoolId, id: { $in: missingTitleIds } }).lean();
+    for (const t of extraTitles) titleMap.set(t.id, t);
+  }
   const copyIds = copies.map((c) => c.id);
   const openLoans = copyIds.length
     ? await LibraryLoan.find({ schoolId, copyId: { $in: copyIds }, returnedAt: null }).lean()
@@ -112,31 +140,22 @@ export async function listLibraryCopies(req, res) {
     : [];
   const stuMap = new Map(students.map((s) => [s.id, s]));
 
-  const rows = copies
-    .map((c) => {
-      const t = titleMap.get(c.titleId);
-      const loan = loanByCopy.get(c.id);
-      const stu = loan ? stuMap.get(loan.studentId) : null;
-      return {
-        id: c.id,
-        accession: c.accession,
-        title: t?.title ?? null,
-        author: t?.author ?? null,
-        referenceOnly: c.referenceOnly,
-        loanId: loan?.id ?? null,
-        dueOn: loan?.dueOn ?? null,
-        borrowerName: stu?.fullName ?? null,
-        admissionNumber: stu?.admissionNumber ?? null,
-      };
-    })
-    .filter((r) => {
-      if (!q) return true;
-      const needle = q.toLowerCase();
-      return (
-        (r.title && r.title.toLowerCase().includes(needle)) ||
-        (r.accession && r.accession.toLowerCase().includes(needle))
-      );
-    });
+  const rows = copies.map((c) => {
+    const t = titleMap.get(c.titleId);
+    const loan = loanByCopy.get(c.id);
+    const stu = loan ? stuMap.get(loan.studentId) : null;
+    return {
+      id: c.id,
+      accession: c.accession,
+      title: t?.title ?? null,
+      author: t?.author ?? null,
+      referenceOnly: c.referenceOnly,
+      loanId: loan?.id ?? null,
+      dueOn: loan?.dueOn ?? null,
+      borrowerName: stu?.fullName ?? null,
+      admissionNumber: stu?.admissionNumber ?? null,
+    };
+  });
 
   res.json({ copies: rows });
 }
@@ -194,7 +213,13 @@ export async function createLibraryCopy(req, res) {
 export async function issueLibraryLoan(req, res) {
   const schoolId = req.actor.schoolId;
   const copyId = assertNonEmpty(String(req.body?.copyId ?? ""), "copyId");
-  const studentId = assertNonEmpty(String(req.body?.studentId ?? ""), "studentId");
+  const rawStudentId = String(req.body?.studentId ?? "").trim();
+  const rawAdmissionNumber = String(req.body?.admissionNumber ?? "").trim();
+  if (!rawStudentId && !rawAdmissionNumber) {
+    throw new AppError(400, "VALIDATION_ERROR", "Student ID or admission number is required.", [
+      { field: "admissionNumber", message: "Enter a student admission number." },
+    ]);
+  }
 
   const loan = await withMongoTransaction(async (session) => {
     const copy = await LibraryCopy.findOneAndUpdate(
@@ -207,8 +232,13 @@ export async function issueLibraryLoan(req, res) {
       throw new AppError(409, "REFERENCE_ONLY", "Reference copies cannot be loaned.");
     }
 
-    const student = await Student.findOne({ id: studentId, schoolId }, null, { session }).lean();
+    const student = await Student.findOne(
+      rawStudentId ? { id: rawStudentId, schoolId } : { admissionNumber: rawAdmissionNumber, schoolId },
+      null,
+      { session },
+    ).lean();
     if (!student) throw new AppError(404, "STUDENT_NOT_FOUND", "Student not found.");
+    const studentId = student.id;
 
     const openLoan = await LibraryLoan.findOne({ schoolId, copyId, returnedAt: null }, null, {
       session,

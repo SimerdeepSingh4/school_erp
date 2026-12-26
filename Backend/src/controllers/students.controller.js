@@ -227,9 +227,16 @@ export async function getPlacementHistory(req, res) {
 export async function updatePlacement(req, res) {
   const schoolId = req.actor.schoolId;
   const studentId = assertNonEmpty(String(req.params.studentId ?? ""), "studentId");
-  const action = req.body?.action === "withdraw" ? "withdraw" : "transfer";
-  const effectiveDate = req.body?.effectiveDate
-    ? assertDate(req.body.effectiveDate, "effectiveDate")
+  const rawAction = req.body?.action ?? req.body?.kind;
+  if (rawAction !== "transfer" && rawAction !== "withdraw") {
+    throw new AppError(400, "VALIDATION_ERROR", "Action must be either 'transfer' or 'withdraw'.", [
+      { field: "action", message: "Choose transfer or withdraw." },
+    ]);
+  }
+  const action = rawAction;
+  const rawDate = req.body?.effectiveDate ?? req.body?.date;
+  const effectiveDate = rawDate
+    ? assertDate(rawDate, "effectiveDate")
     : new Date().toISOString().slice(0, 10);
   const reason = req.body?.reason ? String(req.body.reason).trim() : action;
 
@@ -301,8 +308,22 @@ export async function updatePlacement(req, res) {
       };
     }
 
-    const targetClassId = assertNonEmpty(String(req.body?.classId ?? enrolment.classId), "classId");
     const targetSectionId = assertNonEmpty(String(req.body?.sectionId ?? ""), "sectionId");
+    let targetClassId = req.body?.classId ? String(req.body.classId).trim() : "";
+    if (!targetClassId) {
+      const destSection = await Section.findOne({
+        id: targetSectionId,
+        schoolId,
+        academicSessionId: enrolment.academicSessionId,
+      })
+        .session(session)
+        .select("classId")
+        .lean();
+      if (!destSection) {
+        throw new AppError(404, "SECTION_NOT_FOUND", "Target section not found.");
+      }
+      targetClassId = destSection.classId;
+    }
 
     if (
       targetClassId === currentPlacement.classId &&

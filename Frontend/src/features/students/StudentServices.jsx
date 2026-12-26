@@ -141,28 +141,31 @@ export function LibraryPage({ token, isAdmin, limits = [] }) {
       {list.data?.copies.map((copy) => (
         <article key={copy.id} className="rounded-lg border bg-card p-3">
           <b>{copy.title}</b> · {copy.author} · {copy.accession}
-          {copy.loan_id ? (
+          {copy.loanId ? (
             canReturn ? (
               <ActionForm
-                title={"Return from " + copy.full_name + " · due " + copy.due_on}
+                title={"Return from " + (copy.borrowerName || "student") + " · due " + copy.dueOn}
                 submit="Confirm return"
                 onSave={async () => {
-                  await write(token, base + "/loans/" + copy.loan_id + "/return", {});
+                  await write(token, base + "/library/copies/" + encodeURIComponent(copy.id) + "/return", {});
                   changed();
                 }}
               />
             ) : (
-              <p>On loan to {copy.full_name} · due {copy.due_on}</p>
+              <p>On loan to {copy.borrowerName || "student"} · due {copy.dueOn}</p>
             )
-          ) : copy.reference_only ? (
+          ) : copy.referenceOnly ? (
             <p>Reference only</p>
           ) : canIssue ? (
             <ActionForm
               title="Issue copy"
               onSave={async (f) => {
-                const loan = await write(token, base + "/library/" + copy.id + "/issue", f);
+                const res = await write(token, base + "/library/loans", {
+                  copyId: copy.id,
+                  admissionNumber: f.admissionNumber,
+                });
                 changed();
-                return "Due " + loan.due_on;
+                return "Due " + (res?.loan?.dueOn ?? res?.dueOn ?? "");
               }}
             >
               <label>
@@ -273,10 +276,24 @@ function StudentDetails({ student, token, options, changed, revision, permission
         <ActionForm
           title={canTransfer && canWithdraw ? "Transfer or withdraw" : canTransfer ? "Transfer student" : "Withdraw student"}
           onSave={async (f) => {
-            await write(token, "/api/v1/students/" + student.studentId + "/placement", {
-              ...f,
-              placementId: student.placementId,
-            });
+            const action = f.kind === "withdraw" ? "withdraw" : "transfer";
+            const destSection = action === "transfer" && f.sectionId
+              ? options?.sections?.find((s) => s.id === f.sectionId)
+              : null;
+            await write(
+              token,
+              "/api/v1/students/" + student.studentId + "/placement",
+              {
+                action,
+                effectiveDate: f.date,
+                reason: f.reason,
+                placementId: student.placementId,
+                ...(action === "transfer" && f.sectionId
+                  ? { sectionId: f.sectionId, ...(destSection?.classId ? { classId: destSection.classId } : {}) }
+                  : {}),
+              },
+              "PATCH",
+            );
             changed();
           }}
         >

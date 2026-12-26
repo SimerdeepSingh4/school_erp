@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { assignCustomRole, createCustomRole, fetchCustomRoles, fetchRoleAssignments, revokeCustomRole, updateCustomRole } from "@/api/adminControls.api.js";
+import { assignCustomRole, createCustomRole, deleteCustomRole, fetchCustomRoles, fetchEffectiveAccessPreview, fetchRoleAssignments, fetchRoleChangeAudits, fetchRoleScopeOptions, revokeCustomRole, updateCustomRole } from "@/api/adminControls.api.js";
 import { PageHeader } from "@/components/layout/PageHeader.jsx";
 import { Button } from "@/components/ui/button.jsx";
 import { DataState, Panel, StatusPill, WorkspaceTable } from "@/components/ui/workspace.jsx";
@@ -16,10 +16,14 @@ const SCOPED_TYPES = [
 ];
 
 const ADMIN_REQUIRED_PERMISSIONS = new Set(["school.admin.manage", "roles.manage"]);
+const AUTOMATIC_STAFF_PERMISSIONS = new Set(["attendance.self", "leave.request_own", "payroll.view_own"]);
 
-function formatScopeLabel(scope) {
-  const label = String(scope?.scopeType ?? "school").replaceAll("_", " ");
-  return scope?.scopeId ? `${label}: ${scope.scopeId}` : label;
+function formatScopeLabel(scope, scopeOptions = {}) {
+  const type = String(scope?.scopeType ?? "school");
+  const label = type.replaceAll("_", " ");
+  if (!scope?.scopeId) return label;
+  const match = (scopeOptions[type] ?? []).find((opt) => String(opt.id) === String(scope.scopeId));
+  return `${label}: ${match?.label ?? scope.scopeId}`;
 }
 
 function formatDate(value) {
@@ -34,6 +38,12 @@ export function AdminCustomRolesPanel({ token }) {
   const [permissions, setPermissions] = useState([]);
   const [assignments, setAssignments] = useState([]);
   const [users, setUsers] = useState([]);
+  const [scopeOptions, setScopeOptions] = useState({});
+  const [previewUserId, setPreviewUserId] = useState("");
+  const [previewData, setPreviewData] = useState(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [roleAudits, setRoleAudits] = useState([]);
+  const [auditsLoading, setAuditsLoading] = useState(false);
   const [form, setForm] = useState({ name: "", key: "", description: "", permissions: [] });
   const [editingRole, setEditingRole] = useState(null);
   const [copyRoleId, setCopyRoleId] = useState("");
@@ -41,6 +51,7 @@ export function AdminCustomRolesPanel({ token }) {
   const [assignment, setAssignment] = useState({
     roleDefinitionId: "",
     appUserId: "",
+    appUserIds: [],
     scopeType: "school",
     scopeId: "",
     startsAt: "",
@@ -57,12 +68,15 @@ export function AdminCustomRolesPanel({ token }) {
   const isEditingBuiltInAdmin = editingRole?.kind === "built_in" && editingRole?.key === "admin";
   const normalizedScopeType = String(assignment.scopeType ?? "school").trim().toLowerCase();
   const scopeNeedsRecordId = SCOPED_TYPES.includes(normalizedScopeType);
-  const customRoles = roles.filter((role) => role.kind === "custom");
+  const currentScopeChoices = scopeOptions[normalizedScopeType] ?? [];
+  const customRoles = roles.filter((role) => role.kind === "custom" && role.isActive !== false);
   const activeStaffUsers = users.filter((user) => user.isActive);
   const visibleAssignments = showRevoked ? assignments : assignments.filter((item) => !item.revokedAt);
 
   const permissionQuery = permissionSearch.trim().toLowerCase();
-  const visiblePermissions = permissions.filter((permission) => !permissionQuery || `${permission.key} ${permission.label}`.toLowerCase().includes(permissionQuery));
+  const visiblePermissions = permissions
+    .filter((permission) => !AUTOMATIC_STAFF_PERMISSIONS.has(permission.key))
+    .filter((permission) => !permissionQuery || `${permission.key} ${permission.label}`.toLowerCase().includes(permissionQuery));
   const permissionGroups = visiblePermissions.reduce((groups, permission) => {
     const group = permission.key.split(".")[0];
     if (!groups[group]) groups[group] = [];
@@ -101,10 +115,15 @@ export function AdminCustomRolesPanel({ token }) {
 
   useEffect(() => {
     const controller = new AbortController();
-    Promise.all([fetchCustomRoles(token, controller.signal), fetchRoleAssignments(token, controller.signal)])
-      .then(([roleResult, assignmentResult]) => {
+    Promise.all([
+      fetchCustomRoles(token, controller.signal),
+      fetchRoleAssignments(token, controller.signal),
+      fetchRoleScopeOptions(token, controller.signal).catch(() => ({ options: {} })),
+    ])
+      .then(([roleResult, assignmentResult, scopeResult]) => {
         if (controller.signal.aborted) return;
         applyLoadedState(roleResult, assignmentResult);
+        setScopeOptions(scopeResult?.options ?? {});
       })
       .catch((err) => { if (!controller.signal.aborted) setError(err.message || "Could not load custom roles."); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
@@ -202,29 +221,109 @@ export function AdminCustomRolesPanel({ token }) {
 
   async function submitAssignment(event) {
     event.preventDefault();
+    const targetIds = assignment.appUserIds?.length
+      ? assignment.appUserIds
+      : assignment.appUserId
+        ? [assignment.appUserId]
+        : [];
+    if (!targetIds.length) return;
+    setSaving(true);
+    setError("");
+    setNotice("");
+    const scopeType = assignment.scopeType || "school";
+    const basePayload = {
+      roleDefinitionId: assignment.roleDefinitionId,
+      ...(assignment.startsAt ? { startsAt: assignment.startsAt } : {}),
+      ...(assignment.endsAt ? { endsAt: assignment.endsAt } : {}),
+      scopes: [{
+        scopeType,
+        ...(scopeNeedsRecordId && assignment.scopeId.trim() ? { scopeId: assignment.scopeId.trim() } : {}),
+      }],
+    };
+    let assignedCount = 0;
+    const failures = [];
+    try {
+      for (const appUserId of targetIds) {
+        try {
+          await assignCustomRole(token, { ...basePayload, appUserId });
+          assignedCount += 1;
+        } catch (err) {
+          const user = activeStaffUsers.find((u) => u.id === appUserId);
+          failures.push(`${user?.fullName ?? appUserId}: ${err.message || "failed"}`);
+        }
+      }
+      setAssignment((current) => ({ ...current, scopeId: "", startsAt: "", endsAt: "", appUserIds: [] }));
+      await load();
+      if (assignedCount > 0) {
+        setNotice(`Role assigned to ${assignedCount} staff account${assignedCount === 1 ? "" : "s"}.${failures.length ? ` Skipped ${failures.length}.` : ""}`);
+      }
+      if (failures.length) {
+        setError(failures.join(" · "));
+      }
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function toggleRoleActive(role) {
+    const nextActive = role.isActive === false;
+    const label = role.kind === "custom" ? "custom role" : "built-in role";
+    if (!window.confirm(`${nextActive ? "Enable" : "Disable"} ${label} "${role.name}"?`)) return;
     setSaving(true);
     setError("");
     setNotice("");
     try {
-      const scopeType = assignment.scopeType || "school";
-      const payload = {
-        roleDefinitionId: assignment.roleDefinitionId,
-        appUserId: assignment.appUserId,
-        ...(assignment.startsAt ? { startsAt: assignment.startsAt } : {}),
-        ...(assignment.endsAt ? { endsAt: assignment.endsAt } : {}),
-        scopes: [{
-          scopeType,
-          ...(scopeNeedsRecordId && assignment.scopeId.trim() ? { scopeId: assignment.scopeId.trim() } : {}),
-        }],
-      };
-      await assignCustomRole(token, payload);
-      setAssignment((current) => ({ ...current, scopeId: "", startsAt: "", endsAt: "" }));
+      await updateCustomRole(token, role.id, { isActive: nextActive });
       await load();
-      setNotice("Role assigned. The user will see the updated access on their next request or refresh.");
+      setNotice(`Role ${nextActive ? "enabled" : "disabled"}.`);
     } catch (err) {
-      setError(err.message || "Could not assign role.");
+      setError(err.message || "Could not update role status.");
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function removeRole(role) {
+    if (!window.confirm(`Delete custom role "${role.name}"? This cannot be undone.`)) return;
+    setSaving(true);
+    setError("");
+    setNotice("");
+    try {
+      await deleteCustomRole(token, role.id);
+      if (editingRoleId === role.id) resetForm();
+      await load();
+      setNotice("Custom role deleted.");
+    } catch (err) {
+      setError(err.message || "Could not delete custom role.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function loadRoleAudits() {
+    setAuditsLoading(true);
+    try {
+      const res = await fetchRoleChangeAudits(token);
+      setRoleAudits(res?.audits ?? []);
+    } catch (err) {
+      setError(err.message || "Could not load role change audit history.");
+    } finally {
+      setAuditsLoading(false);
+    }
+  }
+
+  async function loadAccessPreview(userId) {
+    if (!userId) { setPreviewData(null); return; }
+    setPreviewLoading(true);
+    setError("");
+    try {
+      const result = await fetchEffectiveAccessPreview(token, userId);
+      setPreviewData(result);
+    } catch (err) {
+      setError(err.message || "Could not load effective permissions preview.");
+      setPreviewData(null);
+    } finally {
+      setPreviewLoading(false);
     }
   }
 
@@ -245,7 +344,17 @@ export function AdminCustomRolesPanel({ token }) {
     }
   }
 
-  const canAssign = !saving && Boolean(assignment.roleDefinitionId) && Boolean(assignment.appUserId) && (!scopeNeedsRecordId || Boolean(assignment.scopeId.trim()));
+  const selectedTargetCount = assignment.appUserIds?.length || (assignment.appUserId ? 1 : 0);
+  const canAssign = !saving && Boolean(assignment.roleDefinitionId) && selectedTargetCount > 0 && (!scopeNeedsRecordId || Boolean(assignment.scopeId.trim()));
+
+  function toggleBulkUser(userId) {
+    setAssignment((current) => {
+      const next = current.appUserIds.includes(userId)
+        ? current.appUserIds.filter((id) => id !== userId)
+        : [...current.appUserIds, userId];
+      return { ...current, appUserIds: next };
+    });
+  }
 
   return <div className="space-y-4">
     <PageHeader title="Roles & permissions" context="Edit built-in templates, create custom roles, and assign scoped school work" />
@@ -286,7 +395,9 @@ export function AdminCustomRolesPanel({ token }) {
                   <input className="h-10 rounded-md border bg-card px-3 font-normal" placeholder="Search by work or module (e.g. transport)" value={permissionSearch} onChange={(event) => setPermissionSearch(event.target.value)} />
                 </label>
               </div>
-              <p className="text-xs text-muted-foreground">Selected: <strong>{form.permissions.length}</strong> permission{form.permissions.length === 1 ? "" : "s"}. Copy a role’s starting permissions, then adjust only the work this staff member should receive.</p>
+              <p className="text-xs text-muted-foreground">
+                Selected: <strong>{form.permissions.filter((key) => !AUTOMATIC_STAFF_PERMISSIONS.has(key)).length}</strong> additional permission{form.permissions.filter((key) => !AUTOMATIC_STAFF_PERMISSIONS.has(key)).length === 1 ? "" : "s"}.
+              </p>
               <div className="grid gap-2 sm:grid-cols-2">
                 {Object.entries(permissionGroups).map(([group, groupPermissions]) => {
                   const allSelected = groupPermissions.every((permission) => form.permissions.includes(permission.key));
@@ -321,12 +432,25 @@ export function AdminCustomRolesPanel({ token }) {
       </div>
 
       <Panel title="Role templates" description="Edit built-in role permissions or use a template as the starting point for a custom staff role. Built-in role assignments are granted in Users & access.">
-        <WorkspaceTable caption="Role templates" columns={[{ label: "Role" }, { label: "Type" }, { label: "Permissions" }, { label: "Action" }]} empty="No role templates.">
+        <WorkspaceTable caption="Role templates" columns={[{ label: "Role" }, { label: "Type" }, { label: "Status" }, { label: "Permissions" }, { label: "Action" }]} empty="No role templates.">
           {roles.map((role) => <tr key={role.id}>
             <td>{role.name}<span className="block text-xs text-muted-foreground">{role.key}</span></td>
             <td><StatusPill tone={role.kind === "custom" ? "info" : "muted"}>{role.kind === "custom" ? "Custom" : "Built-in"}</StatusPill></td>
+            <td><StatusPill tone={role.isActive === false ? "error" : "success"}>{role.isActive === false ? "Inactive" : "Active"}</StatusPill></td>
             <td>{role.permissions?.length ?? 0}</td>
-            <td><Button size="sm" variant="outline" onClick={() => startEditing(role)}>Edit</Button></td>
+            <td className="flex flex-wrap gap-1.5">
+              <Button size="sm" variant="outline" disabled={saving} onClick={() => startEditing(role)}>Edit</Button>
+              {!(role.kind === "built_in" && role.key === "admin") && (
+                <Button size="sm" variant="outline" disabled={saving} onClick={() => toggleRoleActive(role)}>
+                  {role.isActive === false ? "Enable" : "Disable"}
+                </Button>
+              )}
+              {role.kind === "custom" && (
+                <Button size="sm" variant="destructive" disabled={saving} onClick={() => removeRole(role)}>
+                  Delete
+                </Button>
+              )}
+            </td>
           </tr>)}
         </WorkspaceTable>
       </Panel>
@@ -368,8 +492,30 @@ export function AdminCustomRolesPanel({ token }) {
             </label>
             {scopeNeedsRecordId && (
               <label className="grid gap-1 text-sm font-semibold">
-                Scope record ID
-                <input key={assignment.scopeType} className="h-10 rounded-md border bg-card px-3 font-normal" placeholder={`Enter ${normalizedScopeType.replaceAll("_", " ")} ID`} value={assignment.scopeId} onChange={(event) => setAssignment({ ...assignment, scopeId: event.target.value })} required />
+                Select {normalizedScopeType.replaceAll("_", " ")}
+                {currentScopeChoices.length > 0 ? (
+                  <select
+                    key={assignment.scopeType}
+                    className="h-10 rounded-md border bg-card px-3 font-normal"
+                    value={assignment.scopeId}
+                    onChange={(event) => setAssignment({ ...assignment, scopeId: event.target.value })}
+                    required
+                  >
+                    <option value="">Choose {normalizedScopeType.replaceAll("_", " ")}</option>
+                    {currentScopeChoices.map((opt) => (
+                      <option key={opt.id} value={opt.id}>{opt.label}</option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    key={assignment.scopeType}
+                    className="h-10 rounded-md border bg-card px-3 font-normal"
+                    placeholder={`Enter ${normalizedScopeType.replaceAll("_", " ")} ID`}
+                    value={assignment.scopeId}
+                    onChange={(event) => setAssignment({ ...assignment, scopeId: event.target.value })}
+                    required
+                  />
+                )}
               </label>
             )}
             <label className="grid gap-1 text-sm font-semibold">
@@ -381,8 +527,31 @@ export function AdminCustomRolesPanel({ token }) {
               <input type="date" className="h-10 rounded-md border bg-card px-3 font-normal" value={assignment.endsAt} onChange={(event) => setAssignment({ ...assignment, endsAt: event.target.value })} />
             </label>
             <div className="flex items-end">
-              <Button type="submit" disabled={!canAssign}>{saving ? "Assigning…" : "Assign role"}</Button>
+              <Button type="submit" disabled={!canAssign}>
+                {saving ? "Assigning…" : selectedTargetCount > 1 ? `Assign to ${selectedTargetCount} staff` : "Assign role"}
+              </Button>
             </div>
+            {activeStaffUsers.length > 1 && (
+              <div className="grid gap-2 rounded-md border bg-muted/30 p-3 sm:col-span-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs font-semibold">
+                    Bulk select staff ({assignment.appUserIds.length} selected — leave empty to assign only the single account above)
+                  </p>
+                  <div className="flex gap-2">
+                    <Button type="button" size="sm" variant="ghost" onClick={() => setAssignment((current) => ({ ...current, appUserIds: activeStaffUsers.map((u) => u.id) }))}>Select all</Button>
+                    <Button type="button" size="sm" variant="ghost" onClick={() => setAssignment((current) => ({ ...current, appUserIds: [] }))}>Clear</Button>
+                  </div>
+                </div>
+                <div className="grid max-h-44 gap-1.5 overflow-y-auto sm:grid-cols-2 lg:grid-cols-3">
+                  {activeStaffUsers.map((user) => (
+                    <label key={user.id} className="flex items-center gap-2 rounded border bg-card px-2.5 py-1.5 text-xs">
+                      <input type="checkbox" checked={assignment.appUserIds.includes(user.id)} onChange={() => toggleBulkUser(user.id)} />
+                      <span className="truncate">{user.fullName}{user.roles?.length ? ` (${user.roles.join(", ")})` : ""}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            )}
           </form>
         )}
       </Panel>
@@ -409,12 +578,100 @@ export function AdminCustomRolesPanel({ token }) {
                 {item.role?.name ?? item.roleDefinitionId}
                 {item.role?.key && <span className="block text-xs text-muted-foreground">{item.role.key}</span>}
               </td>
-              <td className="capitalize">{item.scopes?.map(formatScopeLabel).join(", ") || "school"}</td>
+              <td className="capitalize">{item.scopes?.map((scope) => formatScopeLabel(scope, scopeOptions)).join(", ") || "school"}</td>
               <td className="text-xs text-muted-foreground">{start || end ? `${start || "Immediate"} → ${end || "No expiry"}` : "No expiry"}</td>
               <td><StatusPill tone={item.revokedAt ? "error" : "success"}>{item.revokedAt ? "Revoked" : "Active"}</StatusPill></td>
               <td>{!item.revokedAt && <Button size="sm" variant="outline" disabled={saving} onClick={() => revoke(item)}>Revoke</Button>}</td>
             </tr>;
           })}
+        </WorkspaceTable>
+      </Panel>
+      <Panel
+        title="Preview staff access"
+        description="Inspect a staff member's combined built-in and custom roles, effective permissions, and assigned scopes."
+      >
+        <div className="flex flex-wrap items-end gap-3 p-4">
+          <label className="grid min-w-72 flex-1 gap-1 text-sm font-semibold">
+            Select staff account
+            <select
+              className="h-10 rounded-md border bg-card px-3 font-normal"
+              value={previewUserId}
+              onChange={(event) => {
+                setPreviewUserId(event.target.value);
+                loadAccessPreview(event.target.value);
+              }}
+            >
+              <option value="">Choose a staff member to preview</option>
+              {users.map((user) => (
+                <option key={user.id} value={user.id}>
+                  {user.fullName} · {user.email}{user.roles?.length ? ` (${user.roles.join(", ")})` : ""}
+                </option>
+              ))}
+            </select>
+          </label>
+          <Button type="button" variant="outline" disabled={!previewUserId || previewLoading} onClick={() => loadAccessPreview(previewUserId)}>
+            {previewLoading ? "Loading…" : "Refresh preview"}
+          </Button>
+        </div>
+        {previewLoading && <DataState kind="loading">Calculating effective permissions…</DataState>}
+        {!previewLoading && previewData && (
+          <div className="space-y-3 border-t border-border p-4 text-sm">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-semibold">Roles:</span>
+              {previewData.allRoles?.length
+                ? previewData.allRoles.map((roleKey) => (
+                    <StatusPill key={roleKey} tone={previewData.customRoles?.includes(roleKey) ? "info" : "muted"}>
+                      {roleKey}
+                    </StatusPill>
+                  ))
+                : <span className="text-muted-foreground">None</span>}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-semibold">Scopes:</span>
+              {Object.keys(previewData.scopes ?? {}).length
+                ? Object.entries(previewData.scopes).map(([type, values]) => (
+                    <span key={type} className="rounded-md border bg-muted/40 px-2 py-0.5 text-xs">
+                      {type.replaceAll("_", " ")}: {values.join(", ")}
+                    </span>
+                  ))
+                : <span className="text-muted-foreground">Default / own records</span>}
+            </div>
+            <div>
+              <p className="mb-2 font-semibold">Effective permissions ({previewData.permissions?.length ?? 0})</p>
+              <div className="flex flex-wrap gap-1.5">
+                {(previewData.permissions ?? []).map((perm) => (
+                  <span key={perm.key} title={perm.key} className="rounded-full border border-border bg-card px-2.5 py-0.5 text-xs">
+                    {perm.label}
+                  </span>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+      </Panel>
+      <Panel
+        title="Role change audit history"
+        description="Track who created, edited, assigned, reassigned, revoked, or deleted roles."
+        action={
+          <Button type="button" size="sm" variant="outline" disabled={auditsLoading} onClick={loadRoleAudits}>
+            {auditsLoading ? "Loading…" : roleAudits.length ? "Refresh audit" : "Load audit history"}
+          </Button>
+        }
+      >
+        <WorkspaceTable
+          caption="Role change audit history"
+          columns={[{ label: "Action" }, { label: "Role" }, { label: "Target user" }, { label: "Changed by" }, { label: "Date" }]}
+          empty="Click 'Load audit history' to inspect recent role changes."
+        >
+          {roleAudits.map((entry) => (
+            <tr key={entry.id}>
+              <td><StatusPill tone={entry.action.includes("deleted") || entry.action.includes("revoked") ? "error" : "info"}>{entry.action.replaceAll(".", " · ")}</StatusPill></td>
+              <td>{entry.roleName}</td>
+              <td>{entry.targetUserName}</td>
+              <td>{entry.actorName}</td>
+              <td className="whitespace-nowrap text-xs text-muted-foreground">{entry.createdAt ? new Date(entry.createdAt).toLocaleString() : "—"}</td>
+            </tr>
+          ))}
         </WorkspaceTable>
       </Panel>
     </>}

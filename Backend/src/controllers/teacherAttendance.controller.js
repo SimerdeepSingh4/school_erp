@@ -1,7 +1,6 @@
-import { AcademicSession, AppUser, AuditEvent, RoleGrant, StaffIdentity, TeacherAttendance, TeacherAttendanceAudit } from "../models/index.js";
+import { AppUser, AuditEvent, RoleGrant, StaffIdentity, TeacherAttendance, TeacherAttendanceAudit } from "../models/index.js";
 import { nextId, withMongoTransaction } from "../config/db.js";
 import { AppError } from "../middleware/requestContext.js";
-import { assertSchoolWorkingDay } from "../utils/schoolCalendar.js";
 
 const allowedMarks = new Set(["present", "absent", "half_day", "leave"]);
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
@@ -71,37 +70,124 @@ export async function getOwnTeacherAttendance(req, res) {
   return res.json({ teacher: { id: staff.id, fullName: user?.fullName ?? "Teacher", employeeCode: staff.employeeCode, department: staff.department, joiningDate: staff.joiningDate }, items: rows.map(serialize), page, limit, total, pages: Math.ceil(total / limit), summary: summary(all, typeof req.query.month === "string" ? req.query.month : undefined) });
 }
 
-export async function submitOwnTeacherAttendance(req, res) {
-  const staff = await ownStaff(req.actor);
-  const date = cleanDate(req.body?.date);
-  const attendanceStatus = req.body?.attendanceStatus;
-  if (!allowedMarks.has(attendanceStatus)) throw new AppError(400, "INVALID_ATTENDANCE_STATUS", "Choose present, absent, half day or leave.");
-  const teacherRemarks = cleanText(req.body?.teacherRemarks, "Teacher remarks");
-  if (attendanceStatus === "leave" && !teacherRemarks) throw new AppError(400, "LEAVE_REASON_REQUIRED", "Add a reason when submitting leave.");
-  const session = await AcademicSession.findOne({ schoolId: req.actor.schoolId, isCurrent: true, status: { $ne: "closed" } }).lean();
-  if (session) await assertSchoolWorkingDay({ schoolId: req.actor.schoolId, sessionId: session.id, date });
-  const now = new Date();
-  try {
-    const record = await withMongoTransaction(async (session) => {
-      const existing = await TeacherAttendance.findOne({ schoolId: req.actor.schoolId, teacherId: staff.id, date }).session(session).lean();
-      if (existing && existing.approvalStatus !== "rejected") throw new AppError(409, "ATTENDANCE_ALREADY_SUBMITTED", "Attendance for this date has already been submitted.");
-      if (!existing && date !== todayInSchool()) throw new AppError(400, "ATTENDANCE_DATE_NOT_OPEN", "New attendance can only be submitted for today. Rejected records may be corrected and resubmitted.");
-      if (existing) {
-        const updated = await TeacherAttendance.findOneAndUpdate({ _id: existing._id, revision: existing.revision, approvalStatus: "rejected" }, { $set: { attendanceStatus, teacherRemarks, approvalStatus: "pending", principalRemarks: "", submittedAt: now, approvedBy: null, approvedAt: null, rejectedBy: null, rejectedAt: null, updatedAt: now }, $inc: { revision: 1 } }, { session, returnDocument: "after" }).lean();
-        if (!updated) throw new AppError(409, "ATTENDANCE_CONFLICT", "Attendance changed while resubmitting. Reload and try again.");
-        await writeAudit({ schoolId: req.actor.schoolId, attendanceId: existing.id, teacherId: staff.id, action: "resubmitted", previousStatus: existing.attendanceStatus, newStatus: attendanceStatus, performedBy: req.actor.appUserId, role: "teacher", remarks: teacherRemarks, session });
-        return updated;
-      }
-      const id = await nextId("teacher_attendance", session);
-      const [created] = await TeacherAttendance.create([{ id, schoolId: req.actor.schoolId, teacherId: staff.id, date, attendanceStatus, approvalStatus: "pending", teacherRemarks, submittedAt: now, createdAt: now, updatedAt: now }], { session });
-      await writeAudit({ schoolId: req.actor.schoolId, attendanceId: id, teacherId: staff.id, action: "submitted", newStatus: attendanceStatus, performedBy: req.actor.appUserId, role: "teacher", remarks: teacherRemarks, session });
-      return created.toObject();
-    });
-    return res.status(201).json({ item: serialize(record) });
-  } catch (error) {
-    if (error?.code === 11000) throw new AppError(409, "ATTENDANCE_ALREADY_SUBMITTED", "Attendance for this date has already been submitted.");
-    throw error;
+export async function submitOwnTeacherAttendance() {
+  throw new AppError(
+    403,
+    "SELF_ATTENDANCE_DISABLED",
+    "Self-attendance marking is disabled. An authorised staff attendance marker must record your attendance.",
+  );
+}
+
+export async function markStaffAttendance(req, res) {
+  const { schoolId, appUserId, roles } = req.actor;
+  const date = cleanDate(req.body?.date || todayInSchool());
+  const entries = Array.isArray(req.body?.entries)
+    ? req.body.entries
+    : [{
+        teacherId: req.body?.teacherId || req.body?.staffIdentityId,
+        attendanceStatus: req.body?.attendanceStatus,
+        remarks: req.body?.remarks ?? req.body?.teacherRemarks ?? "",
+      }];
+
+  if (!entries.length) {
+    throw new AppError(400, "VALIDATION_ERROR", "Select at least one staff member to mark attendance.");
   }
+
+  const staffIds = [...new Set(entries.map((e) => String(e?.teacherId || "").trim()).filter(Boolean))];
+  if (!staffIds.length) {
+    throw new AppError(400, "VALIDATION_ERROR", "Valid staff member ID is required.");
+  }
+
+  const staffRows = await StaffIdentity.find({ schoolId, id: { $in: staffIds }, isActive: true }).lean();
+  const staffMap = new Map(staffRows.map((s) => [s.id, s]));
+  const isAdmin = roles.includes("admin");
+  const actorRole = roles.includes("principal") ? "principal" : roles.includes("admin") ? "admin" : roles.includes("hr") ? "hr" : "staff_attendance_marker";
+  const now = new Date();
+  const saved = [];
+
+  await withMongoTransaction(async (session) => {
+    for (const entry of entries) {
+      const staffId = String(entry?.teacherId || "").trim();
+      const staff = staffMap.get(staffId);
+      if (!staff) {
+        throw new AppError(404, "STAFF_NOT_FOUND", `Active staff profile not found for ID ${staffId}.`);
+      }
+      if (!isAdmin && staff.appUserId === appUserId) {
+        throw new AppError(403, "SELF_MARKING_FORBIDDEN", "You cannot mark your own attendance.");
+      }
+      const attendanceStatus = String(entry?.attendanceStatus || "").trim();
+      if (!allowedMarks.has(attendanceStatus)) {
+        throw new AppError(400, "INVALID_ATTENDANCE_STATUS", "Choose present, absent, half day, or leave.");
+      }
+      const remarks = cleanText(entry?.remarks ?? "", "Remarks");
+      const existing = await TeacherAttendance.findOne({ schoolId, teacherId: staff.id, date }).session(session).lean();
+
+      if (existing) {
+        const updated = await TeacherAttendance.findOneAndUpdate(
+          { _id: existing._id },
+          {
+            $set: {
+              attendanceStatus,
+              approvalStatus: "approved",
+              teacherRemarks: remarks || existing.teacherRemarks || "",
+              principalRemarks: remarks ? `Marked by ${actorRole}: ${remarks}` : `Marked by ${actorRole}`,
+              approvedBy: appUserId,
+              approvedAt: now,
+              rejectedBy: null,
+              rejectedAt: null,
+              updatedAt: now,
+            },
+            $inc: { revision: 1 },
+          },
+          { session, returnDocument: "after" },
+        ).lean();
+        await writeAudit({
+          schoolId,
+          attendanceId: existing.id,
+          teacherId: staff.id,
+          action: "marked_by_staff",
+          previousStatus: existing.attendanceStatus,
+          newStatus: attendanceStatus,
+          performedBy: appUserId,
+          role: actorRole,
+          remarks,
+          session,
+        });
+        saved.push(serialize(updated));
+      } else {
+        const id = await nextId("teacher_attendance", session);
+        const [created] = await TeacherAttendance.create([{
+          id,
+          schoolId,
+          teacherId: staff.id,
+          date,
+          attendanceStatus,
+          approvalStatus: "approved",
+          teacherRemarks: remarks,
+          principalRemarks: remarks ? `Marked by ${actorRole}: ${remarks}` : `Marked by ${actorRole}`,
+          submittedAt: now,
+          approvedBy: appUserId,
+          approvedAt: now,
+          createdAt: now,
+          updatedAt: now,
+        }], { session });
+        await writeAudit({
+          schoolId,
+          attendanceId: id,
+          teacherId: staff.id,
+          action: "marked_by_staff",
+          newStatus: attendanceStatus,
+          performedBy: appUserId,
+          role: actorRole,
+          remarks,
+          session,
+        });
+        saved.push(serialize(created.toObject()));
+      }
+    }
+  });
+
+  return res.status(200).json({ items: saved, count: saved.length });
 }
 
 async function principalRows(req) {

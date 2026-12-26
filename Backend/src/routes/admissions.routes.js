@@ -36,7 +36,6 @@ export function createMongoAdmissionsRouter({ requireAuth }) {
   router.post("/public/applications", submitApplication);
   router.post("/public/status", lookupPublicStatus);
   router.get("/options", requireAuth, requireRole("principal", "admissions", "registrar"), listOptions);
-  router.post("/applications", submitApplication);
 
   router.use(requireAuth);
   router.post("/applications/:id/status-access", requireRole("principal", "admissions"), requireAction("admissions.status_code"), issueStatusAccess);
@@ -58,6 +57,12 @@ export function createMongoAdmissionsRouter({ requireAuth }) {
   router.get("/applications/:applicationId/documents/:docId/download", requireRole("principal", "admissions", "registrar"), downloadApplicationDocument);
   router.post(
     "/walk-in",
+    requireRole("principal", "admissions"),
+    requireAction("admissions.intake"),
+    submitApplication,
+  );
+  router.post(
+    "/applications",
     requireRole("principal", "admissions"),
     requireAction("admissions.intake"),
     submitApplication,

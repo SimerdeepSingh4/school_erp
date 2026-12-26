@@ -7,6 +7,7 @@ import {
   AuditEvent,
   AuthCredential,
   ExamResult,
+  ExamResultSubject,
   FeeObligation,
   GuardianLink,
   LeaveRequest,
@@ -73,6 +74,11 @@ export async function changeStudentPassword(req, res) {
   }
   assertValidPassword(newPassword);
 
+  const resolved = await resolvePortalStudentScope(req);
+  if (resolved.isParent) {
+    throw new AppError(403, "FORBIDDEN", "Parents cannot change a student's password from the child portal.");
+  }
+
   const cred = await AuthCredential.findOne({ subject: req.identity.subject });
   if (!cred) {
     throw new AppError(404, "ACCOUNT_NOT_FOUND", "Account credentials not found.");
@@ -87,22 +93,19 @@ export async function changeStudentPassword(req, res) {
   cred.updatedAt = new Date();
   await cred.save();
 
-  const resolved = await resolvePortalStudentScope(req).catch(() => null);
-  if (resolved) {
-    try {
-      await AuditEvent.create({
-        id: await nextId("audit_events"),
-        schoolId: resolved.access.schoolId,
-        actorUserId: resolved.student.id,
-        eventType: "student.password_changed",
-        entityType: "student",
-        entityId: resolved.student.id,
-        payload: {},
-        createdAt: new Date(),
-      });
-    } catch {
-      // Non-blocking audit
-    }
+  try {
+    await AuditEvent.create({
+      id: await nextId("audit_events"),
+      schoolId: resolved.access.schoolId,
+      actorUserId: resolved.student.id,
+      action: "student.password_changed",
+      targetType: "student",
+      targetId: resolved.student.id,
+      metadata: {},
+      createdAt: new Date(),
+    });
+  } catch {
+    // Non-blocking audit
   }
 
   res.status(200).json({ updated: true });
@@ -152,6 +155,20 @@ export async function getStudentNotifications(req, res) {
   const resolved = await resolvePortalStudentScope(req);
 
   const { access, student, placement } = resolved;
+  const today = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+  const relevantResultIds = await ExamResultSubject.distinct("resultId", {
+    schoolId: access.schoolId,
+    sessionId: placement.sessionId,
+    classId: placement.classId,
+    sectionId: placement.sectionId,
+  });
+  const allowedAudiences = resolved.isParent ? ["all", "students", "parents"] : ["all", "students"];
+
   const [leaves, obligations, results, announcements, readDocs] = await Promise.all([
     LeaveRequest.find({
       schoolId: access.schoolId,
@@ -169,20 +186,28 @@ export async function getStudentNotifications(req, res) {
       .sort({ dueDate: 1 })
       .limit(10)
       .lean(),
-    ExamResult.find({
-      schoolId: access.schoolId,
-      sessionId: placement.sessionId,
-      status: "released",
-    })
-      .sort({ releasedAt: -1 })
-      .limit(5)
-      .select("id title examCode releasedAt")
-      .lean(),
+    relevantResultIds.length
+      ? ExamResult.find({
+          schoolId: access.schoolId,
+          id: { $in: relevantResultIds },
+          sessionId: placement.sessionId,
+          status: "released",
+        })
+          .sort({ releasedAt: -1 })
+          .limit(5)
+          .select("id title examCode releasedAt")
+          .lean()
+      : Promise.resolve([]),
     SchoolAnnouncement.find({
       schoolId: access.schoolId,
-      $or: [
-        { audience: { $in: ["all", "students", "parents"] } },
-        { audience: "class", classId: placement.classId },
+      $and: [
+        {
+          $or: [
+            { audience: { $in: allowedAudiences } },
+            { audience: "class", classId: placement.classId },
+          ],
+        },
+        { $or: [{ expiresOn: null }, { expiresOn: "" }, { expiresOn: { $gte: today } }] },
       ],
     })
       .sort({ publishedAt: -1 })

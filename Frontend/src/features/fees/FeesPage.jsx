@@ -14,6 +14,8 @@ import {
 import { Button } from "@/components/ui/button.jsx";
 import { DataState, Panel, StatusPill, WorkspaceTable } from "@/components/ui/workspace.jsx";
 import { FeeStructuresPanel } from "@/features/fees/FeeStructuresPanel.jsx";
+import { FeeSettingsPanel } from "@/features/fees/FeeSettingsPanel.jsx";
+import { FeeVerificationPanel } from "@/features/fees/FeeVerificationPanel.jsx";
 import { OutstandingDuesPanel } from "@/features/fees/OutstandingDuesPanel.jsx";
 import { StudentLedgerTable } from "@/features/fees/StudentLedgerTable.jsx";
 import { formatRupeesInWords } from "@/features/fees/amountInWords.js";
@@ -678,6 +680,25 @@ export function FeesPage({ token, workspaceSessionId, section = "dashboard", onN
               classId={classId}
               sectionId={sectionId}
               onCollectStudent={canCollect ? jumpToCollect : undefined}
+            />
+          )}
+          {tab === "verification" && (
+            <FeeVerificationPanel
+              token={token}
+              sessionId={sessionId}
+              canReconcile={can("clear")}
+              busy={busy}
+              act={act}
+            />
+          )}
+          {tab === "settings" && (
+            <FeeSettingsPanel
+              token={token}
+              sessionId={sessionId}
+              data={data}
+              canManage={can("configure") || can("concession")}
+              busy={busy}
+              act={act}
             />
           )}
           {tab === "reports" && (

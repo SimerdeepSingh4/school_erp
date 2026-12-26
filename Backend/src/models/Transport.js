@@ -215,7 +215,7 @@ const transportAttendanceSchema = new mongoose.Schema(
     pickupTime: { type: String, default: "" },
     dropStatus: {
       type: String,
-      enum: ["pending", "dropped", "absent", "not_required", "not_dropped", "exception"],
+      enum: ["pending", "dropped", "absent", "not_required", "not_dropped", "exception", "parent_handover", "authorized_pickup"],
       default: "pending",
     },
     dropTime: { type: String, default: "" },

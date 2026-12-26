@@ -86,7 +86,12 @@ export function createMongoTimetableRouter({ requireAuth, identityAuth }) {
   router.put("/teacher/lesson-plans/:planId", requireRole("teacher"), saveTeacherLessonPlan);
   router.get("/teacher/lesson-plans/:planId/history", requireRole("teacher"), listTeacherLessonPlanHistory);
   router.get("/teacher/lesson-plans/:planId/materials", requireRole("teacher"), listTeacherLessonMaterials);
-  router.post("/teacher/lesson-plans/:planId/materials", requireRole("teacher"), uploadTeacherLessonMaterial);
+  router.post(
+    "/teacher/lesson-plans/:planId/materials",
+    requireRole("teacher"),
+    express.raw({ type: "application/pdf", limit: "10mb" }),
+    uploadTeacherLessonMaterial,
+  );
   router.post("/teacher/materials", requireRole("teacher"), uploadTeacherLessonMaterial);
   router.get("/syllabi/:syllabusId/download", downloadSyllabus);
   router.get(["/materials/:materialId/download", "/lesson-materials/:materialId/download"], downloadLessonMaterial);

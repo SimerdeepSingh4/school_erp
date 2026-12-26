@@ -7,6 +7,9 @@ export function getMyTeacherAttendance(token, params = {}, signal) {
 export function submitMyTeacherAttendance(token, payload) {
   return apiRequest("/api/v1/attendance/teacher-self", { method: "POST", token, body: JSON.stringify(payload) });
 }
+export function markStaffAttendance(token, payload) {
+  return apiRequest("/api/v1/attendance/staff/mark", { method: "POST", token, body: JSON.stringify(payload) });
+}
 export function getSchoolTeacherAttendance(token, params = {}, signal, role = "principal") {
   const query = new URLSearchParams(params);
   const base = role === "admin" ? "/api/v1/attendance/admin/teachers" : "/api/v1/attendance/principal/teachers";

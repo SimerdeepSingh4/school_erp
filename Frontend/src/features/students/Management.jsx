@@ -423,7 +423,7 @@ function Progression({ token, source, options, principal, changed }) {
         setSelected([]);
       } else {
         setFeedback(
-          result.rows
+          (result.rows || [])
             .map(
               (r) =>
                 "Enrolment " +
@@ -454,7 +454,7 @@ function Progression({ token, source, options, principal, changed }) {
                 <p className="font-semibold">{r.full_name}</p>
                 <p className="mt-0.5 text-xs text-muted-foreground">{r.admission_number} · {r.decision} · {r.evidence}</p>
               </div>
-              {r.released_by ? (
+              {r.releasedBy || r.released_by ? (
                 <StatusPill tone="success">Released</StatusPill>
               ) : principal ? (
                 <ActionForm
@@ -542,10 +542,7 @@ function Progression({ token, source, options, principal, changed }) {
               !selected.length ||
               (preview.capacity !== null && selected.length + preview.occupied > preview.capacity) ||
               (preview.separateApproval &&
-                selected.some(
-                  (r) =>
-                    !r.approved_by || r.reviewed_section !== section || r.reviewed_outcome !== r.outcome_id,
-                ))
+                selected.some((r) => !r.outcome_id))
             }
             onClick={() => run("execute")}
           >

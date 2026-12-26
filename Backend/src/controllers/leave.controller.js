@@ -3,6 +3,8 @@ import crypto from "node:crypto";
 import { nextId } from "../config/db.js";
 import { downloadObject, uploadObject } from "../integrations/storage.js";
 import { AppError } from "../middleware/requestContext.js";
+import { calculateWorkingDays } from "./hr.controller.js";
+import { TeacherAttendance } from "../models/index.js";
 import {
   AcademicSession,
   LeaveRequest,
@@ -657,7 +659,7 @@ export async function createStudentLeave(req, res) {
 
 export async function listLeaveRequests(req, res) {
   const { schoolId, appUserId, roles } = req.actor;
-  const isPrincipal = roles.includes("principal");
+  const isPrincipal = roles.includes("principal") || roles.includes("hr") || roles.includes("admin");
 
   const filter = {
     schoolId,
@@ -822,7 +824,7 @@ export async function listLeaveRequests(req, res) {
 export async function reviewLeaveRequest(req, res) {
   const { schoolId, appUserId, fullName, roles } = req.actor;
 
-  const isPrincipal = roles.includes("principal");
+  const isPrincipal = roles.includes("principal") || roles.includes("hr") || roles.includes("admin");
   const leaveId = String(req.params.leaveId ?? "").trim();
 
   const nextStatus =
@@ -951,6 +953,44 @@ export async function reviewLeaveRequest(req, res) {
     );
   }
 
+  // Auto-sync approved teacher leave into TeacherAttendance (excluding holidays & Sundays)
+  if (applicantType === "teacher" && nextStatus === "approved" && updated.applicantUserId) {
+    try {
+      const calc = await calculateWorkingDays({
+        schoolId,
+        startDate: updated.startDate,
+        endDate: updated.endDate,
+        excludeHolidays: true,
+        excludeWeekends: true,
+      });
+      for (const date of calc.workingDates) {
+        await TeacherAttendance.updateOne(
+          { schoolId, teacherId: updated.applicantUserId, date },
+          {
+            $setOnInsert: {
+              id: await nextId("teacher_attendance"),
+              createdAt: now,
+              revision: 1,
+            },
+            $set: {
+              attendanceStatus: "leave",
+              approvalStatus: "approved",
+              teacherRemarks: updated.reason || "Approved leave",
+              principalRemarks: decisionNote || "Auto-synced from approved leave",
+              submittedAt: now,
+              approvedBy: appUserId,
+              approvedAt: now,
+              updatedAt: now,
+            },
+          },
+          { upsert: true },
+        );
+      }
+    } catch {
+      // Non-blocking sync failure should not undo approved leave decision
+    }
+  }
+
   const [student, cls, section, session] =
     applicantType === "teacher"
       ? [null, null, null, null]
@@ -1066,7 +1106,7 @@ export async function downloadStudentLeaveAttachment(req, res) {
 export async function downloadLeaveAttachment(req, res) {
   const { schoolId, appUserId, roles } = req.actor;
 
-  const isPrincipal = roles.includes("principal");
+  const isPrincipal = roles.includes("principal") || roles.includes("hr") || roles.includes("admin");
   const leaveId = String(req.params.leaveId ?? "").trim();
 
   const leave = await LeaveRequest.findOne({

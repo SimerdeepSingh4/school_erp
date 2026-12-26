@@ -1009,21 +1009,23 @@ export async function getClassTeacherFollowUps(req, res) {
 async function getParentLinkedStudents(actor) {
   const schoolId = actor.schoolId;
   const today = todayIsoIST();
+  const subject = actor.authUserId || actor.authSubject || null;
 
-  const orConditions = [];
-  if (actor.authSubject) orConditions.push({ authSubject: actor.authSubject });
-  if (actor.email) orConditions.push({ email: String(actor.email).toLowerCase().trim() });
-
-  if (!orConditions.length) {
+  const filter = {
+    schoolId,
+    activatedAt: { $ne: null },
+    revokedAt: null,
+    expiresOn: { $gte: today },
+  };
+  if (subject) {
+    filter.authSubject = subject;
+  } else if (actor.email) {
+    filter.email = String(actor.email).toLowerCase().trim();
+  } else {
     return { links: [], studentIds: [] };
   }
 
-  const links = await GuardianLink.find({
-    schoolId,
-    revokedAt: null,
-    expiresOn: { $gte: today },
-    $or: orConditions,
-  }).lean();
+  const links = await GuardianLink.find(filter).lean();
 
   const studentIds = [...new Set(links.map((l) => l.studentId))];
   return { links, studentIds };

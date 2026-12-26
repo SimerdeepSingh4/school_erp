@@ -32,6 +32,8 @@ import { MyClassStudentsPage } from "@/features/class-teacher/MyClassStudentsPag
 import { ParentCommunicationPage } from "@/features/class-teacher/ParentCommunicationPage.jsx";
 import { ParentPortalPage } from "@/features/parent/ParentPortalPage.jsx";
 import { SalarySlipsPage } from "@/features/payroll/SalarySlipsPage.jsx";
+import { PayrollBatchPage } from "@/features/payroll/PayrollBatchPage.jsx";
+import { HrLifecyclePage } from "@/features/hr/HrLifecyclePage.jsx";
 import { ExpensesPage } from "@/features/finance/ExpensesPage.jsx";
 import { InventoryPage } from "@/features/inventory/InventoryPage.jsx";
 import { TransportPage } from "@/features/transport/TransportPage.jsx";
@@ -40,6 +42,7 @@ import { TeacherClassesPage } from "@/features/school-setup/TeacherClassesPage.j
 import { TeacherDashboard } from "./TeacherDashboard.jsx";
 import { AdminOverview } from "./AdminOverview.jsx";
 import { PrincipalOverview } from "./PrincipalOverview.jsx";
+import { PrincipalTeachingOversightPage } from "./PrincipalTeachingOversightPage.jsx";
 import { SchoolSettings } from "./SchoolSettings.jsx";
 import { AdminExportsPanel } from "./AdminExportsPanel.jsx";
 import { AdminCommunicationsPanel } from "./AdminCommunicationsPanel.jsx";
@@ -60,6 +63,7 @@ const pages = {
   "principal-overview": { label: "Overview", breadcrumb: "Overview", group: "overview", roles: ["principal"] },
   operations: { label: "School operations", breadcrumb: "Operations", group: "overview", roles: ["admin"] },
   staff: { label: "Staff directory", group: "people", roles: ["admin", "principal", "hr"] },
+  "hr-lifecycle": { label: "HR lifecycle & shifts", group: "people", roles: ["admin", "principal", "hr"] },
   "admin-admissions": { label: "Admissions", group: "people", roles: ["principal", "admissions", "registrar"] },
   admissions: { label: "Admission portal", group: "people", roles: ["admissions"] },
   management:{label:"Academic operations",group:"management",roles:["admin","principal","academic_coordinator"]},
@@ -88,8 +92,10 @@ const pages = {
   "parent-portal": { label: "Messages & PTM", group: "academics", roles: ["parent"] },
   "my-salary-slips": { label: "My Salary Slips", group: "finance", roles: ["teacher", "class_teacher", "subject_teacher"] },
   "salary-slips": { label: "Salary Slips", group: "finance", roles: ["principal", "admin", "hr"] },
+  "payroll-runs": { label: "Payroll batch runs", group: "finance", roles: ["principal", "admin", "hr", "accounts"] },
   "admin-timetable": { label: "Timetable & lessons", group: "academics", roles: ["principal", "academic_coordinator"] },
   substitutions: { label: "Substitutions", group: "academics", roles: ["principal", "academic_coordinator"] },
+  "teaching-oversight": { label: "Teaching oversight", group: "academics", roles: ["principal"] },
   calendar: { label: "School calendar", group: "academics", roles: ["principal", "admin", "teacher", "class_teacher", "subject_teacher", "accounts", "registrar", "admissions", "librarian", "parent", "student"] },
   announcements: { label: "Announcements", group: "academics", roles: ["principal", "admin", "teacher", "class_teacher", "subject_teacher", "parent", "student"] },
   conduct: { label: "Discipline & PTM", group: "academics", roles: ["principal", "teacher", "class_teacher", "subject_teacher"] },
@@ -136,16 +142,17 @@ const sections = [
 
   const pagePermissions = {
   "student-overview": ["portal.student"], overview: ["school.admin.manage"], "principal-overview": ["principal.overview"],
-  operations: ["school.admin.manage"], staff: ["staff.manage"], "admin-admissions": ["admissions.manage"], admissions: ["admissions.manage"],
+  operations: ["school.admin.manage"], staff: ["staff.manage"], "hr-lifecycle": ["staff.manage", "school.admin.manage", "principal.overview"], "admin-admissions": ["admissions.manage"], admissions: ["admissions.manage"],
   management: ["school.structure.manage"], students: ["students.view", "students.manage"], library: ["library.manage"], setup: ["school.structure.manage"],
   subjects: ["school.structure.manage"], "admin-attendance": ["attendance.manage", "attendance.correct"], "attendance-reports": ["attendance.manage", "attendance.correct"],
-  leaves: ["leave.review", "leave.request_own"], "student-leaves": ["leave.review"], "my-attendance": ["teaching.manage"],
-  "teacher-attendance": ["attendance.review"], "attendance-links": ["students.manage"], teaching: ["teaching.manage"],
+  "leaves": ["leave.review", "leave.request_own"], "student-leaves": ["leave.review"], "my-attendance": ["attendance.self", "teaching.manage"],
+  "teacher-attendance": ["attendance.staff.mark", "attendance.review"], "attendance-links": ["students.manage"], teaching: ["teaching.manage"],
   "teacher-dashboard": ["teaching.manage"], attendance: ["attendance.manage", "teaching.manage"], "academic-content": ["teaching.manage", "portal.student"],
   "academic-notices": ["teaching.manage", "portal.student"], exams: ["exams.manage", "portal.student"], results: ["results.manage", "portal.student"],
   timetable: ["timetable.manage", "teaching.manage", "portal.student"], "teacher-substitutions": ["teaching.manage"], "class-students": ["teaching.manage"],
   "parent-communication": ["teaching.manage"], "parent-portal": ["portal.parent"], "my-salary-slips": ["payroll.view_own"],
-  "salary-slips": ["payroll.view", "payroll.manage", "payroll.prepare", "payroll.approve", "payroll.disburse"], "admin-timetable": ["timetable.manage", "school.structure.manage"], substitutions: ["timetable.manage", "school.structure.manage"],
+  "salary-slips": ["payroll.view", "payroll.manage", "payroll.prepare", "payroll.approve", "payroll.disburse"], "payroll-runs": ["payroll.manage", "payroll.prepare", "payroll.approve", "payroll.disburse", "school.admin.manage", "principal.overview"], "admin-timetable": ["timetable.manage", "school.structure.manage"], substitutions: ["timetable.manage", "school.structure.manage"],
+  "teaching-oversight": ["principal.overview"],
   calendar: ["school.calendar.manage", "school.operations.manage", "students.view", "teaching.manage", "portal.student", "portal.parent"], announcements: ["school.announcements.manage", "school.operations.manage", "principal.overview", "school.admin.manage", "teaching.manage", "portal.student", "portal.parent"], conduct: ["teaching.manage", "discipline.manage", "principal.overview"],
   "portal-attendance": ["portal.student", "portal.parent"], finance: ["fees.view", "fees.manage", "fees.collect", "finance.post"], "finance/collect": ["fees.collect", "fees.manage"],
   "finance/structures": ["fees.configure", "fees.manage"], "finance/students": ["fees.view", "fees.manage", "fees.collect"], "finance/dues": ["fees.view", "fees.manage", "fees.collect"],
@@ -252,6 +259,7 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
     "attendance-reports",
     "teacher-attendance",
     "attendance-links",
+    "teaching-oversight",
   ]);
   const portalOnlyPages = new Set([
     "student-overview",
@@ -264,20 +272,22 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
       if (id === "student-overview") return isStudent;
       return isStudent || isParent;
     }
-    if (id === "student-leaves") return isTeacher;
+    if (id === "student-leaves") return hasPermission("teaching.manage", "leave.review");
     if (teacherOnlyPages.has(id)) {
-      if (id === "my-salary-slips") return isTeacher || (!isManager && !isHr && hasPermission("payroll.view_own"));
-      return isTeacher;
+      if (id === "my-salary-slips") return !isStudent && !isParent && hasPermission("payroll.view_own");
+      if (id === "my-attendance") return !isStudent && !isParent && hasPermission("attendance.self");
+      return hasPermission("teaching.manage");
     }
     if (managerOnlyPages.has(id)) {
-      if (id === "attendance-links") return isPrincipal;
+      if (id === "attendance-links" || id === "teaching-oversight") return isPrincipal;
+      if (id === "teacher-attendance") return isManager || hasPermission("attendance.staff.mark", "attendance.review");
       return isManager || (!isTeacher && hasPermission(...(pagePermissions[id] ?? [])));
     }
     if (id === "admin-timetable" || id === "substitutions") {
       return isPrincipal || isAcademicCoordinator;
     }
     if (id === "timetable") {
-      return isTeacher || isStudent;
+      return hasPermission("teaching.manage", "timetable.manage", "portal.student");
     }
     if (id === "finance/collect") {
       return isAccounts || (!isManager && hasPermission("fees.collect"));
@@ -426,6 +436,7 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
     { id: "exams", label: "Exams", destination: { page: "exams" } },
     { id: "results", label: "Results & marks", destination: { page: "results" } },
     { id: "timetable", label: "Timetable & lessons", destination: { page: "admin-timetable" } },
+    { id: "teaching-oversight", label: "Teaching oversight", destination: { page: "teaching-oversight" } },
   ] : isAccounts ? [
     { id: "collect-fee", label: "Collect fees", destination: { page: "finance/collect" } },
     { id: "outstanding-dues", label: "Outstanding dues", destination: { page: "finance/dues" } },
@@ -439,6 +450,8 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
     content = <StudentOverview token={token} user={user} onNavigate={navigate} />;
   } else if (page === "principal-overview") {
     content = <PrincipalOverview token={token} schoolName={schoolName} user={user} onNavigate={navigate} />;
+  } else if (page === "teaching-oversight") {
+    content = <PrincipalTeachingOversightPage token={token} />;
   } else if (page === "overview" || page === "operations") {
     content = admin.data ? <AdminOverview token={token} data={admin.data} schoolName={schoolName} session={session} operations={page === "operations"} onNavigate={navigate} /> : adminLoading;
   } else if (page === "setup" || page === "rooms" || page === "subjects") {
@@ -475,7 +488,7 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
       <Panel>{teacher.error ? <DataState kind="error" onRetry={teacher.retry}>{teacher.error}</DataState> : <DataState kind="loading">Loading assigned classes…</DataState>}</Panel>
     );
   } else if (page === "my-attendance") {
-    content = <TeacherAttendancePage token={token} role="teacher" />;
+    content = <TeacherAttendancePage token={token} role="teacher" permissions={user.permissions ?? []} />;
   } else if (page === "teacher-attendance") {
     content = <TeacherAttendancePage token={token} permissions={user.permissions ?? []} />;
   } else if (page === "attendance") {
@@ -560,6 +573,10 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
     content = <SalarySlipsPage token={token} mode="teacher" />;
   } else if (page === "salary-slips") {
     content = <SalarySlipsPage token={token} mode="admin" />;
+  } else if (page === "payroll-runs") {
+    content = <PayrollBatchPage token={token} user={user} />;
+  } else if (page === "hr-lifecycle") {
+    content = <HrLifecyclePage token={token} />;
   } else if (page === "inventory") {
     content = <InventoryPage token={token} permissions={user.permissions ?? []} />;
   } else if (page === "transport") {

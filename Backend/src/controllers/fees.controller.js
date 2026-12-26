@@ -129,8 +129,9 @@ export async function getFeeWorkspace(req, res) {
   const totals = { assigned: obligations.reduce((n, o) => n + o.amount, 0), collected: paymentSummary[0]?.collected || 0, outstanding: obligations.filter((o) => o.status === "pending").reduce((n, o) => n + o.amount, 0), overdue: obligations.filter((o) => o.status === "pending" && o.dueDate < today).reduce((n, o) => n + o.amount, 0), today: paymentSummary[0]?.today || 0, paidStudents: [...studentLedgerTotals.values()].filter((counts) => counts.paid > 0 && counts.pending === 0).length, pendingStudents: [...studentLedgerTotals.values()].filter((counts) => counts.pending > 0).length };
   const db = await connectMongo();
   const state = sessionId && await db.collection("fee_sessions").findOne({ schoolId, sessionId });
+  const feePolicy = await FeePolicy.findOne({ schoolId }).lean();
   const locked = Boolean(state?.locked || session?.status === "closed");
-  res.json({ permissions: await policy(req.actor), locked, session, sessions, classes, sections, heads, structures, obligations: obligations.map((o) => ({ ...o, student: byStudent.get(o.studentId) || null })), payments: payments.map((p) => ({ ...p, student: byStudent.get(p.studentId) || null, collectorName: (users.find((u) => u.id === p.collectedBy) || {}).fullName || "" })), school, totals, onlinePaymentsConfigured: Boolean(config.RAZORPAY_KEY_ID && config.RAZORPAY_KEY_SECRET), razorpayKeyId: config.RAZORPAY_KEY_ID });
+  res.json({ permissions: await policy(req.actor), locked, session, sessions, classes, sections, heads, structures, obligations: obligations.map((o) => ({ ...o, student: byStudent.get(o.studentId) || null })), payments: payments.map((p) => ({ ...p, student: byStudent.get(p.studentId) || null, collectorName: (users.find((u) => u.id === p.collectedBy) || {}).fullName || "" })), school, totals, policy: feePolicy || null, onlinePaymentsConfigured: Boolean(config.RAZORPAY_KEY_ID && config.RAZORPAY_KEY_SECRET), webhookConfigured: Boolean(config.RAZORPAY_WEBHOOK_SECRET), razorpayKeyId: config.RAZORPAY_KEY_ID });
 }
 
 export async function getStudentFeeSummary(req, res) {
@@ -412,7 +413,7 @@ async function saveGroupedFeeStructure(req, session, apply) {
       ...(legacyStructure ? [{ structureId: legacyStructure.id }] : []),
     ] }, null, { session }).lean()
     : [];
-  if (priorObligations.some(row => row.concession)) throw new AppError(409, "CONCESSION_EXISTS", "This schedule has approved concessions.");
+  if (priorObligations.some(row => (row.concession || 0) > 0 || (row.concessionAmount || 0) > 0)) throw new AppError(409, "CONCESSION_EXISTS", "This schedule has approved concessions.");
   if (priorObligations.length) {
     if (await FeeGatewayOrder.exists({ schoolId, obligationId: { $in: priorObligations.map(row => row.id) }, status: "created", expiresAt: { $gt: new Date() } }).session(session)) {
       throw new AppError(409, "CHECKOUT_ACTIVE", "Wait for pending checkouts before changing the schedule.");
@@ -985,10 +986,10 @@ export async function applyFeeConcession(req, res) {
     const discount = computeConcessionAmount({ mode, value: req.body.value, netAmount: obligation.amount });
     const originalAmount = obligation.originalAmount ?? obligation.amount;
     const nextAmount = obligation.amount - discount;
-    const nextConcessionTotal = (obligation.concessionAmount || 0) + discount;
+    const nextConcessionTotal = (obligation.concessionAmount || obligation.concession || 0) + discount;
     await FeeObligation.updateOne(
       { schoolId, id: obligationId, status: "pending" },
-      { $set: { originalAmount, concessionAmount: nextConcessionTotal, amount: nextAmount } },
+      { $set: { originalAmount, concession: nextConcessionTotal, concessionAmount: nextConcessionTotal, amount: nextAmount } },
       { session },
     );
     const id = await nextId("fee_concessions", session);

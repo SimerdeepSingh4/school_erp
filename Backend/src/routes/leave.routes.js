@@ -1,6 +1,12 @@
 
 import { Router } from "express";
-import { requireRole } from "../middleware/requireRole.js";
+import { requireAnyPermission, requireRole } from "../middleware/requireRole.js";
+
+const ALL_STAFF_ROLES = [
+  "teacher", "class_teacher", "subject_teacher", "hr", "accounts", "librarian",
+  "admissions", "registrar", "examination_controller", "academic_coordinator",
+  "transport_manager", "driver", "conductor", "principal", "admin",
+];
 
 import {
   downloadLeaveAttachment,
@@ -21,16 +27,16 @@ export function createMongoLeaveRouter({ requireAuth, identityAuth }) {
   // Every leave route first requires a valid authenticated actor.
   router.use(requireAuth);
 
-  // Teacher: own leave applications and history.
+  // Staff: own leave applications and history.
   router.get(
     "/mine",
-    requireRole("teacher"),
+    requireAnyPermission(["teaching.manage", "leave.request_own", "staff.manage", "fees.manage"], { allowRoles: ALL_STAFF_ROLES }),
     listTeacherLeaveRequests
   );
 
   router.post(
     "/mine",
-    requireRole("teacher"),
+    requireAnyPermission(["teaching.manage", "leave.request_own", "staff.manage", "fees.manage"], { allowRoles: ALL_STAFF_ROLES }),
     createTeacherLeaveRequest
   );
 

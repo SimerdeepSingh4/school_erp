@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { requireRole } from "../middleware/requireRole.js";
-import { assignClassFees, assignIndividualFee, assignStudentFeeStructure, clearFeeCheque, collectFee, collectFeeBatch, getFeeReceipt, getFeeSummary, getFeeWorkspace, listFeeReports, listFeeStudents, markChequeBounced } from "../controllers/fees.controller.js";
+import { applyFeeConcession, applyOverdueLateFees, assignClassFees, assignIndividualFee, assignStudentFeeStructure, clearFeeCheque, collectFee, collectFeeBatch, getFeePolicy, getFeeReceipt, getFeeSummary, getFeeWorkspace, listFeeConcessions, listFeeReports, listFeeStudents, listGatewayOrders, markChequeBounced, refreshGatewayOrderStatus, updateFeePolicy } from "../controllers/fees.controller.js";
 
 import { controls, decide, getAccess, lockSession, submit, updatePermissions } from "../controllers/feeControls.js";
 import { permit } from "../controllers/feePolicy.js";
@@ -32,5 +32,12 @@ export function createFeesRouter({ requireAuth }) {
   router.post("/payments/batch", permit("collect"), collectFeeBatch);
   router.post("/payments/:id/clear-cheque", permit("clear"), clearFeeCheque);
   router.post("/payments/:id/bounce-cheque", permit("clear"), markChequeBounced);
+  router.get("/concessions", listFeeConcessions);
+  router.post("/concessions", permit("concession"), applyFeeConcession);
+  router.get("/policy", getFeePolicy);
+  router.put("/policy", permit("configure"), updateFeePolicy);
+  router.post("/policy/apply-overdue", permit("configure"), applyOverdueLateFees);
+  router.get("/gateway-orders", listGatewayOrders);
+  router.post("/gateway-orders/:id/refresh", permit("clear"), refreshGatewayOrderStatus);
   return router;
 }
