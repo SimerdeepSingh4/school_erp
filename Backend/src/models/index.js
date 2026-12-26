@@ -48,6 +48,17 @@ export { WorkspaceNotificationRead } from "./WorkspaceNotificationRead.js";
 export { IncidentRecord, PtmRecord } from "./StudentConduct.js";
 export { StudentRemark, ParentMessage, PTMMeeting } from "./ClassTeacherPortal.js";
 export { SalarySlip } from "./SalarySlip.js";
+export {
+  EmployeeDocument,
+  EmployeeLifecycleTask,
+  EmployeeAppraisal,
+  LeavePolicy,
+  LeaveBalance,
+  StaffShift,
+  StaffPunchLog,
+  SalaryStructure,
+  PayrollBatch,
+} from "./HrPayroll.js";
 export { ExpenseCategory, SchoolExpense, ExpensePayment } from "./Expense.js";
 export {
   InventoryCategory,

@@ -1,5 +1,11 @@
 import { Router } from "express";
-import { requireRole } from "../middleware/requireRole.js";
+import { requireAnyPermission, requireRole } from "../middleware/requireRole.js";
+
+const ALL_STAFF_ROLES = [
+  "teacher", "class_teacher", "subject_teacher", "hr", "accounts", "librarian",
+  "admissions", "registrar", "examination_controller", "academic_coordinator",
+  "transport_manager", "driver", "conductor", "principal", "admin",
+];
 import {
   correctAdminAttendance,
   getAdminAttendanceRegister,
@@ -20,6 +26,7 @@ import {
   getOwnTeacherAttendance,
   getTeacherAttendanceAudit,
   listPrincipalTeacherAttendance,
+  markStaffAttendance,
   submitOwnTeacherAttendance,
 } from "../controllers/teacherAttendance.controller.js";
 
@@ -29,13 +36,14 @@ export function createMongoAttendanceRouter({ requireAuth, identityAuth }) {
   router.get("/portal", identityAuth, getOwnAttendance);
 
   router.use(requireAuth);
-  router.get("/teacher-self", requireRole("teacher"), getOwnTeacherAttendance);
-  router.post("/teacher-self", requireRole("teacher"), submitOwnTeacherAttendance);
-  router.get("/principal/teachers", requireRole("principal"), listPrincipalTeacherAttendance);
+  router.get("/teacher-self", requireAnyPermission(["attendance.self", "teaching.manage", "attendance.manage", "staff.manage", "fees.manage"], { allowRoles: ALL_STAFF_ROLES }), getOwnTeacherAttendance);
+  router.post("/teacher-self", requireAnyPermission(["attendance.self", "teaching.manage", "attendance.manage", "staff.manage", "fees.manage"], { allowRoles: ALL_STAFF_ROLES }), submitOwnTeacherAttendance);
+  router.get("/principal/teachers", requireAnyPermission(["principal.overview", "school.admin.manage", "attendance.review", "attendance.staff.mark"], { allowRoles: ["principal", "admin", "hr"] }), listPrincipalTeacherAttendance);
+  router.post("/staff/mark", requireAnyPermission(["attendance.staff.mark", "principal.overview", "school.admin.manage"], { allowRoles: ["principal", "admin", "hr"] }), markStaffAttendance);
   router.patch("/principal/:id/:decision", requireRole("principal"), decideTeacherAttendance);
   router.patch("/principal/bulk-approve", requireRole("principal"), bulkApproveTeacherAttendance);
   router.get("/principal/:id/audit", requireRole("principal"), getTeacherAttendanceAudit);
-  router.get("/admin/teachers", requireRole("admin"), listPrincipalTeacherAttendance);
+  router.get("/admin/teachers", requireAnyPermission(["school.admin.manage", "principal.overview", "attendance.review", "attendance.staff.mark"], { allowRoles: ["admin", "principal", "hr"] }), listPrincipalTeacherAttendance);
   router.get("/register", requireRole("teacher"), getTeacherAttendanceRegister);
   router.put("/drafts", requireRole("teacher"), saveTeacherDraft);
   router.post("/registers/submit", requireRole("teacher"), submitTeacherAttendance);

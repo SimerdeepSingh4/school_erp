@@ -4,6 +4,7 @@ import {
   AuditEvent,
   ProgressionExecution,
   ReleasedProgressionOutcome,
+  SchoolClass,
   SchoolServicePolicy,
   Section,
   StaffIdentity,
@@ -107,6 +108,7 @@ export async function listRecommendations(req, res) {
       const stu = enr ? stuMap.get(enr.studentId) : null;
       return {
         ...r,
+        released_by: r.releasedBy ?? null,
         full_name: stu?.fullName ?? null,
         admission_number: stu?.admissionNumber ?? null,
       };
@@ -180,31 +182,119 @@ export async function releaseRecommendation(req, res) {
 
 export async function executeProgression(req, res) {
   const schoolId = req.actor.schoolId;
-  const { mode, sourceSessionId, targetSessionId, targetClassId, targetSectionId, rows, startsOn } =
-    req.body ?? {};
+  const { mode, sourceSessionId, rows, startsOn } = req.body ?? {};
+  let { targetSessionId, targetClassId, targetSectionId } = req.body ?? {};
+  const resolvedSectionId = String(targetSectionId ?? req.body?.sectionId ?? "").trim();
 
   if (mode === "preview") {
+    const srcSessionId = assertNonEmpty(String(sourceSessionId ?? ""), "sourceSessionId");
+    const afterId = Number(req.body?.afterId || 0);
+    const destSection = resolvedSectionId
+      ? await Section.findOne({ id: resolvedSectionId, schoolId }).lean()
+      : null;
+    if (resolvedSectionId && !destSection) {
+      throw new AppError(404, "SECTION_NOT_FOUND", "Target section not found.");
+    }
+    const occupied = destSection
+      ? await StudentPlacement.countDocuments({
+          schoolId,
+          sessionId: destSection.academicSessionId,
+          classId: destSection.classId,
+          sectionId: destSection.id,
+          endsBefore: null,
+        })
+      : 0;
     const srcEnrolments = await StudentEnrolment.find({
       schoolId,
-      academicSessionId: assertNonEmpty(String(sourceSessionId ?? ""), "sourceSessionId"),
+      academicSessionId: srcSessionId,
       status: "active",
-    }).lean();
-    const enrolmentIds = srcEnrolments.map((e) => e.id);
-    const outcomes = enrolmentIds.length
-      ? await ReleasedProgressionOutcome.find({ schoolId, enrolmentId: { $in: enrolmentIds } })
-          .sort({ version: -1 })
-          .lean()
-      : [];
-    return res.json({ enrolments: srcEnrolments, outcomes });
+    })
+      .sort({ id: 1 })
+      .lean();
+    const paginated = afterId
+      ? srcEnrolments.filter((e) => Number(e.id) > afterId || String(e.id) > String(afterId)).slice(0, 100)
+      : srcEnrolments.slice(0, 100);
+    const enrolmentIds = paginated.map((e) => e.id);
+    const studentIds = [...new Set(paginated.map((e) => e.studentId))];
+    const classIds = [...new Set(paginated.map((e) => e.classId))];
+    const sectionIds = [...new Set(paginated.map((e) => e.sectionId))];
+    const [outcomes, executions, students, classes, sections, policy] = await Promise.all([
+      enrolmentIds.length
+        ? ReleasedProgressionOutcome.find({ schoolId, enrolmentId: { $in: enrolmentIds } })
+            .sort({ version: -1 })
+            .lean()
+        : [],
+      enrolmentIds.length
+        ? ProgressionExecution.find({ schoolId, enrolmentId: { $in: enrolmentIds } }).lean()
+        : [],
+      studentIds.length ? Student.find({ schoolId, id: { $in: studentIds } }).lean() : [],
+      classIds.length ? SchoolClass.find({ schoolId, id: { $in: classIds } }).lean() : [],
+      sectionIds.length ? Section.find({ schoolId, id: { $in: sectionIds } }).lean() : [],
+      SchoolServicePolicy.findOne({ schoolId }).lean(),
+    ]);
+    const latestOutcomeByEnrolment = new Map();
+    for (const o of outcomes) {
+      if (!latestOutcomeByEnrolment.has(o.enrolmentId)) latestOutcomeByEnrolment.set(o.enrolmentId, o);
+    }
+    const executedSet = new Set(executions.map((e) => e.enrolmentId));
+    const studentMap = new Map(students.map((s) => [s.id, s]));
+    const classMap = new Map(classes.map((c) => [c.id, c]));
+    const sectionMap = new Map(sections.map((s) => [s.id, s]));
+    const previewRows = paginated.map((enr) => {
+      const stu = studentMap.get(enr.studentId);
+      const cls = classMap.get(enr.classId);
+      const sec = sectionMap.get(enr.sectionId);
+      const outcome = latestOutcomeByEnrolment.get(enr.id);
+      const conflict = executedSet.has(enr.id)
+        ? "Already progressed"
+        : !outcome
+          ? "No released outcome"
+          : null;
+      return {
+        id: enr.id,
+        student_id: enr.studentId,
+        full_name: stu?.fullName ?? null,
+        admission_number: stu?.admissionNumber ?? null,
+        class: cls?.name ?? "",
+        section: sec?.name ?? "",
+        decision: outcome?.decision ?? null,
+        version: outcome?.version ?? null,
+        outcome_id: outcome?.id ?? null,
+        conflict,
+        approved_by: null,
+        reviewed_section: null,
+        reviewed_outcome: null,
+      };
+    });
+    const separateApproval = Boolean(policy?.separatePromotionApproval);
+    const canExecute = separateApproval
+      ? req.actor.roles.includes("principal")
+      : req.actor.roles.some((r) => ["admin", "principal"].includes(r));
+    return res.json({
+      occupied,
+      capacity: destSection?.capacity ?? null,
+      canApprove: false,
+      canExecute,
+      separateApproval,
+      rows: previewRows,
+      enrolments: srcEnrolments,
+      outcomes,
+    });
   }
 
   if (!Array.isArray(rows) || rows.length === 0) {
     throw new AppError(400, "VALIDATION_ERROR", "rows must be a non-empty array.");
   }
 
+  const tgtSectionId = assertNonEmpty(resolvedSectionId, "targetSectionId");
+  if (!targetSessionId || !targetClassId) {
+    const destSection = await Section.findOne({ id: tgtSectionId, schoolId }).lean();
+    if (!destSection) throw new AppError(404, "SECTION_NOT_FOUND", "Target section not found.");
+    targetSessionId = targetSessionId || destSection.academicSessionId;
+    targetClassId = targetClassId || destSection.classId;
+  }
   const tgtSessionId = assertNonEmpty(String(targetSessionId ?? ""), "targetSessionId");
   const tgtClassId = assertNonEmpty(String(targetClassId ?? ""), "targetClassId");
-  const tgtSectionId = assertNonEmpty(String(targetSectionId ?? ""), "targetSectionId");
   const srcSessionId = assertNonEmpty(String(sourceSessionId ?? ""), "sourceSessionId");
   const effectiveDate =
     typeof startsOn === "string" && /^\d{4}-\d{2}-\d{2}$/.test(startsOn)
@@ -382,5 +472,9 @@ export async function executeProgression(req, res) {
     return results;
   });
 
-  res.status(201).json({ executed: executed.length, items: executed });
+  res.status(201).json({
+    executed: executed.length,
+    items: executed,
+    rows: executed.map((e) => ({ id: e.enrolmentId, enrolmentId: e.enrolmentId })),
+  });
 }

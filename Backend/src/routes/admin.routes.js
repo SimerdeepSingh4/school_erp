@@ -1,7 +1,11 @@
 import { attendanceAccounts, changeAttendanceLink } from "../controllers/attendanceAccounts.controller.js";
 import { getAuthorizationPolicy, updateAuthorizationPolicy } from "../controllers/authorizationPolicy.controller.js";
-import { assignCustomRole, createCustomRole, listCustomRoles, listRoleAssignments, revokeCustomRole, updateCustomRole } from "../controllers/customRoles.controller.js";
-import { getPrincipalOverview } from "../controllers/principalOverview.controller.js";
+import { assignCustomRole, createCustomRole, deleteCustomRole, getRoleScopeOptions, listCustomRoles, listRoleAssignments, listRoleChangeAudits, previewUserEffectiveAccess, revokeCustomRole, updateCustomRole } from "../controllers/customRoles.controller.js";
+import {
+  exportPrincipalExecutiveReport,
+  getPrincipalOverview,
+  getPrincipalTeachingOversight,
+} from "../controllers/principalOverview.controller.js";
 import { Router } from "express";
 import {
   createSchoolUser,
@@ -84,6 +88,8 @@ export function createMongoAdminRouter({ requireAuth, provisionAuthUser } = {}) 
   router.use(requireAuth);
 
   router.get("/principal-overview", requireRole("principal"), getPrincipalOverview);
+  router.get("/principal-overview/export", requireRole("principal"), exportPrincipalExecutiveReport);
+  router.get("/principal-oversight/teaching", requireRole("principal"), getPrincipalTeachingOversight);
   router.get("/attendance-account-links", requireRole("principal"), attendanceAccounts);
   router.put(["/attendance-account-links","/attendance-student-account-links"], requireRole("principal"), changeAttendanceLink);
   router.delete("/attendance-student-account-links/:accountId/:studentId", requireRole("principal"), changeAttendanceLink);
@@ -210,9 +216,13 @@ export function createMongoAdminRouter({ requireAuth, provisionAuthUser } = {}) 
   router.get("/authorization-policy", getAuthorizationPolicy);
   router.put("/authorization-policy", updateAuthorizationPolicy);
   router.get("/custom-roles", listCustomRoles);
+  router.get("/custom-roles/audit", listRoleChangeAudits);
   router.post("/custom-roles", createCustomRole);
   router.patch("/custom-roles/:roleId", updateCustomRole);
+  router.delete("/custom-roles/:roleId", deleteCustomRole);
   router.get("/role-assignments", listRoleAssignments);
+  router.get("/role-assignments/scope-options", getRoleScopeOptions);
+  router.get("/role-assignments/preview/:userId", previewUserEffectiveAccess);
   router.post("/role-assignments", assignCustomRole);
   router.post("/role-assignments/:assignmentId/revoke", revokeCustomRole);
 

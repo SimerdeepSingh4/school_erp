@@ -7,6 +7,7 @@ import {
   AuthSession,
   ExpenseCategory,
   FeeHead,
+  FeeObligation,
   FeePayment,
   GuardianLink,
   RoleGrant,
@@ -124,13 +125,23 @@ async function getParentOrStudentIds(actor) {
     if (access) ids.add(access.studentId);
   }
   if (actor.roles.includes("parent")) {
-    const or = [];
-    if (actor.authSubject) or.push({ authSubject: actor.authSubject });
-    if (actor.email) or.push({ email: String(actor.email).toLowerCase().trim() });
-    if (or.length) {
-      const links = await GuardianLink.find({ schoolId, revokedAt: null, $or: or }).lean();
-      for (const l of links) ids.add(l.studentId);
+    const subject = actor.authUserId || actor.authSubject || null;
+    const today = todayIsoIST();
+    const filter = {
+      schoolId,
+      activatedAt: { $ne: null },
+      revokedAt: null,
+      expiresOn: { $gte: today },
+    };
+    if (subject) {
+      filter.authSubject = subject;
+    } else if (actor.email) {
+      filter.email = String(actor.email).toLowerCase().trim();
+    } else {
+      return [...ids];
     }
+    const links = await GuardianLink.find(filter).lean();
+    for (const l of links) ids.add(l.studentId);
   }
   return [...ids];
 }
@@ -267,14 +278,40 @@ export async function getTransportDashboard(req, res) {
   let monthlyFeeCollection = 0;
   if (showFinance) {
     const transportHeads = await FeeHead.find({ schoolId, name: { $regex: "transport|bus", $options: "i" } }).select("id").lean();
-    const payments = await FeePayment.find({
-      schoolId,
-      status: { $in: ["confirmed", "paid", "settled"] },
-      paymentDate: { $gte: `${currentMonth}-01`, $lte: `${currentMonth}-31` },
-    }).select("amount").lean();
-    monthlyFeeCollection = transportHeads.length
-      ? round2(payments.reduce((s, p) => s + Number(p.amount || 0) / 100, 0))
-      : 0;
+    const transportHeadIds = new Set(transportHeads.map((h) => h.id));
+    if (transportHeadIds.size > 0) {
+      const payments = await FeePayment.find({
+        schoolId,
+        status: { $in: ["confirmed", "paid", "settled"] },
+        paymentDate: { $gte: `${currentMonth}-01`, $lte: `${currentMonth}-31` },
+      }).select("obligationId amount").lean();
+      const obligationIds = [...new Set(payments.map((p) => p.obligationId).filter(Boolean))];
+      const obligations = obligationIds.length
+        ? await FeeObligation.find({ schoolId, id: { $in: obligationIds } })
+          .select("id feeHeadId components")
+          .lean()
+        : [];
+      const obligationById = new Map(obligations.map((o) => [o.id, o]));
+      let totalPaise = 0;
+      for (const p of payments) {
+        const ob = obligationById.get(p.obligationId);
+        if (!ob) continue;
+        if (transportHeadIds.has(ob.feeHeadId)) {
+          totalPaise += Number(p.amount || 0);
+        } else if (Array.isArray(ob.components) && ob.components.length > 0) {
+          const transportComponentPaise = ob.components
+            .filter((c) => transportHeadIds.has(c?.feeHeadId))
+            .reduce((s, c) => s + Number(c?.amount || 0), 0);
+          if (transportComponentPaise > 0) {
+            const compSum = ob.components.reduce((s, c) => s + Number(c?.amount || 0), 0);
+            totalPaise += compSum > 0
+              ? Math.min(Number(p.amount || 0), (Number(p.amount || 0) * transportComponentPaise) / compSum)
+              : 0;
+          }
+        }
+      }
+      monthlyFeeCollection = round2(totalPaise / 100);
+    }
   }
 
   return res.set("Cache-Control", "no-store").json({
@@ -1211,6 +1248,27 @@ export async function markTransportAttendance(req, res) {
 export async function listTrackingEvents(req, res) {
   const schoolId = req.actor.schoolId;
   const routeId = String(req.params.routeId ?? "").trim();
+  if (!isManagerRole(req.actor.roles, req.actor.permissions)) {
+    if (isOpsRole(req.actor.roles, req.actor.permissions)) {
+      const allowedRoutes = await getAssignedRouteIdsForUser(req.actor);
+      if (!allowedRoutes.includes(routeId)) {
+        throw new AppError(403, "FORBIDDEN", "You can only view tracking for your assigned route.");
+      }
+    } else if (req.actor.roles.some((r) => ["parent", "student"].includes(r))) {
+      const stuIds = await getParentOrStudentIds(req.actor);
+      const hasAlloc = stuIds.length && await StudentTransportAllocation.exists({
+        schoolId,
+        studentId: { $in: stuIds },
+        routeId,
+        status: { $in: ["active", "approved"] },
+      });
+      if (!hasAlloc) {
+        throw new AppError(403, "FORBIDDEN", "You can only view tracking for your assigned route.");
+      }
+    } else {
+      throw new AppError(403, "FORBIDDEN", "You do not have permission to view tracking events for this route.");
+    }
+  }
   const events = await TransportTrackingEvent.find({ schoolId, routeId }).sort({ createdAt: -1 }).limit(100).lean();
   return res.set("Cache-Control", "no-store").json({ events });
 }
@@ -1220,6 +1278,13 @@ export async function recordTrackingEvent(req, res) {
   const routeId = String(req.body?.routeId ?? "").trim();
   const eventState = String(req.body?.eventState ?? "on_route").trim();
   if (!routeId) throw new AppError(400, "VALIDATION_ERROR", "routeId is required.");
+
+  if (!isManagerRole(req.actor.roles, req.actor.permissions)) {
+    const allowedRoutes = await getAssignedRouteIdsForUser(req.actor);
+    if (!allowedRoutes.includes(routeId)) {
+      throw new AppError(403, "FORBIDDEN", "You can only record tracking events for your assigned route.");
+    }
+  }
 
   const route = await TransportRoute.findOne({ schoolId, id: routeId }).lean();
   if (!route) throw new AppError(404, "NOT_FOUND", "Route not found.");
@@ -1608,7 +1673,15 @@ export async function deleteRequest(req, res) {
 
 export async function listIncidents(req, res) {
   const schoolId = req.actor.schoolId;
-  const incidents = await TransportIncident.find({ schoolId }).sort({ incidentDate: -1, createdAt: -1 }).lean();
+  const filter = { schoolId };
+  if (!isManagerRole(req.actor.roles, req.actor.permissions)) {
+    const allowedRoutes = await getAssignedRouteIdsForUser(req.actor);
+    filter.$or = [
+      { reportedByUserId: req.actor.appUserId },
+      ...(allowedRoutes?.length ? [{ routeId: { $in: allowedRoutes } }] : []),
+    ];
+  }
+  const incidents = await TransportIncident.find(filter).sort({ incidentDate: -1, createdAt: -1 }).lean();
   return res.set("Cache-Control", "no-store").json({ incidents });
 }
 
@@ -1619,6 +1692,12 @@ export async function createIncident(req, res) {
 
   const vehicle = req.body?.vehicleId ? await TransportVehicle.findOne({ schoolId, id: req.body.vehicleId }).lean() : null;
   const route = req.body?.routeId ? await TransportRoute.findOne({ schoolId, id: req.body.routeId }).lean() : null;
+  if (route && !isManagerRole(req.actor.roles, req.actor.permissions)) {
+    const allowedRoutes = await getAssignedRouteIdsForUser(req.actor);
+    if (!allowedRoutes.includes(route.id)) {
+      throw new AppError(403, "FORBIDDEN", "You can only report incidents for your assigned route.");
+    }
+  }
 
   const id = await nextId("transport_incidents");
   const now = new Date();
@@ -1665,8 +1744,14 @@ export async function resolveIncident(req, res) {
 export async function deleteIncident(req, res) {
   const schoolId = req.actor.schoolId;
   const id = String(req.params.id ?? "").trim();
-  const deleted = await TransportIncident.findOneAndDelete({ schoolId, id }).lean();
-  if (!deleted) throw new AppError(404, "NOT_FOUND", "Incident not found.");
+  const existing = await TransportIncident.findOne({ schoolId, id }).lean();
+  if (!existing) throw new AppError(404, "NOT_FOUND", "Incident not found.");
+  if (!isManagerRole(req.actor.roles, req.actor.permissions)) {
+    if (existing.reportedByUserId !== req.actor.appUserId || existing.status !== "open") {
+      throw new AppError(403, "FORBIDDEN", "You can only delete your own open incident reports.");
+    }
+  }
+  await TransportIncident.deleteOne({ schoolId, id });
   return res.json({ ok: true });
 }
 
@@ -1954,7 +2039,8 @@ export async function submitDriverFuelEntry(req, res) {
   if (!ctx.profile || !ctx.vehicle) {
     throw new AppError(400, "NO_ASSIGNED_VEHICLE", "You do not have an active assigned vehicle.");
   }
-  req.body = { ...req.body, vehicleId: ctx.vehicle.id, recordAsExpense: Boolean(req.body?.recordAsExpense) };
+  // Drivers cannot inject SchoolExpense rows directly; finance/managers review and record expenses.
+  req.body = { ...req.body, vehicleId: ctx.vehicle.id, recordAsExpense: false };
   return createFuelLog(req, res);
 }
 

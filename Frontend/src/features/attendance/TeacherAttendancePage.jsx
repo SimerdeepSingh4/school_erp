@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Check, Download, RefreshCw, ShieldCheck, X } from "lucide-react";
-import { getMyTeacherAttendance, getSchoolTeacherAttendance, submitMyTeacherAttendance, reviewTeacherAttendance, bulkApproveTeacherAttendance, getTeacherAttendanceAudit } from "@/api/teacherAttendance.api.js";
+import { getMyTeacherAttendance, getSchoolTeacherAttendance, markStaffAttendance, reviewTeacherAttendance, bulkApproveTeacherAttendance, getTeacherAttendanceAudit } from "@/api/teacherAttendance.api.js";
 import { Button } from "@/components/ui/button.jsx";
 import { PageHeader } from "@/components/layout/PageHeader.jsx";
 import { DataState, Panel, StatusPill } from "@/components/ui/workspace.jsx";
@@ -30,10 +30,11 @@ function Stats({ summary, labels }) {
   return <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{labels.map(([key, label], index) => <div key={key} className={`rounded-xl border border-border bg-card p-4 shadow-sm ${index === 0 ? "border-l-4 border-l-primary" : ""}`}><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{label}</p><p className="mt-1 text-2xl font-bold tabular-nums">{key === "attendancePercentage" ? `${summary?.[key] ?? 0}%` : summary?.[key] ?? 0}</p><p className="mt-1 text-xs text-muted-foreground">{key === "pendingApprovals" ? "Needs review" : key === "attendancePercentage" ? "Based on submitted days" : "This period"}</p></div>)}</div>;
 }
 
-export function TeacherAttendancePage({ token, permissions = [] }) {
+export function TeacherAttendancePage({ token, role, permissions = [] }) {
   const has = (permission) => permissions.includes(permission);
-  const isTeacher = has("teaching.manage");
-  const canDecide = has("principal.overview");
+  const canMarkStaff = role !== "teacher" && (has("attendance.staff.mark") || has("principal.overview") || has("school.admin.manage"));
+  const canDecide = role !== "teacher" && has("principal.overview");
+  const isTeacher = role === "teacher" || (!canMarkStaff && !canDecide && (has("attendance.self") || has("teaching.manage")));
   const [rows, setRows] = useState([]);
   const [summary, setSummary] = useState({});
   const [dailySummary, setDailySummary] = useState([]);
@@ -56,6 +57,8 @@ export function TeacherAttendancePage({ token, permissions = [] }) {
   const [notice, setNotice] = useState("");
   const [selected, setSelected] = useState([]);
   const [mark, setMark] = useState("present");
+  const [markDate, setMarkDate] = useState(today);
+  const [markTeacherId, setMarkTeacherId] = useState("");
   const [remarks, setRemarks] = useState("");
   const [rejectionId, setRejectionId] = useState("");
   const [rejectionRemarks, setRejectionRemarks] = useState("");
@@ -75,10 +78,16 @@ export function TeacherAttendancePage({ token, permissions = [] }) {
   const teacherStats = [["totalWorkingDays", "Submitted days"], ["presentDays", "Present"], ["absentDays", "Absent"], ["halfDays", "Half days"], ["leaveDays", "Leave"], ["pendingApprovals", "Pending"], ["approvedAttendance", "Approved"], ["rejectedAttendance", "Rejected"], ["attendancePercentage", "Attendance rate"]];
   const principalStats = [["totalTeachers", "Teachers"], ["presentDays", "Present"], ["absentDays", "Absent"], ["halfDays", "Half days"], ["leaveDays", "On leave"], ["pendingApprovals", "Pending"], ["approvedAttendance", "Approved"], ["rejectedAttendance", "Rejected"]];
 
-  async function submit(event) {
-    event.preventDefault(); setBusy(true); setError(""); setNotice("");
-    try { await submitMyTeacherAttendance(token, { date: today, attendanceStatus: mark, teacherRemarks: remarks }); setNotice("Attendance submitted for Principal approval."); setRemarks(""); setReload((value) => value + 1); }
-    catch (failure) { setError(failure.message || "Attendance could not be submitted."); }
+  async function submitStaffMark(event) {
+    event.preventDefault();
+    if (!markTeacherId) { setError("Select a staff member to mark attendance."); return; }
+    setBusy(true); setError(""); setNotice("");
+    try {
+      await markStaffAttendance(token, { teacherId: markTeacherId, date: markDate, attendanceStatus: mark, remarks });
+      setNotice("Staff attendance marked and saved.");
+      setRemarks("");
+      setReload((value) => value + 1);
+    } catch (failure) { setError(failure.message || "Attendance could not be marked."); }
     finally { setBusy(false); }
   }
   async function decide(id, decision, text = "") {
@@ -139,12 +148,18 @@ export function TeacherAttendancePage({ token, permissions = [] }) {
       </div>
       {!visibleTeachers.length ? <DataState>No teachers match this search.</DataState> : <ul className="grid gap-2 px-4 pb-4 sm:grid-cols-2 xl:grid-cols-3">{visibleTeachers.map((item) => <li key={item.id}><button type="button" aria-pressed={selectedTeacherId === item.id} onClick={() => setSelectedTeacherId((current) => current === item.id ? "" : item.id)} className={`min-h-16 w-full rounded-lg border p-3 text-left focus-visible:outline-2 focus-visible:outline-ring ${selectedTeacherId === item.id ? "border-primary bg-accent" : "border-border bg-card hover:bg-muted"}`}><span className="block font-semibold">{item.fullName}</span><span className="mt-0.5 block text-sm text-muted-foreground">{item.email}</span><span className="mt-0.5 block text-xs text-muted-foreground">{item.employeeCode}{item.department ? ` · ${item.department}` : ""}</span></button></li>)}</ul>}
     </Panel>}
-    {isTeacher && <Panel title="Submit today’s attendance" description="Each school date can be submitted once. Rejected records can be corrected and resubmitted.">
-      <form className="grid gap-4 rounded-lg bg-muted/20 p-4 sm:grid-cols-[1fr_2fr_auto] sm:items-end" onSubmit={submit}>
-        <label className="grid gap-1 text-sm font-semibold">Date<input className="h-11 rounded-md border border-input bg-background px-3" value={today} readOnly /></label>
-        <label className="grid gap-1 text-sm font-semibold">Attendance<select className="h-11 rounded-md border border-input bg-background px-3" value={mark} onChange={(event) => setMark(event.target.value)}>{Object.entries(attendanceLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-        <Button type="submit" disabled={busy}>Submit attendance</Button>
-        <label className="grid gap-1 text-sm font-semibold sm:col-span-3">{mark === "leave" ? "Leave reason (required)" : "Teacher remarks (optional)"}<textarea className="min-h-20 rounded-md border border-input bg-background p-3" maxLength={500} required={mark === "leave"} value={remarks} onChange={(event) => setRemarks(event.target.value)} /></label>
+    {canMarkStaff && <Panel title="Mark staff attendance" description="Record or update daily attendance for a staff member. Self-marking is disabled for teachers.">
+      <form className="grid gap-4 rounded-lg bg-muted/20 p-4 sm:grid-cols-[1.5fr_1fr_1fr_auto] sm:items-end" onSubmit={submitStaffMark}>
+        <label className="grid gap-1 text-sm font-semibold">Staff member
+          <select className="h-11 rounded-md border border-input bg-background px-3 font-normal" value={markTeacherId} onChange={(event) => setMarkTeacherId(event.target.value)} required>
+            <option value="">Select staff member</option>
+            {teachers.map((item) => <option key={item.id} value={item.id}>{item.fullName} ({item.employeeCode}){item.department ? ` · ${item.department}` : ""}</option>)}
+          </select>
+        </label>
+        <label className="grid gap-1 text-sm font-semibold">Date<input type="date" max={today} className="h-11 rounded-md border border-input bg-background px-3 font-normal" value={markDate} onChange={(event) => setMarkDate(event.target.value)} required /></label>
+        <label className="grid gap-1 text-sm font-semibold">Status<select className="h-11 rounded-md border border-input bg-background px-3 font-normal" value={mark} onChange={(event) => setMark(event.target.value)}>{Object.entries(attendanceLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+        <Button type="submit" disabled={busy || !markTeacherId}>Mark attendance</Button>
+        <label className="grid gap-1 text-sm font-semibold sm:col-span-4">Remarks (optional)<input className="h-10 rounded-md border border-input bg-background px-3 font-normal" maxLength={500} value={remarks} onChange={(event) => setRemarks(event.target.value)} placeholder="Optional note" /></label>
       </form>
     </Panel>}
     {isTeacher && <Panel title="Monthly attendance calendar" description="Green: approved present · red: absent · yellow: pending · blue: half day · grey: leave · orange: rejected">

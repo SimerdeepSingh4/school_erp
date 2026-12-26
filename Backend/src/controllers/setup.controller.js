@@ -16,6 +16,8 @@ import {
 } from "../models/index.js";
 import { connectMongo, nextId, withMongoTransaction } from "../config/db.js";
 import { AppError } from "../middleware/requestContext.js";
+import { VALID_ROLES } from "./admin.controller.js";
+import { permissionsForRoles } from "../policy/permissions.js";
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -817,6 +819,130 @@ export async function createTeacherAssignment(req, res) {
   res.status(201).json(created);
 }
 
+export async function bulkCreateTeacherAssignments(req, res) {
+  const schoolId = req.actor.schoolId;
+  const items = Array.isArray(req.body?.assignments) ? req.body.assignments : [];
+  if (!items.length) {
+    throw new AppError(400, "VALIDATION_ERROR", "assignments must be a non-empty array.");
+  }
+
+  const created = await withMongoTransaction(async (session) => {
+    const now = new Date();
+    const results = [];
+    for (const item of items) {
+      const staffIdentityId = assertId(item?.staffIdentityId, "staffIdentityId");
+      const academicSessionId = assertId(item?.academicSessionId, "academicSessionId");
+      const classId = assertId(item?.classId, "classId");
+      const sectionId = assertId(item?.sectionId, "sectionId");
+      const subjectId = item?.subjectId ? assertId(item.subjectId, "subjectId") : null;
+      const startsOn = item?.startsOn ? assertDate(item.startsOn, "startsOn") : null;
+      const endsOn = item?.endsOn ? assertDate(item.endsOn, "endsOn") : null;
+      if (startsOn && endsOn && endsOn < startsOn) {
+        throw new AppError(400, "VALIDATION_ERROR", "endsOn cannot precede startsOn.");
+      }
+
+      const [staff, acadSession, sec] = await Promise.all([
+        StaffIdentity.findOne({ id: staffIdentityId, schoolId }, null, { session }).lean(),
+        AcademicSession.findOne({ id: academicSessionId, schoolId }, null, { session }).lean(),
+        Section.findOne({ id: sectionId, schoolId, academicSessionId, classId }, null, { session }).lean(),
+      ]);
+      if (!staff) throw new AppError(404, "STAFF_NOT_FOUND", "Staff identity not found.");
+      if (!acadSession) throw new AppError(404, "SESSION_NOT_FOUND", "Academic session not found.");
+      if (!sec) {
+        throw new AppError(404, "SECTION_NOT_FOUND", "Section not found for the given academicSessionId and classId.");
+      }
+      if (subjectId) {
+        const subj = await Subject.findOne({ id: subjectId, schoolId }, null, { session }).lean();
+        if (!subj) throw new AppError(404, "SUBJECT_NOT_FOUND", "Subject not found.");
+      }
+
+      const existing = await TeacherAssignment.findOne({
+        schoolId,
+        staffIdentityId,
+        academicSessionId,
+        classId,
+        sectionId,
+        subjectId,
+        isActive: true,
+      }, null, { session }).lean();
+      if (existing) {
+        results.push(existing);
+        continue;
+      }
+
+      const id = await nextId("teacher_assignments", session);
+      const [assignment] = await TeacherAssignment.create(
+        [
+          {
+            id,
+            schoolId,
+            staffIdentityId,
+            academicSessionId,
+            classId,
+            sectionId,
+            subjectId,
+            startsOn,
+            endsOn,
+            isActive: item?.isActive !== false,
+            createdAt: now,
+            updatedAt: now,
+          },
+        ],
+        { session },
+      );
+      await writeAudit(session, {
+        schoolId,
+        actorId: req.actor.appUserId,
+        action: "teacher_assignment.created",
+        entityType: "teacher_assignment",
+        entityId: id,
+        details: { staffIdentityId, academicSessionId, classId, sectionId, subjectId, bulk: true },
+      });
+      results.push(assignment.toObject());
+    }
+    return results;
+  });
+
+  res.status(201).json({ assignments: created, count: created.length });
+}
+
+export async function updateTeacherAssignment(req, res) {
+  const schoolId = req.actor.schoolId;
+  const assignmentId = assertId(req.params?.assignmentId, "assignmentId");
+  const updates = { updatedAt: new Date() };
+  if (typeof req.body?.isActive === "boolean") updates.isActive = req.body.isActive;
+  if (req.body?.startsOn !== undefined) {
+    updates.startsOn = req.body.startsOn ? assertDate(req.body.startsOn, "startsOn") : null;
+  }
+  if (req.body?.endsOn !== undefined) {
+    updates.endsOn = req.body.endsOn ? assertDate(req.body.endsOn, "endsOn") : null;
+  }
+  if (updates.startsOn && updates.endsOn && updates.endsOn < updates.startsOn) {
+    throw new AppError(400, "VALIDATION_ERROR", "endsOn cannot precede startsOn.");
+  }
+
+  const updated = await withMongoTransaction(async (session) => {
+    const doc = await TeacherAssignment.findOneAndUpdate(
+      { id: assignmentId, schoolId },
+      { $set: updates },
+      { session, returnDocument: "after" },
+    ).lean();
+    if (!doc) throw new AppError(404, "ASSIGNMENT_NOT_FOUND", "Teacher assignment not found.");
+
+    await writeAudit(session, {
+      schoolId,
+      actorId: req.actor.appUserId,
+      action: updates.isActive === false ? "teacher_assignment.revoked" : "teacher_assignment.updated",
+      entityType: "teacher_assignment",
+      entityId: assignmentId,
+      details: updates,
+    });
+    return doc;
+  });
+
+  res.json(updated);
+}
+
 export async function listTeacherAssignments(req, res) {
   const filter = { schoolId: req.actor.schoolId };
   if (req.query?.academicSessionId)
@@ -1318,8 +1444,22 @@ export async function createStarterSubjectPreset(req, res) {
 }
 
 export async function listAuditEvents(req, res) {
-  const filter = { schoolId: req.actor.schoolId };
+  const schoolId = req.actor.schoolId;
+  const filter = { schoolId };
   if (req.query?.targetType) filter.targetType = String(req.query.targetType).trim();
+  if (req.query?.action) filter.action = String(req.query.action).trim();
+  if (req.query?.beforeId) {
+    const beforeId = String(req.query.beforeId).trim();
+    const anchor = await AuditEvent.findOne({ schoolId, id: beforeId }).select("id createdAt").lean();
+    if (anchor?.createdAt) {
+      filter.$or = [
+        { createdAt: { $lt: anchor.createdAt } },
+        { createdAt: anchor.createdAt, id: { $lt: anchor.id } },
+      ];
+    } else {
+      filter.id = { $lt: beforeId };
+    }
+  }
   const limit = Math.min(200, Math.max(1, Number(req.query?.limit || 50)));
   const events = await AuditEvent.find(filter).sort({ createdAt: -1, id: -1 }).limit(limit).lean();
   res.json({ events });
@@ -1338,7 +1478,38 @@ export async function createStaffIdentity(req, res) {
   const employeeCode = assertNonEmpty(req.body?.employeeCode, "employeeCode");
   const jobTitle = req.body?.jobTitle ? String(req.body.jobTitle).trim() : null;
   const department = req.body?.department ? String(req.body.department).trim() : null;
-  const roles = Array.isArray(req.body?.roles) ? req.body.roles : [];
+  if (req.body?.roles !== undefined && !Array.isArray(req.body.roles)) {
+    throw new AppError(400, "VALIDATION_ERROR", "roles must be an array.");
+  }
+  const requestedRoles = [...new Set(
+    (Array.isArray(req.body?.roles) ? req.body.roles : [])
+      .map((role) => (typeof role === "string" ? role.trim() : ""))
+      .filter(Boolean),
+  )];
+  const invalidRoles = requestedRoles.filter((role) => !VALID_ROLES.includes(role));
+  if (invalidRoles.length > 0) {
+    throw new AppError(400, "VALIDATION_ERROR", "Invalid role.", [
+      { field: "roles", message: `Roles must be chosen from: ${VALID_ROLES.join(", ")}.` },
+    ]);
+  }
+  if (requestedRoles.length > 0) {
+    if (String(appUserId) === String(req.actor.appUserId)) {
+      throw new AppError(
+        403,
+        "SELF_ROLE_GRANT_FORBIDDEN",
+        "Another authorised administrator must grant roles to your account.",
+      );
+    }
+    const actorPermissions = Array.isArray(req.actor.permissions)
+      ? req.actor.permissions
+      : permissionsForRoles(req.actor.roles);
+    if (
+      !actorPermissions.includes("school.admin.manage")
+      && requestedRoles.some((role) => ["admin", "principal"].includes(role))
+    ) {
+      throw new AppError(403, "FORBIDDEN", "You do not have permission to grant Administrator or Principal roles.");
+    }
+  }
 
   try {
     const created = await withMongoTransaction(async (session) => {
@@ -1366,11 +1537,9 @@ export async function createStaffIdentity(req, res) {
         { session },
       );
 
-      for (const role of roles) {
-        if (typeof role !== "string" || !role.trim()) continue;
-        const exists = await RoleGrant.exists({ schoolId, appUserId, role: role.trim() }).session(
-          session,
-        );
+      const grantedRoles = [];
+      for (const role of requestedRoles) {
+        const exists = await RoleGrant.exists({ schoolId, appUserId, role }).session(session);
         if (!exists) {
           const grantId = await nextId("role_grants", session);
           await RoleGrant.create(
@@ -1379,13 +1548,14 @@ export async function createStaffIdentity(req, res) {
                 id: grantId,
                 schoolId,
                 appUserId,
-                role: role.trim(),
+                role,
                 grantedBy: req.actor.appUserId,
                 createdAt: now,
               },
             ],
             { session },
           );
+          grantedRoles.push(role);
         }
       }
 
@@ -1395,7 +1565,7 @@ export async function createStaffIdentity(req, res) {
         action: "staff_identity.created",
         entityType: "staff_identity",
         entityId: id,
-        details: { appUserId, employeeCode },
+        details: { appUserId, employeeCode, grantedRoles },
       });
 
       return staff.toObject();

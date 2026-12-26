@@ -652,9 +652,16 @@ export async function receivePurchase(req, res) {
 
     const allReceived = updatedLines.every((l) => l.receivedQty >= l.orderedQty);
     const nextStatus = allReceived ? "received" : "partially_received";
+    const totalOrderedQty = updatedLines.reduce((s, l) => s + Number(l.orderedQty || 0), 0);
+    const totalReceivedNowQty = updatedLines.reduce((s, l, idx) => s + (Number(l.receivedQty || 0) - Number(po.lines?.[idx]?.receivedQty || 0)), 0);
+    const receivedExpenseAmount = allReceived
+      ? Number(po.finalAmount || 0)
+      : totalOrderedQty > 0
+        ? Math.round((Number(po.finalAmount || 0) * totalReceivedNowQty) / totalOrderedQty * 100) / 100
+        : 0;
 
     let linkedExpenseId = po.linkedExpenseId;
-    if (recordAsExpense && !linkedExpenseId && po.finalAmount > 0) {
+    if (recordAsExpense && !linkedExpenseId && receivedExpenseAmount > 0) {
       let expCat = await ExpenseCategory.findOne({ schoolId, name: "Stationery & Office Supplies" }, null, { session }).lean();
       if (!expCat) expCat = await ExpenseCategory.findOne({ schoolId, isActive: true }, null, { session }).lean();
       if (expCat) {
@@ -668,13 +675,13 @@ export async function receivePurchase(req, res) {
           expenseKind: "general",
           categoryId: expCat.id,
           categoryName: expCat.name,
-          title: `Inventory Purchase ${po.poNumber} (${po.supplierName})`,
+          title: `Inventory Purchase ${po.poNumber}${allReceived ? "" : " (Partial)"} (${po.supplierName})`,
           vendorName: po.supplierName,
           invoiceNumber: po.invoiceNumber || po.poNumber,
-          amount: po.finalAmount,
-          finalAmount: po.finalAmount,
+          amount: receivedExpenseAmount,
+          finalAmount: receivedExpenseAmount,
           paidAmount: 0,
-          remainingAmount: po.finalAmount,
+          remainingAmount: receivedExpenseAmount,
           expenseDate: today,
           paymentStatus: "unpaid",
           status: "pending_approval",
@@ -727,7 +734,10 @@ export async function createStockMovement(req, res) {
     if (!item) throw new AppError(404, "NOT_FOUND", "Inventory item not found.");
 
     const prevQty = Number(item.currentQuantity || 0);
-    const newQty = movementType === "stock_in" ? prevQty + quantity : prevQty - quantity;
+    const isAddAdjustment = movementType === "adjustment" && (
+      req.body?.direction === "add" || req.body?.adjustmentMode === "add" || req.body?.adjustmentType === "increase"
+    );
+    const newQty = movementType === "stock_in" || isAddAdjustment ? prevQty + quantity : prevQty - quantity;
     if (newQty < 0) {
       throw new AppError(400, "INSUFFICIENT_STOCK", `Only ${prevQty} ${item.unit} available.`);
     }
@@ -1164,9 +1174,11 @@ export async function updateMaintenance(req, res) {
   }
 
   if (existing.assetId && nextStatus === "completed") {
+    const assetDoc = await Asset.findOne({ schoolId, id: existing.assetId }).select("assignedToId assignedToName").lean();
+    const hasActiveAssignment = Boolean(assetDoc?.assignedToId || assetDoc?.assignedToName);
     await Asset.updateOne(
       { schoolId, id: existing.assetId },
-      { $set: { status: "available", condition: "good", updatedAt: now } },
+      { $set: { status: hasActiveAssignment ? "assigned" : "available", condition: "good", updatedAt: now } },
     );
   }
 

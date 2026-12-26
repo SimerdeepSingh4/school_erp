@@ -92,7 +92,8 @@ async function adjustment(kind, actor, body, session, apply) {
       throw conflict("A payment or checkout is in progress.");
     }
     if (apply) await FeeObligation.updateOne({ ...scope, id }, {
-      $inc: { concession: amount, amount: -amount }, $set: { status: amount === due.amount ? "waived" : "pending" },
+      $inc: { concession: amount, concessionAmount: amount, amount: -amount },
+      $set: { originalAmount: due.originalAmount ?? due.amount, status: amount === due.amount ? "waived" : "pending" },
     }, { session });
   } else if (apply) {
     await FeePayment.updateOne({ ...scope, id, status: "confirmed" }, {

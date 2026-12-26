@@ -150,10 +150,6 @@ function normalizeExpense(doc) {
     paidAmount = 0;
     remainingAmount = finalAmount;
     paymentStatus = "unpaid";
-  } else if (approvalStatus === "approved") {
-    paidAmount = finalAmount;
-    remainingAmount = 0;
-    paymentStatus = "paid";
   }
 
   return {
@@ -980,15 +976,21 @@ export async function approveExpense(req, res) {
   }
 
   const finalAmount = round2(existing.finalAmount || existing.amount || 0);
+  const existingPaid = round2(existing.paidAmount ?? 0);
+  const existingRemaining = Math.max(0, round2(finalAmount - existingPaid));
+  const existingPaymentStatus = existingPaid <= 0
+    ? "unpaid"
+    : existingRemaining <= 0
+      ? "paid"
+      : "partially_paid";
   const updated = await SchoolExpense.findOneAndUpdate(
     { schoolId, id: expenseId, status: { $in: ["pending_approval", "recorded"] } },
     {
       $set: {
         status: "approved",
-        paymentStatus: "paid",
-        paidAmount: finalAmount,
-        remainingAmount: 0,
-        paymentDate: existing.paymentDate || todayIsoIST(),
+        paymentStatus: existingPaymentStatus,
+        paidAmount: existingPaid,
+        remainingAmount: existingRemaining,
         approvedByUserId: req.actor.appUserId,
         approvedByName: req.actor.fullName || "Principal",
         approvalRemarks: remarks,
@@ -1000,7 +1002,7 @@ export async function approveExpense(req, res) {
           action: "approved",
           actorUserId: req.actor.appUserId,
           actorName: req.actor.fullName || "Principal",
-          note: remarks || "Expense approved and marked paid",
+          note: remarks || "Expense approved",
           at: now,
         },
       },

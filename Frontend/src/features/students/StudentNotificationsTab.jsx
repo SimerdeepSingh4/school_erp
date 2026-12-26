@@ -55,8 +55,8 @@ export function StudentNotificationsTab({ token, onNavigate, onNotificationsRead
     <Panel
       title="Notifications inbox"
       description="Recent leave decisions, fee reminders, exam results, and school announcements."
-      actions={
-        hasUnread && studentId && onNotificationsRead ? (
+      action={
+        hasUnread && studentId ? (
           <Button type="button" size="sm" variant="outline" disabled={marking} onClick={handleMarkAllRead}>
             {marking ? "Saving…" : "Mark all read"}
           </Button>

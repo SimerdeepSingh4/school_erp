@@ -93,7 +93,8 @@ export function ParentFeesPage({ token, focusStudentId = null, onPaid }) {
       const orderRes = await createParentChildPaymentOrder(token, child.studentId, obligation.id);
       const order = orderRes?.order;
       const keyId = orderRes?.keyId;
-      if (!order?.providerOrderId || !keyId) {
+      const providerOrderId = order?.providerOrderId || order?.id;
+      if (!providerOrderId || !keyId) {
         throw new Error("Online payments are not available for this obligation right now.");
       }
 
@@ -103,7 +104,7 @@ export function ParentFeesPage({ token, focusStudentId = null, onPaid }) {
         currency: order.currency || "INR",
         name: "School Fee Payment",
         description: `${child.fullName} · ${obligation.installmentName || obligation.feeHeadName}`,
-        order_id: order.providerOrderId,
+        order_id: providerOrderId,
         handler: async (response) => {
           try {
             await verifyParentChildPayment(token, child.studentId, {

@@ -78,12 +78,28 @@ export function updateCustomRole(token, roleId, role) {
   return apiRequest(`/api/v1/admin/custom-roles/${encodeURIComponent(roleId)}`, { method: "PATCH", token, body: JSON.stringify(role) });
 }
 
+export function deleteCustomRole(token, roleId) {
+  return apiRequest(`/api/v1/admin/custom-roles/${encodeURIComponent(roleId)}`, { method: "DELETE", token });
+}
+
 export function assignCustomRole(token, assignment) {
   return apiRequest("/api/v1/admin/role-assignments", { method: "POST", token, body: JSON.stringify(assignment) });
 }
 
 export function fetchRoleAssignments(token, signal) {
   return apiRequest("/api/v1/admin/role-assignments", { token, signal });
+}
+
+export function fetchRoleScopeOptions(token, signal) {
+  return apiRequest("/api/v1/admin/role-assignments/scope-options", { token, signal });
+}
+
+export function fetchEffectiveAccessPreview(token, userId, signal) {
+  return apiRequest(`/api/v1/admin/role-assignments/preview/${encodeURIComponent(userId)}`, { token, signal });
+}
+
+export function fetchRoleChangeAudits(token, signal) {
+  return apiRequest("/api/v1/admin/custom-roles/audit", { token, signal });
 }
 
 export function revokeCustomRole(token, assignmentId) {

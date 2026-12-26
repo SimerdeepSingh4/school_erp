@@ -322,7 +322,9 @@ export function AppShell({ schoolName, user, token, items, group, title, searchE
               <kbd className="hidden rounded border border-border bg-card px-1.5 py-0.5 text-[0.6875rem] font-semibold text-muted-foreground xl:inline">Ctrl+K</kbd>
             </Button>
             {sessions && <SessionSelector sessions={sessions} sessionId={sessionId} onSessionChange={onSessionChange} disabled={busy} />}
-            {token && <NotificationCenter token={token} onNavigate={onNavigate} />}
+            {token && !(user?.roles?.length > 0 && user.roles.every((r) => r === "student" || r === "parent")) && (
+              <NotificationCenter token={token} onNavigate={onNavigate} />
+            )}
             <QuickCreate actions={quickActions} onNavigate={onNavigate} disabled={busy} />
             <div className="ml-auto md:ml-0"><AccountMenu user={user} onSignOut={onSignOut} /></div>
           </div>

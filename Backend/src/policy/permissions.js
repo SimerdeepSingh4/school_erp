@@ -27,6 +27,8 @@ export const POLICY_PERMISSION_CATALOG = [
   { key: "attendance.correct", label: "Correct past attendance" },
   { key: "attendance.permissions.manage", label: "Grant attendance permissions" },
   { key: "attendance.review", label: "Review staff attendance" },
+  { key: "attendance.staff.mark", label: "Mark staff attendance" },
+  { key: "attendance.self", label: "View own attendance" },
   { key: "leave.request_own", label: "Submit own leave requests" },
   { key: "leave.review", label: "Review leave requests" },
   { key: "teaching.manage", label: "Manage assigned teaching work" },
@@ -158,6 +160,12 @@ export const CONFIGURABLE_ROLES = [
   "parent",
 ];
 
+export const STAFF_SELF_SERVICE_PERMISSIONS = [
+  "attendance.self",
+  "leave.request_own",
+  "payroll.view_own",
+];
+
 export const DEFAULT_ROLE_PERMISSIONS = {
   principal: [
     "view_overview",
@@ -175,20 +183,22 @@ export const DEFAULT_ROLE_PERMISSIONS = {
     "school.announcements.manage",
     "inventory.manage",
     "transport.manage",
+    "attendance.staff.mark",
+    ...STAFF_SELF_SERVICE_PERMISSIONS,
   ],
-  teacher: ["manage_attendance", "manage_leaves", "manage_timetable", "manage_exams", "manage_results", "leave.request_own", "payroll.view_own"],
-  class_teacher: ["manage_attendance", "manage_leaves", "manage_timetable", "manage_exams", "manage_results", "leave.request_own", "payroll.view_own"],
-  subject_teacher: ["manage_attendance", "manage_leaves", "manage_timetable", "manage_exams", "manage_results", "leave.request_own", "payroll.view_own"],
-  examination_controller: ["view_overview", "manage_exams", "manage_results", "results.review", "results.publish"],
-  academic_coordinator: ["view_overview", "manage_timetable", "manage_exams", "manage_results", "manage_students", "school.structure.manage"],
-  admissions: ["manage_admissions"],
-  registrar: ["manage_admissions", "manage_students"],
-  accounts: ["view_overview", "manage_fees", "finance.post", "finance.expenses.manage"],
-  hr: ["view_overview", "manage_staff", "manage_leaves", "manage_payroll", "identity.account.manage"],
-  librarian: ["manage_library", "inventory.manage"],
-  transport_manager: [...TRANSPORT_PERMISSIONS],
-  driver: ["transport.driver.portal", "transport.attendance.manage", "transport.incidents.manage"],
-  conductor: ["transport.conductor.portal", "transport.attendance.manage", "transport.incidents.manage"],
+  teacher: ["manage_attendance", "manage_leaves", "manage_timetable", "manage_exams", "manage_results", ...STAFF_SELF_SERVICE_PERMISSIONS],
+  class_teacher: ["manage_attendance", "manage_leaves", "manage_timetable", "manage_exams", "manage_results", ...STAFF_SELF_SERVICE_PERMISSIONS],
+  subject_teacher: ["manage_attendance", "manage_leaves", "manage_timetable", "manage_exams", "manage_results", ...STAFF_SELF_SERVICE_PERMISSIONS],
+  examination_controller: ["view_overview", "manage_exams", "manage_results", "results.review", "results.publish", ...STAFF_SELF_SERVICE_PERMISSIONS],
+  academic_coordinator: ["view_overview", "manage_timetable", "manage_exams", "manage_results", "manage_students", "school.structure.manage", ...STAFF_SELF_SERVICE_PERMISSIONS],
+  admissions: ["manage_admissions", ...STAFF_SELF_SERVICE_PERMISSIONS],
+  registrar: ["manage_admissions", "manage_students", ...STAFF_SELF_SERVICE_PERMISSIONS],
+  accounts: ["view_overview", "manage_fees", "finance.post", "finance.expenses.manage", ...STAFF_SELF_SERVICE_PERMISSIONS],
+  hr: ["view_overview", "manage_staff", "manage_leaves", "manage_payroll", "identity.account.manage", "attendance.staff.mark", ...STAFF_SELF_SERVICE_PERMISSIONS],
+  librarian: ["manage_library", "inventory.manage", ...STAFF_SELF_SERVICE_PERMISSIONS],
+  transport_manager: [...TRANSPORT_PERMISSIONS, ...STAFF_SELF_SERVICE_PERMISSIONS],
+  driver: ["transport.driver.portal", "transport.attendance.manage", "transport.incidents.manage", ...STAFF_SELF_SERVICE_PERMISSIONS],
+  conductor: ["transport.conductor.portal", "transport.attendance.manage", "transport.incidents.manage", ...STAFF_SELF_SERVICE_PERMISSIONS],
   student: ["view_overview"],
   parent: ["view_overview"],
 };
@@ -283,6 +293,10 @@ export function permissionsForRoles(roles = [], configured = {}) {
   }
   if (roles.some((role) => ["teacher", "class_teacher", "subject_teacher"].includes(role) && !Object.prototype.hasOwnProperty.call(configured, role))) {
     result.add("teaching.manage");
+  }
+  const hasStaffRole = roles.some((role) => role !== "student" && role !== "parent");
+  if (hasStaffRole && !roles.includes("student") && !roles.includes("parent")) {
+    for (const permission of STAFF_SELF_SERVICE_PERMISSIONS) result.add(permission);
   }
   return [...result];
 }

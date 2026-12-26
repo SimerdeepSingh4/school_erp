@@ -32,9 +32,9 @@ const App = () => {
         <StudentDashboard key={user.id} user={user} token={token} initialSchool={school} onSignOut={handleSignOut} />
       ) : user.roles?.length === 1 && user.roles[0] === "parent" ? (
         <ParentPortalPage key={user.id} user={user} token={token} initialSchool={school} onSignOut={handleSignOut} />
-      ) : user.roles?.includes("driver") && !user.roles.some((r) => ["admin", "principal", "transport_manager", "teacher"].includes(r)) ? (
+      ) : user.roles?.length === 1 && user.roles[0] === "driver" ? (
         <DriverPortal key={user.id} user={user} token={token} initialSchool={school} onSignOut={handleSignOut} />
-      ) : user.roles?.includes("conductor") && !user.roles.some((r) => ["admin", "principal", "transport_manager", "teacher"].includes(r)) ? (
+      ) : user.roles?.length === 1 && user.roles[0] === "conductor" ? (
         <ConductorPortal key={user.id} user={user} token={token} initialSchool={school} onSignOut={handleSignOut} />
       ) : (
         <WorkspacePage key={user.id} user={user} token={token} initialSchool={school} onSignOut={handleSignOut} />

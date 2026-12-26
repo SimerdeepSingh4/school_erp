@@ -210,7 +210,7 @@ export async function publicIntakes(req,res) {
 }
 
 export async function submitApplication(req, res) {
-  const publicForm = req.path === "/public/applications";
+  const publicForm = req.path === "/public/applications" || !req.actor;
   let intake;
   if (publicForm) {
     const choices = await openIntakes(req.body?.schoolCode);

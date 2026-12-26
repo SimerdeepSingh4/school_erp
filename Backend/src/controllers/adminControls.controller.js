@@ -58,14 +58,14 @@ async function writeAudit(schoolId, actorUserId, eventType, payload = {}) {
       id: await nextId("audit_events"),
       schoolId,
       actorUserId,
-      eventType,
-      entityType: "admin_config",
-      entityId: schoolId,
-      payload,
+      action: eventType,
+      targetType: "admin_config",
+      targetId: schoolId,
+      metadata: payload,
       createdAt: new Date(),
     });
-  } catch {
-    // Non-blocking audit write
+  } catch (err) {
+    console.error("[adminControls] audit write failed:", err?.message || err);
   }
 }
 
@@ -107,8 +107,16 @@ export async function exportDataset(req, res) {
     rows = raw.map((s) => [s.id, s.admissionNumber, s.fullName, s.dateOfBirth, s.gender, s.email, s.phone, s.status]);
   } else if (dataset === "staff") {
     raw = await StaffIdentity.find({ schoolId }).sort({ employeeCode: 1 }).lean();
+    const userIds = [...new Set(raw.map((s) => s.appUserId).filter(Boolean))];
+    const users = userIds.length
+      ? await AppUser.find({ schoolId, id: { $in: userIds } }).select("id fullName email").lean()
+      : [];
+    const userById = new Map(users.map((u) => [u.id, u]));
     headers = ["ID", "Employee Code", "Full Name", "Email", "Job Title", "Department", "Phone", "Active"];
-    rows = raw.map((s) => [s.id, s.employeeCode, s.fullName, s.email, s.jobTitle, s.department, s.phone, s.isActive ? "Yes" : "No"]);
+    rows = raw.map((s) => {
+      const u = userById.get(s.appUserId);
+      return [s.id, s.employeeCode, s.fullName ?? u?.fullName ?? "", s.email ?? u?.email ?? "", s.jobTitle, s.department, s.phone, s.isActive ? "Yes" : "No"];
+    });
   } else if (dataset === "attendance") {
     raw = await AttendanceMark.find({ schoolId }).sort({ schoolDate: -1 }).limit(10000).lean();
     headers = ["ID", "Date", "Section ID", "Student ID", "Mark", "Marked At"];
@@ -119,8 +127,8 @@ export async function exportDataset(req, res) {
     rows = raw.map((p) => [p.id, p.receiptNumber, p.studentId, p.paymentDate, p.method, p.amount, p.status, p.reference]);
   } else if (dataset === "audit") {
     raw = await AuditEvent.find({ schoolId }).sort({ createdAt: -1 }).limit(5000).lean();
-    headers = ["ID", "Event Type", "Actor User ID", "Entity Type", "Entity ID", "Created At"];
-    rows = raw.map((e) => [e.id, e.eventType, e.actorUserId, e.entityType, e.entityId, e.createdAt]);
+    headers = ["ID", "Action", "Actor User ID", "Target Type", "Target ID", "Created At"];
+    rows = raw.map((e) => [e.id, e.action ?? e.eventType ?? "", e.actorUserId, e.targetType ?? e.entityType ?? "", e.targetId ?? e.entityId ?? "", e.createdAt]);
   } else {
     throw new AppError(400, "VALIDATION_ERROR", "Unsupported export dataset.");
   }

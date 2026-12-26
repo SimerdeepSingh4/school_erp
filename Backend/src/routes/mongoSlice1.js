@@ -16,6 +16,7 @@ import { createMongoInvitationRouter } from "./invitations.routes.js";
 import { createMongoLeaveRouter } from "./leave.routes.js";
 import { createClassTeacherRouter, createParentPortalRouter } from "./classTeacher.routes.js";
 import { createMongoPayrollRouter } from "./payroll.routes.js";
+import { createMongoHrRouter } from "./hr.routes.js";
 import { createMongoExpensesRouter } from "./expenses.routes.js";
 import { createMongoInventoryRouter } from "./inventory.routes.js";
 import { createMongoTransportRouter } from "./transport.routes.js";
@@ -86,6 +87,7 @@ export function createMongoApp({ verifyToken, provisionAuthUser, onResetTokenIss
   app.use("/api/v1/class-teacher", createClassTeacherRouter({ requireAuth }));
   app.use("/api/v1/parent", createParentPortalRouter({ requireAuth }));
   app.use("/api/v1/payroll", createMongoPayrollRouter({ requireAuth }));
+  app.use("/api/v1/hr", createMongoHrRouter({ requireAuth }));
   app.use("/api/v1/expenses", createMongoExpensesRouter({ requireAuth }));
   app.use("/api/v1/inventory", createMongoInventoryRouter({ requireAuth }));
   app.use("/api/v1/transport", createMongoTransportRouter({ requireAuth }));

@@ -1536,17 +1536,71 @@ export async function saveTeacherLessonPlan(req, res) {
 
 export async function uploadTeacherLessonMaterial(req, res) {
   const schoolId = req.actor.schoolId;
-  const sessionId = assertNonEmpty(
-    String(req.body?.sessionId ?? req.body?.academicSessionId ?? ""),
-    "sessionId",
-  );
-  const classId = assertNonEmpty(String(req.body?.classId ?? ""), "classId");
-  const sectionId = req.body?.sectionId ? String(req.body.sectionId).trim() : null;
-  const subjectId = req.body?.subjectId ? String(req.body.subjectId).trim() : null;
-  const title = assertNonEmpty(req.body?.title, "title");
-  const fileName = assertNonEmpty(req.body?.fileName ?? `${title}.pdf`, "fileName");
-  const contentType = req.body?.contentType ? String(req.body.contentType) : "application/pdf";
-  const isPublished = req.body?.isPublished !== false;
+  const planId = req.params?.planId ? String(req.params.planId).trim() : null;
+  const isBinaryPdf = Buffer.isBuffer(req.body);
+
+  let sessionId;
+  let classId;
+  let sectionId;
+  let subjectId;
+  let title;
+  let fileName;
+  let contentType;
+  let isPublished = true;
+  let bytes;
+
+  if (isBinaryPdf) {
+    if (!planId) {
+      throw new AppError(400, "VALIDATION_ERROR", "lessonPlanId is required for binary PDF upload.");
+    }
+    contentType = String(req.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
+    bytes = req.body;
+    try {
+      fileName = decodeURIComponent(String(req.get("x-file-name") ?? "")).replace(/[\\/\r\n\0]/g, "").trim();
+    } catch {
+      throw new AppError(400, "INVALID_FILE_NAME", "File name is invalid.");
+    }
+    if (
+      contentType !== "application/pdf" ||
+      !fileName.toLowerCase().endsWith(".pdf") ||
+      bytes.length < 5 ||
+      bytes.length > MAX_SYLLABUS_BYTES ||
+      bytes.subarray(0, 5).toString("ascii") !== "%PDF-"
+    ) {
+      throw new AppError(400, "INVALID_MATERIAL_FILE", "Upload a valid PDF file no larger than 10 MB.");
+    }
+    if (fileName.length > 200 || !fileName) {
+      throw new AppError(400, "INVALID_FILE_NAME", "File name must be between 1 and 200 characters.");
+    }
+    const plan = await LessonPlan.findOne({ id: planId, schoolId }).lean();
+    if (!plan) {
+      throw new AppError(404, "LESSON_PLAN_NOT_FOUND", "Lesson plan not found.");
+    }
+    sessionId = plan.sessionId ?? plan.academicSessionId;
+    classId = plan.classId;
+    sectionId = plan.sectionId ?? null;
+    subjectId = plan.subjectId ?? null;
+    title = plan.title || fileName.replace(/\.pdf$/i, "");
+    isPublished = plan.isPublished !== false;
+  } else {
+    sessionId = assertNonEmpty(
+      String(req.body?.sessionId ?? req.body?.academicSessionId ?? ""),
+      "sessionId",
+    );
+    classId = assertNonEmpty(String(req.body?.classId ?? ""), "classId");
+    sectionId = req.body?.sectionId ? String(req.body.sectionId).trim() : null;
+    subjectId = req.body?.subjectId ? String(req.body.subjectId).trim() : null;
+    title = assertNonEmpty(req.body?.title, "title");
+    fileName = assertNonEmpty(req.body?.fileName ?? `${title}.pdf`, "fileName");
+    contentType = req.body?.contentType ? String(req.body.contentType) : "application/pdf";
+    isPublished = req.body?.isPublished !== false;
+    bytes = Buffer.from(
+      typeof req.body?.contentBase64 === "string"
+        ? req.body.contentBase64
+        : (req.body?.content ?? "PDF"),
+      typeof req.body?.contentBase64 === "string" ? "base64" : "utf8",
+    );
+  }
 
   const staff = await StaffIdentity.findOne({
     schoolId,
@@ -1574,12 +1628,6 @@ export async function uploadTeacherLessonMaterial(req, res) {
 
   const id = await nextId("lesson_materials");
   const objectKey = `schools/${schoolId}/materials/${id}-${crypto.randomUUID()}.pdf`;
-  const bytes = Buffer.from(
-    typeof req.body?.contentBase64 === "string"
-      ? req.body.contentBase64
-      : (req.body?.content ?? "PDF"),
-    typeof req.body?.contentBase64 === "string" ? "base64" : "utf8",
-  );
 
   await uploadObject(objectKey, bytes, { contentType });
 
@@ -1590,7 +1638,7 @@ export async function uploadTeacherLessonMaterial(req, res) {
     classId,
     sectionId,
     subjectId,
-    lessonPlanId: req.body?.lessonPlanId ? String(req.body.lessonPlanId) : null,
+    lessonPlanId: planId || (req.body?.lessonPlanId ? String(req.body.lessonPlanId) : null),
     title,
     objectKey,
     fileName,
@@ -1719,6 +1767,22 @@ export async function downloadLessonMaterial(req, res) {
     if (req.actor.schoolId !== material.schoolId) {
       throw new AppError(403, "FORBIDDEN", "Cross-school access denied.");
     }
+    const isOversight = req.actor.roles.some((r) => ["admin", "principal", "academic_coordinator"].includes(r));
+    const isUploader = material.uploadedBy === req.actor.appUserId;
+    if (!isOversight && !isUploader) {
+      const staff = await StaffIdentity.findOne({ schoolId: material.schoolId, appUserId: req.actor.appUserId, isActive: true }).select("id").lean();
+      const assigned = staff && material.isPublished && await TeacherAssignment.exists({
+        schoolId: material.schoolId,
+        staffIdentityId: staff.id,
+        academicSessionId: material.sessionId,
+        classId: material.classId,
+        isActive: true,
+        ...(material.sectionId ? { sectionId: material.sectionId } : {}),
+      });
+      if (!assigned) {
+        throw new AppError(403, "MATERIAL_FORBIDDEN", "You are not permitted to access this lesson material.");
+      }
+    }
   } else {
     const resolved = await resolvePortalStudentScope(req).catch(() => null);
     const eligible =
@@ -1738,21 +1802,55 @@ export async function downloadLessonMaterial(req, res) {
   }
 
   const { bytes } = await downloadObject(material.objectKey);
+  const safeName = String(material.fileName ?? "material").split(/[\\/]/).pop().replace(/[\r\n\0"]/g, "").trim() || "material";
   res.setHeader("Content-Type", material.contentType);
-  res.setHeader("Content-Disposition", `attachment; filename="${material.fileName}"`);
+  res.setHeader("Content-Disposition", `attachment; filename="${safeName}"`);
+  res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Cache-Control", "private, no-store");
   res.status(200).send(bytes);
 }
 
 export async function listTeacherLessonPlanHistory(req, res) {
+  const schoolId = req.actor.schoolId;
   const planId = assertNonEmpty(String(req.params?.planId ?? ""), "planId");
-  const plan = await LessonPlan.findOne({ id: planId, schoolId: req.actor.schoolId }).lean();
-  res.json({ history: plan ? [plan] : [] });
+  const plan = await LessonPlan.findOne({ id: planId, schoolId }).lean();
+  if (!plan) return res.json({ history: [] });
+  const actorId = plan.updatedBy || plan.createdBy || null;
+  const actor = actorId
+    ? await AppUser.findOne({ id: actorId, schoolId }).select("fullName").lean()
+    : null;
+  res.json({
+    history: [
+      {
+        version: plan.version ?? 1,
+        actorName: actor?.fullName || "Teacher",
+        createdAt: plan.updatedAt ?? plan.createdAt,
+        snapshot: {
+          title: plan.title ?? "",
+          objectives: plan.objectives ?? "",
+          notes: plan.notes ?? "",
+        },
+      },
+    ],
+  });
 }
 
 export async function listTeacherLessonMaterials(req, res) {
-  const filter = { schoolId: req.actor.schoolId };
+  const { schoolId, appUserId, roles } = req.actor;
+  const filter = { schoolId };
   if (req.params?.planId) filter.lessonPlanId = String(req.params.planId).trim();
+  const isOversight = roles.some((r) => ["admin", "principal", "academic_coordinator"].includes(r));
+  if (!isOversight) {
+    const staff = await StaffIdentity.findOne({ schoolId, appUserId, isActive: true }).select("id").lean();
+    const assignments = staff
+      ? await TeacherAssignment.find({ schoolId, staffIdentityId: staff.id, isActive: true }).select("classId").lean()
+      : [];
+    const classIds = [...new Set(assignments.map((a) => a.classId).filter(Boolean))];
+    filter.$or = [
+      { uploadedBy: appUserId },
+      ...(classIds.length ? [{ isPublished: true, classId: { $in: classIds } }] : []),
+    ];
+  }
   const materials = await LessonMaterial.find(filter).sort({ createdAt: -1 }).lean();
   res.json({ materials });
 }
