@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bot, CheckCircle2, Copy, Download, Pencil, RefreshCw, Sparkles, Trash2, Upload } from "lucide-react";
 import {
@@ -22,6 +22,7 @@ import {
   updateAISettings,
 } from "@/api/ai.api.js";
 import { AIChatPanel } from "@/components/ai/AIChatPanel.jsx";
+import { MarkdownPreview } from "@/components/ai/MarkdownPreview.jsx";
 import { PageHeader } from "@/components/layout/PageHeader.jsx";
 import { Button } from "@/components/ui/button.jsx";
 import { DataState, Panel, StatusPill, WorkspaceTable } from "@/components/ui/workspace.jsx";
@@ -38,6 +39,81 @@ function downloadTextFile(filename, text) {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function downloadPdfFromHtml(title, bodyHtml) {
+  const win = window.open("", "_blank", "width=900,height=700");
+  if (!win) return;
+  const safeTitle = String(title || "AI Document").replace(/[<>&"]/g, "");
+  win.document.write(`<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>${safeTitle}</title>
+  <style>
+    @page { margin: 18mm 16mm; }
+    * { box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: #111827;
+      line-height: 1.55;
+      font-size: 13px;
+      margin: 0;
+      padding: 20px;
+    }
+    p { margin: 0 0 10px; }
+    strong { font-weight: 700; }
+    em { font-style: italic; }
+    ul, ol { margin: 0 0 10px 20px; padding: 0; }
+    li { margin-bottom: 4px; }
+    hr { border: 0; border-top: 1px solid #d1d5db; margin: 14px 0; }
+    blockquote {
+      margin: 10px 0;
+      padding: 8px 12px;
+      border-left: 3px solid #2563eb;
+      background: #f3f4f6;
+      color: #374151;
+      font-style: italic;
+    }
+    pre {
+      background: #f3f4f6;
+      border: 1px solid #d1d5db;
+      border-radius: 6px;
+      padding: 10px 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11.5px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    code {
+      background: #f3f4f6;
+      padding: 1px 4px;
+      border-radius: 4px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11.5px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 12px 0;
+      font-size: 12px;
+    }
+    th, td {
+      border: 1px solid #d1d5db;
+      padding: 7px 10px;
+      text-align: left;
+    }
+    th { background: #f3f4f6; font-weight: 700; }
+    .text-lg { font-size: 20px; font-weight: 700; margin: 14px 0 8px; }
+    .text-base { font-size: 16px; font-weight: 700; margin: 12px 0 6px; }
+    .text-sm { font-size: 14px; font-weight: 700; margin: 10px 0 4px; }
+  </style>
+</head>
+<body>${bodyHtml}</body>
+</html>`);
+  win.document.close();
+  win.focus();
+  setTimeout(() => win.print(), 250);
 }
 
 export function AIIntelligencePage({ token, roles = [], defaultTab = "dashboard" }) {
@@ -67,11 +143,15 @@ export function AIIntelligencePage({ token, roles = [], defaultTab = "dashboard"
   const [tSubject, setTSubject] = useState("Science");
   const [tChapter, setTChapter] = useState("");
   const [tTopic, setTTopic] = useState("");
+  const [tChapters, setTChapters] = useState([{ chapter: "", topicList: [], topicDraft: "" }]);
   const [tMarks, setTMarks] = useState("40");
   const [tCount, setTCount] = useState("10");
   const [tLang, setTLang] = useState("English");
   const [tDiff, setTDiff] = useState("Medium");
   const [teacherOutput, setTeacherOutput] = useState("");
+  const [teacherPreviewMode, setTeacherPreviewMode] = useState("preview");
+  const teacherPreviewRef = useRef(null);
+  const [contentPreviewMode, setContentPreviewMode] = useState("preview");
 
   // Student & Parent state
   const [studentLang, setStudentLang] = useState("English");
@@ -237,17 +317,41 @@ export function AIIntelligencePage({ token, roles = [], defaultTab = "dashboard"
             <form
               onSubmit={(e) => {
                 e.preventDefault();
+                const cleanedChapters = tChapters
+                  .map((c) => {
+                    const list = [...(c.topicList || [])];
+                    const draft = (c.topicDraft || "").trim();
+                    if (draft) {
+                      for (const part of draft.split(",")) {
+                        const clean = part.trim();
+                        if (clean && !list.includes(clean)) list.push(clean);
+                      }
+                    }
+                    return { chapter: c.chapter.trim(), topics: list.join(", ") };
+                  })
+                  .filter((c) => c.chapter || c.topics);
+                const requiresChapter = ["lesson-plan", "question-paper", "mcq", "worksheet", "notes", "homework"].includes(teacherTool);
+                if (requiresChapter && cleanedChapters.length === 0) {
+                  setError("Enter at least one chapter or topic so the AI can generate specific material.");
+                  return;
+                }
+                const payload = {
+                  className: tClass,
+                  subject: tSubject,
+                  chapter: cleanedChapters[0]?.chapter || "",
+                  topic: cleanedChapters[0]?.topics || "",
+                  chapters: cleanedChapters,
+                  language: tLang,
+                  difficulty: tDiff,
+                };
+                if (["question-paper", "worksheet", "homework"].includes(teacherTool)) {
+                  payload.totalMarks = Number(tMarks || 40);
+                }
+                if (["question-paper", "mcq", "worksheet", "homework"].includes(teacherTool)) {
+                  payload.count = Number(tCount || 10);
+                }
                 runAction(async () => {
-                  const res = await generateTeacherTool(token, teacherTool, {
-                    className: tClass,
-                    subject: tSubject,
-                    chapter: tChapter,
-                    topic: tTopic,
-                    totalMarks: Number(tMarks || 40),
-                    count: Number(tCount || 10),
-                    language: tLang,
-                    difficulty: tDiff,
-                  });
+                  const res = await generateTeacherTool(token, teacherTool, payload);
                   setTeacherOutput(res?.message?.content || "");
                 });
               }}
@@ -265,10 +369,6 @@ export function AIIntelligencePage({ token, roles = [], defaultTab = "dashboard"
               </select>
               <input placeholder="Class (e.g. Class 8)" value={tClass} onChange={(e) => setTClass(e.target.value)} className="h-9 rounded-md border bg-background px-2 text-sm" />
               <input placeholder="Subject (e.g. Science)" value={tSubject} onChange={(e) => setTSubject(e.target.value)} className="h-9 rounded-md border bg-background px-2 text-sm" />
-              <input placeholder="Chapter" value={tChapter} onChange={(e) => setTChapter(e.target.value)} className="h-9 rounded-md border bg-background px-2 text-sm" />
-              <input placeholder="Topic" value={tTopic} onChange={(e) => setTTopic(e.target.value)} className="h-9 rounded-md border bg-background px-2 text-sm" />
-              <input type="number" min="1" placeholder="Total Marks" value={tMarks} onChange={(e) => setTMarks(e.target.value)} className="h-9 rounded-md border bg-background px-2 text-sm" />
-              <input type="number" min="1" placeholder="Question Count" value={tCount} onChange={(e) => setTCount(e.target.value)} className="h-9 rounded-md border bg-background px-2 text-sm" />
               <div className="flex gap-2">
                 <select value={tLang} onChange={(e) => setTLang(e.target.value)} className="h-9 flex-1 rounded-md border bg-background px-2 text-sm">
                   <option value="English">English</option><option value="Hindi">Hindi</option>
@@ -277,6 +377,117 @@ export function AIIntelligencePage({ token, roles = [], defaultTab = "dashboard"
                   <option value="Easy">Easy</option><option value="Medium">Medium</option><option value="Hard">Hard</option>
                 </select>
               </div>
+              {["question-paper", "worksheet", "homework"].includes(teacherTool) && (
+                <input type="number" min="1" placeholder="Total Marks" value={tMarks} onChange={(e) => setTMarks(e.target.value)} className="h-9 rounded-md border bg-background px-2 text-sm" />
+              )}
+              {["question-paper", "mcq", "worksheet", "homework"].includes(teacherTool) && (
+                <input type="number" min="1" placeholder="Question Count" value={tCount} onChange={(e) => setTCount(e.target.value)} className="h-9 rounded-md border bg-background px-2 text-sm" />
+              )}
+              {teacherTool !== "class-insights" && (
+              <div className="space-y-3 sm:col-span-2 lg:col-span-4">
+                {tChapters.map((entry, idx) => {
+                  const addTopic = () => {
+                    const raw = (entry.topicDraft || "").trim();
+                    if (!raw) return;
+                    const newTopics = raw.split(",").map((t) => t.trim()).filter(Boolean);
+                    if (!newTopics.length) return;
+                    setTChapters((prev) =>
+                      prev.map((row, i) => {
+                        if (i !== idx) return row;
+                        const merged = [...(row.topicList || [])];
+                        for (const nt of newTopics) {
+                          if (!merged.includes(nt)) merged.push(nt);
+                        }
+                        if (idx === 0) setTTopic(merged.join(", "));
+                        return { ...row, topicList: merged, topicDraft: "" };
+                      }),
+                    );
+                  };
+                  return (
+                    <div key={idx} className="space-y-2 rounded-lg border border-border bg-muted/20 p-3">
+                      <div className="flex items-center gap-2">
+                        <input
+                          placeholder={`Chapter ${idx + 1} (e.g. Force and Pressure)`}
+                          value={entry.chapter}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setTChapters((prev) => prev.map((row, i) => (i === idx ? { ...row, chapter: val } : row)));
+                            if (idx === 0) setTChapter(val);
+                          }}
+                          className="h-9 flex-1 rounded-md border bg-background px-2.5 text-sm font-medium"
+                        />
+                        {tChapters.length > 1 && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            aria-label={`Remove chapter ${idx + 1}`}
+                            onClick={() => setTChapters((prev) => prev.filter((_, i) => i !== idx))}
+                          >
+                            <Trash2 size={14} />
+                          </Button>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {(entry.topicList || []).map((topicName, ti) => (
+                          <span
+                            key={ti}
+                            className="inline-flex items-center gap-1 rounded-full border border-border bg-background px-2.5 py-0.5 text-xs"
+                          >
+                            {topicName}
+                            <button
+                              type="button"
+                              aria-label={`Remove topic ${topicName}`}
+                              className="text-muted-foreground hover:text-destructive"
+                              onClick={() =>
+                                setTChapters((prev) =>
+                                  prev.map((row, i) => {
+                                    if (i !== idx) return row;
+                                    const next = (row.topicList || []).filter((_, j) => j !== ti);
+                                    if (idx === 0) setTTopic(next.join(", "));
+                                    return { ...row, topicList: next };
+                                  }),
+                                )
+                              }
+                            >
+                              ×
+                            </button>
+                          </span>
+                        ))}
+                        <div className="flex min-w-52 flex-1 items-center gap-1.5">
+                          <input
+                            placeholder="Add topic & press Enter…"
+                            value={entry.topicDraft || ""}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setTChapters((prev) => prev.map((row, i) => (i === idx ? { ...row, topicDraft: val } : row)));
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") {
+                                e.preventDefault();
+                                addTopic();
+                              }
+                            }}
+                            className="h-8 flex-1 rounded-md border bg-background px-2 text-xs"
+                          />
+                          <Button type="button" size="sm" variant="outline" onClick={addTopic}>
+                            Add
+                          </Button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setTChapters((prev) => [...prev, { chapter: "", topicList: [], topicDraft: "" }])}
+                >
+                  + Add another chapter
+                </Button>
+              </div>
+              )}
               <Button type="submit" disabled={busy} className="sm:col-span-2 lg:col-span-4"><Bot size={14} /> {busy ? "Generating…" : "Generate Material"}</Button>
             </form>
           </Panel>
@@ -284,13 +495,54 @@ export function AIIntelligencePage({ token, roles = [], defaultTab = "dashboard"
             <Panel
               title="Editable Preview"
               action={
-                <div className="flex gap-1.5">
+                <div className="flex flex-wrap gap-1.5">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={teacherPreviewMode === "preview" ? "default" : "outline"}
+                    onClick={() => setTeacherPreviewMode("preview")}
+                  >
+                    Preview
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={teacherPreviewMode === "edit" ? "default" : "outline"}
+                    onClick={() => setTeacherPreviewMode("edit")}
+                  >
+                    <Pencil size={13} /> Edit Markdown
+                  </Button>
                   <Button type="button" size="sm" variant="outline" onClick={() => navigator.clipboard?.writeText(teacherOutput)}><Copy size={13} /> Copy</Button>
-                  <Button type="button" size="sm" variant="outline" onClick={() => downloadTextFile(`${teacherTool}.txt`, teacherOutput)}><Download size={13} /> TXT</Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      const html = teacherPreviewRef.current?.innerHTML;
+                      if (html) {
+                        downloadPdfFromHtml(`${teacherTool}`, html);
+                      } else {
+                        setTeacherPreviewMode("preview");
+                        setTimeout(() => {
+                          if (teacherPreviewRef.current?.innerHTML) {
+                            downloadPdfFromHtml(`${teacherTool}`, teacherPreviewRef.current.innerHTML);
+                          }
+                        }, 100);
+                      }
+                    }}
+                  >
+                    <Download size={13} /> PDF
+                  </Button>
                 </div>
               }
             >
-              <textarea rows={12} value={teacherOutput} onChange={(e) => setTeacherOutput(e.target.value)} className="w-full p-4 font-sans text-sm" />
+              {teacherPreviewMode === "preview" ? (
+                <div className="p-4" ref={teacherPreviewRef}>
+                  <MarkdownPreview content={teacherOutput} />
+                </div>
+              ) : (
+                <textarea rows={14} value={teacherOutput} onChange={(e) => setTeacherOutput(e.target.value)} className="w-full p-4 font-mono text-sm leading-relaxed" />
+              )}
             </Panel>
           )}
         </div>
@@ -381,13 +633,35 @@ export function AIIntelligencePage({ token, roles = [], defaultTab = "dashboard"
             <Panel
               title="Editable Draft"
               action={
-                <div className="flex gap-1.5">
+                <div className="flex flex-wrap gap-1.5">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={contentPreviewMode === "preview" ? "default" : "outline"}
+                    onClick={() => setContentPreviewMode("preview")}
+                  >
+                    Preview
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={contentPreviewMode === "edit" ? "default" : "outline"}
+                    onClick={() => setContentPreviewMode("edit")}
+                  >
+                    <Pencil size={13} /> Edit Markdown
+                  </Button>
                   <Button type="button" size="sm" variant="outline" onClick={() => navigator.clipboard?.writeText(cDraft)}><Copy size={13} /> Copy</Button>
-                  <Button type="button" size="sm" variant="outline" onClick={() => downloadTextFile("school-content-draft.txt", cDraft)}><Download size={13} /> TXT</Button>
+                  <Button type="button" size="sm" variant="outline" onClick={() => downloadTextFile("school-content-draft.md", cDraft)}><Download size={13} /> MD</Button>
                 </div>
               }
             >
-              <textarea rows={10} value={cDraft} onChange={(e) => setCDraft(e.target.value)} className="w-full p-4 text-sm" />
+              {contentPreviewMode === "preview" ? (
+                <div className="p-4">
+                  <MarkdownPreview content={cDraft} />
+                </div>
+              ) : (
+                <textarea rows={12} value={cDraft} onChange={(e) => setCDraft(e.target.value)} className="w-full p-4 font-mono text-sm leading-relaxed" />
+              )}
             </Panel>
           )}
         </div>

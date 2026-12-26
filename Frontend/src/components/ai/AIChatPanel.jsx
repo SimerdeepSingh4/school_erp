@@ -10,6 +10,7 @@ import {
 } from "@/api/ai.api.js";
 import { Button } from "@/components/ui/button.jsx";
 import { DataState, Panel } from "@/components/ui/workspace.jsx";
+import { MarkdownPreview } from "@/components/ai/MarkdownPreview.jsx";
 
 export function AIChatPanel({
   token,
@@ -152,7 +153,11 @@ export function AIChatPanel({
                     </div>
                   )}
                 </div>
-                <pre className="whitespace-pre-wrap font-sans text-sm leading-relaxed">{m.content}</pre>
+                {m.role === "assistant" ? (
+                  <MarkdownPreview content={m.content} />
+                ) : (
+                  <pre className="whitespace-pre-wrap font-sans text-sm leading-relaxed">{m.content}</pre>
+                )}
               </div>
             ))}
             {busy && <DataState kind="loading">Generating AI response…</DataState>}

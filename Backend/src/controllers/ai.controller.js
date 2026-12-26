@@ -213,14 +213,50 @@ export async function teacherToolGenerate(req, res, toolName) {
       throw new AppError(400, "VALIDATION_ERROR", "Total marks must be a positive number for Question Paper generation.");
     }
   }
-  const prompt = b.prompt || `Generate a ${toolName.replace(/_/g, " ")} with these specifications:\n${JSON.stringify(b)}`;
+  const commonDetails = [
+    b.className ? `Class: ${b.className}` : null,
+    b.subject ? `Subject: ${b.subject}` : null,
+    b.language ? `Language: ${b.language}` : null,
+    b.difficulty ? `Difficulty: ${b.difficulty}` : null,
+  ].filter(Boolean);
+  if (Array.isArray(b.chapters) && b.chapters.length > 0) {
+    const formattedChapters = b.chapters
+      .filter((c) => c && (String(c.chapter || "").trim() || String(c.topics || "").trim()))
+      .map((c, idx) => {
+        const ch = String(c.chapter || "").trim();
+        const tp = String(c.topics || "").trim();
+        return `  ${idx + 1}. ${ch || "General"}${tp ? ` — Topics: ${tp}` : ""}`;
+      });
+    if (formattedChapters.length) {
+      commonDetails.push(`Chapters & Topics:\n${formattedChapters.join("\n")}`);
+    }
+  } else {
+    if (b.chapter) commonDetails.push(`Chapter: ${b.chapter}`);
+    if (b.topic) commonDetails.push(`Topic(s): ${b.topic}`);
+  }
+  const needsMarks = ["question_paper", "worksheet", "homework"].includes(toolName);
+  const needsCount = ["question_paper", "mcq", "worksheet", "homework"].includes(toolName);
+  if (needsMarks && b.totalMarks) commonDetails.push(`Total Marks: ${b.totalMarks}`);
+  if (needsCount && b.count) commonDetails.push(`Question Count: ${b.count}`);
+  const toolInstructions = {
+    lesson_plan: "Create a structured Lesson Plan with learning objectives, prior knowledge, materials needed, timed teaching steps (introduction, guided instruction, activity, wrap-up), differentiation, and brief formative checks. Do NOT generate an MCQ test or question paper.",
+    question_paper: "Create a formal Question Paper matching the exact Total Marks and Question Count with clear sections, mark distribution, and an answer key.",
+    mcq: "Create a Multiple Choice Question (MCQ) set with 4 options (A–D) per question and an answer key with brief explanations.",
+    worksheet: "Create a printable student Worksheet with varied practice exercises and space/prompts for answers.",
+    notes: "Create clear, structured Study Notes with key definitions, concepts, examples, and a quick summary. Do NOT generate an MCQ test.",
+    homework: "Create a concise Homework Assignment with clear instructions, tasks, and submission expectations.",
+    rubric: "Create a grading Rubric table with clear criteria and performance levels (e.g., Excellent, Proficient, Developing, Needs Improvement).",
+    class_insights: "Provide actionable Class Performance Insights with strengths, learning gaps, and recommended interventions.",
+  };
+  const instruction = toolInstructions[toolName] || `Generate a ${toolName.replace(/_/g, " ")}.`;
+  const prompt = b.prompt || `${instruction}\n\nSpecifications:\n${commonDetails.join("\n")}`;
   const result = await runAssistantChat({
     actor: req.actor,
     assistantType: "teacher",
     prompt,
     conversationId: b.conversationId || null,
     language: b.language || "English",
-    extraContext: { tool: toolName, inputs: b },
+    extraContext: { tool: toolName, inputs: commonDetails },
     maxTokensOverride: 2500,
   });
   return res.json(result);
