@@ -11,7 +11,9 @@ import {
   GraduationCap,
   Landmark,
   RefreshCw,
+  School,
   UserCheck,
+  Zap,
 } from "lucide-react";
 import { apiDownload, apiRequest } from "@/api/client.js";
 import { Button } from "@/components/ui/button.jsx";
@@ -33,33 +35,81 @@ function triggerDownload(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function KpiCard({ title, value, subtitle, icon: Icon, tone = "default", onClick }) {
-  const accent =
-    tone === "success"
-      ? "border-l-success"
-      : tone === "warning"
-        ? "border-l-warning"
-        : tone === "error"
-          ? "border-l-destructive"
-          : tone === "primary"
-            ? "border-l-primary"
-            : "";
+function KpiCard({ title, value, subtitle, icon: Icon, variant = "purple", onClick }) {
+  const palette = {
+    purple: {
+      card: "bg-[#7B3FE4] text-white shadow-[0_8px_20px_rgba(123,63,228,0.28)]",
+      pillText: "text-[#7B3FE4]",
+      wave: "#9E6BF2",
+    },
+    green: {
+      card: "bg-[#1FA14B] text-white shadow-[0_8px_20px_rgba(31,161,75,0.28)]",
+      pillText: "text-[#1FA14B]",
+      wave: "#48C774",
+    },
+    sky: {
+      card: "bg-[#0284C7] text-white shadow-[0_8px_20px_rgba(2,132,199,0.28)]",
+      pillText: "text-[#0284C7]",
+      wave: "#38BDF8",
+    },
+    teal: {
+      card: "bg-[#0891B2] text-white shadow-[0_8px_20px_rgba(8,145,178,0.28)]",
+      pillText: "text-[#0891B2]",
+      wave: "#22D3EE",
+    },
+    orange: {
+      card: "bg-[#EA6A12] text-white shadow-[0_8px_20px_rgba(234,106,18,0.28)]",
+      pillText: "text-[#EA6A12]",
+      wave: "#FB923C",
+    },
+    indigo: {
+      card: "bg-[#1D54B5] text-white shadow-[0_8px_20px_rgba(29,84,181,0.28)]",
+      pillText: "text-[#1D54B5]",
+      wave: "#4C82E6",
+    },
+  };
+  const s = palette[variant] ?? palette.purple;
   return (
     <button
       type="button"
       onClick={onClick}
-      className={`group flex w-full items-start gap-3 rounded-xl border border-border bg-card p-4 text-left transition-colors hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-ring ${accent ? `border-l-4 ${accent}` : ""}`}
+      className={`group relative flex w-full flex-col justify-between gap-4 overflow-hidden rounded-2xl p-5 text-left transition-all duration-150 hover:-translate-y-1 hover:brightness-[1.03] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${s.card}`}
     >
-      <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-accent text-accent-foreground">
-        <Icon size={18} aria-hidden="true" />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-          {title}
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 320 90"
+        preserveAspectRatio="none"
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-20 w-full opacity-35"
+      >
+        <path
+          d="M0 58 C 65 20, 125 85, 200 45 C 250 18, 285 30, 320 12 L320 90 L0 90 Z"
+          fill={s.wave}
+        />
+        <path
+          d="M0 74 C 80 42, 160 90, 240 58 C 275 44, 300 48, 320 40 L320 90 L0 90 Z"
+          fill="#ffffff"
+          fillOpacity="0.22"
+        />
+      </svg>
+      <div className="relative z-10 flex w-full items-start gap-3.5">
+        <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-white/22 text-white backdrop-blur-[2px]">
+          <Icon size={24} aria-hidden="true" />
         </span>
-        <span className="mt-0.5 block text-2xl font-bold tabular-nums">{value}</span>
-        <span className="block truncate text-xs text-muted-foreground">{subtitle}</span>
-      </span>
+        <div className="min-w-0 flex-1">
+          <span className="block text-[11px] font-bold uppercase tracking-wider text-white/90">
+            {title}
+          </span>
+          <span className="mt-1 block text-4xl leading-none font-extrabold tabular-nums text-white">
+            {value}
+          </span>
+        </div>
+      </div>
+      <div className="relative z-10 flex w-full flex-wrap items-center justify-between gap-2">
+        <span className="min-w-0 flex-1 truncate text-xs font-medium text-white/90">{subtitle}</span>
+        <span className={`inline-flex shrink-0 items-center gap-1 rounded-full bg-white px-3.5 py-1 text-xs font-bold shadow-xs transition-transform group-hover:translate-x-0.5 ${s.pillText}`}>
+          View Details →
+        </span>
+      </div>
     </button>
   );
 }
@@ -140,64 +190,70 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
 
   return (
     <div className="space-y-5">
-      <section className="flex flex-wrap items-end justify-between gap-4 rounded-xl bg-rail px-5 py-6 text-rail-foreground sm:px-7">
-        <div>
-          <p className="text-sm text-rail-foreground/80">
-            {schoolName}{data.session?.name ? ` · ${data.session.name}` : ""} · {data.date}
-          </p>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">
-            Welcome back, {user?.fullName || "Principal"}
-          </h1>
-          <p className="mt-1 text-sm text-rail-foreground/80">
-            Executive view of attendance, fee collection, staffing coverage, exams, transport, and library alerts.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            size="sm"
-            variant="secondary"
-            disabled={Boolean(exporting)}
-            onClick={() => handleExport("csv")}
-          >
-            <Download size={14} aria-hidden="true" />
-            {exporting === "csv" ? "Exporting…" : "Export CSV"}
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="secondary"
-            disabled={Boolean(exporting)}
-            onClick={() => handleExport("pdf")}
-          >
-            <FileText size={14} aria-hidden="true" />
-            {exporting === "pdf" ? "Exporting…" : "Export PDF"}
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            className="border-rail-foreground/30 bg-transparent text-rail-foreground hover:bg-rail-foreground/10"
-            onClick={() => {
-              setLoading(true);
-              setAttempt((n) => n + 1);
-            }}
-          >
-            <RefreshCw size={14} aria-hidden="true" />
-            Refresh
-          </Button>
+      <section className="rounded-2xl border border-[#D7E3F0] bg-white px-5 py-5 shadow-[0_2px_10px_rgba(10,59,110,0.06)] sm:px-6">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex min-w-0 items-center gap-4">
+            <div className="hidden size-16 shrink-0 place-items-center rounded-2xl bg-[#E6F1FC] text-[#0B63B6] sm:grid">
+              <School size={32} aria-hidden="true" />
+            </div>
+            <div className="min-w-0">
+              <p className="inline-flex items-center gap-2 rounded-full bg-[#E6F1FC] px-3 py-1 text-xs font-bold text-[#0B63B6]">
+                {schoolName}{data.session?.name ? ` · ${data.session.name}` : ""} · {data.date}
+              </p>
+              <h1 className="mt-1.5 text-2xl font-extrabold tracking-tight text-[#0A3B6E] sm:text-3xl">
+                Welcome back, {user?.fullName || "Principal"}
+              </h1>
+              <p className="mt-0.5 text-sm text-[#4B647A]">
+                Executive view of attendance, fee collection, staffing coverage, exams, transport, and library alerts.
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              className="rounded-full border-0 bg-[#0B63B6] px-4 font-bold text-white shadow-xs hover:bg-[#084D91]"
+              disabled={Boolean(exporting)}
+              onClick={() => handleExport("csv")}
+            >
+              <Download size={14} aria-hidden="true" />
+              {exporting === "csv" ? "Exporting…" : "Export CSV"}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              className="rounded-full border-0 bg-[#7B3FE4] px-4 font-bold text-white shadow-xs hover:bg-[#6730C7]"
+              disabled={Boolean(exporting)}
+              onClick={() => handleExport("pdf")}
+            >
+              <FileText size={14} aria-hidden="true" />
+              {exporting === "pdf" ? "Exporting…" : "Export PDF"}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              className="rounded-full border border-[#93C5FD] bg-[#EFF6FF] px-4 font-bold text-[#0B63B6] hover:bg-[#DBEAFE]"
+              onClick={() => {
+                setLoading(true);
+                setAttempt((n) => n + 1);
+              }}
+            >
+              <RefreshCw size={14} aria-hidden="true" />
+              Refresh
+            </Button>
+          </div>
         </div>
       </section>
 
       {exportError && <DataState kind="error">{exportError}</DataState>}
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         <KpiCard
           title="Student attendance today"
           value={studentAtt.percentage !== null ? `${studentAtt.percentage}%` : "—"}
           subtitle={`${studentAtt.present + studentAtt.late}/${studentAtt.totalEnrolled ?? studentAtt.total} enrolled · ${studentAtt.markedSectionsCount ?? 0}/${studentAtt.totalSectionsCount ?? 0} sections marked`}
           icon={ClipboardCheck}
-          tone={studentAtt.unmarkedSections?.length > 0 ? "warning" : "success"}
+          variant="purple"
           onClick={() => onNavigate({ page: "admin-attendance" })}
         />
         <KpiCard
@@ -205,7 +261,7 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
           value={staffAtt.percentage !== null ? `${staffAtt.percentage}%` : "—"}
           subtitle={`${staffAtt.present}/${staffAtt.total} active · ${staffAtt.unmarked ?? 0} unmarked · ${staffAtt.pendingApprovals} pending`}
           icon={UserCheck}
-          tone={staffAtt.pendingApprovals > 0 || staffAtt.unmarked > 0 ? "warning" : "primary"}
+          variant="green"
           onClick={() => onNavigate({ page: "teacher-attendance" })}
         />
         <KpiCard
@@ -213,46 +269,67 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
           value={fees.collectionRate !== null ? `${fees.collectionRate}%` : "—"}
           subtitle={`${formatInr(fees.collectedPaise)} / ${formatInr(fees.targetPaise)} · ${fees.defaultersCount} defaulters`}
           icon={Landmark}
-          tone={fees.defaultersCount > 0 ? "warning" : "success"}
+          variant="sky"
           onClick={() => onNavigate({ page: "finance" })}
-        />
-        <KpiCard
-          title="Leave & substitution gaps"
-          value={gaps.uncoveredPeriods}
-          subtitle={`${gaps.teachersOnLeaveToday} staff on leave · ${gaps.coveredPeriods}/${gaps.affectedPeriods} periods covered`}
-          icon={CalendarOff}
-          tone={gaps.uncoveredPeriods > 0 ? "error" : "success"}
-          onClick={() => onNavigate({ page: "substitutions" })}
         />
         <KpiCard
           title="Exams & pass rate"
           value={data.exams.overallPassRate !== null ? `${data.exams.overallPassRate}%` : "—"}
           subtitle={`${data.exams.openCount} open/draft · ${data.exams.totalCount ?? data.exams.items.length} total exams`}
           icon={GraduationCap}
-          tone="primary"
+          variant="teal"
           onClick={() => onNavigate({ page: "exams" })}
+        />
+        <KpiCard
+          title="Leave & substitution gaps"
+          value={gaps.uncoveredPeriods}
+          subtitle={`${gaps.teachersOnLeaveToday} staff on leave · ${gaps.coveredPeriods}/${gaps.affectedPeriods} periods covered`}
+          icon={CalendarOff}
+          variant="orange"
+          onClick={() => onNavigate({ page: "substitutions" })}
         />
         <KpiCard
           title="Transport & library alerts"
           value={totalAlerts}
           subtitle={`${transport.expiredDocsCount} expired docs · ${transport.openIncidentsCount} incidents · ${library.overdueCount} overdue books`}
           icon={AlertTriangle}
-          tone={transport.emergencyCount > 0 ? "error" : totalAlerts > 0 ? "warning" : "success"}
+          variant={transport.emergencyCount > 0 ? "orange" : "indigo"}
           onClick={() => onNavigate({ page: "transport" })}
         />
       </div>
 
-      <Panel title="Quick actions" description="Jump directly to daily Principal workflows.">
-        <div className="flex flex-wrap gap-2 p-4">
-          <Button type="button" onClick={() => onNavigate({ page: "teaching-oversight" })}>Teaching oversight</Button>
-          <Button type="button" variant="outline" onClick={() => onNavigate({ page: "leaves" })}>Review leaves ({data.pendingLeaves.count})</Button>
-          <Button type="button" variant="outline" onClick={() => onNavigate({ page: "admin-admissions" })}>Admissions ({data.pendingAdmissions.count})</Button>
-          <Button type="button" variant="outline" onClick={() => onNavigate({ page: "teacher-attendance" })}>Staff attendance</Button>
-          <Button type="button" variant="outline" onClick={() => onNavigate({ page: "substitutions" })}>Substitutions</Button>
-          <Button type="button" variant="outline" onClick={() => onNavigate({ page: "finance/dues" })}>Fee defaulters</Button>
-          <Button type="button" variant="outline" onClick={() => onNavigate({ page: "results" })}>Results & marks</Button>
+      <section className="rounded-2xl border border-[#D7E3F0] bg-white p-5 shadow-[0_2px_10px_rgba(10,59,110,0.05)]">
+        <div className="mb-4 flex items-start gap-2.5">
+          <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-lg bg-[#FEF3C7] text-[#F59E0B]">
+            <Zap size={16} className="fill-[#F59E0B]" aria-hidden="true" />
+          </span>
+          <div>
+            <h2 className="text-base font-extrabold text-[#0A3B6E]">Quick actions</h2>
+            <p className="text-xs text-[#4B647A]">Jump directly to daily Principal workflows.</p>
+          </div>
         </div>
-      </Panel>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
+          {[
+            { label: "Teaching oversight", icon: ClipboardCheck, bg: "bg-[#EBF4FF] hover:bg-[#DCEBFF]", color: "text-[#0B63B6]", page: "teaching-oversight" },
+            { label: `Review leaves (${data.pendingLeaves.count})`, icon: CalendarOff, bg: "bg-[#F3EFFE] hover:bg-[#E7DDFC]", color: "text-[#7B3FE4]", page: "leaves" },
+            { label: `Admissions (${data.pendingAdmissions.count})`, icon: GraduationCap, bg: "bg-[#EAF8EE] hover:bg-[#D7F1DF]", color: "text-[#1FA14B]", page: "admin-admissions" },
+            { label: "Staff attendance", icon: UserCheck, bg: "bg-[#FFF3E8] hover:bg-[#FFE6CF]", color: "text-[#EA6A12]", page: "teacher-attendance" },
+            { label: "Substitutions", icon: CalendarCheck, bg: "bg-[#E6F6FA] hover:bg-[#D1EFF6]", color: "text-[#0891B2]", page: "substitutions" },
+            { label: "Fee defaulters", icon: Landmark, bg: "bg-[#EEF2FF] hover:bg-[#E0E7FF]", color: "text-[#1D54B5]", page: "finance/dues" },
+            { label: "Results & marks", icon: BookOpen, bg: "bg-[#FDF2F8] hover:bg-[#FCE7F3]", color: "text-[#BE185D]", page: "results" },
+          ].map(({ label, icon: TileIcon, bg, color, page }) => (
+            <button
+              key={page}
+              type="button"
+              onClick={() => onNavigate({ page })}
+              className={`flex flex-col items-center justify-center gap-2 rounded-xl border border-transparent px-3 py-3.5 text-center transition-all duration-150 hover:-translate-y-0.5 hover:border-[#D7E3F0] ${bg}`}
+            >
+              <TileIcon size={22} className={color} aria-hidden="true" />
+              <span className="text-xs font-bold leading-tight text-[#0A3B6E]">{label}</span>
+            </button>
+          ))}
+        </div>
+      </section>
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Panel
@@ -326,9 +403,9 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
               <span className="text-muted-foreground">Collected {formatInr(fees.collectedPaise)} of {formatInr(fees.targetPaise)}</span>
               <span className="font-bold tabular-nums">{fees.collectionRate !== null ? `${fees.collectionRate}%` : "—"}</span>
             </div>
-            <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
+            <div className="h-3 w-full overflow-hidden rounded-full bg-[#e4f2f8]">
               <div
-                className="h-full rounded-full bg-primary transition-all"
+                className="h-full rounded-full bg-[#088F54] transition-all"
                 style={{ width: `${Math.min(100, Math.max(0, fees.collectionRate ?? 0))}%` }}
               />
             </div>
@@ -361,7 +438,9 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
         >
           <div className="divide-y divide-border text-sm">
             <div className="flex items-start gap-3 px-4 py-3">
-              <Bus size={16} className="mt-0.5 shrink-0 text-primary" aria-hidden="true" />
+              <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-[#00618F]/12 text-[#00618F]">
+                <Bus size={16} aria-hidden="true" />
+              </span>
               <div className="min-w-0 flex-1">
                 <p className="font-semibold">
                   Transport: {transport.expiredDocsCount} expired · {transport.expiringDocsCount} expiring ({transport.alertWindowDays || 30}d)
@@ -381,7 +460,9 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
               </div>
             </div>
             <div className="flex items-start gap-3 px-4 py-3">
-              <BookOpen size={16} className="mt-0.5 shrink-0 text-primary" aria-hidden="true" />
+              <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-[#A848AB]/15 text-[#A848AB]">
+                <BookOpen size={16} aria-hidden="true" />
+              </span>
               <div className="min-w-0 flex-1">
                 <p className="font-semibold">
                   Library: {library.overdueCount} overdue · {library.dueSoonCount} due within 3 days

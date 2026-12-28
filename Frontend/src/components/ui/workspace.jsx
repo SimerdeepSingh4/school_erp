@@ -3,11 +3,11 @@ import { cn } from "@/lib/utils.js";
 import { Button } from "./button.jsx";
 
 const STATUS_TONES = {
-  success: { wrap: "bg-success-surface text-success", dot: "bg-success" },
-  warning: { wrap: "bg-warning-surface text-warning", dot: "bg-warning" },
-  error: { wrap: "bg-error-surface text-destructive", dot: "bg-destructive" },
-  info: { wrap: "bg-info-surface text-info", dot: "bg-info" },
-  accent: { wrap: "bg-accent text-accent-foreground", dot: "bg-primary" },
+  success: { wrap: "bg-[#21a878]/15 text-[#137250]", dot: "bg-[#21a878]" },
+  warning: { wrap: "bg-[#e6c52b]/25 text-[#7a5c00]", dot: "bg-[#e6c52b]" },
+  error: { wrap: "bg-[#e16445]/15 text-[#b53d21]", dot: "bg-[#e16445]" },
+  info: { wrap: "bg-[#00618f]/12 text-[#00618f]", dot: "bg-[#00618f]" },
+  accent: { wrap: "bg-[#d86ba8]/18 text-[#96366d]", dot: "bg-[#d86ba8]" },
   muted: { wrap: "bg-disabled-surface text-disabled", dot: "bg-disabled" },
 };
 
@@ -29,11 +29,11 @@ export function StatusPill({ tone = "muted", children, className }) {
 
 export function Panel({ title, description, action, children, className }) {
   return (
-    <section className={cn("min-w-0 overflow-hidden rounded-xl border border-border bg-card shadow-[0_1px_2px_rgba(25,39,34,0.04)]", className)}>
+    <section className={cn("min-w-0 overflow-hidden rounded-2xl border border-border bg-card shadow-[0_3px_12px_rgba(0,97,143,0.06)]", className)}>
       {title && (
-        <header className="flex min-h-12 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border bg-muted/55 px-5 py-3">
+        <header className="flex min-h-12 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border bg-[#f4f8fb] px-5 py-3">
           <div className="min-w-0">
-            <h2 className="text-base font-bold text-foreground">{title}</h2>
+            <h2 className="text-base font-bold text-[#0A3B6E]">{title}</h2>
             {description && <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>}
           </div>
           {action}
@@ -83,14 +83,14 @@ export function WorkspaceTable({ caption, columns, children, empty, emptyAction 
     <div className="overflow-x-auto">
       <table className="w-full border-collapse text-left text-sm">
         <caption className="sr-only">{caption}</caption>
-        <thead className="border-b border-border bg-muted/75 text-xs tracking-wide uppercase text-muted-foreground">
+        <thead className="border-b-2 border-[#F8B508] bg-[#0A3B6E] text-xs font-bold tracking-wide uppercase text-white">
           <tr>
             {columns.map(({ label, numeric }) => (
-              <th key={label} scope="col" className={cn("px-4 py-2.5 whitespace-nowrap font-semibold", numeric && "text-right")}>{label}</th>
+              <th key={label} scope="col" className={cn("px-4 py-3 whitespace-nowrap font-bold text-white", numeric && "text-right")}>{label}</th>
             ))}
           </tr>
         </thead>
-        <tbody onClick={selectTableRow} className="[&_tr:has(button[data-row-select]:enabled)]:cursor-pointer divide-y divide-border [&_td]:h-[42px] [&_td]:px-4 [&_td]:py-2">
+        <tbody onClick={selectTableRow} className="[&_tr:has(button[data-row-select]:enabled)]:cursor-pointer [&_tr:nth-child(even)]:bg-[#f8fbfd] [&_tr:hover]:bg-[#e9f5fb] divide-y divide-border/80 [&_td]:h-[46px] [&_td]:px-4 [&_td]:py-2.5">
           {children || (
             <tr>
               <td colSpan={columns.length} className="text-muted-foreground">

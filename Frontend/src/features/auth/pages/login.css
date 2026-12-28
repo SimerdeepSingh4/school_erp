@@ -1,18 +1,18 @@
 .login-page {
-  --background: #123047;
-  --card: #fbf2e4;
-  --card-foreground: #123047;
-  --foreground: #fcf5e9;
-  --muted-foreground: #dce7ed;
-  --input: #e7d9c3;
-  --primary: #f6b34f;
-  --primary-hover: #ffc671;
-  --primary-foreground: #123047;
-  --accent: #f3e2c8;
-  --ring: #ffd28a;
+  --background: #00618f;
+  --card: #ffffff;
+  --card-foreground: #00618f;
+  --foreground: #ffffff;
+  --muted-foreground: #e6f2f8;
+  --input: #cfe0ea;
+  --primary: #e16445;
+  --primary-hover: #c95134;
+  --primary-foreground: #ffffff;
+  --accent: #e4f2f8;
+  --ring: #e6c52b;
 
-  --login-gold: #f8c577;
-  --login-field-ink: #35566a;
+  --login-gold: #e6c52b;
+  --login-field-ink: #2b5266;
   --login-serif: Georgia, "Times New Roman", serif;
 }
 

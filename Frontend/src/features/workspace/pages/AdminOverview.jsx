@@ -44,47 +44,86 @@ const quickDestinations = [
   { id: "audit", label: "Audit history", description: "Tracked admin changes", icon: History, destination: { page: "audit" } },
 ];
 
-function KpiCard({ title, value, status, footer, prominent, progress, onAction, actionLabel }) {
+function KpiCard({ title, value, status, footer, prominent, variant = "orange", progress, onAction, actionLabel }) {
+  const palette = {
+    orange: {
+      card: "border-[#e16445] bg-gradient-to-br from-[#e16445] to-[#ef8366] text-white",
+      title: "text-white/90",
+      badge: "bg-white/22 text-white",
+      track: "bg-white/25",
+      bar: "bg-white",
+      muted: "text-white/88",
+      link: "text-white",
+    },
+    green: {
+      card: "border-[#21a878] bg-gradient-to-br from-[#21a878] to-[#39bf90] text-white",
+      title: "text-white/90",
+      badge: "bg-white/22 text-white",
+      track: "bg-white/25",
+      bar: "bg-white",
+      muted: "text-white/88",
+      link: "text-white",
+    },
+    yellow: {
+      card: "border-[#d9b61f] bg-gradient-to-br from-[#e6c52b] to-[#f4dc62] text-[#122634]",
+      title: "text-[#122634]/85",
+      badge: "bg-[#122634]/12 text-[#122634]",
+      track: "bg-[#122634]/15",
+      bar: "bg-[#122634]",
+      muted: "text-[#122634]/80",
+      link: "text-[#122634]",
+    },
+    pink: {
+      card: "border-[#d86ba8] bg-gradient-to-br from-[#d86ba8] to-[#e692c0] text-white",
+      title: "text-white/90",
+      badge: "bg-white/22 text-white",
+      track: "bg-white/25",
+      bar: "bg-white",
+      muted: "text-white/88",
+      link: "text-white",
+    },
+  };
+  const s = palette[variant] ?? palette.orange;
   return (
     <section
       className={cn(
-        "flex min-h-36 min-w-0 flex-col rounded-xl border p-5 shadow-[0_1px_2px_rgba(25,39,34,0.04)]",
-        prominent ? "border-rail bg-rail text-rail-foreground" : "border-border bg-card",
+        "flex min-h-36 min-w-0 flex-col rounded-2xl border p-5 shadow-[0_6px_18px_rgba(0,97,143,0.12)] transition-transform duration-150 hover:-translate-y-0.5",
+        prominent ? "border-[#00618f] bg-gradient-to-br from-[#00618f] to-[#0a82b8] text-white" : s.card,
       )}
     >
       <div className="flex items-start justify-between gap-2">
-        <h2 className={cn("text-xs font-semibold tracking-wide uppercase", prominent ? "text-lime" : "text-muted-foreground")}>
+        <h2 className={cn("text-xs font-bold tracking-wide uppercase", prominent ? "text-[#e6c52b]" : s.title)}>
           {title}
         </h2>
         {status && (
-          <span className={cn("text-xs font-semibold whitespace-nowrap", prominent ? "text-lime" : "text-primary")}>
+          <span className={cn("rounded-full px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap", prominent ? "bg-white/15 text-[#e6c52b]" : s.badge)}>
             {status}
           </span>
         )}
       </div>
-      <p className="mt-2 text-3xl/9 font-bold tracking-tight tabular-nums">{value}</p>
+      <p className="mt-2 text-3xl/9 font-extrabold tracking-tight tabular-nums">{value}</p>
       {progress && (
         <div className="mt-2.5 space-y-1">
-          <div className={cn("h-1.5 w-full overflow-hidden rounded-full", prominent ? "bg-rail-active" : "bg-muted")}>
+          <div className={cn("h-2 w-full overflow-hidden rounded-full", prominent ? "bg-white/20" : s.track)}>
             <div
-              className={cn("h-full rounded-full transition-all", prominent ? "bg-lime" : "bg-primary")}
+              className={cn("h-full rounded-full transition-all", prominent ? "bg-[#e6c52b]" : s.bar)}
               style={{ width: `${Math.min(100, Math.max(0, progress.percent))}%` }}
             />
           </div>
-          <p className={cn("text-xs tabular-nums", prominent ? "text-rail-foreground/85" : "text-muted-foreground")}>
+          <p className={cn("text-xs tabular-nums", prominent ? "text-white/85" : s.muted)}>
             {progress.label}
           </p>
         </div>
       )}
-      <div className={cn("mt-auto flex items-center justify-between gap-2 pt-3 text-xs", prominent ? "text-rail-foreground/90" : "text-muted-foreground")}>
+      <div className={cn("mt-auto flex items-center justify-between gap-2 pt-3 text-xs", prominent ? "text-white/90" : s.muted)}>
         <span>{footer}</span>
         {onAction && (
           <button
             type="button"
             onClick={onAction}
             className={cn(
-              "inline-flex shrink-0 items-center gap-1 font-semibold hover:underline focus-visible:outline-2 focus-visible:outline-ring",
-              prominent ? "text-lime" : "text-primary",
+              "inline-flex shrink-0 items-center gap-1 font-bold hover:underline focus-visible:outline-2 focus-visible:outline-ring",
+              prominent ? "text-[#e6c52b]" : s.link,
             )}
           >
             {actionLabel} <ArrowRight size={13} aria-hidden="true" />
@@ -97,12 +136,12 @@ function KpiCard({ title, value, status, footer, prominent, progress, onAction, 
 
 function QueueSummary({ actions, onNavigate }) {
   return (
-    <section className="flex min-h-36 flex-col rounded-xl border border-border bg-warm p-5 shadow-[0_1px_2px_rgba(25,39,34,0.04)]">
+    <section className="flex min-h-36 flex-col rounded-2xl border border-[#e6c52b]/45 bg-gradient-to-br from-[#e6c52b]/22 via-[#fdf8e3] to-white p-5 shadow-[0_2px_10px_rgba(230,197,43,0.12)]">
       <div className="mb-2 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <h2 className="text-xs font-semibold tracking-wide uppercase">Pending actions</h2>
+          <h2 className="text-xs font-semibold tracking-wide uppercase text-[#00618f]">Pending actions</h2>
           {actions.length > 0 && (
-            <span className="rounded-full bg-rail px-2 py-0.5 text-[0.6875rem] font-semibold text-rail-foreground tabular-nums">
+            <span className="rounded-full bg-[#e16445] px-2 py-0.5 text-[0.6875rem] font-semibold text-white tabular-nums">
               {actions.length}
             </span>
           )}
@@ -459,7 +498,7 @@ export function AdminOverview({ token, data, schoolName, session, operations, on
   const liveMetrics = (
     <>
       <KpiCard
-        prominent
+        variant="orange"
         title={session ? `Session · ${session.name}` : "Academic setup"}
         value={sections.length}
         status={`${data.classes.length} ${data.classes.length === 1 ? "class" : "classes"}`}
@@ -476,6 +515,7 @@ export function AdminOverview({ token, data, schoolName, session, operations, on
         onAction={() => onNavigate({ page: "setup", tab: session ? "classes" : "sessions" })}
       />
       <KpiCard
+        variant="green"
         title="School attendance today"
         value={report.data ? `${attendancePctToday}%` : "—"}
         status={report.data ? `${presentToday} present · ${absentToday} absent` : undefined}
@@ -490,6 +530,7 @@ export function AdminOverview({ token, data, schoolName, session, operations, on
         onAction={() => onNavigate({ page: "attendance-reports" })}
       />
       <KpiCard
+        variant="yellow"
         title="Active staff & rooms"
         value={staff.length}
         status={`${teacherCount} ${teacherCount === 1 ? "teacher" : "teachers"}`}
@@ -502,28 +543,28 @@ export function AdminOverview({ token, data, schoolName, session, operations, on
 
   const reservedStatusCards = (
     <div className="grid gap-3 sm:grid-cols-2">
-      <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3 text-sm">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <Landmark size={16} className="shrink-0 text-muted-foreground" aria-hidden="true" />
+      <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#21a878]/40 bg-gradient-to-br from-[#21a878]/16 via-[#eefbf5] to-white px-4 py-3.5 text-sm shadow-xs">
+        <div className="flex items-center gap-3 min-w-0">
+          <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#21a878] text-white"><Landmark size={16} aria-hidden="true" /></span>
           <div className="min-w-0">
-            <p className="font-semibold">Session fee collections</p>
+            <p className="font-bold text-[#137250]">Session fee collections</p>
             <p className="text-xs text-muted-foreground tabular-nums">
               {!session ? "No session selected" : fees.isError ? "Collections unavailable" : !fees.data ? "Loading collections…"
                 : currency.format(fees.data.collected / 100) + " collected · " + currency.format(fees.data.outstanding / 100) + " outstanding"}
             </p>
           </div>
         </div>
-        <Button size="sm" variant="outline" onClick={() => onNavigate({ page: "finance" })}>Finance</Button>
+        <Button size="sm" className="bg-[#21a878] text-white hover:bg-[#198f65]" onClick={() => onNavigate({ page: "finance" })}>Finance</Button>
       </div>
-      <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3 text-sm">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <UserCheck size={16} className="shrink-0 text-muted-foreground" aria-hidden="true" />
+      <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#d86ba8]/40 bg-gradient-to-br from-[#d86ba8]/18 via-[#fdf2f8] to-white px-4 py-3.5 text-sm shadow-xs">
+        <div className="flex items-center gap-3 min-w-0">
+          <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#d86ba8] text-white"><UserCheck size={16} aria-hidden="true" /></span>
           <div className="min-w-0">
-            <p className="font-semibold">Student attendance today</p>
+            <p className="font-bold text-[#8e2d65]">Student attendance today</p>
             <p className="text-xs text-muted-foreground">{report.error|| (report.data?report.data.sections.reduce((n,s)=>n+s.present,0)+" present · "+report.data.sections.reduce((n,s)=>n+s.unmarked,0)+" unmarked":"Awaiting register data")}</p>
           </div>
         </div>
-        <StatusPill tone="muted">{report.data?`${report.data.sections.reduce((n,s)=>n+s.absent,0)} absent`:"—"}</StatusPill>
+        <StatusPill tone="error">{report.data?`${report.data.sections.reduce((n,s)=>n+s.absent,0)} absent`:"—"}</StatusPill>
       </div>
     </div>
   );
@@ -587,20 +628,27 @@ export function AdminOverview({ token, data, schoolName, session, operations, on
           </div>
 
           <section aria-label="Quick admin shortcuts" className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
-            {quickDestinations.map((item) => {
+            {quickDestinations.map((item, idx) => {
               const Icon = item.icon;
+              const chipPalette = [
+                "bg-[#e16445] text-white",
+                "bg-[#e6c52b] text-[#122634]",
+                "bg-[#21a878] text-white",
+                "bg-[#d86ba8] text-white",
+                "bg-[#00618f] text-white",
+              ];
               return (
                 <button
                   key={item.id}
                   type="button"
                   onClick={() => onNavigate(item.destination)}
-                  className="flex items-center gap-3 rounded-xl border border-border bg-card p-3 text-left transition-colors hover:border-primary/40 hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-ring"
+                  className="flex items-center gap-3 rounded-2xl border border-border bg-card p-3 text-left shadow-xs transition-all duration-150 hover:-translate-y-0.5 hover:border-[#00618f]/40 hover:bg-[#f4f9fc] focus-visible:outline-2 focus-visible:outline-ring"
                 >
-                  <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent text-accent-foreground">
+                  <span className={cn("grid size-9 shrink-0 place-items-center rounded-xl shadow-xs", chipPalette[idx % chipPalette.length])}>
                     <Icon size={17} aria-hidden="true" />
                   </span>
                   <span className="min-w-0">
-                    <span className="block truncate text-sm font-semibold text-foreground">{item.label}</span>
+                    <span className="block truncate text-sm font-bold text-[#00618f]">{item.label}</span>
                     <span className="block truncate text-xs text-muted-foreground">{item.description}</span>
                   </span>
                 </button>
