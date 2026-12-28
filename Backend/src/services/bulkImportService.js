@@ -84,7 +84,10 @@ export function getImportTemplateCsv(dataset) {
   const def = IMPORT_DATASETS[dataset];
   if (!def) throw new AppError(400, "VALIDATION_ERROR", "Unsupported import dataset.");
   const headers = [...def.requiredHeaders, ...def.optionalHeaders];
-  const cell = (v) => `"${String(v ?? "").replaceAll('"', '""')}"`;
+  const cell = (v) => {
+    const str = String(v ?? "");
+    return /[",\r\n]/.test(str) ? `"${str.replaceAll('"', '""')}"` : str;
+  };
   return [
     headers.map(cell).join(","),
     headers.map((h) => cell(def.sampleRow[h] ?? "")).join(","),

@@ -24,6 +24,7 @@ export function AdminExportsPanel({ token }) {
 
   // Import wizard state
   const [importDataset, setImportDataset] = useState("students");
+  const [importFileName, setImportFileName] = useState("");
   const [csvText, setCsvText] = useState("");
   const [preview, setPreview] = useState(null);
   const [importResult, setImportResult] = useState(null);
@@ -93,6 +94,7 @@ export function AdminExportsPanel({ token }) {
   function handleFileUpload(event) {
     const file = event.target.files?.[0];
     if (!file) return;
+    setImportFileName(file.name);
     const reader = new FileReader();
     reader.onload = () => {
       setCsvText(String(reader.result ?? ""));
@@ -197,13 +199,15 @@ export function AdminExportsPanel({ token }) {
       >
         <div className="space-y-4 p-4 text-sm">
           <div className="grid gap-3 sm:grid-cols-[14rem_minmax(0,1fr)] sm:items-end">
-            <label className="grid gap-1 font-semibold">
+            <label className="grid gap-1.5 font-semibold">
               Import dataset
               <select
                 className={`${inputCls} font-normal`}
                 value={importDataset}
                 onChange={(e) => {
                   setImportDataset(e.target.value);
+                  setImportFileName("");
+                  setCsvText("");
                   setPreview(null);
                   setImportResult(null);
                   setImportError("");
@@ -214,15 +218,27 @@ export function AdminExportsPanel({ token }) {
                 ))}
               </select>
             </label>
-            <label className="grid gap-1 font-semibold">
-              Upload CSV file
-              <input
-                type="file"
-                accept=".csv,text/csv"
-                onChange={handleFileUpload}
-                className="text-xs font-normal file:mr-3 file:rounded-md file:border file:border-input file:bg-background file:px-3 file:py-1.5 file:text-xs file:font-semibold"
-              />
-            </label>
+            <div className="grid gap-1.5">
+              <span className="font-semibold">Upload CSV file</span>
+              <label className="flex h-9 cursor-pointer items-center justify-between gap-3 rounded-md border border-input bg-background px-3 text-xs transition-colors hover:bg-muted">
+                <span className="truncate text-muted-foreground">
+                  {importFileName ? (
+                    <strong className="font-medium text-foreground">{importFileName}</strong>
+                  ) : (
+                    "Choose a .csv file to upload…"
+                  )}
+                </span>
+                <span className="shrink-0 rounded border border-border bg-muted px-2 py-0.5 font-semibold text-foreground">
+                  Browse
+                </span>
+                <input
+                  type="file"
+                  accept=".csv,text/csv"
+                  onChange={handleFileUpload}
+                  className="sr-only"
+                />
+              </label>
+            </div>
           </div>
 
           {activeTemplate && (
@@ -275,6 +291,31 @@ export function AdminExportsPanel({ token }) {
                 <StatusPill tone="success">{preview.validCount} valid</StatusPill>
                 <StatusPill tone={preview.errorCount > 0 ? "error" : "muted"}>{preview.errorCount} errors</StatusPill>
               </div>
+              {preview.sample?.length > 0 && (() => {
+                const columns = Object.keys(preview.sample[0]);
+                return (
+                  <div className="space-y-1.5">
+                    <p className="text-xs font-semibold text-muted-foreground">
+                      Preview of valid rows (showing {preview.sample.length} of {preview.validCount})
+                    </p>
+                    <WorkspaceTable
+                      caption="Parsed valid CSV rows preview"
+                      columns={columns.map((col) => ({ label: col }))}
+                      empty="No valid rows."
+                    >
+                      {preview.sample.map((row, rowIdx) => (
+                        <tr key={rowIdx}>
+                          {columns.map((col) => (
+                            <td key={col} className="whitespace-nowrap text-xs">
+                              {row[col] == null || row[col] === "" ? "—" : String(row[col])}
+                            </td>
+                          ))}
+                        </tr>
+                      ))}
+                    </WorkspaceTable>
+                  </div>
+                );
+              })()}
               {preview.errors.length > 0 && (
                 <WorkspaceTable
                   caption="Row-level validation errors"
