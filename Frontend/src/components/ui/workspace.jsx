@@ -3,20 +3,122 @@ import { cn } from "@/lib/utils.js";
 import { Button } from "./button.jsx";
 
 const STATUS_TONES = {
-  success: { wrap: "bg-[#21a878]/15 text-[#137250]", dot: "bg-[#21a878]" },
-  warning: { wrap: "bg-[#e6c52b]/25 text-[#7a5c00]", dot: "bg-[#e6c52b]" },
-  error: { wrap: "bg-[#e16445]/15 text-[#b53d21]", dot: "bg-[#e16445]" },
-  info: { wrap: "bg-[#00618f]/12 text-[#00618f]", dot: "bg-[#00618f]" },
-  accent: { wrap: "bg-[#d86ba8]/18 text-[#96366d]", dot: "bg-[#d86ba8]" },
-  muted: { wrap: "bg-disabled-surface text-disabled", dot: "bg-disabled" },
+  success: { wrap: "border border-success/20 bg-success-surface text-success", dot: "bg-success" },
+  warning: { wrap: "border border-warning/25 bg-warning-surface text-warning", dot: "bg-warning" },
+  error: { wrap: "border border-destructive/20 bg-error-surface text-destructive", dot: "bg-destructive" },
+  info: { wrap: "border border-info/20 bg-info-surface text-info", dot: "bg-info" },
+  accent: { wrap: "border border-primary/20 bg-accent text-accent-foreground", dot: "bg-primary" },
+  muted: { wrap: "border border-border bg-muted text-muted-foreground", dot: "bg-disabled" },
 };
+
+const KPI_TONES = {
+  coral: {
+    card: "bg-[#f05d43] text-white border-transparent shadow-[0_8px_20px_rgba(240,93,67,0.24)]",
+    pillText: "text-[#f05d43]",
+    wave: "#ff856e",
+  },
+  indigo: {
+    card: "bg-[#5c6bff] text-white border-transparent shadow-[0_8px_20px_rgba(92,107,255,0.26)]",
+    pillText: "text-[#5c6bff]",
+    wave: "#808cff",
+  },
+  amber: {
+    card: "bg-[#f5bc42] text-[#171936] border-transparent shadow-[0_8px_20px_rgba(245,188,66,0.24)]",
+    pillText: "text-[#b06e06]",
+    wave: "#ffd16b",
+  },
+  emerald: {
+    card: "bg-[#0d8a6a] text-white border-transparent shadow-[0_8px_20px_rgba(13,138,106,0.22)]",
+    pillText: "text-[#0d8a6a]",
+    wave: "#2eb38f",
+  },
+  navy: {
+    card: "bg-[#141533] text-white border-transparent shadow-[0_8px_20px_rgba(20,21,51,0.24)]",
+    pillText: "text-[#141533]",
+    wave: "#2e3168",
+  },
+  soft: {
+    card: "bg-card text-foreground border-border shadow-[0_2px_10px_rgba(20,21,51,0.04)]",
+    pillText: "text-primary",
+    wave: null,
+  },
+};
+
+export function KpiTile({ label, value, detail, icon: Icon, tone = "indigo", onClick, actionLabel = "View Details →", className }) {
+  const s = KPI_TONES[tone] ?? KPI_TONES.indigo;
+  const isLight = tone === "soft" || tone === "amber";
+  const Tag = onClick ? "button" : "div";
+  return (
+    <Tag
+      type={onClick ? "button" : undefined}
+      onClick={onClick}
+      className={cn(
+        "group relative flex min-h-32 w-full min-w-0 flex-col justify-between gap-3 overflow-hidden rounded-2xl border p-5 text-left transition-all duration-150",
+        onClick && "cursor-pointer hover:-translate-y-0.5 hover:brightness-[1.03] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+        s.card,
+        className,
+      )}
+    >
+      {s.wave && (
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 320 90"
+          preserveAspectRatio="none"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-18 w-full opacity-35"
+        >
+          <path
+            d="M0 58 C 65 20, 125 85, 200 45 C 250 18, 285 30, 320 12 L320 90 L0 90 Z"
+            fill={s.wave}
+          />
+          <path
+            d="M0 74 C 80 42, 160 90, 240 58 C 275 44, 300 48, 320 40 L320 90 L0 90 Z"
+            fill="#ffffff"
+            fillOpacity="0.22"
+          />
+        </svg>
+      )}
+      <div className="relative z-10 flex w-full items-start gap-3">
+        {Icon && (
+          <span
+            className={cn(
+              "grid size-11 shrink-0 place-items-center rounded-2xl",
+              isLight ? "bg-foreground/10 text-current" : "bg-white/22 text-white backdrop-blur-[2px]",
+            )}
+          >
+            <Icon size={21} aria-hidden="true" />
+          </span>
+        )}
+        <div className="min-w-0 flex-1">
+          <span className={cn("block text-[11px] font-bold uppercase tracking-wider", isLight ? "opacity-75" : "text-white/90")}>
+            {label}
+          </span>
+          <span className="mt-1 block text-3xl leading-none font-extrabold tabular-nums">
+            {value}
+          </span>
+        </div>
+      </div>
+      {(detail || onClick) && (
+        <div className="relative z-10 flex w-full flex-wrap items-center justify-between gap-2">
+          <span className={cn("min-w-0 flex-1 truncate text-xs font-medium", isLight ? "opacity-80" : "text-white/90")}>
+            {detail}
+          </span>
+          {onClick && (
+            <span className={cn("inline-flex shrink-0 items-center gap-1 rounded-full bg-white px-3 py-1 text-xs font-bold shadow-xs transition-transform group-hover:translate-x-0.5", s.pillText)}>
+              {actionLabel}
+            </span>
+          )}
+        </div>
+      )}
+    </Tag>
+  );
+}
 
 export function StatusPill({ tone = "muted", children, className }) {
   const palette = STATUS_TONES[tone] ?? STATUS_TONES.muted;
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap",
+        "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[0.72rem] font-semibold whitespace-nowrap",
         palette.wrap,
         className,
       )}
@@ -29,11 +131,16 @@ export function StatusPill({ tone = "muted", children, className }) {
 
 export function Panel({ title, description, action, children, className }) {
   return (
-    <section className={cn("min-w-0 overflow-hidden rounded-2xl border border-border bg-card shadow-[0_3px_12px_rgba(0,97,143,0.06)]", className)}>
+    <section
+      className={cn(
+        "min-w-0 overflow-hidden rounded-2xl border border-border bg-card shadow-[0_2px_10px_rgba(20,21,51,0.04)]",
+        className,
+      )}
+    >
       {title && (
-        <header className="flex min-h-12 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border bg-[#f4f8fb] px-5 py-3">
+        <header className="flex min-h-13 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border bg-card px-5 py-3.5">
           <div className="min-w-0">
-            <h2 className="text-base font-bold text-[#0A3B6E]">{title}</h2>
+            <h2 className="text-[0.95rem] font-bold tracking-[-0.01em] text-foreground">{title}</h2>
             {description && <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>}
           </div>
           {action}
@@ -48,8 +155,8 @@ export function DataState({ kind = "empty", children, onRetry, action }) {
   return (
     <div
       className={cn(
-        "flex min-h-13 flex-wrap items-center justify-between gap-3 px-4 py-3.5 text-sm",
-        kind === "error" ? "bg-error-surface/50 text-destructive" : "text-muted-foreground",
+        "flex min-h-13 flex-wrap items-center justify-between gap-3 px-5 py-3.5 text-sm",
+        kind === "error" ? "bg-error-surface/60 text-destructive" : "text-muted-foreground",
       )}
       role={kind === "error" ? "alert" : kind === "loading" ? "status" : undefined}
     >
@@ -83,14 +190,17 @@ export function WorkspaceTable({ caption, columns, children, empty, emptyAction 
     <div className="overflow-x-auto">
       <table className="w-full border-collapse text-left text-sm">
         <caption className="sr-only">{caption}</caption>
-        <thead className="border-b-2 border-[#F8B508] bg-[#0A3B6E] text-xs font-bold tracking-wide uppercase text-white">
+        <thead className="border-b border-border bg-muted/65 text-[0.7rem] font-semibold tracking-wider uppercase text-muted-foreground">
           <tr>
             {columns.map(({ label, numeric }) => (
-              <th key={label} scope="col" className={cn("px-4 py-3 whitespace-nowrap font-bold text-white", numeric && "text-right")}>{label}</th>
+              <th key={label} scope="col" className={cn("px-4 py-3 whitespace-nowrap", numeric && "text-right")}>{label}</th>
             ))}
           </tr>
         </thead>
-        <tbody onClick={selectTableRow} className="[&_tr:has(button[data-row-select]:enabled)]:cursor-pointer [&_tr:nth-child(even)]:bg-[#f8fbfd] [&_tr:hover]:bg-[#e9f5fb] divide-y divide-border/80 [&_td]:h-[46px] [&_td]:px-4 [&_td]:py-2.5">
+        <tbody
+          onClick={selectTableRow}
+          className="divide-y divide-border/80 [&_tr]:transition-colors [&_tr:hover]:bg-accent/45 [&_tr:has(button[data-row-select]:enabled)]:cursor-pointer [&_td]:h-[46px] [&_td]:px-4 [&_td]:py-2.5"
+        >
           {children || (
             <tr>
               <td colSpan={columns.length} className="text-muted-foreground">

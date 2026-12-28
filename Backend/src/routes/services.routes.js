@@ -60,7 +60,7 @@ export function createMongoServicesRouter({ requireAuth }) {
   );
   router.get(
     "/students/:studentId/records",
-    requireRole("admin", "principal", "admissions", "registrar", "librarian"),
+    requireRole("admin", "principal", "admissions", "registrar", "librarian", "teacher", "class_teacher", "subject_teacher", "accounts"),
     listStudentRecords,
   );
 

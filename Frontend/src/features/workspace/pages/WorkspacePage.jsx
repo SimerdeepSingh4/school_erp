@@ -191,6 +191,7 @@ function useSetupData(token, enabled, teacherView) {
 
 const ADMIN_SIDEBAR_PAGES = new Set([
   "overview",
+  "rooms",
   "settings",
   "users",
   "audit",
@@ -412,17 +413,18 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
   });
 
   const adminSidebarItems = [
-    ["overview", "Overview"],
-    ["settings", "School profile"],
-    ["users", "Users & access"],
-    ["audit", "Audit history"],
-    ["exports", "Data exports"],
-    ["communications", "Communications"],
-    ["security", "Security & sessions"],
-    ["authorization-policy", "Authorization policy"],
-    ["custom-roles", "Custom roles"],
+    ["overview", "Overview", LayoutDashboard],
+    ["rooms", "Labs & rooms", GraduationCap],
+    ["settings", "School profile", Settings],
+    ["users", "Users & access", UsersRound],
+    ["audit", "Audit history", Settings],
+    ["exports", "Data exports", Settings],
+    ["communications", "Communications", Settings],
+    ["security", "Security & sessions", Settings],
+    ["authorization-policy", "Authorization policy", Settings],
+    ["custom-roles", "Custom roles", Settings],
   ].filter(([id]) => allowed.some(([allowedId]) => allowedId === id))
-    .map(([id, label]) => ({ id, label, icon: Settings, destination: { page: id } }));
+    .map(([id, label, icon]) => ({ id, label, icon, destination: { page: id } }));
   const sidebarItems = isAdmin ? adminSidebarItems : items;
 
   function navigate(destination) {

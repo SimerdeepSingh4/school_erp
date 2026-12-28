@@ -50,11 +50,12 @@ function MobileDrawer({ open, onClose, items, current, schoolName, user, onNavig
                     onClose();
                   }}
                   className={cn(
-                    "flex min-h-10 w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm font-medium transition-colors",
-                    active ? "bg-rail-active font-semibold text-lime" : "text-rail-foreground/85 hover:bg-rail-active/70 hover:text-rail-foreground",
+                    "relative flex min-h-10 w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm font-medium transition-colors",
+                    active ? "bg-rail-active font-semibold text-white" : "text-rail-foreground/65 hover:bg-rail-active/60 hover:text-white",
                   )}
                 >
-                  <Icon size={18} aria-hidden="true" className={cn("shrink-0", active ? "text-lime" : "text-rail-foreground/75")} />
+                  {active && <span aria-hidden="true" className="absolute left-0 h-5 w-1 rounded-r-full bg-white" />}
+                  <Icon size={18} aria-hidden="true" className={cn("shrink-0", active ? "text-white" : "text-rail-foreground/60")} />
                   <span className="truncate">{label}</span>
                 </button>
               );
@@ -64,7 +65,7 @@ function MobileDrawer({ open, onClose, items, current, schoolName, user, onNavig
         {user && (
           <div className="mt-3 flex items-center justify-between gap-2 border-t border-white/10 pt-3">
             <div className="flex min-w-0 items-center gap-2.5">
-              <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-rail-active text-xs font-bold text-lime">{initials}</span>
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">{initials}</span>
               <div className="min-w-0">
                 <p className="truncate text-xs font-semibold text-rail-foreground">{user.fullName}</p>
                 <p className="truncate text-[0.6875rem] capitalize text-rail-foreground/65">{primaryRole}</p>
@@ -133,10 +134,10 @@ function NavigationRail({ items, current, schoolName, user, collapsed, onToggleC
                 onClick={() => onNavigate(destination)}
                 className={cn(
                   "flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[0.6875rem]/4 font-medium transition-colors",
-                  active ? "bg-rail-active font-semibold text-lime" : "text-rail-foreground/80 hover:bg-rail-active/70",
+                  active ? "bg-rail-active font-semibold text-white" : "text-rail-foreground/65 hover:bg-rail-active/60",
                 )}
               >
-                <Icon size={18} aria-hidden="true" className={cn("shrink-0", active ? "text-lime" : "text-rail-foreground/75")} />
+                <Icon size={18} aria-hidden="true" className={cn("shrink-0", active ? "text-white" : "text-rail-foreground/60")} />
                 <span className="max-w-full truncate">{label}</span>
               </button>
             );
@@ -165,17 +166,17 @@ function NavigationRail({ items, current, schoolName, user, collapsed, onToggleC
                 title={collapsed ? label : undefined}
                 onClick={() => onNavigate(destination)}
                 className={cn(
-                  "group relative flex min-h-12 min-w-13 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1.5 text-[0.6875rem]/4 font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-lime md:min-h-10 md:flex-none md:flex-row md:gap-3 md:px-3 md:py-2 md:text-sm",
+                  "group relative flex min-h-12 min-w-13 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1.5 text-[0.6875rem]/4 font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary md:min-h-10 md:flex-none md:flex-row md:gap-3 md:px-3 md:py-2 md:text-sm",
                   collapsed ? "md:justify-center md:px-0" : "md:justify-start",
                   active
-                    ? "bg-rail-active font-semibold text-lime shadow-xs"
-                    : "text-rail-foreground/80 hover:bg-rail-active/70 hover:text-rail-foreground",
+                    ? "bg-rail-active font-semibold text-white"
+                    : "text-rail-foreground/65 hover:bg-rail-active/60 hover:text-white",
                 )}
               >
                 {active && !collapsed && (
                   <span
                     aria-hidden="true"
-                    className="hidden h-4 w-1 rounded-full bg-lime md:block"
+                    className="hidden h-5 w-1 rounded-full bg-white md:block"
                   />
                 )}
                 <Icon
@@ -183,7 +184,7 @@ function NavigationRail({ items, current, schoolName, user, collapsed, onToggleC
                   aria-hidden="true"
                   className={cn(
                     "shrink-0 transition-transform duration-150 group-hover:scale-105",
-                    active ? "text-lime" : "text-rail-foreground/75 group-hover:text-rail-foreground",
+                    active ? "text-white" : "text-rail-foreground/60 group-hover:text-white",
                   )}
                 />
                 <span className={cn("truncate", collapsed && "md:sr-only")}>{label}</span>
@@ -201,7 +202,7 @@ function NavigationRail({ items, current, schoolName, user, collapsed, onToggleC
           )}
         >
           <div className="flex min-w-0 items-center gap-2.5">
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-rail-active text-xs font-bold text-lime">
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
               {initials}
             </span>
             {!collapsed && (

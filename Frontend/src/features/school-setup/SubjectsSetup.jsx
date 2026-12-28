@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { ChevronRight, Copy, History, Layers, Plus, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button.jsx";
+import { KpiTile } from "@/components/ui/workspace.jsx";
 import { SetupDialog } from "./SetupDialog.jsx";
 import {
   SubjectChecklist,
@@ -483,23 +484,27 @@ export function SubjectsSetup({
   return (
     <div className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-3">
-        <div className="rounded-xl border border-border bg-card px-4 py-3">
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Classes configured</p>
-          <p className="mt-1 text-2xl font-bold tabular-nums">{configuredCount} / {classes.length}</p>
-          <p className="text-xs text-muted-foreground">
-            {needsSubjectsCount > 0 ? `${needsSubjectsCount} still need subjects` : "All classes have subjects"}
-          </p>
-        </div>
-        <div className="rounded-xl border border-border bg-card px-4 py-3">
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Catalog subjects</p>
-          <p className="mt-1 text-2xl font-bold tabular-nums">{editorProps.subjects?.length ?? 0}</p>
-          <p className="text-xs text-muted-foreground">Available across the school</p>
-        </div>
-        <div className="rounded-xl border border-border bg-card px-4 py-3">
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Saved presets</p>
-          <p className="mt-1 text-2xl font-bold tabular-nums">{editorProps.presets?.length ?? 0}</p>
-          <p className="text-xs text-muted-foreground">Reusable subject groups</p>
-        </div>
+        <KpiTile
+          tone="indigo"
+          label="Classes configured"
+          value={`${configuredCount} / ${classes.length}`}
+          detail={needsSubjectsCount > 0 ? `${needsSubjectsCount} still need subjects` : "All classes have subjects"}
+          icon={Layers}
+        />
+        <KpiTile
+          tone="emerald"
+          label="Catalog subjects"
+          value={editorProps.subjects?.length ?? 0}
+          detail="Available across the school"
+          icon={Search}
+        />
+        <KpiTile
+          tone="amber"
+          label="Saved presets"
+          value={editorProps.presets?.length ?? 0}
+          detail="Reusable subject groups"
+          icon={Copy}
+        />
       </div>
 
       <div className="grid items-start gap-4 sm:grid-cols-[15rem_minmax(0,1fr)]">

@@ -263,8 +263,8 @@ function StudentDetails({ student, token, options, changed, revision, permission
         <h3 className="mb-2 text-sm font-bold">Placement history</h3>
         {!history.data && !history.error ? <DataState kind="loading">Loading placement history…</DataState> : history.data?.placements?.length ? (
           <div className="divide-y divide-border rounded-lg border border-border bg-card">
-            {history.data.placements.map((p) => (
-              <div key={p.placementId} className="px-3 py-2.5 text-xs">
+            {history.data.placements.map((p, index) => (
+              <div key={p.placementId ?? p.id ?? `${p.startsOn ?? ""}-${p.class ?? ""}-${p.section ?? ""}-${index}`} className="px-3 py-2.5 text-xs">
                 <p className="font-semibold">{p.class} {p.section}</p>
                 <p className="mt-0.5 text-muted-foreground">{p.startsOn} – {p.endsBefore || "Open"} · {p.reason || p.endReason || "Placement"}</p>
               </div>
@@ -352,8 +352,8 @@ function StudentDetails({ student, token, options, changed, revision, permission
           </label>
         </ActionForm>
       )}
-      {records.data?.guardians.map((g) => (
-        <div key={g.id}>
+      {records.data?.guardians.map((g, index) => (
+        <div key={g.id ?? g.email ?? index}>
           {g.email} · {g.relationship} ·{" "}
           {g.revoked_at
             ? "Revoked"
@@ -393,8 +393,8 @@ function StudentDetails({ student, token, options, changed, revision, permission
           </label>
         </ActionForm>
       )}
-      {records.data?.certificates.map((row) => (
-        <Certificate key={row.id} row={row} />
+      {records.data?.certificates.map((row, index) => (
+        <Certificate key={row.id ?? row.certificateNumber ?? index} row={row} />
       ))}
       {canAccess && (
         <>

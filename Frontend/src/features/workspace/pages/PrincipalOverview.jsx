@@ -41,34 +41,34 @@ function triggerDownload(blob, filename) {
 function KpiCard({ title, value, subtitle, icon: Icon, variant = "purple", onClick }) {
   const palette = {
     purple: {
-      card: "bg-[#7B3FE4] text-white shadow-[0_8px_20px_rgba(123,63,228,0.28)]",
-      pillText: "text-[#7B3FE4]",
-      wave: "#9E6BF2",
+      card: "bg-[#5c6bff] text-white shadow-[0_8px_20px_rgba(92,107,255,0.26)]",
+      pillText: "text-[#5c6bff]",
+      wave: "#808cff",
     },
     green: {
-      card: "bg-[#1FA14B] text-white shadow-[0_8px_20px_rgba(31,161,75,0.28)]",
-      pillText: "text-[#1FA14B]",
-      wave: "#48C774",
+      card: "bg-[#0d8a6a] text-white shadow-[0_8px_20px_rgba(13,138,106,0.22)]",
+      pillText: "text-[#0d8a6a]",
+      wave: "#2eb38f",
     },
     sky: {
-      card: "bg-[#0284C7] text-white shadow-[0_8px_20px_rgba(2,132,199,0.28)]",
-      pillText: "text-[#0284C7]",
-      wave: "#38BDF8",
+      card: "bg-[#5c6bff] text-white shadow-[0_8px_20px_rgba(92,107,255,0.26)]",
+      pillText: "text-[#5c6bff]",
+      wave: "#808cff",
     },
     teal: {
-      card: "bg-[#0891B2] text-white shadow-[0_8px_20px_rgba(8,145,178,0.28)]",
-      pillText: "text-[#0891B2]",
-      wave: "#22D3EE",
+      card: "bg-[#f5bc42] text-[#171936] shadow-[0_8px_20px_rgba(245,188,66,0.24)]",
+      pillText: "text-[#b06e06]",
+      wave: "#ffd16b",
     },
     orange: {
-      card: "bg-[#EA6A12] text-white shadow-[0_8px_20px_rgba(234,106,18,0.28)]",
-      pillText: "text-[#EA6A12]",
-      wave: "#FB923C",
+      card: "bg-[#f05d43] text-white shadow-[0_8px_20px_rgba(240,93,67,0.24)]",
+      pillText: "text-[#f05d43]",
+      wave: "#ff856e",
     },
     indigo: {
-      card: "bg-[#1D54B5] text-white shadow-[0_8px_20px_rgba(29,84,181,0.28)]",
-      pillText: "text-[#1D54B5]",
-      wave: "#4C82E6",
+      card: "bg-[#141533] text-white shadow-[0_8px_20px_rgba(20,21,51,0.24)]",
+      pillText: "text-[#141533]",
+      wave: "#2e3168",
     },
   };
   const s = palette[variant] ?? palette.purple;

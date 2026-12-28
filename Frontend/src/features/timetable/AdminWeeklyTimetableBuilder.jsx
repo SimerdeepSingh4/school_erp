@@ -624,7 +624,10 @@ export function AdminWeeklyTimetableBuilder({ token, data, session, publishedEnt
     event.stopPropagation();
     setTargetSlot({ dayOfWeek, periodId });
     let payload;
-    try { payload = JSON.parse(event.dataTransfer.getData(dragType)); }
+    try {
+      const raw = event.dataTransfer.getData(dragType) || event.dataTransfer.getData("text/plain");
+      payload = JSON.parse(raw);
+    }
     catch { setError("Could not read the dragged timetable item."); return; }
     if (payload.type === "teacher") {
       const occupied = entries.find((entry) => entry.dayOfWeek === dayOfWeek && periodForEntry(entry, periods)?.id === periodId && entry.isActive !== false);
@@ -1227,8 +1230,9 @@ export function AdminWeeklyTimetableBuilder({ token, data, session, publishedEnt
         </div>
       </div>
 
-      <div className={`grid gap-4 border-t border-border p-4 ${viewMode === "class" && (!teacherEditor || showTeachers) ? "xl:grid-cols-[17.5rem_minmax(0,1fr)]" : ""}`}>
-        {viewMode === "class" && (!teacherEditor || showTeachers) && <aside aria-label="Active teachers" className="space-y-2.5 xl:sticky xl:top-4 xl:self-start">
+      <div className={`grid gap-4 border-t border-border p-4 ${viewMode === "class" && (!teacherEditor || showTeachers) ? "xl:grid-cols-[17.5rem_minmax(0,1fr)] xl:items-stretch" : ""}`}>
+        {viewMode === "class" && (!teacherEditor || showTeachers) && <aside aria-label="Active teachers" className="relative min-h-0">
+          <div className="flex flex-col gap-2.5 xl:absolute xl:inset-0">
           <div className="flex items-center gap-2 rounded-lg border border-input bg-background px-2.5 focus-within:border-primary focus-within:ring-1 focus-within:ring-primary">
             <Search size={15} aria-hidden="true" className="text-muted-foreground" />
             <input className="h-9 min-w-0 flex-1 bg-transparent text-sm outline-none" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search teachers or subject…" aria-label="Search teachers or subject expertise" />
@@ -1268,7 +1272,7 @@ export function AdminWeeklyTimetableBuilder({ token, data, session, publishedEnt
                     All ({searchResults.length})
                   </button>
                 </div>
-                <ul className="max-h-[calc(100vh-14rem)] space-y-1.5 overflow-y-auto pr-0.5">
+                <ul className="min-h-0 max-h-[28rem] flex-1 space-y-1.5 overflow-y-auto pr-1 xl:max-h-none">
                   {displayedTeachers.map((teacher) => {
                     const conflict = availabilityFor(teacher.id, targetSlot.dayOfWeek, targetSlot.periodId);
                     const isBusy = Boolean(conflict);
@@ -1298,8 +1302,10 @@ export function AdminWeeklyTimetableBuilder({ token, data, session, publishedEnt
                         onMouseEnter={() => setHoveredTeacherId(teacher.id)}
                         onMouseLeave={() => setHoveredTeacherId("")}
                         onDragStart={(event) => {
-                          event.dataTransfer.setData(dragType, JSON.stringify({ type: "teacher", id: teacher.id }));
-                          event.dataTransfer.effectAllowed = "copy";
+                          const data = JSON.stringify({ type: "teacher", id: teacher.id });
+                          event.dataTransfer.setData(dragType, data);
+                          event.dataTransfer.setData("text/plain", data);
+                          event.dataTransfer.effectAllowed = "copyMove";
                         }}
                         className={`group rounded-lg border p-2.5 transition-colors ${
                           isBusy || limitReached
@@ -1362,6 +1368,7 @@ export function AdminWeeklyTimetableBuilder({ token, data, session, publishedEnt
               </>
             );
           })()}
+          </div>
         </aside>}
 
         <section aria-label="Monday to Saturday timetable" className="planner-schedule min-w-0 overflow-x-auto">
@@ -1369,7 +1376,7 @@ export function AdminWeeklyTimetableBuilder({ token, data, session, publishedEnt
             <p className="font-semibold">{teacherEditor ? "No bell times for this class yet." : "Configure the school period timings to start."}</p>
             <p className="mt-1 text-sm text-muted-foreground">{teacherEditor ? "Ask the principal to set the bell schedule." : "Enter the actual bell times your school uses. The weekly grid will use these period slots."}</p>
           </div> : loading ? <DataState kind="loading">Loading the weekly timetable…</DataState> : (
-            <div className={teacherEditor ? "space-y-2" : "min-w-[54rem] space-y-2"}>
+            <div className={teacherEditor ? "space-y-2" : "space-y-2"}>
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/35 px-3 py-1.5 text-xs">
                 <span className="font-medium text-muted-foreground">
                   {teacherEditor ? "Repeats weekly · " + session.name : <><strong className="text-foreground">Fixed weekly schedule</strong> · Repeats every week for {session?.name ?? "this session"} until updated</>}
@@ -1404,15 +1411,15 @@ export function AdminWeeklyTimetableBuilder({ token, data, session, publishedEnt
                   ))}
                 </div>
               )}
-              <div className="planner-grid grid grid-cols-[6.75rem_repeat(6,minmax(7.25rem,1fr))] gap-1.5">
-                <div className="sticky top-0 z-10 rounded-md bg-muted/70 px-2.5 py-2 text-[11px] font-bold uppercase tracking-wider text-muted-foreground backdrop-blur">Period</div>
+              <div className="planner-grid grid min-w-[44rem] grid-cols-[5.25rem_repeat(6,minmax(0,1fr))] gap-1.5">
+                <div className="sticky top-0 z-10 rounded-lg bg-muted/90 px-2.5 py-2 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Period</div>
                 {timetableWeekdays.map((day) => {
                   const info = weekDates.datesByDayId.get(day.id);
                   return (
-                    <div key={day.id} data-other-day={day.id !== dayId} className={`sticky top-0 z-10 rounded-md px-2.5 py-1.5 text-xs font-bold backdrop-blur ${info?.isToday ? "bg-accent text-accent-foreground ring-1 ring-primary/30" : "bg-muted/70 text-foreground"}`}>
+                    <div key={day.id} data-other-day={day.id !== dayId} className={`sticky top-0 z-10 rounded-lg px-2.5 py-1.5 text-xs font-bold ${info?.isToday ? "bg-accent text-accent-foreground ring-1 ring-primary/30" : "bg-muted/90 text-foreground"}`}>
                       <div className="flex items-center justify-between gap-1">
                         <span>{day.name}</span>
-                        {info?.isToday && <span className="rounded bg-primary px-1.5 py-0.5 text-[9px] font-bold uppercase text-primary-foreground">Today</span>}
+                        {info?.isToday && <span className="rounded-full bg-primary px-1.5 py-0.5 text-[9px] font-bold uppercase text-primary-foreground">Today</span>}
                       </div>
                       {info && <div className="text-[11px] font-normal text-muted-foreground">{info.label}</div>}
                     </div>
@@ -1470,43 +1477,45 @@ export function AdminWeeklyTimetableBuilder({ token, data, session, publishedEnt
                     const isFocusedTeacher = Boolean(hoveredTeacherId && entry?.staffIdentityId === hoveredTeacherId);
                     const isDimmedByTeacher = Boolean(hoveredTeacherId && entry && entry.staffIdentityId !== hoveredTeacherId);
                     return <div key={`${period.id}:${day.id}`} data-other-day={day.id !== dayId} onPointerEnter={() => setTargetSlot({ dayOfWeek: day.id, periodId: period.id })}
-                      onDragOver={(event) => { event.preventDefault(); event.dataTransfer.dropEffect = "copy"; setTargetSlot({ dayOfWeek: day.id, periodId: period.id }); }}
+                      onDragOver={(event) => { event.preventDefault(); event.dataTransfer.dropEffect = event.dataTransfer.effectAllowed === "move" ? "move" : "copy"; setTargetSlot({ dayOfWeek: day.id, periodId: period.id }); }}
                       onDrop={(event) => onDrop(event, day.id, period.id)}
                       className={`min-h-[4.75rem] rounded-lg transition-all ${highlighted && !entry ? "ring-2 ring-primary/40" : ""}`}>
                       {entry ? <article draggable={!entry.locked} onDragStart={(event) => {
                         if (entry.locked) { event.preventDefault(); return; }
-                        event.dataTransfer.setData(dragType, JSON.stringify({ type: "entry", id: entry.id }));
-                        event.dataTransfer.effectAllowed = "move";
-                      }} className={`group relative flex h-full flex-col justify-between rounded-lg border border-border/80 border-l-4 px-2.5 py-2 shadow-xs transition-all hover:shadow-sm ${entry.locked ? "cursor-default ring-1 ring-primary/35" : "cursor-grab active:cursor-grabbing"} ${subjectTone(subjectLabel)} ${isFocusedTeacher ? "ring-2 ring-primary shadow-sm" : ""} ${isDimmedByTeacher ? "opacity-35" : ""}`}>
-                        <div className="flex items-start justify-between gap-1">
-                          <p className="line-clamp-2 text-[13px] font-bold leading-snug">{subjectLabel}</p>
-                          <div className="flex shrink-0 items-center gap-0.5">
+                        const data = JSON.stringify({ type: "entry", id: entry.id });
+                        event.dataTransfer.setData(dragType, data);
+                        event.dataTransfer.setData("text/plain", data);
+                        event.dataTransfer.effectAllowed = "copyMove";
+                      }} className={`group relative flex h-full min-h-[4.9rem] flex-col justify-between rounded-xl border border-border/80 border-l-4 px-3 py-2.5 shadow-[0_1px_4px_rgba(20,21,51,0.04)] transition-all hover:shadow-md ${entry.locked ? "cursor-default ring-1 ring-primary/35" : "cursor-grab active:cursor-grabbing"} ${subjectTone(subjectLabel)} ${isFocusedTeacher ? "ring-2 ring-primary shadow-sm" : ""} ${isDimmedByTeacher ? "opacity-35" : ""}`}>
+                        <p className="line-clamp-2 pr-4 text-[13px] font-bold leading-snug">{subjectLabel}</p>
+                        <div className={`pointer-events-none absolute top-1.5 right-1.5 flex items-center gap-0.5 rounded-md bg-card/95 p-0.5 shadow-sm ring-1 ring-border/70 transition-opacity ${entry.locked ? "pointer-events-auto opacity-100" : "opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100"}`}>
+                          <button
+                            type="button"
+                            aria-label={entry.locked ? `Unlock ${subjectLabel}` : `Lock ${subjectLabel}`}
+                            title={entry.locked ? "Locked (kept during Auto-generate)" : "Lock slot"}
+                            onClick={() => toggleLockEntry(entry.id)}
+                            className={`flex h-5 w-5 items-center justify-center rounded transition-colors ${entry.locked ? "text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground"}`}
+                          >
+                            {entry.locked ? <Lock size={11} /> : <Unlock size={11} />}
+                          </button>
+                          {!entry.locked && (
                             <button
                               type="button"
-                              aria-label={entry.locked ? `Unlock ${subjectLabel}` : `Lock ${subjectLabel}`}
-                              title={entry.locked ? "Locked (kept during Auto-generate)" : "Lock slot"}
-                              onClick={() => toggleLockEntry(entry.id)}
-                              className={`flex h-6 w-6 items-center justify-center rounded transition-opacity ${entry.locked ? "text-primary opacity-100" : "text-muted-foreground opacity-0 hover:bg-background/70 hover:text-foreground focus:opacity-100 group-hover:opacity-100"}`}
+                              aria-label={`Remove ${subjectLabel} from ${day.name} ${period.name}`}
+                              onClick={() => removeEntry(entry.id)}
+                              className="flex h-5 w-5 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-destructive/15 hover:text-destructive"
                             >
-                              {entry.locked ? <Lock size={12} /> : <Unlock size={12} />}
+                              <Trash2 size={11} />
                             </button>
-                            {!entry.locked && (
-                              <button
-                                type="button"
-                                aria-label={`Remove ${subjectLabel} from ${day.name} ${period.name}`}
-                                onClick={() => removeEntry(entry.id)}
-                                className="flex h-6 w-6 items-center justify-center rounded text-muted-foreground opacity-0 transition-opacity hover:bg-destructive/15 hover:text-destructive focus:opacity-100 group-hover:opacity-100"
-                              >
-                                <Trash2 size={13} />
-                              </button>
-                            )}
-                            {!entry.locked && <GripVertical size={13} className="text-muted-foreground/60" aria-hidden="true" />}
-                          </div>
+                          )}
                         </div>
-                        <div className="mt-1 flex items-center justify-between gap-1.5">
-                          <p className="truncate text-[11px] font-medium opacity-80">{teacherLabel}</p>
+                        {!entry.locked && (
+                          <GripVertical size={12} className="pointer-events-none absolute top-2 right-1.5 text-muted-foreground/45 transition-opacity group-hover:opacity-0" aria-hidden="true" />
+                        )}
+                        <div className="mt-1.5 flex items-center justify-between gap-1.5">
+                          <p className="truncate text-[11.5px] font-medium opacity-85">{teacherLabel}</p>
                           {(entry.isDraft || draftSaved) && (
-                            <span className="shrink-0 rounded bg-warning-surface px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-warning-foreground">Draft</span>
+                            <span className="size-2 shrink-0 rounded-full bg-warning" title="Draft (unpublished)" aria-label="Draft" />
                           )}
                         </div>
                         {room && <p className="mt-0.5 truncate text-[10px] opacity-70">{room.name}</p>}

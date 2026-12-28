@@ -18,7 +18,7 @@ import {
 import { ModuleNavigation } from "@/components/layout/ModuleNavigation.jsx";
 import { PageHeader } from "@/components/layout/PageHeader.jsx";
 import { Button } from "@/components/ui/button.jsx";
-import { DataState, Panel, StatusPill, WorkspaceTable } from "@/components/ui/workspace.jsx";
+import { DataState, KpiTile, Panel, StatusPill, WorkspaceTable } from "@/components/ui/workspace.jsx";
 
 const inputCls = "h-9 rounded-md border border-input bg-background px-2.5 text-sm outline-none focus-visible:outline-2 focus-visible:outline-ring";
 
@@ -228,26 +228,10 @@ export function FrontOfficePage({ token, permissions = [] }) {
 
       {summary && (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="rounded-xl border border-border bg-card p-4">
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Visitors inside</p>
-            <p className="mt-1 text-2xl font-bold tabular-nums">{summary.visitorsInside}</p>
-            <p className="text-xs text-muted-foreground">{summary.visitorsToday} signed in today</p>
-          </div>
-          <div className="rounded-xl border border-border bg-card p-4">
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Pending host approval</p>
-            <p className="mt-1 text-2xl font-bold tabular-nums">{summary.pendingHostApprovals}</p>
-            <p className="text-xs text-muted-foreground">Awaiting check-in clearance</p>
-          </div>
-          <div className="rounded-xl border border-border bg-card p-4">
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Active gate passes</p>
-            <p className="mt-1 text-2xl font-bold tabular-nums">{summary.activeGatePasses}</p>
-            <p className="text-xs text-muted-foreground">Early pickup &amp; temporary out</p>
-          </div>
-          <div className="rounded-xl border border-border bg-card p-4">
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Open tickets</p>
-            <p className="mt-1 text-2xl font-bold tabular-nums">{summary.openTickets}</p>
-            <p className="text-xs text-destructive">{summary.overdueTickets} past SLA due</p>
-          </div>
+          <KpiTile tone="coral" label="Visitors inside" value={summary.visitorsInside} detail={`${summary.visitorsToday} signed in today`} icon={DoorOpen} />
+          <KpiTile tone="amber" label="Pending host approval" value={summary.pendingHostApprovals} detail="Awaiting check-in clearance" icon={RefreshCw} />
+          <KpiTile tone="indigo" label="Active gate passes" value={summary.activeGatePasses} detail="Early pickup & temporary out" icon={ClipboardList} />
+          <KpiTile tone="emerald" label="Open tickets" value={summary.openTickets} detail={`${summary.overdueTickets} past SLA due`} icon={MessageSquareWarning} />
         </div>
       )}
 

@@ -13,7 +13,7 @@ import {
 import { ModuleNavigation } from "@/components/layout/ModuleNavigation.jsx";
 import { PageHeader } from "@/components/layout/PageHeader.jsx";
 import { Button } from "@/components/ui/button.jsx";
-import { DataState, Panel, StatusPill, WorkspaceTable } from "@/components/ui/workspace.jsx";
+import { DataState, KpiTile, Panel, StatusPill, WorkspaceTable } from "@/components/ui/workspace.jsx";
 
 const inputCls = "h-9 rounded-md border border-input bg-background px-2.5 text-sm outline-none focus-visible:outline-2 focus-visible:outline-ring";
 
@@ -185,26 +185,10 @@ export function InfirmaryPage({ token, permissions = [] }) {
 
       {summary && (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="rounded-xl border border-border bg-card p-4">
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Visits today</p>
-            <p className="mt-1 text-2xl font-bold tabular-nums">{summary.visitsToday}</p>
-            <p className="text-xs text-muted-foreground">Logged in infirmary</p>
-          </div>
-          <div className="rounded-xl border border-border bg-card p-4">
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Emergencies (month)</p>
-            <p className="mt-1 text-2xl font-bold tabular-nums">{summary.emergenciesThisMonth}</p>
-            <p className="text-xs text-muted-foreground">Urgent incidents</p>
-          </div>
-          <div className="rounded-xl border border-border bg-card p-4">
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Health profiles</p>
-            <p className="mt-1 text-2xl font-bold tabular-nums">{summary.profilesCount}</p>
-            <p className="text-xs text-muted-foreground">Students on record</p>
-          </div>
-          <div className="rounded-xl border border-border bg-card p-4">
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Allergy alerts</p>
-            <p className="mt-1 text-2xl font-bold tabular-nums">{summary.allergyProfiles}</p>
-            <p className="text-xs text-muted-foreground">Flagged profiles</p>
-          </div>
+          <KpiTile tone="indigo" label="Visits today" value={summary.visitsToday} detail="Logged in infirmary" icon={HeartPulse} />
+          <KpiTile tone="coral" label="Emergencies (month)" value={summary.emergenciesThisMonth} detail="Urgent incidents" icon={HeartPulse} />
+          <KpiTile tone="emerald" label="Health profiles" value={summary.profilesCount} detail="Students on record" icon={Syringe} />
+          <KpiTile tone="amber" label="Allergy alerts" value={summary.allergyProfiles} detail="Flagged profiles" icon={Syringe} />
         </div>
       )}
 

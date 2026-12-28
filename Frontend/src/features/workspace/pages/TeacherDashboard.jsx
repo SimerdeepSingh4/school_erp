@@ -15,7 +15,7 @@ import {
   UsersRound,
 } from "lucide-react";
 import { Button } from "@/components/ui/button.jsx";
-import { DataState, Panel, StatusPill } from "@/components/ui/workspace.jsx";
+import { DataState, KpiTile, Panel, StatusPill } from "@/components/ui/workspace.jsx";
 import { AnnouncementMarquee } from "@/features/operations/AnnouncementMarquee.jsx";
 import { fetchTeacherSubstitutions, fetchTeacherTimetable } from "@/api/timetable.api.js";
 import { fetchClassTeacherFollowUps } from "@/api/classTeacher.api.js";
@@ -63,31 +63,23 @@ function formatShortDate(dateStr) {
 }
 
 function KpiCard({ icon: Icon, label, value, detail, tone = "default", onClick }) {
-  const accent =
+  const mappedTone =
     tone === "primary"
-      ? "border-l-4 border-l-primary"
+      ? "indigo"
       : tone === "success"
-        ? "border-l-4 border-l-success"
+        ? "emerald"
         : tone === "warning"
-          ? "border-l-4 border-l-warning"
-          : "";
+          ? "amber"
+          : "coral";
   return (
-    <button
-      type="button"
+    <KpiTile
+      icon={Icon}
+      label={label}
+      value={value}
+      detail={detail}
+      tone={mappedTone}
       onClick={onClick}
-      className={`group flex min-h-28 w-full items-start gap-3 rounded-xl border border-border bg-card p-4 text-left shadow-[0_1px_2px_rgba(25,39,34,0.04)] transition-colors hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-ring ${accent}`}
-    >
-      <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-accent text-accent-foreground">
-        <Icon size={18} aria-hidden="true" />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-          {label}
-        </span>
-        <span className="mt-1 block text-2xl font-bold tabular-nums">{value}</span>
-        <span className="block truncate text-xs text-muted-foreground">{detail}</span>
-      </span>
-    </button>
+    />
   );
 }
 
