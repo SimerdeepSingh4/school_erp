@@ -63,29 +63,29 @@ function formatShortDate(dateStr) {
 }
 
 function KpiCard({ icon: Icon, label, value, detail, tone = "default", onClick }) {
-  const accent =
+  const cardClass =
     tone === "primary"
-      ? "border-l-4 border-l-primary"
+      ? "border-pastel-blue-border/70 bg-pastel-blue hover:border-pastel-blue-border"
       : tone === "success"
-        ? "border-l-4 border-l-success"
+        ? "border-pastel-pink-border/70 bg-pastel-pink hover:border-pastel-pink-border"
         : tone === "warning"
-          ? "border-l-4 border-l-warning"
-          : "";
+          ? "border-pastel-amber-border/70 bg-pastel-amber hover:border-pastel-amber-border"
+          : "border-pastel-lavender-border/70 bg-pastel-lavender hover:border-pastel-lavender-border";
   return (
     <button
       type="button"
       onClick={onClick}
-      className={`group flex min-h-28 w-full items-start gap-3 rounded-xl border border-border bg-card p-4 text-left shadow-[0_1px_2px_rgba(25,39,34,0.04)] transition-colors hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-ring ${accent}`}
+      className={`group flex min-h-28 w-full items-start gap-3 rounded-xl border p-4 text-left text-foreground transition-colors focus-visible:outline-2 focus-visible:outline-ring ${cardClass}`}
     >
-      <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-accent text-accent-foreground">
+      <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-card/85 text-foreground">
         <Icon size={18} aria-hidden="true" />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+        <span className="block text-xs font-semibold text-foreground/75">
           {label}
         </span>
         <span className="mt-1 block text-2xl font-bold tabular-nums">{value}</span>
-        <span className="block truncate text-xs text-muted-foreground">{detail}</span>
+        <span className="block truncate text-xs text-foreground/70">{detail}</span>
       </span>
     </button>
   );
@@ -240,17 +240,17 @@ export function TeacherDashboard({ token, user, assignments = [], session, onNav
     <div className="space-y-5">
       <AnnouncementMarquee token={token} onNavigate={onNavigate} />
 
-      <section className="flex flex-wrap items-end justify-between gap-5 rounded-xl bg-rail px-5 py-6 text-rail-foreground sm:px-7">
-        <div className="space-y-1.5">
-          <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-lime">
+      <section className="flex flex-wrap items-end justify-between gap-5 rounded-lg border border-border bg-card px-5 py-5 sm:px-6">
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-muted-foreground">
             <span>{session?.name || "Teaching workspace"}</span>
             <span className="opacity-50">·</span>
             <span>{now.dateLabel}</span>
           </div>
-          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
+          <h1 className="text-2xl font-semibold tracking-[-0.02em] text-foreground">
             {now.greeting}, {user?.fullName || "Teacher"}
           </h1>
-          <p className="text-sm text-rail-foreground/80">
+          <p className="text-sm text-muted-foreground">
             {todayPeriods.length
               ? `You have ${todayPeriods.length} period${todayPeriods.length === 1 ? "" : "s"} scheduled today`
               : "No teaching periods scheduled today"}
@@ -264,13 +264,12 @@ export function TeacherDashboard({ token, user, assignments = [], session, onNav
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="secondary" onClick={() => onNavigate({ page: "attendance" })}>
+          <Button type="button" variant="default" onClick={() => onNavigate({ page: "attendance" })}>
             <ClipboardCheck size={15} /> Mark attendance
           </Button>
           <Button
             type="button"
             variant="outline"
-            className="border-rail-foreground/30 bg-transparent text-rail-foreground hover:bg-rail-active hover:text-rail-foreground"
             onClick={() => onNavigate({ page: "timetable" })}
           >
             <CalendarDays size={15} /> Full timetable
@@ -514,7 +513,7 @@ export function TeacherDashboard({ token, user, assignments = [], session, onNav
               )}
             </Panel>
           )}
-          <section className="rounded-xl border border-border bg-warm p-4 shadow-[0_1px_2px_rgba(25,39,34,0.04)]">
+          <section className="rounded-lg border border-border bg-card p-4">
             <h2 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide">
               <Sparkles size={14} className="text-primary" aria-hidden="true" /> Quick actions
             </h2>

@@ -21,23 +21,23 @@ function MobileDrawer({ open, onClose, items, current, schoolName, user, onNavig
   return (
     <div className="fixed inset-0 z-50 flex md:hidden" role="dialog" aria-modal="true" aria-label="Navigation menu">
       <div className="fixed inset-0 bg-black/50" onClick={onClose} aria-hidden="true" />
-      <aside className="relative z-10 flex h-full w-72 max-w-[85vw] flex-col justify-between bg-rail p-3 text-rail-foreground shadow-xl">
+      <aside className="relative z-10 flex h-full w-72 max-w-[85vw] flex-col justify-between border-r border-border bg-rail p-3 text-rail-foreground shadow-xl">
         <div className="flex min-h-0 flex-1 flex-col">
-          <div className="mb-3 flex items-center justify-between border-b border-white/10 pb-3">
+          <div className="mb-3 flex items-center justify-between border-b border-border pb-3">
             <span className="flex min-w-0 items-center gap-2.5">
               <SchoolEmblem className="shrink-0" />
-              <span className="truncate text-sm font-bold text-rail-foreground">{schoolName}</span>
+              <span className="truncate text-sm font-semibold text-foreground">{schoolName}</span>
             </span>
             <button
               type="button"
               onClick={onClose}
               aria-label="Close navigation menu"
-              className="flex size-8 items-center justify-center rounded-lg text-rail-foreground/80 hover:bg-rail-active hover:text-rail-foreground"
+              className="flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
             >
               <X size={18} />
             </button>
           </div>
-          <div className="flex-1 space-y-1 overflow-y-auto pr-1">
+          <div className="flex-1 space-y-0.5 overflow-y-auto pr-1">
             {items.map(({ id, label, icon: Icon, destination }) => {
               const active = current === id;
               return (
@@ -50,11 +50,11 @@ function MobileDrawer({ open, onClose, items, current, schoolName, user, onNavig
                     onClose();
                   }}
                   className={cn(
-                    "flex min-h-10 w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm font-medium transition-colors",
-                    active ? "bg-rail-active font-semibold text-lime" : "text-rail-foreground/85 hover:bg-rail-active/70 hover:text-rail-foreground",
+                    "flex min-h-9 w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-[0.8125rem] font-medium transition-colors",
+                    active ? "bg-rail-active font-semibold text-accent-foreground" : "text-muted-foreground hover:bg-muted/70 hover:text-foreground",
                   )}
                 >
-                  <Icon size={18} aria-hidden="true" className={cn("shrink-0", active ? "text-lime" : "text-rail-foreground/75")} />
+                  <Icon size={16} aria-hidden="true" className={cn("shrink-0", active ? "text-accent-foreground" : "text-muted-foreground")} />
                   <span className="truncate">{label}</span>
                 </button>
               );
@@ -62,15 +62,15 @@ function MobileDrawer({ open, onClose, items, current, schoolName, user, onNavig
           </div>
         </div>
         {user && (
-          <div className="mt-3 flex items-center justify-between gap-2 border-t border-white/10 pt-3">
+          <div className="mt-3 flex items-center justify-between gap-2 border-t border-border pt-3">
             <div className="flex min-w-0 items-center gap-2.5">
-              <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-rail-active text-xs font-bold text-lime">{initials}</span>
+              <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-[0.6875rem] font-semibold text-primary-foreground">{initials}</span>
               <div className="min-w-0">
-                <p className="truncate text-xs font-semibold text-rail-foreground">{user.fullName}</p>
-                <p className="truncate text-[0.6875rem] capitalize text-rail-foreground/65">{primaryRole}</p>
+                <p className="truncate text-xs font-semibold text-foreground">{user.fullName}</p>
+                <p className="truncate text-[0.6875rem] capitalize text-muted-foreground">{primaryRole}</p>
               </div>
             </div>
-            <button type="button" onClick={onSignOut} aria-label="Sign out" className="flex size-8 shrink-0 items-center justify-center rounded-lg text-rail-foreground/80 hover:bg-rail-active">
+            <button type="button" onClick={onSignOut} aria-label="Sign out" className="flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground">
               <LogOut size={15} />
             </button>
           </div>
@@ -89,21 +89,21 @@ function NavigationRail({ items, current, schoolName, user, collapsed, onToggleC
     <nav
       aria-label="Main navigation"
       className={cn(
-        "fixed inset-x-0 bottom-0 z-30 flex items-center gap-1 border-t border-rail-active bg-rail px-2 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] text-rail-foreground transition-[width] duration-200 md:sticky md:top-3 md:flex md:h-[calc(100dvh-1.5rem)] md:flex-col md:justify-between md:self-start md:overflow-x-hidden md:rounded-(--radius-shell) md:border-0 md:p-2.5 md:shadow-sm",
-        collapsed ? "md:w-[68px]" : "md:w-60",
+        "fixed inset-x-0 bottom-0 z-30 flex items-center gap-1 border-t border-border bg-rail px-2 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] text-rail-foreground transition-[width] duration-200 md:sticky md:top-0 md:flex md:h-dvh md:flex-col md:justify-between md:self-start md:overflow-x-hidden md:border-t-0 md:border-r md:border-border md:px-2.5 md:py-3",
+        collapsed ? "md:w-[64px]" : "md:w-[228px]",
       )}
     >
-      <div className="flex w-full items-center gap-1 md:flex-col md:items-stretch md:gap-1.5">
+      <div className="flex w-full items-center gap-1 md:flex-col md:items-stretch md:gap-1">
         <div
           className={cn(
-            "mb-2 hidden items-center border-b border-white/10 pb-2.5 md:flex",
+            "mb-2 hidden items-center border-b border-border pb-3 md:flex",
             collapsed ? "justify-center" : "justify-between gap-2 px-1",
           )}
         >
-          <span className="flex min-w-0 items-center gap-2.5" title={schoolName}>
+          <span className="flex min-w-0 items-center gap-2" title={schoolName}>
             <SchoolEmblem className="shrink-0" />
             {!collapsed && (
-              <span className="truncate text-sm font-bold tracking-tight text-rail-foreground">
+              <span className="truncate text-[0.875rem] font-semibold tracking-[-0.01em] text-foreground">
                 {schoolName}
               </span>
             )}
@@ -114,7 +114,7 @@ function NavigationRail({ items, current, schoolName, user, collapsed, onToggleC
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
             title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
             className={cn(
-              "hidden size-7 shrink-0 items-center justify-center rounded-lg text-rail-foreground/70 transition-colors hover:bg-rail-active hover:text-rail-foreground focus-visible:outline-2 focus-visible:outline-lime md:inline-flex",
+              "hidden size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring md:inline-flex",
               collapsed && "mt-1",
             )}
           >
@@ -132,11 +132,11 @@ function NavigationRail({ items, current, schoolName, user, collapsed, onToggleC
                 aria-current={active ? "page" : undefined}
                 onClick={() => onNavigate(destination)}
                 className={cn(
-                  "flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[0.6875rem]/4 font-medium transition-colors",
-                  active ? "bg-rail-active font-semibold text-lime" : "text-rail-foreground/80 hover:bg-rail-active/70",
+                  "flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-lg px-1 text-[0.6875rem]/4 font-medium transition-colors",
+                  active ? "bg-rail-active font-semibold text-accent-foreground" : "text-muted-foreground hover:bg-muted/70",
                 )}
               >
-                <Icon size={18} aria-hidden="true" className={cn("shrink-0", active ? "text-lime" : "text-rail-foreground/75")} />
+                <Icon size={17} aria-hidden="true" className={cn("shrink-0", active ? "text-accent-foreground" : "text-muted-foreground")} />
                 <span className="max-w-full truncate">{label}</span>
               </button>
             );
@@ -146,15 +146,15 @@ function NavigationRail({ items, current, schoolName, user, collapsed, onToggleC
               type="button"
               onClick={onOpenMobileMenu}
               aria-label="More navigation items"
-              className="flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[0.6875rem]/4 font-medium text-rail-foreground/80 hover:bg-rail-active/70"
+              className="flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-md px-1 text-[0.6875rem]/4 font-medium text-muted-foreground hover:bg-muted/60"
             >
-              <MenuIcon size={18} aria-hidden="true" />
+              <MenuIcon size={17} aria-hidden="true" />
               <span className="truncate">Menu</span>
             </button>
           )}
         </div>
 
-        <div className="hidden w-full md:flex md:flex-col md:items-stretch md:gap-1">
+        <div className="hidden w-full md:flex md:flex-col md:items-stretch md:gap-0.5">
           {items.map(({ id, label, icon: Icon, destination }) => {
             const active = current === id;
             return (
@@ -165,28 +165,22 @@ function NavigationRail({ items, current, schoolName, user, collapsed, onToggleC
                 title={collapsed ? label : undefined}
                 onClick={() => onNavigate(destination)}
                 className={cn(
-                  "group relative flex min-h-12 min-w-13 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1.5 text-[0.6875rem]/4 font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-lime md:min-h-10 md:flex-none md:flex-row md:gap-3 md:px-3 md:py-2 md:text-sm",
-                  collapsed ? "md:justify-center md:px-0" : "md:justify-start",
+                  "group relative flex min-h-9 flex-none flex-row items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-[0.8125rem] font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+                  collapsed ? "justify-center px-0" : "justify-start",
                   active
-                    ? "bg-rail-active font-semibold text-lime shadow-xs"
-                    : "text-rail-foreground/80 hover:bg-rail-active/70 hover:text-rail-foreground",
+                    ? "bg-rail-active font-semibold text-accent-foreground"
+                    : "text-muted-foreground hover:bg-muted/70 hover:text-foreground",
                 )}
               >
-                {active && !collapsed && (
-                  <span
-                    aria-hidden="true"
-                    className="hidden h-4 w-1 rounded-full bg-lime md:block"
-                  />
-                )}
                 <Icon
-                  size={18}
+                  size={16}
                   aria-hidden="true"
                   className={cn(
-                    "shrink-0 transition-transform duration-150 group-hover:scale-105",
-                    active ? "text-lime" : "text-rail-foreground/75 group-hover:text-rail-foreground",
+                    "shrink-0 transition-colors",
+                    active ? "text-accent-foreground" : "text-muted-foreground group-hover:text-foreground",
                   )}
                 />
-                <span className={cn("truncate", collapsed && "md:sr-only")}>{label}</span>
+                <span className={cn("truncate", collapsed && "sr-only")}>{label}</span>
               </button>
             );
           })}
@@ -196,18 +190,18 @@ function NavigationRail({ items, current, schoolName, user, collapsed, onToggleC
       {user && (
         <div
           className={cn(
-            "hidden border-t border-white/10 pt-2.5 md:flex md:items-center",
+            "hidden border-t border-border pt-2.5 md:flex md:items-center",
             collapsed ? "md:flex-col md:gap-2" : "md:justify-between md:gap-2 md:px-1",
           )}
         >
-          <div className="flex min-w-0 items-center gap-2.5">
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-rail-active text-xs font-bold text-lime">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-[0.6875rem] font-semibold text-primary-foreground">
               {initials}
             </span>
             {!collapsed && (
               <div className="min-w-0">
-                <p className="truncate text-xs font-semibold text-rail-foreground">{user.fullName}</p>
-                <p className="truncate text-[0.6875rem] capitalize text-rail-foreground/65">
+                <p className="truncate text-xs font-semibold text-foreground">{user.fullName}</p>
+                <p className="truncate text-[0.6875rem] capitalize text-muted-foreground">
                   {primaryRole}
                 </p>
               </div>
@@ -218,9 +212,9 @@ function NavigationRail({ items, current, schoolName, user, collapsed, onToggleC
             onClick={onSignOut}
             aria-label="Sign out"
             title="Sign out"
-            className="flex size-8 shrink-0 items-center justify-center rounded-lg text-rail-foreground/70 transition-colors hover:bg-rail-active hover:text-rail-foreground focus-visible:outline-2 focus-visible:outline-lime"
+            className="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
           >
-            <LogOut size={15} aria-hidden="true" />
+            <LogOut size={14} aria-hidden="true" />
           </button>
         </div>
       )}
@@ -382,8 +376,8 @@ export function AppShell({ schoolName, user, token, items, group, title, searchE
   return (
     <div
       className={cn(
-        "grid min-h-dvh bg-background md:gap-2.5 md:p-3",
-        sidebarCollapsed ? "md:grid-cols-[68px_minmax(0,1fr)]" : "md:grid-cols-[240px_minmax(0,1fr)]",
+        "grid min-h-dvh bg-background",
+        sidebarCollapsed ? "md:grid-cols-[64px_minmax(0,1fr)]" : "md:grid-cols-[228px_minmax(0,1fr)]",
       )}
     >
       <a href="#workspace-content" className="sr-only z-50 rounded bg-card p-3 focus:not-sr-only focus:fixed focus:top-2 focus:left-2">Skip to main content</a>
@@ -408,8 +402,8 @@ export function AppShell({ schoolName, user, token, items, group, title, searchE
         onNavigate={onNavigate}
         onSignOut={onSignOut}
       />
-      <div className="min-w-0 bg-card pb-[calc(3.75rem+env(safe-area-inset-bottom))] md:rounded-(--radius-shell) md:border md:border-border md:pb-0">
-        <header className="sticky top-0 z-20 flex min-h-13 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border bg-card px-4 py-2 md:top-3 md:rounded-t-(--radius-shell) lg:px-5">
+      <div className="min-w-0 bg-background pb-[calc(3.75rem+env(safe-area-inset-bottom))] md:pb-0">
+        <header className="sticky top-0 z-20 flex min-h-13 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border bg-card/90 px-4 py-2 backdrop-blur-md lg:px-6">
           <nav aria-label="Breadcrumb" className="flex min-w-0 flex-1 items-center gap-1.5 text-sm md:gap-2">
             <button
               type="button"

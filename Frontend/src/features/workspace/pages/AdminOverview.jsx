@@ -44,48 +44,63 @@ const quickDestinations = [
   { id: "audit", label: "Audit history", description: "Tracked admin changes", icon: History, destination: { page: "audit" } },
 ];
 
-function KpiCard({ title, value, status, footer, prominent, progress, onAction, actionLabel }) {
+const PASTEL_STYLES = {
+  pink: "border-pastel-pink-border/70 bg-pastel-pink text-foreground",
+  amber: "border-pastel-amber-border/70 bg-pastel-amber text-foreground",
+  blue: "border-pastel-blue-border/70 bg-pastel-blue text-foreground",
+  lavender: "border-pastel-lavender-border/70 bg-pastel-lavender text-foreground",
+};
+
+function KpiCard({ title, value, status, footer, prominent, pastel, progress, onAction, actionLabel }) {
+  const toneClass = pastel
+    ? PASTEL_STYLES[pastel]
+    : prominent
+      ? PASTEL_STYLES.pink
+      : "border-border bg-card text-foreground";
+  const isTinted = Boolean(pastel || prominent);
   return (
     <section
       className={cn(
-        "flex min-h-36 min-w-0 flex-col rounded-xl border p-5 shadow-[0_1px_2px_rgba(25,39,34,0.04)]",
-        prominent ? "border-rail bg-rail text-rail-foreground" : "border-border bg-card",
+        "flex min-h-34 min-w-0 flex-col rounded-xl border p-4 transition-colors",
+        toneClass,
       )}
     >
       <div className="flex items-start justify-between gap-2">
-        <h2 className={cn("text-xs font-semibold tracking-wide uppercase", prominent ? "text-lime" : "text-muted-foreground")}>
+        <h2 className={cn("text-xs font-semibold", isTinted ? "text-foreground/75" : "text-muted-foreground")}>
           {title}
         </h2>
         {status && (
-          <span className={cn("text-xs font-semibold whitespace-nowrap", prominent ? "text-lime" : "text-primary")}>
+          <span
+            className={cn(
+              "rounded-full px-2 py-0.5 text-[0.6875rem] font-semibold whitespace-nowrap",
+              isTinted ? "bg-card/85 text-foreground" : "bg-muted text-foreground",
+            )}
+          >
             {status}
           </span>
         )}
       </div>
-      <p className="mt-2 text-3xl/9 font-bold tracking-tight tabular-nums">{value}</p>
+      <p className="mt-2 text-3xl/9 font-bold tracking-[-0.02em] tabular-nums">{value}</p>
       {progress && (
         <div className="mt-2.5 space-y-1">
-          <div className={cn("h-1.5 w-full overflow-hidden rounded-full", prominent ? "bg-rail-active" : "bg-muted")}>
+          <div className={cn("h-1.5 w-full overflow-hidden rounded-full", isTinted ? "bg-card/65" : "bg-muted")}>
             <div
-              className={cn("h-full rounded-full transition-all", prominent ? "bg-lime" : "bg-primary")}
+              className="h-full rounded-full bg-foreground/80 transition-all"
               style={{ width: `${Math.min(100, Math.max(0, progress.percent))}%` }}
             />
           </div>
-          <p className={cn("text-xs tabular-nums", prominent ? "text-rail-foreground/85" : "text-muted-foreground")}>
+          <p className={cn("text-xs tabular-nums", isTinted ? "text-foreground/70" : "text-muted-foreground")}>
             {progress.label}
           </p>
         </div>
       )}
-      <div className={cn("mt-auto flex items-center justify-between gap-2 pt-3 text-xs", prominent ? "text-rail-foreground/90" : "text-muted-foreground")}>
+      <div className={cn("mt-auto flex items-center justify-between gap-2 pt-3 text-xs", isTinted ? "text-foreground/75" : "text-muted-foreground")}>
         <span>{footer}</span>
         {onAction && (
           <button
             type="button"
             onClick={onAction}
-            className={cn(
-              "inline-flex shrink-0 items-center gap-1 font-semibold hover:underline focus-visible:outline-2 focus-visible:outline-ring",
-              prominent ? "text-lime" : "text-primary",
-            )}
+            className="inline-flex shrink-0 items-center gap-1 font-semibold text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-ring"
           >
             {actionLabel} <ArrowRight size={13} aria-hidden="true" />
           </button>
@@ -98,12 +113,12 @@ function KpiCard({ title, value, status, footer, prominent, progress, onAction, 
 function QueueSummary({ actions, onNavigate, canNavigate }) {
   const showQueue = canNavigate("operations");
   return (
-    <section className="flex min-h-36 flex-col rounded-xl border border-border bg-warm p-5 shadow-[0_1px_2px_rgba(25,39,34,0.04)]">
+    <section className="flex min-h-34 flex-col rounded-xl border border-pastel-lavender-border/70 bg-pastel-lavender p-4">
       <div className="mb-2 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <h2 className="text-xs font-semibold tracking-wide uppercase">Pending actions</h2>
+          <h2 className="text-xs font-semibold text-foreground/80">Pending actions</h2>
           {actions.length > 0 && (
-            <span className="rounded-full bg-rail px-2 py-0.5 text-[0.6875rem] font-semibold text-rail-foreground tabular-nums">
+            <span className="rounded-full bg-card/85 px-2 py-0.5 text-[0.6875rem] font-semibold text-foreground tabular-nums">
               {actions.length}
             </span>
           )}
@@ -163,7 +178,7 @@ function ActionQueue({ actions, onNavigate }) {
       <div className="flex items-center justify-between gap-2">
         <h2 id="action-queue-heading" className="text-lg font-bold">Action queue</h2>
         {!!actions.length && (
-          <span className="rounded-full bg-rail px-2.5 py-0.5 text-xs font-semibold text-rail-foreground tabular-nums">
+          <span className="rounded-full bg-primary px-2.5 py-0.5 text-xs font-semibold text-primary-foreground tabular-nums">
             {actions.length} open
           </span>
         )}
@@ -191,7 +206,7 @@ function ActionQueue({ actions, onNavigate }) {
           {filtered.map((item) => (
             <li
               key={item.id}
-              className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card p-3.5 shadow-[0_1px_2px_rgba(25,39,34,0.04)] transition-colors hover:border-primary/35"
+              className="flex items-center justify-between gap-3 rounded-lg border border-border bg-card p-3.5 transition-colors hover:border-foreground/25"
             >
               <div className="min-w-0">
                 <p className="font-semibold">{item.title}</p>
@@ -489,6 +504,7 @@ export function AdminOverview({ token, data, schoolName, session, operations, on
       />
       <KpiCard
         title="School attendance today"
+        pastel="amber"
         value={report.data ? `${attendancePctToday}%` : "—"}
         status={report.data ? `${presentToday} present · ${absentToday} absent` : undefined}
         footer={
@@ -503,6 +519,7 @@ export function AdminOverview({ token, data, schoolName, session, operations, on
       />
       <KpiCard
         title="Active staff & rooms"
+        pastel="blue"
         value={staff.length}
         status={`${teacherCount} ${teacherCount === 1 ? "teacher" : "teachers"}`}
         footer={`${data.rooms.length} ${data.rooms.length === 1 ? "room" : "rooms"} configured`}

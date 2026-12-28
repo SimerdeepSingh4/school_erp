@@ -11,8 +11,8 @@ export function ModuleNavigation({ label, items, current, onSelect, disabled, cl
           disabled={disabled}
           onClick={() => onSelect(id)}
           className={cn(
-            "flex min-h-11 shrink-0 items-center gap-2 border-b-2 px-3 text-sm font-semibold whitespace-nowrap focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:text-disabled",
-            id === current ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:bg-muted hover:text-foreground",
+            "flex min-h-10 shrink-0 items-center gap-2 border-b-2 px-3 text-[0.8125rem] font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:text-disabled",
+            id === current ? "border-primary font-semibold text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
           )}
         >
           {Icon && <Icon size={16} aria-hidden="true" />}

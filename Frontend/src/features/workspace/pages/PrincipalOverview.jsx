@@ -34,27 +34,27 @@ function triggerDownload(blob, filename) {
 }
 
 function KpiCard({ title, value, subtitle, icon: Icon, tone = "default", onClick }) {
-  const accent =
+  const cardClass =
     tone === "success"
-      ? "border-l-success"
+      ? "border-success/25 bg-success-surface text-foreground hover:border-success/50"
       : tone === "warning"
-        ? "border-l-warning"
+        ? "border-pastel-amber-border/70 bg-pastel-amber text-foreground hover:border-pastel-amber-border"
         : tone === "error"
-          ? "border-l-destructive"
+          ? "border-pastel-pink-border/70 bg-pastel-pink text-foreground hover:border-pastel-pink-border"
           : tone === "primary"
-            ? "border-l-primary"
-            : "";
+            ? "border-pastel-blue-border/70 bg-pastel-blue text-foreground hover:border-pastel-blue-border"
+            : "border-pastel-lavender-border/70 bg-pastel-lavender text-foreground hover:border-pastel-lavender-border";
   return (
     <button
       type="button"
       onClick={onClick}
-      className={`group flex w-full items-start gap-3 rounded-xl border border-border bg-card p-4 text-left transition-colors hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-ring ${accent ? `border-l-4 ${accent}` : ""}`}
+      className={`group flex w-full items-start gap-3 rounded-xl border p-4 text-left transition-colors focus-visible:outline-2 focus-visible:outline-ring ${cardClass}`}
     >
-      <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-accent text-accent-foreground">
+      <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-card/85 text-foreground">
         <Icon size={18} aria-hidden="true" />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+        <span className="block text-xs font-semibold text-foreground/75">
           {title}
         </span>
         <span className="mt-0.5 block text-2xl font-bold tabular-nums">{value}</span>
@@ -140,15 +140,15 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
 
   return (
     <div className="space-y-5">
-      <section className="flex flex-wrap items-end justify-between gap-4 rounded-xl bg-rail px-5 py-6 text-rail-foreground sm:px-7">
+      <section className="flex flex-wrap items-end justify-between gap-4 rounded-lg border border-border bg-card px-5 py-5 sm:px-6">
         <div>
-          <p className="text-sm text-rail-foreground/80">
+          <p className="text-xs font-medium text-muted-foreground">
             {schoolName}{data.session?.name ? ` · ${data.session.name}` : ""} · {data.date}
           </p>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">
+          <h1 className="mt-1 text-2xl font-semibold tracking-[-0.02em] text-foreground">
             Welcome back, {user?.fullName || "Principal"}
           </h1>
-          <p className="mt-1 text-sm text-rail-foreground/80">
+          <p className="mt-1 text-sm text-muted-foreground">
             Executive view of attendance, fee collection, staffing coverage, exams, transport, and library alerts.
           </p>
         </div>
@@ -156,7 +156,7 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
           <Button
             type="button"
             size="sm"
-            variant="secondary"
+            variant="outline"
             disabled={Boolean(exporting)}
             onClick={() => handleExport("csv")}
           >
@@ -166,7 +166,7 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
           <Button
             type="button"
             size="sm"
-            variant="secondary"
+            variant="outline"
             disabled={Boolean(exporting)}
             onClick={() => handleExport("pdf")}
           >
@@ -176,8 +176,7 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
           <Button
             type="button"
             size="sm"
-            variant="outline"
-            className="border-rail-foreground/30 bg-transparent text-rail-foreground hover:bg-rail-foreground/10"
+            variant="default"
             onClick={() => {
               setLoading(true);
               setAttempt((n) => n + 1);

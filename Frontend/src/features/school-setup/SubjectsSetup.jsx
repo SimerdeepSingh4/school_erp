@@ -483,22 +483,22 @@ export function SubjectsSetup({
   return (
     <div className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-3">
-        <div className="rounded-xl border border-border bg-card px-4 py-3">
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Classes configured</p>
+        <div className="rounded-xl border border-pastel-pink-border/70 bg-pastel-pink px-4 py-3">
+          <p className="text-xs font-semibold text-foreground/75">Classes configured</p>
           <p className="mt-1 text-2xl font-bold tabular-nums">{configuredCount} / {classes.length}</p>
-          <p className="text-xs text-muted-foreground">
+          <p className="text-xs text-foreground/70">
             {needsSubjectsCount > 0 ? `${needsSubjectsCount} still need subjects` : "All classes have subjects"}
           </p>
         </div>
-        <div className="rounded-xl border border-border bg-card px-4 py-3">
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Catalog subjects</p>
+        <div className="rounded-xl border border-pastel-amber-border/70 bg-pastel-amber px-4 py-3">
+          <p className="text-xs font-semibold text-foreground/75">Catalog subjects</p>
           <p className="mt-1 text-2xl font-bold tabular-nums">{editorProps.subjects?.length ?? 0}</p>
-          <p className="text-xs text-muted-foreground">Available across the school</p>
+          <p className="text-xs text-foreground/70">Available across the school</p>
         </div>
-        <div className="rounded-xl border border-border bg-card px-4 py-3">
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Saved presets</p>
+        <div className="rounded-xl border border-pastel-blue-border/70 bg-pastel-blue px-4 py-3">
+          <p className="text-xs font-semibold text-foreground/75">Saved presets</p>
           <p className="mt-1 text-2xl font-bold tabular-nums">{editorProps.presets?.length ?? 0}</p>
-          <p className="text-xs text-muted-foreground">Reusable subject groups</p>
+          <p className="text-xs text-foreground/70">Reusable subject groups</p>
         </div>
       </div>
 

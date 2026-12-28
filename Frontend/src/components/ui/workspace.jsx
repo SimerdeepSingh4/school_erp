@@ -3,12 +3,12 @@ import { cn } from "@/lib/utils.js";
 import { Button } from "./button.jsx";
 
 const STATUS_TONES = {
-  success: { wrap: "bg-success-surface text-success", dot: "bg-success" },
-  warning: { wrap: "bg-warning-surface text-warning", dot: "bg-warning" },
-  error: { wrap: "bg-error-surface text-destructive", dot: "bg-destructive" },
-  info: { wrap: "bg-info-surface text-info", dot: "bg-info" },
-  accent: { wrap: "bg-accent text-accent-foreground", dot: "bg-primary" },
-  muted: { wrap: "bg-disabled-surface text-disabled", dot: "bg-disabled" },
+  success: { wrap: "border border-success/20 bg-success-surface text-success", dot: "bg-success" },
+  warning: { wrap: "border border-warning/20 bg-warning-surface text-warning", dot: "bg-warning" },
+  error: { wrap: "border border-destructive/20 bg-error-surface text-destructive", dot: "bg-destructive" },
+  info: { wrap: "border border-info/20 bg-info-surface text-info", dot: "bg-info" },
+  accent: { wrap: "border border-border bg-accent text-accent-foreground", dot: "bg-primary" },
+  muted: { wrap: "border border-border bg-muted text-muted-foreground", dot: "bg-disabled" },
 };
 
 export function StatusPill({ tone = "muted", children, className }) {
@@ -16,7 +16,7 @@ export function StatusPill({ tone = "muted", children, className }) {
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap",
+        "inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[0.7rem] font-medium whitespace-nowrap",
         palette.wrap,
         className,
       )}
@@ -29,11 +29,11 @@ export function StatusPill({ tone = "muted", children, className }) {
 
 export function Panel({ title, description, action, children, className }) {
   return (
-    <section className={cn("min-w-0 overflow-hidden rounded-xl border border-border bg-card shadow-[0_1px_2px_rgba(25,39,34,0.04)]", className)}>
+    <section className={cn("min-w-0 overflow-hidden rounded-xl border border-border bg-card", className)}>
       {title && (
-        <header className="flex min-h-12 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border bg-muted/55 px-5 py-3">
+        <header className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border bg-card px-4 py-3">
           <div className="min-w-0">
-            <h2 className="text-base font-bold text-foreground">{title}</h2>
+            <h2 className="text-[0.9375rem] font-semibold tracking-[-0.01em] text-foreground">{title}</h2>
             {description && <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>}
           </div>
           {action}
@@ -83,14 +83,14 @@ export function WorkspaceTable({ caption, columns, children, empty, emptyAction 
     <div className="overflow-x-auto">
       <table className="w-full border-collapse text-left text-sm">
         <caption className="sr-only">{caption}</caption>
-        <thead className="border-b border-border bg-muted/75 text-xs tracking-wide uppercase text-muted-foreground">
+        <thead className="border-b border-border bg-muted/50 text-[0.6875rem] font-medium tracking-wider uppercase text-muted-foreground">
           <tr>
             {columns.map(({ label, numeric }) => (
-              <th key={label} scope="col" className={cn("px-4 py-2.5 whitespace-nowrap font-semibold", numeric && "text-right")}>{label}</th>
+              <th key={label} scope="col" className={cn("px-4 py-2.5 whitespace-nowrap font-medium", numeric && "text-right")}>{label}</th>
             ))}
           </tr>
         </thead>
-        <tbody onClick={selectTableRow} className="[&_tr:has(button[data-row-select]:enabled)]:cursor-pointer divide-y divide-border [&_td]:h-[42px] [&_td]:px-4 [&_td]:py-2">
+        <tbody onClick={selectTableRow} className="divide-y divide-border [&_tr]:transition-colors [&_tr:hover]:bg-muted/40 [&_tr:has(button[data-row-select]:enabled)]:cursor-pointer [&_td]:h-[42px] [&_td]:px-4 [&_td]:py-2">
           {children || (
             <tr>
               <td colSpan={columns.length} className="text-muted-foreground">

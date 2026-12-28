@@ -228,25 +228,25 @@ export function FrontOfficePage({ token, permissions = [] }) {
 
       {summary && (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="rounded-xl border border-border bg-card p-4">
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Visitors inside</p>
+          <div className="rounded-xl border border-pastel-pink-border/70 bg-pastel-pink p-4">
+            <p className="text-xs font-semibold text-foreground/75">Visitors inside</p>
             <p className="mt-1 text-2xl font-bold tabular-nums">{summary.visitorsInside}</p>
-            <p className="text-xs text-muted-foreground">{summary.visitorsToday} signed in today</p>
+            <p className="text-xs text-foreground/70">{summary.visitorsToday} signed in today</p>
           </div>
-          <div className="rounded-xl border border-border bg-card p-4">
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Pending host approval</p>
+          <div className="rounded-xl border border-pastel-amber-border/70 bg-pastel-amber p-4">
+            <p className="text-xs font-semibold text-foreground/75">Pending host approval</p>
             <p className="mt-1 text-2xl font-bold tabular-nums">{summary.pendingHostApprovals}</p>
-            <p className="text-xs text-muted-foreground">Awaiting check-in clearance</p>
+            <p className="text-xs text-foreground/70">Awaiting check-in clearance</p>
           </div>
-          <div className="rounded-xl border border-border bg-card p-4">
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Active gate passes</p>
+          <div className="rounded-xl border border-pastel-blue-border/70 bg-pastel-blue p-4">
+            <p className="text-xs font-semibold text-foreground/75">Active gate passes</p>
             <p className="mt-1 text-2xl font-bold tabular-nums">{summary.activeGatePasses}</p>
-            <p className="text-xs text-muted-foreground">Early pickup &amp; temporary out</p>
+            <p className="text-xs text-foreground/70">Early pickup &amp; temporary out</p>
           </div>
-          <div className="rounded-xl border border-border bg-card p-4">
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Open tickets</p>
+          <div className="rounded-xl border border-pastel-lavender-border/70 bg-pastel-lavender p-4">
+            <p className="text-xs font-semibold text-foreground/75">Open tickets</p>
             <p className="mt-1 text-2xl font-bold tabular-nums">{summary.openTickets}</p>
-            <p className="text-xs text-destructive">{summary.overdueTickets} past SLA due</p>
+            <p className="text-xs font-medium text-destructive">{summary.overdueTickets} past SLA due</p>
           </div>
         </div>
       )}

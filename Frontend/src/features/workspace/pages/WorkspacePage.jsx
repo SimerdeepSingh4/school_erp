@@ -613,18 +613,14 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
     content = <SchoolSettings token={token} currentUserId={user.id} school={school} error={schoolError} tab={page} onSave={setSchool}
       onRetry={() => { setSchoolError(""); setSchoolRetry((value) => value + 1); }} onNavigate={navigate} />;
   } else if (page === "exports" || page === "communications" || page === "security" || page === "authorization-policy" || page === "custom-roles") {
-    const adminControlPageIds = new Set(["settings", "users", "audit", "exports", "communications", "security", "authorization-policy", "custom-roles"]);
-    const adminControlTabs = allowed.filter(([id]) => adminControlPageIds.has(id))
-      .map(([id, config]) => ({ id, label: config.breadcrumb }));
     content = (
-      <div className="space-y-4">
-        <ModuleNavigation label="Admin controls" items={adminControlTabs} current={page} onSelect={(id) => navigate({ page: id })} />
+      <>
         {page === "exports" && <AdminExportsPanel token={token} />}
         {page === "communications" && <AdminCommunicationsPanel token={token} />}
         {page === "security" && <AdminSecurityPanel token={token} />}
         {page === "authorization-policy" && <AdminAuthorizationPolicyPanel token={token} />}
         {page === "custom-roles" && <AdminCustomRolesPanel token={token} />}
-      </div>
+      </>
     );
   } else if (page === "finance" || (typeof page === "string" && page.startsWith("finance/"))) {
     const financeSection = page === "finance" ? "dashboard" : page.slice("finance/".length);

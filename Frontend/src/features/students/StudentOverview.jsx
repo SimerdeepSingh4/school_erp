@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowUpRight, Bell, BookOpen, CalendarDays, CalendarOff, ClipboardList, GraduationCap, RefreshCw } from "lucide-react";
 import { apiRequest } from "@/api/client.js";
@@ -44,7 +44,7 @@ function Schedule({ query, today, time, open }) {
     <div className="grid grid-cols-7 gap-1 border-b border-border p-3" role="group" aria-label="This week">
       {dates.map((date, index) => <button key={date} type="button" aria-pressed={selected === index}
         aria-current={date === today ? "date" : undefined} onClick={() => setSelection(index)}
-        className={`rounded-lg py-2 text-xs focus-visible:outline-2 focus-visible:outline-ring ${selected === index ? "bg-rail text-lime" : index === current ? "bg-accent text-primary" : "hover:bg-muted"}`}>
+        className={`rounded-md py-2 text-xs focus-visible:outline-2 focus-visible:outline-ring ${selected === index ? "bg-primary text-primary-foreground" : index === current ? "bg-muted font-semibold text-foreground" : "text-muted-foreground hover:bg-muted"}`}>
         {displayDate(date, { weekday: "short" })}
         <span className="block text-lg font-bold tabular-nums">{Number(date.slice(-2))}</span>
       </button>)}
@@ -60,7 +60,7 @@ function Schedule({ query, today, time, open }) {
         <ol className="divide-y divide-border">
           {rows.map(row => {
             const live = selected === current && row.startsAt.slice(0, 5) <= time && time < row.endsAt.slice(0, 5);
-            return <li key={row.id} className={`flex items-center gap-3 px-4 py-3 sm:px-5 ${live ? "bg-accent" : row.pause ? "bg-warm" : ""}`}>
+            return <li key={row.id} className={`flex items-center gap-3 px-4 py-3 sm:px-5 ${live ? "bg-muted" : row.pause ? "bg-muted/40" : ""}`}>
               <div className="grid shrink-0 text-sm font-semibold tabular-nums">{row.startsAt.slice(0, 5)}
                 <span className="text-xs font-normal text-muted-foreground">{row.endsAt.slice(0, 5)}</span>
               </div>
@@ -148,34 +148,34 @@ export function StudentOverview({ token, user, dashboard, onRefresh, onNavigate 
       </Button>
     </header>
     <div className={dashboard ? "grid gap-3 sm:grid-cols-2 lg:grid-cols-[1.45fr_1fr_1fr_1fr]" : "grid gap-3 lg:grid-cols-[1.25fr_1fr_0.85fr]"}>
-      <section className="rounded-xl bg-rail p-5 text-rail-foreground">
+      <section className="rounded-xl border border-pastel-pink-border/70 bg-pastel-pink p-5 text-foreground">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-base font-bold">Recent attendance</h2>
-          <Button size="sm" variant="ghost" className="text-lime hover:bg-rail-active hover:text-lime" onClick={() => onNavigate({ page: "portal-attendance" })}>
+          <h2 className="text-sm font-semibold text-foreground/80">Recent attendance</h2>
+          <Button size="sm" variant="ghost" className="bg-card/70 text-foreground hover:bg-card" onClick={() => onNavigate({ page: "portal-attendance" })}>
             History <ArrowUpRight size={15} aria-hidden="true" />
           </Button>
         </div>
-        {!records ? <div className="mt-2 rounded-lg bg-card"><Feed query={profile} label="attendance" /></div> :
+        {!records ? <div className="mt-2 rounded-md bg-card text-foreground"><Feed query={profile} label="attendance" /></div> :
           <div className="mt-3">
             <div className="flex flex-wrap items-baseline gap-2">
               <strong className="text-[2rem]/9 tabular-nums">{total ? percentage + "%" : "—"}</strong>
-              <span>{total ? present + " present · " + absent + " absent" : "No marked days yet"}</span>
+              <span className="text-sm text-foreground/75">{total ? present + " present · " + absent + " absent" : "No marked days yet"}</span>
             </div>
             <div className="my-2 flex gap-1" aria-hidden="true">{[...marks].reverse().map((day, index) =>
-              <span key={index} className={`h-2 flex-1 rounded-sm ${day.mark === "present" ? "bg-lime" : day.mark === "absent" ? "bg-destructive" : "border border-white/50"}`} />)}</div>
-            {marks.length > 0 && <p className="text-xs">Last {marks.length} records · {marks.length - total} unmarked</p>}
+              <span key={index} className={`h-2 flex-1 rounded-sm ${day.mark === "present" ? "bg-foreground/75" : day.mark === "absent" ? "bg-destructive" : "bg-card/70"}`} />)}</div>
+            {marks.length > 0 && <p className="text-xs text-foreground/70">Last {marks.length} records · {marks.length - total} unmarked</p>}
           </div>}
       </section>
       {[
-        { page: "academic-content", label: "Homework & notices", detail: "All class posts and assignments", icon: BookOpen },
-        ...(dashboard ? [{ page: "materials", label: "Study materials", detail: "Syllabi and lesson notes", icon: BookOpen }] : []),
-        { page: "results", label: "Results", detail: "Released marks and reports", icon: GraduationCap },
-      ].map(({ page, label, detail, icon: Icon }) =>
+        { page: "academic-content", label: "Homework & notices", detail: "All class posts and assignments", icon: BookOpen, tone: "border-pastel-amber-border/70 bg-pastel-amber hover:border-pastel-amber-border" },
+        ...(dashboard ? [{ page: "materials", label: "Study materials", detail: "Syllabi and lesson notes", icon: BookOpen, tone: "border-pastel-blue-border/70 bg-pastel-blue hover:border-pastel-blue-border" }] : []),
+        { page: "results", label: "Results", detail: "Released marks and reports", icon: GraduationCap, tone: "border-pastel-lavender-border/70 bg-pastel-lavender hover:border-pastel-lavender-border" },
+      ].map(({ page, label, detail, icon: Icon, tone }) =>
         <button type="button" key={page} onClick={() => onNavigate({ page })}
-          className={`flex items-center gap-3 rounded-xl border border-border p-4 text-left hover:border-primary focus-visible:outline-2 focus-visible:outline-ring lg:flex-col lg:items-start lg:justify-center ${page === "results" ? "bg-warm" : "bg-muted"}`}>
-          <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-card text-primary"><Icon size={20} aria-hidden="true" /></span>
+          className={`flex items-center gap-3 rounded-xl border p-4 text-left text-foreground transition-colors focus-visible:outline-2 focus-visible:outline-ring lg:flex-col lg:items-start lg:justify-center ${tone}`}>
+          <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-card/85 text-foreground"><Icon size={20} aria-hidden="true" /></span>
           <span className="w-full"><span className="flex items-center justify-between gap-2 text-base font-bold">{label}<ArrowUpRight size={16} aria-hidden="true" /></span>
-            <span className="text-muted-foreground">{detail}</span></span>
+            <span className="text-foreground/75">{detail}</span></span>
         </button>)}
     </div>
     <div className="grid items-start gap-4 lg:grid-cols-[1.35fr_1fr]">

@@ -185,25 +185,25 @@ export function InfirmaryPage({ token, permissions = [] }) {
 
       {summary && (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="rounded-xl border border-border bg-card p-4">
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Visits today</p>
+          <div className="rounded-xl border border-pastel-pink-border/70 bg-pastel-pink p-4">
+            <p className="text-xs font-semibold text-foreground/75">Visits today</p>
             <p className="mt-1 text-2xl font-bold tabular-nums">{summary.visitsToday}</p>
-            <p className="text-xs text-muted-foreground">Logged in infirmary</p>
+            <p className="text-xs text-foreground/70">Logged in infirmary</p>
           </div>
-          <div className="rounded-xl border border-border bg-card p-4">
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Emergencies (month)</p>
+          <div className="rounded-xl border border-pastel-amber-border/70 bg-pastel-amber p-4">
+            <p className="text-xs font-semibold text-foreground/75">Emergencies (month)</p>
             <p className="mt-1 text-2xl font-bold tabular-nums">{summary.emergenciesThisMonth}</p>
-            <p className="text-xs text-muted-foreground">Urgent incidents</p>
+            <p className="text-xs text-foreground/70">Urgent incidents</p>
           </div>
-          <div className="rounded-xl border border-border bg-card p-4">
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Health profiles</p>
+          <div className="rounded-xl border border-pastel-blue-border/70 bg-pastel-blue p-4">
+            <p className="text-xs font-semibold text-foreground/75">Health profiles</p>
             <p className="mt-1 text-2xl font-bold tabular-nums">{summary.profilesCount}</p>
-            <p className="text-xs text-muted-foreground">Students on record</p>
+            <p className="text-xs text-foreground/70">Students on record</p>
           </div>
-          <div className="rounded-xl border border-border bg-card p-4">
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Allergy alerts</p>
+          <div className="rounded-xl border border-pastel-lavender-border/70 bg-pastel-lavender p-4">
+            <p className="text-xs font-semibold text-foreground/75">Allergy alerts</p>
             <p className="mt-1 text-2xl font-bold tabular-nums">{summary.allergyProfiles}</p>
-            <p className="text-xs text-muted-foreground">Flagged profiles</p>
+            <p className="text-xs text-foreground/70">Flagged profiles</p>
           </div>
         </div>
       )}
