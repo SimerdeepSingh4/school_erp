@@ -3,7 +3,7 @@ import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ModuleNavigation } from "@/components/layout/ModuleNavigation.jsx";
 import { useWorkspaceStore } from "@/stores/workspaceStore.js";
-import { BookOpen, Building2, Bus, GraduationCap, LayoutDashboard, Landmark, Package, Settings, Sparkles, UsersRound } from "lucide-react";
+import { BookOpen, Building2, Bus, GraduationCap, LayoutDashboard, Landmark, Package, Settings, Sparkles, Stethoscope, UsersRound } from "lucide-react";
 import { fetchSchoolSettings } from "@/api/admin.api.js";
 import { loadSchoolSetup } from "@/api/setup.api.js";
 import { AppShell } from "@/components/layout/AppShell.jsx";
@@ -38,6 +38,7 @@ import { ExpensesPage } from "@/features/finance/ExpensesPage.jsx";
 import { InventoryPage } from "@/features/inventory/InventoryPage.jsx";
 import { TransportPage } from "@/features/transport/TransportPage.jsx";
 import { FrontOfficePage } from "@/features/front-office/FrontOfficePage.jsx";
+import { InfirmaryPage } from "@/features/infirmary/InfirmaryPage.jsx";
 import { AIIntelligencePage } from "@/features/ai/AIIntelligencePage.jsx";
 import { TeacherClassesPage } from "@/features/school-setup/TeacherClassesPage.jsx";
 import { TeacherDashboard } from "./TeacherDashboard.jsx";
@@ -115,6 +116,7 @@ const pages = {
   inventory: { label: "Inventory & Assets", group: "inventory", roles: ["admin", "principal", "accounts", "teacher", "class_teacher", "subject_teacher", "librarian"] },
   transport: { label: "Transport", group: "transport", roles: ["admin", "principal", "transport_manager"] },
   "front-office": { label: "Front Office", group: "front-office", roles: ["principal", "admin"] },
+  infirmary: { label: "Infirmary", group: "infirmary", roles: ["principal", "admin"] },
   ai: { label: "AI Intelligence", group: "ai", roles: ["admin", "principal", "teacher", "class_teacher", "subject_teacher", "accounts", "student", "parent"] },
   settings: { label: "School profile", breadcrumb: "School profile", group: "admin", roles: ["admin"] },
   users: { label: "Users & access", breadcrumb: "Users & access", group: "admin", roles: ["admin"] },
@@ -139,6 +141,7 @@ const sections = [
   { id: "inventory", label: "Inventory & Assets", icon: Package },
   { id: "transport", label: "Transport", icon: Bus },
   { id: "front-office", label: "Front Office", icon: Building2 },
+  { id: "infirmary", label: "Infirmary", icon: Stethoscope },
   { id: "ai", label: "AI Intelligence", icon: Sparkles },
   { id: "admin", label: "Admin", icon: Settings },
 ];
@@ -165,6 +168,7 @@ const sections = [
   communications: ["school.admin.manage"], security: ["school.admin.manage"], "authorization-policy": ["school.admin.manage"], "custom-roles": ["school.admin.manage", "roles.manage"],
   transport: ["transport.manage", "transport.routes.manage", "transport.vehicles.manage", "transport.assignments.manage", "transport.attendance.manage", "transport.incidents.manage", "transport.reports.view"],
   "front-office": ["front_office.view", "front_office.visitors.manage", "front_office.gate_passes.manage", "front_office.complaints.manage"],
+  infirmary: ["infirmary.view", "infirmary.profiles.manage", "infirmary.visits.manage"],
   ai: ["ai.use"],
 };
 
@@ -599,6 +603,8 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
     content = <TransportPage token={token} roles={user.roles} permissions={user.permissions ?? []} />;
   } else if (page === "front-office") {
     content = <FrontOfficePage token={token} permissions={user.permissions ?? []} />;
+  } else if (page === "infirmary") {
+    content = <InfirmaryPage token={token} permissions={user.permissions ?? []} />;
   } else if (page === "ai") {
     content = <AIIntelligencePage token={token} roles={user.roles} />;
   } else if (page === "conduct") {

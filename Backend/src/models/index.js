@@ -101,3 +101,4 @@ export { AuthCredential, AuthSession, AuthActionToken } from "./Authentication.j
 export { AdminConfig } from "./AdminConfig.js";
 export { SchoolAuthorizationPolicy } from "./SchoolAuthorizationPolicy.js";
 export { VisitorLog, StudentGatePass, HelpdeskTicket } from "./FrontOffice.js";
+export { StudentHealthProfile, InfirmaryVisit } from "./Infirmary.js";
