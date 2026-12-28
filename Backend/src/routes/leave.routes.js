@@ -40,29 +40,29 @@ export function createMongoLeaveRouter({ requireAuth, identityAuth }) {
     createTeacherLeaveRequest
   );
 
-  // Principal: teacher leave inbox.
+  // HR / custom roles with leave.staff.review: all staff leave inbox.
   router.get(
     "/teacher-inbox",
-    requireRole("principal", "hr"),
+    requireAnyPermission(["leave.staff.review"], { allowRoles: ["hr"] }),
     listTeacherLeaveInbox
   );
 
-  // Teacher / Principal: student leave inbox and review.
+  // Teacher / Principal / HR: student leave inbox and review.
   router.get(
     "/",
-    requireRole("teacher", "principal", "hr"),
+    requireAnyPermission(["leave.review", "leave.staff.review", "teaching.manage"], { allowRoles: ["teacher", "principal", "hr"] }),
     listLeaveRequests
   );
 
   router.patch(
     "/:leaveId",
-    requireRole("teacher", "principal", "hr"),
+    requireAnyPermission(["leave.review", "leave.staff.review", "teaching.manage"], { allowRoles: ["teacher", "principal", "hr"] }),
     reviewLeaveRequest
   );
 
   router.get(
     "/:leaveId/attachment",
-    requireRole("teacher", "principal", "hr"),
+    requireAnyPermission(["leave.review", "leave.staff.review", "teaching.manage"], { allowRoles: ["teacher", "principal", "hr"] }),
     downloadLeaveAttachment
   );
 

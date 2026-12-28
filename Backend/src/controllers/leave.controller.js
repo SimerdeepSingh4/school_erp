@@ -822,9 +822,13 @@ export async function listLeaveRequests(req, res) {
 // --------------------------------------------------
 
 export async function reviewLeaveRequest(req, res) {
-  const { schoolId, appUserId, fullName, roles } = req.actor;
+  const { schoolId, appUserId, fullName, roles, permissions = [] } = req.actor;
 
-  const isPrincipal = roles.includes("principal") || roles.includes("hr") || roles.includes("admin");
+  const isPrincipal =
+    roles.includes("principal") ||
+    roles.includes("hr") ||
+    roles.includes("admin") ||
+    permissions.includes("leave.staff.review");
   const leaveId = String(req.params.leaveId ?? "").trim();
 
   const nextStatus =

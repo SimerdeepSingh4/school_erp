@@ -293,7 +293,7 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
       if (id === "student-overview") return isStudent;
       return isStudent || isParent;
     }
-    if (id === "student-leaves") return hasPermission("teaching.manage", "leave.review");
+    if (id === "student-leaves") return !isPrincipal && !isHr && hasPermission("teaching.manage", "leave.review");
     if (teacherOnlyPages.has(id)) {
       if (id === "my-salary-slips") return !isStudent && !isParent && hasPermission("payroll.view_own");
       if (id === "my-attendance") return !isStudent && !isParent && hasPermission("attendance.self");
@@ -554,8 +554,9 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
   } else if (page === "attendance-links") {
     content = <AttendanceAccountLinksPage token={token} canManageRecovery={isAdmin} />;
   } else if (page === "leaves") {
-    if (isPrincipal || isHr) {
-      content = <LeaveRequestsPage token={token} isPrincipal />;
+    const canReviewStaffLeaves = isHr || hasPermission("leave.staff.review");
+    if (isPrincipal || isHr || canReviewStaffLeaves) {
+      content = <LeaveRequestsPage token={token} isPrincipal={isPrincipal} canReviewStaffLeaves={canReviewStaffLeaves} />;
     } else {
       const leaveTab = location.tab === "students" ? "students" : "mine";
       content = (

@@ -35,7 +35,7 @@ function statusTone(status) {
   return "warning";
 }
 
-export function LeaveRequestsPage({ token, isPrincipal }) {
+export function LeaveRequestsPage({ token, isPrincipal, canReviewStaffLeaves = false }) {
   const [leaves, setLeaves] = useState([]);
   const [teacherLeaves, setTeacherLeaves] = useState([]);
   const [classes, setClasses] = useState([]);
@@ -89,7 +89,7 @@ export function LeaveRequestsPage({ token, isPrincipal }) {
   }, [token, statusFilter, classId, sectionId, attempt, requestKey]);
 
   useEffect(() => {
-    if (!isPrincipal) return undefined;
+    if (!canReviewStaffLeaves) return undefined;
 
     const controller = new AbortController();
 
@@ -101,12 +101,12 @@ export function LeaveRequestsPage({ token, isPrincipal }) {
       })
       .catch((err) => {
         if (!controller.signal.aborted) {
-          setError(err.message || "Could not load teacher leave requests.");
+          setError(err.message || "Could not load staff leave requests.");
         }
       });
 
     return () => controller.abort();
-  }, [token, isPrincipal, attempt]);
+  }, [token, canReviewStaffLeaves, attempt]);
 
   async function handleReview(leaveId, status, type = "student") {
     const decisionNote = (notes[leaveId] || "").trim();
@@ -228,9 +228,11 @@ export function LeaveRequestsPage({ token, isPrincipal }) {
       <PageHeader
         title="Leave requests"
         context={
-          isPrincipal
-            ? "Review student and teacher leave applications"
-            : "Student leave applications for your assigned classes"
+          canReviewStaffLeaves && isPrincipal
+            ? "Review student and staff leave applications"
+            : canReviewStaffLeaves
+              ? "Review all staff leave applications and student leaves"
+              : "Student leave applications for your assigned classes"
         }
       />
 
@@ -382,13 +384,13 @@ export function LeaveRequestsPage({ token, isPrincipal }) {
         )}
       </Panel>
 
-      {isPrincipal && (
-        <Panel title="Teacher leave applications">
+      {canReviewStaffLeaves && (
+        <Panel title="Staff leave applications">
           <div className="overflow-x-auto">
             <WorkspaceTable
-              caption="Teacher leave requests"
+              caption="Staff leave requests"
               columns={[
-                { label: "Teacher" },
+                { label: "Staff" },
                 { label: "Dates" },
                 { label: "Category" },
                 { label: "Reason" },
@@ -396,7 +398,7 @@ export function LeaveRequestsPage({ token, isPrincipal }) {
                 { label: "Status" },
                 { label: "Action / Remarks" },
               ]}
-              empty="No teacher leave requests."
+              empty="No staff leave requests."
             >
               {teacherLeaves.map((leave) => (
                 <tr key={leave.id}>
