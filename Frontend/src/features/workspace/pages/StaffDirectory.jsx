@@ -235,24 +235,30 @@ function StaffPreview({ token, person, assignments, onNavigate, onUpdated }) {
   const active = isActive(person);
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-3">
-          <span className="grid size-11 shrink-0 place-items-center rounded-full bg-rail text-sm font-bold text-rail-foreground">
-            {initialsFor(person.name)}
-          </span>
-          <div className="min-w-0">
-            <h2 className="text-lg font-bold wrap-break-word">{person.name}</h2>
-            <p className="text-xs text-muted-foreground break-all">{person.email}</p>
+    <div className="space-y-3.5">
+      <div className="rounded-2xl bg-[#6D44C5] p-4 text-white shadow-[0_8px_20px_rgba(109,68,197,0.28)]">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="grid size-12 shrink-0 place-items-center rounded-full bg-white/20 text-sm font-extrabold text-white ring-2 ring-white/25">
+              {initialsFor(person.name)}
+            </span>
+            <div className="min-w-0">
+              <h2 className="text-lg font-extrabold leading-tight text-white wrap-break-word">{person.name}</h2>
+              <p className="mt-0.5 text-xs text-white/85 break-all">{person.email}</p>
+            </div>
           </div>
+          <span className={cn(
+            "inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-bold",
+            active ? "bg-[#E6F9EE] text-[#15803D]" : "bg-white/20 text-white",
+          )}>
+            <span className={cn("size-1.5 rounded-full", active ? "bg-[#16A34A]" : "bg-white/80")} />
+            {active ? "Active" : "Inactive"}
+          </span>
         </div>
-        <StatusPill tone={active ? "success" : "muted"}>
-          {active ? "Active" : "Inactive"}
-        </StatusPill>
       </div>
 
       {savedNotice && (
-        <p role="status" className="rounded-lg bg-success-surface px-3 py-2 text-xs font-semibold text-success">
+        <p role="status" className="rounded-xl border border-[#BBF7D0] bg-[#EAF8EE] px-3 py-2 text-xs font-bold text-[#166534]">
           {savedNotice}
         </p>
       )}
@@ -269,50 +275,75 @@ function StaffPreview({ token, person, assignments, onNavigate, onUpdated }) {
           }}
         />
       ) : (
-        <>
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold tracking-wide uppercase text-muted-foreground">
+        <div className="overflow-hidden rounded-2xl border border-[#E2DAFA] bg-white p-3.5 shadow-[0_2px_10px_rgba(109,68,197,0.06)]">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <span className="text-xs font-extrabold tracking-wide uppercase text-[#5B37B7]">
               Profile details
             </span>
             {token && (
-              <Button type="button" size="xs" variant="outline" onClick={() => setEditing(true)}>
+              <Button
+                type="button"
+                size="xs"
+                className="rounded-full border border-[#D6CCFA] bg-[#F5F3FF] px-3 font-bold text-[#5B37B7] hover:bg-[#EDE9FE]"
+                onClick={() => setEditing(true)}
+              >
                 <Pencil size={12} aria-hidden="true" /> Edit profile
               </Button>
             )}
           </div>
-          <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 rounded-lg border border-border bg-card p-3 text-sm">
-            <dt className="text-muted-foreground">Employee code</dt>
-            <dd className="font-semibold tabular-nums">{person.employeeCode}</dd>
-            <dt className="text-muted-foreground">Job title</dt>
-            <dd className="font-semibold wrap-break-word">{person.jobTitle || "—"}</dd>
-            <dt className="text-muted-foreground">Department</dt>
-            <dd className="font-semibold wrap-break-word">{person.department || "—"}</dd>
-            <dt className="text-muted-foreground">Staff record</dt>
-            <dd className="font-semibold">{person.isActive ? "Active" : "Inactive"}</dd>
-            <dt className="text-muted-foreground">School account</dt>
-            <dd className="font-semibold">{person.isAccountActive ? "Active" : "Suspended"}</dd>
-            <dt className="text-muted-foreground">Roles</dt>
-            <dd className="flex flex-wrap gap-1">
-              {person.roles.length ? (
-                person.roles.map((role) => (
-                  <span
-                    key={role}
-                    className="rounded bg-accent px-1.5 py-0.5 text-xs font-semibold text-accent-foreground"
-                  >
-                    {roleNames[role] ?? role}
-                  </span>
-                ))
-              ) : (
-                <span className="text-xs text-muted-foreground">Unassigned</span>
-              )}
-            </dd>
+          <dl className="divide-y divide-[#F1ECFE] text-sm">
+            <div className="grid grid-cols-[110px_minmax(0,1fr)] items-center gap-2 py-2">
+              <dt className="text-xs font-semibold text-[#5C5470]">Employee code</dt>
+              <dd className="font-bold tabular-nums text-[#1E1B4B]">{person.employeeCode}</dd>
+            </div>
+            <div className="grid grid-cols-[110px_minmax(0,1fr)] items-center gap-2 py-2">
+              <dt className="text-xs font-semibold text-[#5C5470]">Job title</dt>
+              <dd className="font-bold text-[#1E1B4B] wrap-break-word">{person.jobTitle || "—"}</dd>
+            </div>
+            <div className="grid grid-cols-[110px_minmax(0,1fr)] items-center gap-2 py-2">
+              <dt className="text-xs font-semibold text-[#5C5470]">Department</dt>
+              <dd className="font-bold text-[#1E1B4B] wrap-break-word">{person.department || "—"}</dd>
+            </div>
+            <div className="grid grid-cols-[110px_minmax(0,1fr)] items-center gap-2 py-2">
+              <dt className="text-xs font-semibold text-[#5C5470]">Staff record</dt>
+              <dd>
+                <StatusPill tone={person.isActive ? "success" : "muted"}>
+                  {person.isActive ? "Active" : "Inactive"}
+                </StatusPill>
+              </dd>
+            </div>
+            <div className="grid grid-cols-[110px_minmax(0,1fr)] items-center gap-2 py-2">
+              <dt className="text-xs font-semibold text-[#5C5470]">School account</dt>
+              <dd>
+                <StatusPill tone={person.isAccountActive ? "success" : "error"}>
+                  {person.isAccountActive ? "Active" : "Suspended"}
+                </StatusPill>
+              </dd>
+            </div>
+            <div className="grid grid-cols-[110px_minmax(0,1fr)] items-start gap-2 pt-2.5 pb-1">
+              <dt className="text-xs font-semibold text-[#5C5470] pt-0.5">Roles</dt>
+              <dd className="flex flex-wrap gap-1.5">
+                {person.roles.length ? (
+                  person.roles.map((role) => (
+                    <span
+                      key={role}
+                      className="rounded-full bg-[#EDE9FE] px-2.5 py-0.5 text-[11px] font-bold text-[#5B37B7]"
+                    >
+                      {roleNames[role] ?? role}
+                    </span>
+                  ))
+                ) : (
+                  <span className="text-xs text-[#6B7280]">Unassigned</span>
+                )}
+              </dd>
+            </div>
           </dl>
-        </>
+        </div>
       )}
 
-      <section aria-labelledby="staff-assignments-heading" className="space-y-2 border-t border-border pt-3">
+      <section aria-labelledby="staff-assignments-heading" className="space-y-2 rounded-2xl border border-[#E2DAFA] bg-white p-3.5 shadow-[0_2px_10px_rgba(109,68,197,0.06)]">
         <div className="flex items-center justify-between gap-2">
-          <h3 id="staff-assignments-heading" className="text-xs font-semibold tracking-wide uppercase text-muted-foreground">
+          <h3 id="staff-assignments-heading" className="text-xs font-extrabold tracking-wide uppercase text-[#5B37B7]">
             Active section assignments ({staffAssignments.length})
           </h3>
         </div>
@@ -321,26 +352,36 @@ function StaffPreview({ token, person, assignments, onNavigate, onUpdated }) {
             {staffAssignments.slice(0, 6).map((item) => (
               <li
                 key={item.id}
-                className="flex items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 py-2 text-xs"
+                className="flex items-center justify-between gap-2 rounded-xl border border-[#EAE4FC] bg-[#FAF8FF] px-3 py-2 text-xs"
               >
-                <span className="font-semibold">
+                <span className="font-bold text-[#1E1B4B]">
                   {item.className} · {item.sectionName}
                   {item.subjectName ? ` (${item.subjectName})` : ""}
                 </span>
-                <span className="text-muted-foreground">{item.sessionName}</span>
+                <span className="font-semibold text-[#6D44C5]">{item.sessionName}</span>
               </li>
             ))}
           </ul>
         ) : (
-          <p className="text-xs text-muted-foreground">No active section assignments.</p>
+          <p className="text-xs text-[#6B7280]">No active section assignments.</p>
         )}
       </section>
 
-      <div className="flex flex-wrap gap-2 border-t border-border pt-3">
-        <Button type="button" size="sm" variant="outline" onClick={() => onNavigate({ page: "setup", tab: "assignments" })}>
+      <div className="flex flex-wrap gap-2 pt-1">
+        <Button
+          type="button"
+          size="sm"
+          className="rounded-full border-0 bg-[#6D44C5] px-4 font-bold text-white shadow-xs hover:bg-[#5B37B7]"
+          onClick={() => onNavigate({ page: "setup", tab: "assignments" })}
+        >
           Manage assignments
         </Button>
-        <Button type="button" size="sm" variant="outline" onClick={() => onNavigate({ page: "users" })}>
+        <Button
+          type="button"
+          size="sm"
+          className="rounded-full border border-[#C4B5FD] bg-white px-4 font-bold text-[#5B37B7] hover:bg-[#F5F3FF]"
+          onClick={() => onNavigate({ page: "users" })}
+        >
           Manage user access
         </Button>
       </div>
