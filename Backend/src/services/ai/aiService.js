@@ -24,6 +24,7 @@ import {
 import { assertAssistantAccess, resolveTeacherAcademicScope } from "./aiPermissionService.js";
 import { getSystemPrompt, sanitizeOutputText, sanitizeUserPrompt } from "./aiPromptService.js";
 import { generateCompletion } from "./aiProvider.js";
+import { tryAnswerWithMongoAggregator } from "./aiDatabaseAnswerService.js";
 import { checkAIQuotas, recordAIUsage } from "./aiUsageService.js";
 
 export async function runAssistantChat({
@@ -41,8 +42,6 @@ export async function runAssistantChat({
     throw new AppError(400, "VALIDATION_ERROR", "Prompt message is required.");
   }
 
-  const settings = await checkAIQuotas(actor, assistantType);
-
   let conv;
   if (conversationId) {
     conv = await getOwnedConversation(actor, conversationId);
@@ -52,6 +51,60 @@ export async function runAssistantChat({
       title: cleanPrompt.slice(0, 60),
     });
   }
+
+  // Answer internal ERP database questions directly with live MongoDB aggregations (0 AI tokens & no quota used).
+  const aggregatorResult = await tryAnswerWithMongoAggregator({
+    actor,
+    assistantType,
+    prompt: cleanPrompt,
+    extraContext,
+  });
+
+  if (aggregatorResult) {
+    await appendMessage({
+      schoolId: actor.schoolId,
+      conversationId: conv.id,
+      userId: actor.appUserId,
+      role: "user",
+      content: cleanPrompt,
+      assistantType,
+    });
+
+    const assistantMsg = await appendMessage({
+      schoolId: actor.schoolId,
+      conversationId: conv.id,
+      userId: actor.appUserId,
+      role: "assistant",
+      content: sanitizeOutputText(aggregatorResult.content),
+      assistantType,
+      tokenUsage: aggregatorResult.usage,
+      provider: aggregatorResult.provider,
+      model: aggregatorResult.model,
+    });
+
+    await recordAIUsage({
+      schoolId: actor.schoolId,
+      userId: actor.appUserId,
+      userRole: actor.roles?.[0] || "member",
+      assistantType,
+      provider: aggregatorResult.provider,
+      model: aggregatorResult.model,
+      inputTokens: 0,
+      outputTokens: 0,
+      totalTokens: 0,
+      status: "success",
+    });
+
+    return {
+      conversation: conv,
+      message: assistantMsg,
+      usage: aggregatorResult.usage,
+      model: aggregatorResult.model,
+      source: aggregatorResult.provider,
+    };
+  }
+
+  const settings = await checkAIQuotas(actor, assistantType);
 
   const history = await getConversationMessages(actor, conv.id);
   const systemPrompt = await getSystemPrompt(actor.schoolId, assistantType);

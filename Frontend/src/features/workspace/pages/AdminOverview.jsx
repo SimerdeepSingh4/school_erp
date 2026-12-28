@@ -134,7 +134,8 @@ function KpiCard({ title, value, status, footer, prominent, variant = "orange", 
   );
 }
 
-function QueueSummary({ actions, onNavigate }) {
+function QueueSummary({ actions, onNavigate, canNavigate }) {
+  const showQueue = canNavigate("operations");
   return (
     <section className="flex min-h-36 flex-col rounded-2xl border border-[#e6c52b]/45 bg-gradient-to-br from-[#e6c52b]/22 via-[#fdf8e3] to-white p-5 shadow-[0_2px_10px_rgba(230,197,43,0.12)]">
       <div className="mb-2 flex items-center justify-between gap-2">
@@ -146,24 +147,35 @@ function QueueSummary({ actions, onNavigate }) {
             </span>
           )}
         </div>
-        <Button variant="ghost" size="xs" onClick={() => onNavigate({ page: "operations" })}>
-          Open queue <ArrowRight aria-hidden="true" />
-        </Button>
+        {showQueue && (
+          <Button variant="ghost" size="xs" onClick={() => onNavigate({ page: "operations" })}>
+            Open queue <ArrowRight aria-hidden="true" />
+          </Button>
+        )}
       </div>
       {actions.length ? (
         <ul className="space-y-1.5">
-          {actions.slice(0, 4).map((item) => (
-            <li key={item.id}>
-              <button
-                type="button"
-                onClick={() => onNavigate(item.destination)}
-                className="flex min-h-7 w-full items-center justify-between gap-2 rounded px-1.5 py-1 text-left text-sm transition-colors hover:bg-card hover:text-primary focus-visible:outline-2 focus-visible:outline-ring"
-              >
-                <span className="truncate">{item.title}</span>
-                <ArrowRight size={14} className="shrink-0 text-primary" aria-hidden="true" />
-              </button>
-            </li>
-          ))}
+          {actions.slice(0, 4).map((item) => {
+            const clickable = canNavigate(item.destination?.page);
+            return (
+              <li key={item.id}>
+                {clickable ? (
+                  <button
+                    type="button"
+                    onClick={() => onNavigate(item.destination)}
+                    className="flex min-h-7 w-full items-center justify-between gap-2 rounded px-1.5 py-1 text-left text-sm transition-colors hover:bg-card hover:text-primary focus-visible:outline-2 focus-visible:outline-ring"
+                  >
+                    <span className="truncate">{item.title}</span>
+                    <ArrowRight size={14} className="shrink-0 text-primary" aria-hidden="true" />
+                  </button>
+                ) : (
+                  <div className="flex min-h-7 w-full items-center justify-between gap-2 rounded px-1.5 py-1 text-left text-sm text-foreground">
+                    <span className="truncate">{item.title}</span>
+                  </div>
+                )}
+              </li>
+            );
+          })}
         </ul>
       ) : (
         <p className="my-auto text-sm text-muted-foreground">All academic setup checks are complete.</p>
@@ -254,10 +266,10 @@ return <Panel title="School-day timeline and notices"><div className="p-4">
 
 const currency = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
 
-function FeeCollections({ fees, session, onNavigate }) {
+function FeeCollections({ fees, session, onNavigate, canNavigate }) {
   return (
     <Panel title="Recent fee collections"
-      action={<Button size="sm" variant="outline" onClick={() => onNavigate({ page: "finance/reports" })}>Collection reports</Button>}>
+      action={canNavigate("finance/reports") ? <Button size="sm" variant="outline" onClick={() => onNavigate({ page: "finance/reports" })}>Collection reports</Button> : undefined}>
       {!session ? <DataState>Select an academic session to see collections.</DataState>
         : fees.isError ? <DataState kind="error" onRetry={() => fees.refetch()}>Could not load fee collections.</DataState>
         : !fees.data ? <DataState kind="loading">Loading collections…</DataState>
@@ -435,7 +447,7 @@ function WholeSchoolAnalytics({ report, resultsState, session }) {
   );
 }
 
-export function AdminOverview({ token, data, schoolName, session, operations, onNavigate }) {
+export function AdminOverview({ token, data, schoolName, session, operations, onNavigate, canNavigate = () => true }) {
   const { today, staff, sections, actions, events } = getOverviewData(data, session);
   const fees = useQuery({
     queryKey: ["fee-summary", token, session?.id],
@@ -511,8 +523,8 @@ export function AdminOverview({ token, data, schoolName, session, operations, on
             : null
         }
         footer={`${totalSeats.toLocaleString()} planned seats`}
-        actionLabel="Manage"
-        onAction={() => onNavigate({ page: "setup", tab: session ? "classes" : "sessions" })}
+        actionLabel={canNavigate("setup") ? "Manage" : undefined}
+        onAction={canNavigate("setup") ? () => onNavigate({ page: "setup", tab: session ? "classes" : "sessions" }) : undefined}
       />
       <KpiCard
         variant="green"
@@ -526,8 +538,8 @@ export function AdminOverview({ token, data, schoolName, session, operations, on
               ? `${unmarkedToday} unmarked across ${reportSections.length} sections`
               : "Awaiting register data"
         }
-        actionLabel="Reports"
-        onAction={() => onNavigate({ page: "attendance-reports" })}
+        actionLabel={canNavigate("attendance-reports") ? "Reports" : undefined}
+        onAction={canNavigate("attendance-reports") ? () => onNavigate({ page: "attendance-reports" }) : undefined}
       />
       <KpiCard
         variant="yellow"
@@ -535,8 +547,8 @@ export function AdminOverview({ token, data, schoolName, session, operations, on
         value={staff.length}
         status={`${teacherCount} ${teacherCount === 1 ? "teacher" : "teachers"}`}
         footer={`${data.rooms.length} ${data.rooms.length === 1 ? "room" : "rooms"} configured`}
-        actionLabel="Directory"
-        onAction={() => onNavigate({ page: "staff" })}
+        actionLabel={canNavigate("staff") ? "Directory" : undefined}
+        onAction={canNavigate("staff") ? () => onNavigate({ page: "staff" }) : undefined}
       />
     </>
   );
@@ -554,7 +566,9 @@ export function AdminOverview({ token, data, schoolName, session, operations, on
             </p>
           </div>
         </div>
-        <Button size="sm" className="bg-[#21a878] text-white hover:bg-[#198f65]" onClick={() => onNavigate({ page: "finance" })}>Finance</Button>
+        {canNavigate("finance") && (
+          <Button size="sm" className="bg-[#21a878] text-white hover:bg-[#198f65]" onClick={() => onNavigate({ page: "finance" })}>Finance</Button>
+        )}
       </div>
       <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#d86ba8]/40 bg-gradient-to-br from-[#d86ba8]/18 via-[#fdf2f8] to-white px-4 py-3.5 text-sm shadow-xs">
         <div className="flex items-center gap-3 min-w-0">
@@ -569,6 +583,8 @@ export function AdminOverview({ token, data, schoolName, session, operations, on
     </div>
   );
 
+  const visibleOverviewTabs = overviewTabs.filter((tab) => canNavigate(tab.id));
+  const visibleQuickDestinations = quickDestinations.filter((item) => canNavigate(item.destination.page));
   const header = (
     <>
       <PageHeader
@@ -583,21 +599,27 @@ export function AdminOverview({ token, data, schoolName, session, operations, on
           .join(" · ")}
         actions={
           <>
-            <Button variant="outline" onClick={() => onNavigate({ page: "users" })}>
-              Users & access
-            </Button>
-            <Button onClick={() => onNavigate({ page: "setup", tab: session ? "classes" : "sessions" })}>
-              School setup
-            </Button>
+            {canNavigate("users") && (
+              <Button variant="outline" onClick={() => onNavigate({ page: "users" })}>
+                Users & access
+              </Button>
+            )}
+            {canNavigate("setup") && (
+              <Button onClick={() => onNavigate({ page: "setup", tab: session ? "classes" : "sessions" })}>
+                School setup
+              </Button>
+            )}
           </>
         }
       />
-      <ModuleNavigation
-        label="Overview modes"
-        items={overviewTabs}
-        current={operations ? "operations" : "overview"}
-        onSelect={(page) => onNavigate({ page })}
-      />
+      {visibleOverviewTabs.length > 1 && (
+        <ModuleNavigation
+          label="Overview modes"
+          items={visibleOverviewTabs}
+          current={operations ? "operations" : "overview"}
+          onSelect={(page) => onNavigate({ page })}
+        />
+      )}
     </>
   );
 
@@ -618,49 +640,51 @@ export function AdminOverview({ token, data, schoolName, session, operations, on
           {reservedStatusCards}
           <WholeSchoolAnalytics report={report} resultsState={resultsState} session={session} />
           <ScheduleTimeline schoolDate={today} token={token} session={session}/>
-          <FeeCollections fees={fees} session={session} onNavigate={onNavigate} />
+          <FeeCollections fees={fees} session={session} onNavigate={onNavigate} canNavigate={canNavigate} />
         </WorkspaceColumns>
       ) : (
         <>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.95fr)]">
             {liveMetrics}
-            <QueueSummary actions={combinedActions} onNavigate={onNavigate} />
+            <QueueSummary actions={combinedActions} onNavigate={onNavigate} canNavigate={canNavigate} />
           </div>
 
-          <section aria-label="Quick admin shortcuts" className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
-            {quickDestinations.map((item, idx) => {
-              const Icon = item.icon;
-              const chipPalette = [
-                "bg-[#e16445] text-white",
-                "bg-[#e6c52b] text-[#122634]",
-                "bg-[#21a878] text-white",
-                "bg-[#d86ba8] text-white",
-                "bg-[#00618f] text-white",
-              ];
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => onNavigate(item.destination)}
-                  className="flex items-center gap-3 rounded-2xl border border-border bg-card p-3 text-left shadow-xs transition-all duration-150 hover:-translate-y-0.5 hover:border-[#00618f]/40 hover:bg-[#f4f9fc] focus-visible:outline-2 focus-visible:outline-ring"
-                >
-                  <span className={cn("grid size-9 shrink-0 place-items-center rounded-xl shadow-xs", chipPalette[idx % chipPalette.length])}>
-                    <Icon size={17} aria-hidden="true" />
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block truncate text-sm font-bold text-[#00618f]">{item.label}</span>
-                    <span className="block truncate text-xs text-muted-foreground">{item.description}</span>
-                  </span>
-                </button>
-              );
-            })}
-          </section>
+          {visibleQuickDestinations.length > 0 && (
+            <section aria-label="Quick admin shortcuts" className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
+              {visibleQuickDestinations.map((item, idx) => {
+                const Icon = item.icon;
+                const chipPalette = [
+                  "bg-[#e16445] text-white",
+                  "bg-[#e6c52b] text-[#122634]",
+                  "bg-[#21a878] text-white",
+                  "bg-[#d86ba8] text-white",
+                  "bg-[#00618f] text-white",
+                ];
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => onNavigate(item.destination)}
+                    className="flex items-center gap-3 rounded-2xl border border-border bg-card p-3 text-left shadow-xs transition-all duration-150 hover:-translate-y-0.5 hover:border-[#00618f]/40 hover:bg-[#f4f9fc] focus-visible:outline-2 focus-visible:outline-ring"
+                  >
+                    <span className={cn("grid size-9 shrink-0 place-items-center rounded-xl shadow-xs", chipPalette[idx % chipPalette.length])}>
+                      <Icon size={17} aria-hidden="true" />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm font-bold text-[#00618f]">{item.label}</span>
+                      <span className="block truncate text-xs text-muted-foreground">{item.description}</span>
+                    </span>
+                  </button>
+                );
+              })}
+            </section>
+          )}
 
           {reservedStatusCards}
           <WholeSchoolAnalytics report={report} resultsState={resultsState} session={session} />
           <ScheduleTimeline schoolDate={today} token={token} session={session}/>
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-            <FeeCollections fees={fees} session={session} onNavigate={onNavigate} />
+            <FeeCollections fees={fees} session={session} onNavigate={onNavigate} canNavigate={canNavigate} />
             <UpcomingEvents events={events} />
           </div>
         </>

@@ -20,15 +20,17 @@ export function resetAIProviderForTests() {
 
 export function getActiveProvider() {
   const configured = String(config.AI_PROVIDER || "").trim().toLowerCase();
+  if (configured === "mock") return "mock";
   if (configured === "gemini" || configured === "openai") return configured;
   if (config.GEMINI_API_KEY && config.GEMINI_API_KEY.trim()) return "gemini";
   if (config.OPENAI_API_KEY && config.OPENAI_API_KEY.trim()) return "openai";
-  return "gemini";
+  return "mock";
 }
 
 export function isAIConfigured() {
   if (customProviderOverride) return true;
   const provider = getActiveProvider();
+  if (provider === "mock") return true;
   if (provider === "gemini") return Boolean(config.GEMINI_API_KEY && config.GEMINI_API_KEY.trim());
   return Boolean(config.OPENAI_API_KEY && config.OPENAI_API_KEY.trim());
 }
@@ -36,6 +38,7 @@ export function isAIConfigured() {
 export function getActiveModel(overrideModel) {
   if (overrideModel) return String(overrideModel).trim();
   const provider = getActiveProvider();
+  if (provider === "mock") return "mock-preview";
   if (provider === "gemini") return String(config.GEMINI_MODEL || "gemini-3.5-flash-lite").trim();
   return String(config.OPENAI_MODEL || "gpt-4o-mini").trim();
 }
@@ -118,10 +121,55 @@ function createChatModel({ provider, model, maxTokens, temperature, responseForm
   });
 }
 
+function buildMockCompletion(lcMessages, responseFormat) {
+  const lastUser = [...lcMessages].reverse().find((m) => m instanceof HumanMessage);
+  const promptText =
+    typeof lastUser?.content === "string"
+      ? lastUser.content.trim()
+      : Array.isArray(lastUser?.content)
+        ? lastUser.content.filter((b) => b?.type === "text").map((b) => b.text).join(" ").trim()
+        : "";
+  const shortPrompt = promptText.slice(0, 140) || "School request";
+
+  if (responseFormat?.type === "json_object") {
+    return JSON.stringify({
+      mock: true,
+      summary: "Sample offline AI JSON response",
+      prompt: shortPrompt,
+      items: [],
+    });
+  }
+
+  return [
+    "# Sample AI Response (Offline Preview Mode)",
+    "",
+    "> **Note:** Live AI is disconnected (`AI_PROVIDER=mock`), so no API quota was used.",
+    "",
+    "## Request Summary",
+    `- **Prompt:** ${shortPrompt}`,
+    "- **Mode:** Offline mock preview",
+    "",
+    "## Key Points",
+    "1. **Clear structure:** Headings, **bold**, *italic*, and lists render properly in Markdown preview.",
+    "2. **Editable:** Click **Edit Markdown** to modify any part of this draft before copying or downloading as `.md`.",
+    "3. **Sample table:**",
+    "",
+    "| Section | Time | Notes |",
+    "| --- | --- | --- |",
+    "| Introduction | 5 min | Warm-up and learning objective |",
+    "| Core Concept | 20 min | Guided explanation with examples |",
+    "| Practice / Q&A | 10 min | Quick check for understanding |",
+    "",
+    "```text",
+    "Tip: Set AI_PROVIDER=gemini (or openai) in Backend/.env to reconnect live AI.",
+    "```",
+  ].join("\n");
+}
+
 /**
  * Executes a chat completion (text or multimodal OCR) using LangChain messages
  * and provider chat models (ChatGoogleGenerativeAI / ChatOpenAI).
- * Never returns fake responses; propagates normalized provider errors if billing/credits/key fail.
+ * When AI_PROVIDER=mock, returns a realistic Markdown preview without calling any external API.
  */
 export async function generateCompletion({
   messages,
@@ -142,6 +190,17 @@ export async function generateCompletion({
       temperature,
       responseFormat,
     });
+  }
+
+  if (provider === "mock") {
+    const content = buildMockCompletion(lcMessages, responseFormat);
+    return {
+      provider: "mock",
+      model: "mock-preview",
+      content,
+      finishReason: "stop",
+      usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+    };
   }
 
   const startedAt = Date.now();

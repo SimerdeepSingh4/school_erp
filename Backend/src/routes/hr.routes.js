@@ -7,6 +7,7 @@ import {
   createLifecycleTask,
   deleteEmployeeDocument,
   downloadEmployeeDocument,
+  getAttendanceSettings,
   getTodayPunch,
   ingestBiometricPunch,
   initLifecycleChecklist,
@@ -19,6 +20,7 @@ import {
   listShifts,
   punchStaffAttendance,
   runMonthlyLeaveAccrual,
+  updateAttendanceSettings,
   updateLifecycleTask,
   upsertLeavePolicy,
   upsertShift,
@@ -34,8 +36,11 @@ export function createMongoHrRouter({ requireAuth }) {
     ["school.admin.manage", "principal.overview", "staff.manage"],
     { allowRoles: ["admin", "principal", "hr"] },
   );
+  const adminOnly = requireAnyPermission(["school.admin.manage"], { allowRoles: ["admin"] });
 
   // Staff self-service punch & appraisal acknowledgement
+  router.get("/attendance/settings", getAttendanceSettings);
+  router.put("/attendance/settings", adminOnly, updateAttendanceSettings);
   router.get("/attendance/today", getTodayPunch);
   router.post("/attendance/:mode", punchStaffAttendance);
   router.get("/leave-days-calc", calcLeaveDays);

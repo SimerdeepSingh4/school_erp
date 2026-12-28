@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Check, Download, RefreshCw, ShieldCheck, X } from "lucide-react";
+import { Check, Clock, Download, RefreshCw, ShieldCheck, X } from "lucide-react";
 import { getMyTeacherAttendance, getSchoolTeacherAttendance, markStaffAttendance, reviewTeacherAttendance, bulkApproveTeacherAttendance, getTeacherAttendanceAudit } from "@/api/teacherAttendance.api.js";
+import { apiRequest } from "@/api/client.js";
 import { Button } from "@/components/ui/button.jsx";
 import { PageHeader } from "@/components/layout/PageHeader.jsx";
 import { DataState, Panel, StatusPill } from "@/components/ui/workspace.jsx";
@@ -32,7 +33,8 @@ function Stats({ summary, labels }) {
 
 export function TeacherAttendancePage({ token, role, permissions = [] }) {
   const has = (permission) => permissions.includes(permission);
-  const canMarkStaff = role !== "teacher" && (has("attendance.staff.mark") || has("principal.overview") || has("school.admin.manage"));
+  const isAdmin = has("school.admin.manage");
+  const canMarkStaff = role !== "teacher" && (has("attendance.staff.mark") || has("principal.overview") || isAdmin);
   const canDecide = role !== "teacher" && has("principal.overview");
   const isTeacher = role === "teacher" || (!canMarkStaff && !canDecide && (has("attendance.self") || has("teaching.manage")));
   const [rows, setRows] = useState([]);
@@ -56,10 +58,13 @@ export function TeacherAttendancePage({ token, role, permissions = [] }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [selected, setSelected] = useState([]);
-  const [mark, setMark] = useState("present");
   const [markDate, setMarkDate] = useState(today);
-  const [markTeacherId, setMarkTeacherId] = useState("");
-  const [remarks, setRemarks] = useState("");
+  const [bulkDraft, setBulkDraft] = useState({});
+  const [bulkRemarks, setBulkRemarks] = useState({});
+  const [punchState, setPunchState] = useState({ loaded: false, enabled: false, punch: null, shift: null, error: "" });
+  const [shiftToggleBusy, setShiftToggleBusy] = useState(false);
+  const [shiftCheckInEnabled, setShiftCheckInEnabled] = useState(false);
+  const [punchBusy, setPunchBusy] = useState(false);
   const [rejectionId, setRejectionId] = useState("");
   const [rejectionRemarks, setRejectionRemarks] = useState("");
   const [reload, setReload] = useState(0);
@@ -75,20 +80,91 @@ export function TeacherAttendancePage({ token, role, permissions = [] }) {
   }, [month, date, status, selectedTeacherId, isTeacher, canDecide, token, page]);
   useEffect(() => { const controller = new AbortController(); const timer = setTimeout(() => load(controller.signal), 0); return () => { clearTimeout(timer); controller.abort(); }; }, [load, reload]);
 
-  const teacherStats = [["totalWorkingDays", "Submitted days"], ["presentDays", "Present"], ["absentDays", "Absent"], ["halfDays", "Half days"], ["leaveDays", "Leave"], ["pendingApprovals", "Pending"], ["approvedAttendance", "Approved"], ["rejectedAttendance", "Rejected"], ["attendancePercentage", "Attendance rate"]];
-  const principalStats = [["totalTeachers", "Teachers"], ["presentDays", "Present"], ["absentDays", "Absent"], ["halfDays", "Half days"], ["leaveDays", "On leave"], ["pendingApprovals", "Pending"], ["approvedAttendance", "Approved"], ["rejectedAttendance", "Rejected"]];
+  useEffect(() => {
+    const controller = new AbortController();
+    if (isTeacher) {
+      apiRequest("/api/v1/hr/attendance/today", { token, signal: controller.signal })
+        .then((res) => {
+          if (!controller.signal.aborted) {
+            setPunchState({ loaded: true, enabled: Boolean(res.enabled), punch: res.punch ?? null, shift: res.shift ?? null, error: "" });
+          }
+        })
+        .catch((err) => {
+          if (!controller.signal.aborted) {
+            setPunchState((prev) => ({ ...prev, loaded: true, enabled: false, error: err.message || "" }));
+          }
+        });
+    } else if (isAdmin) {
+      apiRequest("/api/v1/hr/attendance/settings", { token, signal: controller.signal })
+        .then((res) => {
+          if (!controller.signal.aborted) setShiftCheckInEnabled(Boolean(res.shiftCheckInEnabled));
+        })
+        .catch(() => {});
+    }
+    return () => controller.abort();
+  }, [isTeacher, isAdmin, token, reload]);
 
-  async function submitStaffMark(event) {
+  async function toggleShiftCheckIn() {
+    const next = !shiftCheckInEnabled;
+    setShiftToggleBusy(true); setError(""); setNotice("");
+    try {
+      const res = await apiRequest("/api/v1/hr/attendance/settings", {
+        method: "PUT",
+        token,
+        body: JSON.stringify({ shiftCheckInEnabled: next }),
+      });
+      setShiftCheckInEnabled(Boolean(res.shiftCheckInEnabled));
+      setNotice(`Shift check-in/check-out ${res.shiftCheckInEnabled ? "enabled" : "disabled"} for staff.`);
+    } catch (err) {
+      setError(err.message || "Could not update shift check-in setting.");
+    } finally {
+      setShiftToggleBusy(false);
+    }
+  }
+
+  const savedForMarkDate = useMemo(() => {
+    const map = new Map();
+    for (const row of rows) {
+      if (row.date === markDate && row.teacherId) map.set(row.teacherId, row);
+    }
+    return map;
+  }, [rows, markDate]);
+
+  async function submitBulkRegister(event) {
     event.preventDefault();
-    if (!markTeacherId) { setError("Select a staff member to mark attendance."); return; }
+    if (!teachers.length) { setError("No active staff members found."); return; }
+    const entries = teachers.map((staff) => ({
+      teacherId: staff.id,
+      attendanceStatus: bulkDraft[staff.id] ?? savedForMarkDate.get(staff.id)?.attendanceStatus ?? "present",
+      remarks: bulkRemarks[staff.id] ?? "",
+    }));
     setBusy(true); setError(""); setNotice("");
     try {
-      await markStaffAttendance(token, { teacherId: markTeacherId, date: markDate, attendanceStatus: mark, remarks });
-      setNotice("Staff attendance marked and saved.");
-      setRemarks("");
+      const res = await markStaffAttendance(token, { date: markDate, entries });
+      setNotice(`Saved daily attendance for ${res?.count ?? entries.length} staff member(s).`);
+      setBulkDraft({});
+      setBulkRemarks({});
       setReload((value) => value + 1);
-    } catch (failure) { setError(failure.message || "Attendance could not be marked."); }
+    } catch (failure) { setError(failure.message || "Attendance could not be saved."); }
     finally { setBusy(false); }
+  }
+
+  async function handlePunch(mode) {
+    setPunchBusy(true); setError(""); setNotice("");
+    try {
+      const res = await apiRequest(`/api/v1/hr/attendance/${mode}`, {
+        method: "POST",
+        token,
+        body: JSON.stringify({ source: "web" }),
+      });
+      setPunchState((prev) => ({ ...prev, punch: res.punch ?? prev.punch, error: "" }));
+      setNotice(mode === "check-in" ? "Checked in successfully." : "Checked out successfully.");
+      setReload((value) => value + 1);
+    } catch (err) {
+      setError(err.message || `Could not ${mode}.`);
+    } finally {
+      setPunchBusy(false);
+    }
   }
   async function decide(id, decision, text = "") {
     setBusy(true); setError(""); setNotice("");
@@ -137,8 +213,55 @@ export function TeacherAttendancePage({ token, role, permissions = [] }) {
     return row.attendanceStatus === "present" ? "bg-success-surface text-success" : row.attendanceStatus === "absent" ? "bg-error-surface text-destructive" : row.attendanceStatus === "half_day" ? "bg-info-surface text-info" : "bg-muted text-muted-foreground";
   };
   return <div className="space-y-4">
-    <PageHeader title={isTeacher ? "My teacher attendance" : "Teacher attendance"} context={isTeacher ? "Personal attendance and approvals" : canDecide ? "Principal review and school history" : "School reports"} actions={<Button type="button" variant="outline" onClick={() => setReload((value) => value + 1)} disabled={loading}><RefreshCw size={15} /> Refresh</Button>} />
-    <Stats summary={summary} labels={isTeacher ? teacherStats : principalStats} />
+    <PageHeader title={isTeacher ? "My attendance" : "Staff attendance"} context={isTeacher ? "Personal attendance, shifts, and approvals" : canDecide ? "Daily register, Principal review, and school history" : "Daily register and school reports"} actions={<Button type="button" variant="outline" onClick={() => setReload((value) => value + 1)} disabled={loading}><RefreshCw size={15} /> Refresh</Button>} />
+    <Stats summary={summary} labels={isTeacher ? [["totalWorkingDays", "Submitted days"], ["presentDays", "Present"], ["absentDays", "Absent"], ["halfDays", "Half days"], ["leaveDays", "Leave"], ["pendingApprovals", "Pending"], ["approvedAttendance", "Approved"], ["rejectedAttendance", "Rejected"], ["attendancePercentage", "Attendance rate"]] : [["totalTeachers", "Total staff"], ["presentDays", "Present"], ["absentDays", "Absent"], ["halfDays", "Half days"], ["leaveDays", "On leave"], ["pendingApprovals", "Pending"], ["approvedAttendance", "Approved"], ["rejectedAttendance", "Rejected"]]} />
+    {!isTeacher && has("school.admin.manage") && (
+      <Panel
+        title="Biometric / Kiosk / GPS / QR check-in"
+        description="Enable shift check-in/check-out only if your school uses biometric, kiosk, GPS, or QR tracking. When disabled, no shift check-in UI is visible to staff."
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
+          <StatusPill tone={shiftCheckInEnabled ? "success" : "muted"}>
+            {shiftCheckInEnabled ? "Enabled for staff" : "Disabled (hidden from staff)"}
+          </StatusPill>
+          <Button type="button" variant={shiftCheckInEnabled ? "outline" : "default"} disabled={shiftToggleBusy} onClick={toggleShiftCheckIn}>
+            {shiftCheckInEnabled ? "Disable Shift Check-in" : "Enable Shift Check-in"}
+          </Button>
+        </div>
+      </Panel>
+    )}
+    {isTeacher && punchState.enabled && (
+      <Panel
+        title="Shift check-in / check-out"
+        description={punchState.shift ? `Shift: ${punchState.shift.name} (${punchState.shift.startTime} – ${punchState.shift.endTime}, ${punchState.shift.graceMinutes ?? 15}m grace)` : "Record today's check-in and check-out times."}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-4 p-4 text-sm">
+          <div className="flex flex-wrap items-center gap-4">
+            <span className="inline-flex items-center gap-1.5 font-medium">
+              <Clock size={16} className="text-primary" />
+              In: <strong>{punchState.punch?.checkInAt ? new Date(punchState.punch.checkInAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "—"}</strong>
+            </span>
+            <span>
+              Out: <strong>{punchState.punch?.checkOutAt ? new Date(punchState.punch.checkOutAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "—"}</strong>
+            </span>
+            {punchState.punch?.lateMinutes > 0 && (
+              <StatusPill tone="warning">{punchState.punch.lateMinutes}m late</StatusPill>
+            )}
+            {punchState.punch?.workedMinutes > 0 && (
+              <StatusPill tone="info">{Math.floor(punchState.punch.workedMinutes / 60)}h {punchState.punch.workedMinutes % 60}m worked</StatusPill>
+            )}
+          </div>
+          <div className="flex gap-2">
+            <Button type="button" disabled={punchBusy || Boolean(punchState.punch?.checkInAt)} onClick={() => handlePunch("check-in")}>
+              {punchState.punch?.checkInAt ? "Checked In" : "Check In"}
+            </Button>
+            <Button type="button" variant="outline" disabled={punchBusy || !punchState.punch?.checkInAt || Boolean(punchState.punch?.checkOutAt)} onClick={() => handlePunch("check-out")}>
+              {punchState.punch?.checkOutAt ? "Checked Out" : "Check Out"}
+            </Button>
+          </div>
+        </div>
+      </Panel>
+    )}
     {isTeacher && profile && <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/20 bg-primary/5 px-4 py-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-primary">Personal attendance</p><p className="mt-1 font-bold">{profile.fullName}</p><p className="text-sm text-muted-foreground">Employee ID {profile.employeeCode}{profile.department ? ` · ${profile.department}` : ""}{profile.joiningDate ? ` · Joined ${profile.joiningDate}` : ""}</p></div><ShieldCheck size={24} className="text-primary" /></div>}
     {!isTeacher && <Panel title="Teacher directory" description="Search by teacher name or employee ID, then select a teacher to filter their attendance below.">
       <div className="flex flex-wrap items-end gap-3 p-4">
@@ -148,20 +271,106 @@ export function TeacherAttendancePage({ token, role, permissions = [] }) {
       </div>
       {!visibleTeachers.length ? <DataState>No teachers match this search.</DataState> : <ul className="grid gap-2 px-4 pb-4 sm:grid-cols-2 xl:grid-cols-3">{visibleTeachers.map((item) => <li key={item.id}><button type="button" aria-pressed={selectedTeacherId === item.id} onClick={() => setSelectedTeacherId((current) => current === item.id ? "" : item.id)} className={`min-h-16 w-full rounded-lg border p-3 text-left focus-visible:outline-2 focus-visible:outline-ring ${selectedTeacherId === item.id ? "border-primary bg-accent" : "border-border bg-card hover:bg-muted"}`}><span className="block font-semibold">{item.fullName}</span><span className="mt-0.5 block text-sm text-muted-foreground">{item.email}</span><span className="mt-0.5 block text-xs text-muted-foreground">{item.employeeCode}{item.department ? ` · ${item.department}` : ""}</span></button></li>)}</ul>}
     </Panel>}
-    {canMarkStaff && <Panel title="Mark staff attendance" description="Record or update daily attendance for a staff member. Self-marking is disabled for teachers.">
-      <form className="grid gap-4 rounded-lg bg-muted/20 p-4 sm:grid-cols-[1.5fr_1fr_1fr_auto] sm:items-end" onSubmit={submitStaffMark}>
-        <label className="grid gap-1 text-sm font-semibold">Staff member
-          <select className="h-11 rounded-md border border-input bg-background px-3 font-normal" value={markTeacherId} onChange={(event) => setMarkTeacherId(event.target.value)} required>
-            <option value="">Select staff member</option>
-            {teachers.map((item) => <option key={item.id} value={item.id}>{item.fullName} ({item.employeeCode}){item.department ? ` · ${item.department}` : ""}</option>)}
-          </select>
-        </label>
-        <label className="grid gap-1 text-sm font-semibold">Date<input type="date" max={today} className="h-11 rounded-md border border-input bg-background px-3 font-normal" value={markDate} onChange={(event) => setMarkDate(event.target.value)} required /></label>
-        <label className="grid gap-1 text-sm font-semibold">Status<select className="h-11 rounded-md border border-input bg-background px-3 font-normal" value={mark} onChange={(event) => setMark(event.target.value)}>{Object.entries(attendanceLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-        <Button type="submit" disabled={busy || !markTeacherId}>Mark attendance</Button>
-        <label className="grid gap-1 text-sm font-semibold sm:col-span-4">Remarks (optional)<input className="h-10 rounded-md border border-input bg-background px-3 font-normal" maxLength={500} value={remarks} onChange={(event) => setRemarks(event.target.value)} placeholder="Optional note" /></label>
-      </form>
-    </Panel>}
+    {canMarkStaff && (
+      <Panel
+        title="Daily bulk staff register"
+        description="Everyone defaults to Present (or their saved mark for the date). Flip exceptions and save once."
+      >
+        <form onSubmit={submitBulkRegister} className="space-y-3 p-4">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <label className="grid gap-1 text-sm font-semibold">
+              Register date
+              <input
+                type="date"
+                max={today}
+                className="h-10 rounded-md border border-input bg-background px-3 font-normal"
+                value={markDate}
+                onChange={(event) => {
+                  setMarkDate(event.target.value);
+                  setBulkDraft({});
+                  setBulkRemarks({});
+                }}
+                required
+              />
+            </label>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={busy || !teachers.length}
+                onClick={() => {
+                  const allPresent = {};
+                  for (const s of teachers) allPresent[s.id] = "present";
+                  setBulkDraft(allPresent);
+                }}
+              >
+                Mark all Present
+              </Button>
+              <Button type="submit" disabled={busy || !teachers.length}>
+                {busy ? "Saving…" : `Save register (${teachers.length})`}
+              </Button>
+            </div>
+          </div>
+          {!teachers.length ? (
+            <DataState>No active staff profiles found.</DataState>
+          ) : (
+            <div className="overflow-x-auto rounded-lg border border-border">
+              <table className="w-full min-w-[760px] border-collapse text-sm">
+                <thead className="bg-muted/75 text-xs uppercase tracking-wide text-muted-foreground">
+                  <tr>
+                    <th className="px-3 py-2 text-left">Staff member</th>
+                    <th className="px-3 py-2 text-left">Role / Dept</th>
+                    <th className="px-3 py-2 text-left">Status</th>
+                    <th className="px-3 py-2 text-left">Remark (optional)</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {teachers.map((staff) => {
+                    const currentStatus = bulkDraft[staff.id] ?? savedForMarkDate.get(staff.id)?.attendanceStatus ?? "present";
+                    return (
+                      <tr key={staff.id} className="hover:bg-muted/20">
+                        <td className="px-3 py-2">
+                          <span className="font-semibold">{staff.fullName}</span>
+                          <span className="block text-xs text-muted-foreground">{staff.employeeCode}</span>
+                        </td>
+                        <td className="px-3 py-2 text-xs text-muted-foreground">
+                          {staff.roles?.length ? staff.roles.join(", ") : "—"}
+                          {staff.department ? ` · ${staff.department}` : ""}
+                        </td>
+                        <td className="px-3 py-2">
+                          <div className="flex flex-wrap gap-1">
+                            {Object.entries(attendanceLabels).map(([value, label]) => (
+                              <Button
+                                key={value}
+                                type="button"
+                                size="sm"
+                                variant={currentStatus === value ? "default" : "outline"}
+                                onClick={() => setBulkDraft((prev) => ({ ...prev, [staff.id]: value }))}
+                              >
+                                {label}
+                              </Button>
+                            ))}
+                          </div>
+                        </td>
+                        <td className="px-3 py-2">
+                          <input
+                            className="h-9 w-full min-w-36 rounded-md border border-input bg-background px-2 text-xs"
+                            placeholder="Optional note"
+                            maxLength={500}
+                            value={bulkRemarks[staff.id] ?? ""}
+                            onChange={(event) => setBulkRemarks((prev) => ({ ...prev, [staff.id]: event.target.value }))}
+                          />
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </form>
+      </Panel>
+    )}
     {isTeacher && <Panel title="Monthly attendance calendar" description="Green: approved present · red: absent · yellow: pending · blue: half day · grey: leave · orange: rejected">
       <div className="grid grid-cols-7 gap-1 rounded-lg bg-muted/20 p-3 sm:gap-2 sm:p-4">{["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day) => <span key={day} className="py-1 text-center text-[0.7rem] font-bold uppercase tracking-wide text-muted-foreground">{day}</span>)}
         {calendarDays.map((date, index) => {

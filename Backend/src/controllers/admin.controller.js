@@ -320,7 +320,8 @@ export async function createSchoolUser(
           { session },
         );
       }
-      if (cleanEmployeeCode || uniqueRoles.includes("teacher")) {
+      const isStaffUser = uniqueRoles.some((r) => r !== "student" && r !== "parent");
+      if (cleanEmployeeCode || isStaffUser) {
         const staffId = await nextId("staff_identities", session);
         await StaffIdentity.create(
           [
@@ -328,7 +329,7 @@ export async function createSchoolUser(
               id: staffId,
               schoolId,
               appUserId: userId,
-              employeeCode: cleanEmployeeCode,
+              employeeCode: cleanEmployeeCode || `EMP-${userId}`,
               jobTitle: cleanJobTitle,
               department: cleanDepartment,
               phone: typeof phone === "string" && phone.trim() ? phone.trim() : null,

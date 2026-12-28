@@ -1546,7 +1546,7 @@ export async function uploadTeacherLessonMaterial(req, res) {
   let title;
   let fileName;
   let contentType;
-  let isPublished = true;
+  let isPublished;
   let bytes;
 
   if (isBinaryPdf) {

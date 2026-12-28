@@ -120,6 +120,16 @@ export function submit(kind) {
     const reason = config ? "" : required(body.reason, "reason");
     const sessionId = kind === "head" ? null : required(body.sessionId, "session");
     const target = config ? req.params.id ?? null : required(body.targetId, "record");
+    if (kind === "head") {
+      if (!target || body.name !== undefined) {
+        if (typeof body.name !== "string" || !body.name.trim()) {
+          throw new AppError(400, "VALIDATION_ERROR", "Enter a valid name.");
+        }
+      }
+      if (body.isActive !== undefined && typeof body.isActive !== "boolean") {
+        throw new AppError(400, "INVALID_STATUS", "Choose an active status.");
+      }
+    }
     const id = randomUUID();
     await withMongoTransaction(async (session, db) => {
       await guard(schoolId, sessionId, session, req.actor, config ? "configure" : kind);

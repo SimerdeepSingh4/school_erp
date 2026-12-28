@@ -50,8 +50,6 @@ const config = {
   NODE_ENV: process.env.NODE_ENV || "development",
   PORT: parsedPort,
   CORS_ORIGIN: process.env.CORS_ORIGIN || "http://localhost:5173",
-  NEON_AUTH_BASE_URL: process.env.NEON_AUTH_BASE_URL,
-  NEON_AUTH_JWKS_URL: process.env.NEON_AUTH_JWKS_URL,
   STORAGE_BUCKET: "uploads",
   RAZORPAY_KEY_ID: process.env.RAZORPAY_KEY_ID || null,
   RAZORPAY_KEY_SECRET: process.env.RAZORPAY_KEY_SECRET || null,

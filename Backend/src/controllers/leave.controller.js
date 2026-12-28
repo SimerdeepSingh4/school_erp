@@ -956,35 +956,43 @@ export async function reviewLeaveRequest(req, res) {
   // Auto-sync approved teacher leave into TeacherAttendance (excluding holidays & Sundays)
   if (applicantType === "teacher" && nextStatus === "approved" && updated.applicantUserId) {
     try {
-      const calc = await calculateWorkingDays({
+      const staff = await StaffIdentity.findOne({
         schoolId,
-        startDate: updated.startDate,
-        endDate: updated.endDate,
-        excludeHolidays: true,
-        excludeWeekends: true,
-      });
-      for (const date of calc.workingDates) {
-        await TeacherAttendance.updateOne(
-          { schoolId, teacherId: updated.applicantUserId, date },
-          {
-            $setOnInsert: {
-              id: await nextId("teacher_attendance"),
-              createdAt: now,
-              revision: 1,
+        appUserId: updated.applicantUserId,
+      })
+        .select("id")
+        .lean();
+      if (staff) {
+        const calc = await calculateWorkingDays({
+          schoolId,
+          startDate: updated.startDate,
+          endDate: updated.endDate,
+          excludeHolidays: true,
+          excludeWeekends: true,
+        });
+        for (const date of calc.workingDates) {
+          await TeacherAttendance.updateOne(
+            { schoolId, teacherId: staff.id, date },
+            {
+              $setOnInsert: {
+                id: await nextId("teacher_attendance"),
+                createdAt: now,
+                revision: 1,
+              },
+              $set: {
+                attendanceStatus: "leave",
+                approvalStatus: "approved",
+                teacherRemarks: updated.reason || "Approved leave",
+                principalRemarks: decisionNote || "Auto-synced from approved leave",
+                submittedAt: now,
+                approvedBy: appUserId,
+                approvedAt: now,
+                updatedAt: now,
+              },
             },
-            $set: {
-              attendanceStatus: "leave",
-              approvalStatus: "approved",
-              teacherRemarks: updated.reason || "Approved leave",
-              principalRemarks: decisionNote || "Auto-synced from approved leave",
-              submittedAt: now,
-              approvedBy: appUserId,
-              approvedAt: now,
-              updatedAt: now,
-            },
-          },
-          { upsert: true },
-        );
+            { upsert: true },
+          );
+        }
       }
     } catch {
       // Non-blocking sync failure should not undo approved leave decision

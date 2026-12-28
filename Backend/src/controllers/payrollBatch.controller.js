@@ -4,9 +4,12 @@ import {
   AdminConfig,
   AppUser,
   AuditEvent,
+  LeavePolicy,
+  LeaveRequest,
   PayrollBatch,
   SalarySlip,
   SalaryStructure,
+  SchoolCalendarEvent,
   StaffIdentity,
   TeacherAttendance,
 } from "../models/index.js";
@@ -20,6 +23,48 @@ const round2 = (n) => Math.round(Number(n || 0) * 100) / 100;
 
 function financialYearFor(year, month) {
   return month >= 4 ? `${year}-${year + 1}` : `${year - 1}-${year}`;
+}
+
+function isSundayIso(iso) {
+  const d = new Date(`${iso}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.getUTCDay() === 0;
+}
+
+function expandDateRange(startIso, endIso) {
+  const out = [];
+  if (!startIso) return out;
+  const start = new Date(`${startIso}T00:00:00Z`);
+  const end = new Date(`${endIso || startIso}T00:00:00Z`);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end < start) return out;
+  const cursor = new Date(start);
+  let guard = 0;
+  while (cursor <= end && guard < 366) {
+    out.push(cursor.toISOString().slice(0, 10));
+    cursor.setUTCDate(cursor.getUTCDate() + 1);
+    guard += 1;
+  }
+  return out;
+}
+
+function buildHolidaySet(holidayEvents = [], monthPrefix) {
+  const set = new Set();
+  for (const ev of holidayEvents) {
+    for (const d of expandDateRange(ev.eventDate, ev.endDate)) {
+      if (d.startsWith(monthPrefix)) set.add(d);
+    }
+  }
+  return set;
+}
+
+function computeWorkingDaysInMonth(year, month, holidaySet) {
+  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const prefix = `${year}-${String(month).padStart(2, "0")}`;
+  let working = 0;
+  for (let day = 1; day <= daysInMonth; day += 1) {
+    const iso = `${prefix}-${String(day).padStart(2, "0")}`;
+    if (!isSundayIso(iso) && !holidaySet.has(iso)) working += 1;
+  }
+  return Math.max(1, working);
 }
 
 function csvCell(value) {
@@ -147,7 +192,6 @@ export async function generatePayrollBatch(req, res) {
   const { schoolId, appUserId } = req.actor;
   const month = Number(req.body?.month);
   const year = Number(req.body?.year);
-  const workingDays = Math.min(31, Math.max(1, Number(req.body?.workingDays ?? 26)));
   if (!Number.isInteger(month) || month < 1 || month > 12 || !Number.isInteger(year) || year < 2000) {
     throw new AppError(400, "VALIDATION_ERROR", "Provide a valid month (1-12) and year.");
   }
@@ -158,22 +202,95 @@ export async function generatePayrollBatch(req, res) {
   }
 
   const monthStr = `${year}-${String(month).padStart(2, "0")}`;
+  const monthStart = `${monthStr}-01`;
+  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const monthEnd = `${monthStr}-${String(daysInMonth).padStart(2, "0")}`;
   const salaryMonth = `${MONTH_NAMES[month]} ${year}`;
   const financialYear = financialYearFor(year, month);
 
-  const [staffList, users, structures, attendanceRows] = await Promise.all([
+  const [staffList, users, structures, attendanceRows, holidayEvents, leavePolicies, approvedLeaves] = await Promise.all([
     StaffIdentity.find({ schoolId, isActive: true }).lean(),
     AppUser.find({ schoolId }).select("id fullName email").lean(),
     SalaryStructure.find({ schoolId, isActive: true }).lean(),
-    TeacherAttendance.find({ schoolId, date: { $regex: `^${monthStr}` }, attendanceStatus: { $in: ["absent", "half_day"] } }).lean(),
+    TeacherAttendance.find({
+      schoolId,
+      date: { $gte: monthStart, $lte: monthEnd },
+      approvalStatus: "approved",
+      attendanceStatus: { $in: ["absent", "half_day"] },
+    }).lean(),
+    SchoolCalendarEvent.find({
+      schoolId,
+      kind: "holiday",
+      eventDate: { $lte: monthEnd },
+      $or: [{ endDate: null }, { endDate: { $gte: monthStart } }, { eventDate: { $gte: monthStart } }],
+    }).select("eventDate endDate").lean(),
+    LeavePolicy.find({ schoolId, isActive: true }).select("code name isPaid").lean(),
+    LeaveRequest.find({
+      schoolId,
+      applicantType: "teacher",
+      status: "approved",
+      startDate: { $lte: monthEnd },
+      endDate: { $gte: monthStart },
+    }).select("applicantUserId leaveType startDate endDate").lean(),
   ]);
+
+  const holidaySet = buildHolidaySet(holidayEvents, monthStr);
+  const autoWorkingDays = computeWorkingDaysInMonth(year, month, holidaySet);
+  const workingDays = req.body?.workingDays != null && req.body?.workingDays !== ""
+    ? Math.min(31, Math.max(1, Number(req.body.workingDays)))
+    : autoWorkingDays;
 
   const userMap = new Map(users.map((u) => [u.id, u]));
   const structMap = new Map(structures.map((s) => [s.staffIdentityId, s]));
-  const lopByUser = new Map();
+  const staffIdByKey = new Map();
+  for (const s of staffList) {
+    staffIdByKey.set(s.id, s.id);
+    if (s.appUserId) staffIdByKey.set(s.appUserId, s.id);
+  }
+
+  const unpaidCodes = new Set(
+    leavePolicies
+      .filter((p) => p.isPaid === false)
+      .flatMap((p) => [String(p.code || "").toLowerCase(), String(p.name || "").toLowerCase()])
+      .filter(Boolean),
+  );
+  unpaidCodes.add("unpaid");
+  unpaidCodes.add("lwp");
+
+  // Track LOP per (staffId, date) so Sundays, holidays, and duplicate rows are never double-counted.
+  const lopDatesByStaff = new Map();
+  const recordLopDate = (staffId, iso, weight) => {
+    if (!staffId || !iso || !iso.startsWith(monthStr)) return;
+    if (isSundayIso(iso) || holidaySet.has(iso)) return;
+    let map = lopDatesByStaff.get(staffId);
+    if (!map) {
+      map = new Map();
+      lopDatesByStaff.set(staffId, map);
+    }
+    map.set(iso, Math.max(map.get(iso) ?? 0, weight));
+  };
+
   for (const row of attendanceRows) {
-    const inc = row.attendanceStatus === "half_day" ? 0.5 : 1;
-    lopByUser.set(row.teacherId, (lopByUser.get(row.teacherId) ?? 0) + inc);
+    const staffId = staffIdByKey.get(row.teacherId);
+    if (!staffId) continue;
+    recordLopDate(staffId, row.date, row.attendanceStatus === "half_day" ? 0.5 : 1);
+  }
+
+  for (const leave of approvedLeaves) {
+    const typeKey = String(leave.leaveType || "").trim().toLowerCase();
+    if (!unpaidCodes.has(typeKey)) continue;
+    const staffId = staffIdByKey.get(leave.applicantUserId);
+    if (!staffId) continue;
+    for (const d of expandDateRange(leave.startDate, leave.endDate)) {
+      recordLopDate(staffId, d, 1);
+    }
+  }
+
+  const lopByStaff = new Map();
+  for (const [staffId, dateMap] of lopDatesByStaff.entries()) {
+    let total = 0;
+    for (const weight of dateMap.values()) total += weight;
+    lopByStaff.set(staffId, round2(total));
   }
 
   const eligibleStaff = staffList.filter((s) => structMap.has(s.id));
@@ -198,7 +315,7 @@ export async function generatePayrollBatch(req, res) {
     for (const s of eligibleStaff) {
       const st = structMap.get(s.id);
       const user = userMap.get(s.appUserId);
-      const lopDays = Math.min(workingDays, Number(lopByUser.get(s.appUserId) ?? 0));
+      const lopDays = Math.min(workingDays, Number(lopByStaff.get(s.id) ?? 0));
       const paidDays = Math.max(0, workingDays - lopDays);
       const earnings = {
         basicSalary: round2(st.basicSalary),

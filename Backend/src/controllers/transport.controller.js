@@ -130,8 +130,16 @@ async function getParentOrStudentIds(actor) {
   const schoolId = actor.schoolId;
   const ids = new Set();
   if (actor.roles.includes("student")) {
-    const access = await StudentAccess.findOne({ schoolId, appUserId: actor.appUserId, revokedAt: null }).lean();
-    if (access) ids.add(access.studentId);
+    const subject = actor.authUserId || actor.authSubject || null;
+    if (subject) {
+      const access = await StudentAccess.findOne({
+        schoolId,
+        authSubject: subject,
+        activatedAt: { $ne: null },
+        revokedAt: null,
+      }).lean();
+      if (access) ids.add(access.studentId);
+    }
   }
   if (actor.roles.includes("parent")) {
     const subject = actor.authUserId || actor.authSubject || null;

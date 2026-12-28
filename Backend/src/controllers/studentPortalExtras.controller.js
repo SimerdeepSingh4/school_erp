@@ -28,13 +28,22 @@ export async function getStudentProfile(req, res) {
     GuardianLink.find({ schoolId: access.schoolId, studentId: student.id, revokedAt: null }).lean(),
   ]);
 
-  const guardianUserIds = guardianLinks.map((g) => g.appUserId).filter(Boolean);
-  const guardianUsers = guardianUserIds.length
-    ? await AppUser.find({ schoolId: access.schoolId, id: { $in: guardianUserIds } })
-        .select("id fullName email")
+  const guardianSubjects = [...new Set(guardianLinks.map((g) => g.authSubject).filter(Boolean))];
+  const guardianEmails = [...new Set(guardianLinks.map((g) => g.email?.toLowerCase().trim()).filter(Boolean))];
+  const guardianOr = [];
+  if (guardianSubjects.length) guardianOr.push({ neonAuthUserId: { $in: guardianSubjects } });
+  if (guardianEmails.length) guardianOr.push({ email: { $in: guardianEmails } });
+  const guardianUsers = guardianOr.length
+    ? await AppUser.find({ schoolId: access.schoolId, $or: guardianOr })
+        .select("id neonAuthUserId fullName email")
         .lean()
     : [];
-  const guardianUserMap = new Map(guardianUsers.map((u) => [u.id, u]));
+  const guardianBySubject = new Map(
+    guardianUsers.filter((u) => u.neonAuthUserId).map((u) => [u.neonAuthUserId, u]),
+  );
+  const guardianByEmail = new Map(
+    guardianUsers.filter((u) => u.email).map((u) => [u.email.toLowerCase().trim(), u]),
+  );
 
   res.set("Cache-Control", "no-store").json({
     profile: {
@@ -52,13 +61,16 @@ export async function getStudentProfile(req, res) {
       placementStartsOn: placement?.startsOn ?? null,
       status: enrolment?.status ?? "active",
       guardians: guardianLinks.map((link) => {
-        const u = guardianUserMap.get(link.appUserId);
+        const normalizedEmail = link.email?.toLowerCase().trim() ?? null;
+        const u =
+          (link.authSubject ? guardianBySubject.get(link.authSubject) : null) ??
+          (normalizedEmail ? guardianByEmail.get(normalizedEmail) : null);
         return {
           id: link.id,
           name: u?.fullName ?? "Guardian",
-          email: u?.email ?? null,
+          email: u?.email ?? normalizedEmail,
           relationship: link.relationship ?? "Guardian",
-          isVerified: Boolean(link.isVerified),
+          isVerified: Boolean(link.verifiedAt || link.activatedAt),
         };
       }),
     },
