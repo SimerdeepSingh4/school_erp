@@ -68,6 +68,10 @@ export const POLICY_PERMISSION_CATALOG = [
   { key: "transport.reports.view", label: "View transport reports" },
   { key: "transport.driver.portal", label: "Use the Driver Portal" },
   { key: "transport.conductor.portal", label: "Use the Conductor Portal" },
+  { key: "front_office.view", label: "View Front Office dashboard" },
+  { key: "front_office.visitors.manage", label: "Manage visitors & gate sign-in/out" },
+  { key: "front_office.gate_passes.manage", label: "Issue & manage student gate passes" },
+  { key: "front_office.complaints.manage", label: "Manage complaints, grievances & helpdesk tickets" },
   { key: "ai.use", label: "Use AI Intelligence assistants" },
   { key: "ai.manage", label: "Manage AI settings, usage, and early warnings" },
   { key: "reports.export", label: "Export school data" },
@@ -185,6 +189,10 @@ export const DEFAULT_ROLE_PERMISSIONS = {
     "school.announcements.manage",
     "inventory.manage",
     "transport.manage",
+    "front_office.view",
+    "front_office.visitors.manage",
+    "front_office.gate_passes.manage",
+    "front_office.complaints.manage",
     "attendance.staff.mark",
     ...STAFF_SELF_SERVICE_PERMISSIONS,
   ],
@@ -267,7 +275,9 @@ export function permissionsForRoles(roles = [], configured = {}) {
     }
   }
   if (roles.includes("admin") && !Object.prototype.hasOwnProperty.call(configured, "admin")) {
-    for (const { key } of POLICY_PERMISSION_CATALOG) result.add(key);
+    for (const { key } of POLICY_PERMISSION_CATALOG) {
+      if (key !== "principal.overview") result.add(key);
+    }
   }
   if (roles.includes("principal") && !Object.prototype.hasOwnProperty.call(configured, "principal")) {
     result.add("principal.overview");

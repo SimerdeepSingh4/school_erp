@@ -11,6 +11,12 @@ import {
   Student,
 } from "../models/index.js";
 import { CONFIGURABLE_ROLES, DEFAULT_ROLE_PERMISSIONS, PERMISSION_CATALOG } from "../policy/permissions.js";
+import {
+  DEFAULT_COMMUNICATION_TEMPLATES,
+  encryptSecret,
+  sanitizeCommunication,
+  testCommunicationChannel,
+} from "../services/communicationService.js";
 
 const csvCell = (value) => {
   const text = String(value ?? "");
@@ -154,13 +160,34 @@ export async function exportDataset(req, res) {
 
 export async function getCommunicationSettings(req, res) {
   const cfg = await getOrInitConfig(req.actor.schoolId);
-  res.set("Cache-Control", "no-store").json({ communication: cfg.communication });
+  res.set("Cache-Control", "no-store").json({ communication: sanitizeCommunication(cfg.communication) });
 }
 
 export async function updateCommunicationSettings(req, res) {
   const { schoolId, appUserId } = req.actor;
   const existing = await getOrInitConfig(schoolId);
   const body = req.body?.communication ?? req.body ?? {};
+  const existingComm = existing.communication ?? {};
+
+  const smtpPasswordInput = typeof body.smtp?.password === "string" ? body.smtp.password : "";
+  const smsKeyInput = typeof body.sms?.apiKey === "string" ? body.sms.apiKey.trim() : "";
+  const whatsappKeyInput = typeof body.whatsapp?.apiKey === "string" ? body.whatsapp.apiKey.trim() : "";
+
+  const smtpPasswordEncrypted = body.smtp?.clearPassword
+    ? ""
+    : smtpPasswordInput
+      ? encryptSecret(smtpPasswordInput)
+      : String(existingComm.smtp?.passwordEncrypted ?? "");
+  const smsApiKeyEncrypted = body.sms?.clearApiKey
+    ? ""
+    : smsKeyInput
+      ? encryptSecret(smsKeyInput)
+      : String(existingComm.sms?.apiKeyEncrypted ?? "");
+  const whatsappApiKeyEncrypted = body.whatsapp?.clearApiKey
+    ? ""
+    : whatsappKeyInput
+      ? encryptSecret(whatsappKeyInput)
+      : String(existingComm.whatsapp?.apiKeyEncrypted ?? "");
 
   const smtp = {
     enabled: Boolean(body.smtp?.enabled),
@@ -169,28 +196,42 @@ export async function updateCommunicationSettings(req, res) {
     fromName: String(body.smtp?.fromName ?? "").trim().slice(0, 120),
     fromEmail: String(body.smtp?.fromEmail ?? "").trim().slice(0, 200),
     username: String(body.smtp?.username ?? "").trim().slice(0, 200),
-    hasPassword: body.smtp?.password ? true : Boolean(existing.communication?.smtp?.hasPassword),
+    hasPassword: Boolean(smtpPasswordEncrypted || (!body.smtp?.clearPassword && existingComm.smtp?.hasPassword)),
+    passwordEncrypted: smtpPasswordEncrypted,
   };
 
   const sms = {
     enabled: Boolean(body.sms?.enabled),
     provider: String(body.sms?.provider ?? "custom").trim().slice(0, 60),
+    apiUrl: String(body.sms?.apiUrl ?? "").trim().slice(0, 300),
     senderId: String(body.sms?.senderId ?? "").trim().slice(0, 40),
-    hasApiKey: body.sms?.apiKey ? true : Boolean(existing.communication?.sms?.hasApiKey),
+    hasApiKey: Boolean(smsApiKeyEncrypted || (!body.sms?.clearApiKey && existingComm.sms?.hasApiKey)),
+    apiKeyEncrypted: smsApiKeyEncrypted,
   };
 
   const whatsapp = {
     enabled: Boolean(body.whatsapp?.enabled),
     provider: String(body.whatsapp?.provider ?? "meta").trim().slice(0, 60),
     phoneNumberId: String(body.whatsapp?.phoneNumberId ?? "").trim().slice(0, 80),
-    hasApiKey: body.whatsapp?.apiKey ? true : Boolean(existing.communication?.whatsapp?.hasApiKey),
+    hasApiKey: Boolean(whatsappApiKeyEncrypted || (!body.whatsapp?.clearApiKey && existingComm.whatsapp?.hasApiKey)),
+    apiKeyEncrypted: whatsappApiKeyEncrypted,
   };
 
+  if (smtp.enabled && (!smtp.host || !smtp.fromEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(smtp.fromEmail))) {
+    throw new AppError(400, "VALIDATION_ERROR", "Enter a valid SMTP host and from email before enabling email notifications.");
+  }
+  if (sms.enabled && (!sms.senderId || !/^https?:\/\//i.test(sms.apiUrl))) {
+    throw new AppError(400, "VALIDATION_ERROR", "Enter a valid SMS API URL (http/https) and sender ID before enabling SMS alerts.");
+  }
+  if (whatsapp.enabled && !whatsapp.phoneNumberId) {
+    throw new AppError(400, "VALIDATION_ERROR", "Enter a WhatsApp phone number ID before enabling WhatsApp alerts.");
+  }
+
   const templates = {
-    absentAlert: String(body.templates?.absentAlert ?? existing.communication.templates.absentAlert).slice(0, 500),
-    feeReminder: String(body.templates?.feeReminder ?? existing.communication.templates.feeReminder).slice(0, 500),
-    leaveDecision: String(body.templates?.leaveDecision ?? existing.communication.templates.leaveDecision).slice(0, 500),
-    resultPublished: String(body.templates?.resultPublished ?? existing.communication.templates.resultPublished).slice(0, 500),
+    absentAlert: String(body.templates?.absentAlert ?? existingComm.templates?.absentAlert ?? DEFAULT_COMMUNICATION_TEMPLATES.absentAlert).slice(0, 500),
+    feeReminder: String(body.templates?.feeReminder ?? existingComm.templates?.feeReminder ?? DEFAULT_COMMUNICATION_TEMPLATES.feeReminder).slice(0, 500),
+    leaveDecision: String(body.templates?.leaveDecision ?? existingComm.templates?.leaveDecision ?? DEFAULT_COMMUNICATION_TEMPLATES.leaveDecision).slice(0, 500),
+    resultPublished: String(body.templates?.resultPublished ?? existingComm.templates?.resultPublished ?? DEFAULT_COMMUNICATION_TEMPLATES.resultPublished).slice(0, 500),
   };
 
   const communication = { smtp, sms, whatsapp, templates };
@@ -206,7 +247,31 @@ export async function updateCommunicationSettings(req, res) {
     whatsappEnabled: whatsapp.enabled,
   });
 
-  res.status(200).json({ communication });
+  res.status(200).json({ communication: sanitizeCommunication(communication) });
+}
+
+export async function testCommunication(req, res) {
+  const { schoolId, appUserId } = req.actor;
+  const channel = String(req.body?.channel ?? "").trim().toLowerCase();
+  const recipient = String(req.body?.recipient ?? "").trim().slice(0, 200);
+  const templateKey = typeof req.body?.templateKey === "string" ? req.body.templateKey.trim() : "";
+
+  if (!["smtp", "sms", "whatsapp"].includes(channel)) {
+    throw new AppError(400, "VALIDATION_ERROR", "Choose a valid channel (smtp, sms, or whatsapp).");
+  }
+  if (!recipient) {
+    throw new AppError(400, "VALIDATION_ERROR", "Enter a recipient email address or phone number.");
+  }
+  if (channel === "smtp" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)) {
+    throw new AppError(400, "VALIDATION_ERROR", "Enter a valid recipient email address for SMTP test.");
+  }
+
+  const result = await testCommunicationChannel({ schoolId, channel, recipient, templateKey });
+  await writeAudit(schoolId, appUserId, "admin.communication_test_sent", {
+    channel,
+    templateKey: templateKey || "default",
+  });
+  res.status(200).json(result);
 }
 
 // ---------- Global Security & Session Controls ----------

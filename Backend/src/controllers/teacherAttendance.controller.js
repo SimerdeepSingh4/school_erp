@@ -19,11 +19,6 @@ const cleanText = (value, field, max = 500) => {
 };
 const serialize = (row) => ({ ...row, day: new Date(`${row.date}T00:00:00Z`).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" }) });
 
-async function ownStaff(actor) {
-  const staff = await StaffIdentity.findOne({ schoolId: actor.schoolId, appUserId: actor.appUserId, isActive: true }).lean();
-  if (!staff) throw new AppError(403, "TEACHER_PROFILE_REQUIRED", "An active teacher staff profile is required.");
-  return staff;
-}
 async function writeAudit({ schoolId, attendanceId, teacherId, action, previousStatus, newStatus, performedBy, role, remarks, session }) {
   const timestamp = new Date();
   const id = await nextId("teacher_attendance_audit", session);
@@ -57,17 +52,40 @@ function summary(rows, datePrefix) {
 }
 
 export async function getOwnTeacherAttendance(req, res) {
-  const staff = await ownStaff(req.actor);
   const filters = readRange(req.query);
   const page = Math.max(1, Number(req.query.page) || 1);
   const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 30));
+  const staff = await StaffIdentity.findOne({ schoolId: req.actor.schoolId, appUserId: req.actor.appUserId, isActive: true }).lean();
+  const user = await AppUser.findOne({ schoolId: req.actor.schoolId, id: req.actor.appUserId }).select("fullName").lean();
+
+  if (!staff) {
+    return res.json({
+      profileLinked: false,
+      teacher: { id: null, fullName: user?.fullName ?? req.actor.fullName ?? "Staff", employeeCode: null, department: null, joiningDate: null },
+      items: [],
+      page,
+      limit,
+      total: 0,
+      pages: 0,
+      summary: summary([], typeof req.query.month === "string" ? req.query.month : undefined),
+    });
+  }
+
   const [rows, total] = await Promise.all([
     TeacherAttendance.find({ schoolId: req.actor.schoolId, teacherId: staff.id, ...filters }).sort({ date: -1 }).skip((page - 1) * limit).limit(limit).lean(),
     TeacherAttendance.countDocuments({ schoolId: req.actor.schoolId, teacherId: staff.id, ...filters }),
   ]);
   const all = await TeacherAttendance.find({ schoolId: req.actor.schoolId, teacherId: staff.id }).select("date attendanceStatus approvalStatus").lean();
-  const user = await AppUser.findOne({ schoolId: req.actor.schoolId, id: req.actor.appUserId }).select("fullName").lean();
-  return res.json({ teacher: { id: staff.id, fullName: user?.fullName ?? "Teacher", employeeCode: staff.employeeCode, department: staff.department, joiningDate: staff.joiningDate }, items: rows.map(serialize), page, limit, total, pages: Math.ceil(total / limit), summary: summary(all, typeof req.query.month === "string" ? req.query.month : undefined) });
+  return res.json({
+    profileLinked: true,
+    teacher: { id: staff.id, fullName: user?.fullName ?? req.actor.fullName ?? "Staff", employeeCode: staff.employeeCode, department: staff.department, joiningDate: staff.joiningDate },
+    items: rows.map(serialize),
+    page,
+    limit,
+    total,
+    pages: Math.ceil(total / limit),
+    summary: summary(all, typeof req.query.month === "string" ? req.query.month : undefined),
+  });
 }
 
 export async function submitOwnTeacherAttendance() {
@@ -76,6 +94,35 @@ export async function submitOwnTeacherAttendance() {
     "SELF_ATTENDANCE_DISABLED",
     "Self-attendance marking is disabled. An authorised staff attendance marker must record your attendance.",
   );
+}
+
+async function resolveMarkerDepartmentScope(actor) {
+  const roles = actor.roles ?? [];
+  const permissions = actor.permissions ?? [];
+  const isSchoolWide =
+    roles.some((r) => ["admin", "principal", "hr"].includes(r)) ||
+    permissions.some((p) => ["school.admin.manage", "principal.overview", "staff.manage"].includes(p));
+  if (isSchoolWide) return { isSchoolWide: true, isTransportOnly: false, department: null };
+  if (roles.includes("transport_manager")) {
+    return { isSchoolWide: false, isTransportOnly: true, department: "transport" };
+  }
+  const ownProfile = await StaffIdentity.findOne({ schoolId: actor.schoolId, appUserId: actor.appUserId, isActive: true }).select("department").lean();
+  return {
+    isSchoolWide: false,
+    isTransportOnly: false,
+    department: ownProfile?.department ? String(ownProfile.department).trim().toLowerCase() : null,
+  };
+}
+
+function isStaffInMarkerScope(scope, staff, staffRoles = []) {
+  if (scope.isSchoolWide) return true;
+  if (scope.isTransportOnly) {
+    return /transport/i.test(staff?.department || "") || staffRoles.some((r) => ["driver", "conductor", "transport_manager"].includes(r));
+  }
+  if (scope.department) {
+    return String(staff?.department || "").trim().toLowerCase() === scope.department;
+  }
+  return true;
 }
 
 export async function markStaffAttendance(req, res) {
@@ -100,6 +147,17 @@ export async function markStaffAttendance(req, res) {
 
   const staffRows = await StaffIdentity.find({ schoolId, id: { $in: staffIds }, isActive: true }).lean();
   const staffMap = new Map(staffRows.map((s) => [s.id, s]));
+  const markerScope = await resolveMarkerDepartmentScope(req.actor);
+  const targetUserIds = [...new Set(staffRows.map((s) => s.appUserId).filter(Boolean))];
+  const targetGrants = !markerScope.isSchoolWide && targetUserIds.length
+    ? await RoleGrant.find({ schoolId, appUserId: { $in: targetUserIds } }).select("appUserId role").lean()
+    : [];
+  const targetRolesByUser = new Map();
+  for (const g of targetGrants) {
+    const list = targetRolesByUser.get(g.appUserId) ?? [];
+    list.push(g.role);
+    targetRolesByUser.set(g.appUserId, list);
+  }
   const isAdmin = roles.includes("admin");
   const actorRole = roles.includes("principal") ? "principal" : roles.includes("admin") ? "admin" : roles.includes("hr") ? "hr" : "staff_attendance_marker";
   const now = new Date();
@@ -115,6 +173,9 @@ export async function markStaffAttendance(req, res) {
       if (!isAdmin && staff.appUserId === appUserId) {
         throw new AppError(403, "SELF_MARKING_FORBIDDEN", "You cannot mark your own attendance.");
       }
+      if (!isStaffInMarkerScope(markerScope, staff, targetRolesByUser.get(staff.appUserId) ?? [])) {
+        throw new AppError(403, "DEPARTMENT_SCOPE_DENIED", "You can only mark attendance for staff in your department.");
+      }
       const attendanceStatus = String(entry?.attendanceStatus || "").trim();
       if (!allowedMarks.has(attendanceStatus)) {
         throw new AppError(400, "INVALID_ATTENDANCE_STATUS", "Choose present, absent, half day, or leave.");
@@ -123,13 +184,22 @@ export async function markStaffAttendance(req, res) {
       const existing = await TeacherAttendance.findOne({ schoolId, teacherId: staff.id, date }).session(session).lean();
 
       if (existing) {
+        const isPastDate = date < todayInSchool();
+        const isStatusChanged = existing.attendanceStatus !== attendanceStatus;
+        if ((isPastDate || isStatusChanged) && !remarks) {
+          throw new AppError(
+            400,
+            "REASON_REQUIRED",
+            `Provide a reason when ${isStatusChanged ? "changing" : "editing a past-date"} attendance record for ${date}.`,
+          );
+        }
         const updated = await TeacherAttendance.findOneAndUpdate(
           { _id: existing._id },
           {
             $set: {
               attendanceStatus,
               approvalStatus: "approved",
-              teacherRemarks: remarks || existing.teacherRemarks || "",
+              teacherRemarks: existing.teacherRemarks || "",
               principalRemarks: remarks ? `Marked by ${actorRole}: ${remarks}` : `Marked by ${actorRole}`,
               approvedBy: appUserId,
               approvedAt: now,
@@ -163,7 +233,7 @@ export async function markStaffAttendance(req, res) {
           date,
           attendanceStatus,
           approvalStatus: "approved",
-          teacherRemarks: remarks,
+          teacherRemarks: "",
           principalRemarks: remarks ? `Marked by ${actorRole}: ${remarks}` : `Marked by ${actorRole}`,
           submittedAt: now,
           approvedBy: appUserId,
@@ -212,15 +282,32 @@ export async function listPrincipalTeacherAttendance(req, res) {
   }
   if (req.query.department) items = items.filter((row) => row.department.toLowerCase() === String(req.query.department).toLowerCase());
   const stats = summary(allForSummary, typeof req.query.month === "string" ? req.query.month : undefined);
-  const teacherGrants = await RoleGrant.find({ schoolId: req.actor.schoolId, role: "teacher" }).select("appUserId").lean();
-  const teacherUserIds = [...new Set(teacherGrants.map((grant) => grant.appUserId))];
-  const teacherStaff = await StaffIdentity.find({ schoolId: req.actor.schoolId, isActive: true, appUserId: { $in: teacherUserIds } }).lean();
-  const users = await AppUser.find({ schoolId: req.actor.schoolId, isActive: true, id: { $in: teacherUserIds } }).select("id fullName email").lean();
+  const allStaff = await StaffIdentity.find({ schoolId: req.actor.schoolId, isActive: true }).lean();
+  const staffUserIds = [...new Set(allStaff.map((s) => s.appUserId).filter(Boolean))];
+  const [users, roleGrants] = await Promise.all([
+    staffUserIds.length ? AppUser.find({ schoolId: req.actor.schoolId, isActive: true, id: { $in: staffUserIds } }).select("id fullName email").lean() : [],
+    staffUserIds.length ? RoleGrant.find({ schoolId: req.actor.schoolId, appUserId: { $in: staffUserIds } }).select("appUserId role").lean() : [],
+  ]);
   const userById = new Map(users.map((user) => [user.id, user]));
-  const teachers = teacherStaff.flatMap((staff) => {
+  const rolesByUser = new Map();
+  for (const grant of roleGrants) {
+    const list = rolesByUser.get(grant.appUserId) ?? [];
+    list.push(grant.role);
+    rolesByUser.set(grant.appUserId, list);
+  }
+  const markerScope = await resolveMarkerDepartmentScope(req.actor);
+  const teachers = allStaff.flatMap((staff) => {
     const user = userById.get(staff.appUserId);
-    return user ? [{ id: staff.id, fullName: user.fullName, email: user.email, employeeCode: staff.employeeCode, department: staff.department ?? "", joiningDate: staff.joiningDate ?? null }] : [];
+    if (!user) return [];
+    const userRoles = rolesByUser.get(staff.appUserId) ?? [];
+    if (userRoles.length > 0 && userRoles.every((r) => r === "student" || r === "parent")) return [];
+    if (!isStaffInMarkerScope(markerScope, staff, userRoles)) return [];
+    return [{ id: staff.id, fullName: user.fullName, email: user.email, employeeCode: staff.employeeCode, department: staff.department ?? "", joiningDate: staff.joiningDate ?? null, roles: userRoles }];
   }).sort((a, b) => a.fullName.localeCompare(b.fullName));
+  if (!markerScope.isSchoolWide) {
+    const allowedStaffIds = new Set(teachers.map((t) => t.id));
+    items = items.filter((row) => allowedStaffIds.has(row.teacherId));
+  }
   const staffCount = teachers.length;
   const todayRows = await TeacherAttendance.find({ schoolId: req.actor.schoolId, date: todayInSchool() }).select("attendanceStatus approvalStatus").lean();
   const byDate = new Map();

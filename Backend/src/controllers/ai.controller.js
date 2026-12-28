@@ -10,6 +10,7 @@ import {
   AISettings,
   AIUsageLog,
   AuditEvent,
+  School,
 } from "../models/index.js";
 import { getParentAssistantContext, getSchoolAnalyticsContext, getStudentAssistantContext, getTeacherAssistantContext } from "../services/ai/aiContextService.js";
 import {
@@ -23,6 +24,7 @@ import {
 import { assertAssistantAccess, getAllowedAssistantsForRoles, resolveTeacherAcademicScope } from "../services/ai/aiPermissionService.js";
 import { getActiveModel, getActiveProvider, isAIConfigured } from "../services/ai/aiProvider.js";
 import { runAssistantChat, runOCRTaskExtraction, scanEarlyWarningsForSchool } from "../services/ai/aiService.js";
+import { buildSchoolContentDraft } from "../services/ai/schoolContentTemplates.js";
 import { getOrCreateAISettings, MODEL_PRICING_PER_MILLION } from "../services/ai/aiUsageService.js";
 
 const ALLOWED_OCR_MIMES = new Set(["application/pdf", "image/jpeg", "image/png", "image/jpg"]);
@@ -290,8 +292,49 @@ export async function parentAssistantChat(req, res) {
 }
 
 export async function generateSchoolContent(req, res) {
+  assertAssistantAccess(req.actor, "content");
   const b = req.body || {};
-  const prompt = b.prompt || `Draft a ${b.contentType || "School Circular"} for audience "${b.audience || "Parents"}" in ${b.language || "English"} with tone "${b.tone || "Formal"}" and length "${b.length || "Medium"}". Details: ${b.details || "N/A"}. Date: ${b.date || "N/A"}. Signature: ${b.signature || "Principal"}.`;
+  const enhanceWithAI = b.enhanceWithAI === true;
+
+  const school = await School.findOne({ id: req.actor.schoolId }).select("name").lean();
+  const schoolName = school?.name || "School";
+
+  if (!enhanceWithAI) {
+    const content = buildSchoolContentDraft({
+      schoolName,
+      contentType: b.contentType || "School Circular",
+      audience: b.audience || "Parents",
+      language: b.language || "English",
+      tone: b.tone || "Formal",
+      details: b.details || "",
+      date: b.date || "",
+      signature: b.signature || "Principal",
+    });
+    return res.json({
+      message: {
+        content,
+        provider: "template",
+        model: "school-template-v1",
+      },
+      source: "template",
+      usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+    });
+  }
+
+  const isFormalCircular = ["School Circular", "Examination Notice"].includes(b.contentType);
+  const formatGuide = isFormalCircular
+    ? "Use a clean formal school notice format with heading, date, natural body paragraphs, and signature."
+    : "Use a crisp, natural, ready-to-send message format suitable for parents on WhatsApp/school app (do NOT use stiff letter headers like 'To:' or 'Subject:').";
+  const prompt = b.prompt || [
+    `Write a natural, publication-ready **${b.contentType || "School Circular"}** for **${schoolName}**.`,
+    `- Audience: ${b.audience || "Parents"}`,
+    `- Language: ${b.language || "English"}`,
+    `- Tone: ${b.tone || "Formal"}`,
+    `- Key details: ${b.details || "N/A"}`,
+    `- Sign-off: ${b.signature || "Principal"}`,
+    formatGuide,
+    "Do NOT copy rough user notes verbatim — rewrite them smoothly and naturally in Markdown. Keep all facts/dates accurate.",
+  ].join("\n");
   const result = await runAssistantChat({
     actor: req.actor,
     assistantType: "content",

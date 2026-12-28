@@ -20,6 +20,7 @@ import { createMongoHrRouter } from "./hr.routes.js";
 import { createMongoExpensesRouter } from "./expenses.routes.js";
 import { createMongoInventoryRouter } from "./inventory.routes.js";
 import { createMongoTransportRouter } from "./transport.routes.js";
+import { createFrontOfficeRouter } from "./frontOffice.routes.js";
 import { createMongoAIRouter } from "./ai.routes.js";
 import { createMongoOperationsRouter } from "./operations.routes.js";
 import { createMongoProgressionRouter } from "./progression.routes.js";
@@ -92,6 +93,7 @@ export function createMongoApp({ verifyToken, provisionAuthUser, onResetTokenIss
   app.use("/api/v1/expenses", createMongoExpensesRouter({ requireAuth }));
   app.use("/api/v1/inventory", createMongoInventoryRouter({ requireAuth }));
   app.use("/api/v1/transport", createMongoTransportRouter({ requireAuth }));
+  app.use("/api/v1/front-office", createFrontOfficeRouter({ requireAuth }));
   app.use("/api/v1/ai", createMongoAIRouter({ requireAuth }));
   app.use("/api/v1/leaves", createMongoLeaveRouter({ requireAuth, identityAuth  }));
   app.use("/api/v1/operations", createMongoOperationsRouter({ requireAuth }));

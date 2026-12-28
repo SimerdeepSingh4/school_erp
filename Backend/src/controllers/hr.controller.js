@@ -2,6 +2,7 @@ import { nextId } from "../config/db.js";
 import { deleteObject, downloadObject, uploadObject } from "../integrations/storage.js";
 import { AppError } from "../middleware/requestContext.js";
 import {
+  AdminConfig,
   AppUser,
   AuditEvent,
   EmployeeAppraisal,
@@ -542,19 +543,48 @@ export async function upsertShift(req, res) {
   res.json({ shift });
 }
 
+async function isShiftCheckInEnabled(schoolId) {
+  const cfg = await AdminConfig.findOne({ schoolId }).select("attendanceSettings.shiftCheckInEnabled").lean();
+  return Boolean(cfg?.attendanceSettings?.shiftCheckInEnabled);
+}
+
+export async function getAttendanceSettings(req, res) {
+  const enabled = await isShiftCheckInEnabled(req.actor.schoolId);
+  res.set("Cache-Control", "no-store").json({ shiftCheckInEnabled: enabled });
+}
+
+export async function updateAttendanceSettings(req, res) {
+  const { schoolId, appUserId } = req.actor;
+  const shiftCheckInEnabled = Boolean(req.body?.shiftCheckInEnabled);
+  await AdminConfig.findOneAndUpdate(
+    { schoolId },
+    { $set: { "attendanceSettings.shiftCheckInEnabled": shiftCheckInEnabled, updatedBy: appUserId, updatedAt: new Date() } },
+    { upsert: true, returnDocument: "after" },
+  );
+  await writeAudit(schoolId, appUserId, "hr.shift_checkin_toggled", "admin_config", schoolId, { shiftCheckInEnabled });
+  res.json({ shiftCheckInEnabled });
+}
+
 export async function getTodayPunch(req, res) {
   const { schoolId, appUserId } = req.actor;
   const date = todayIsoIST();
+  const enabled = await isShiftCheckInEnabled(schoolId);
+  if (!enabled) {
+    return res.set("Cache-Control", "no-store").json({ enabled: false, date, punch: null, shift: null });
+  }
   const staff = await StaffIdentity.findOne({ schoolId, appUserId }).lean();
   const [punch, defaultShift] = await Promise.all([
     staff ? StaffPunchLog.findOne({ schoolId, staffIdentityId: staff.id, date }).lean() : null,
     StaffShift.findOne({ schoolId, isDefault: true, isActive: true }).lean(),
   ]);
-  res.set("Cache-Control", "no-store").json({ date, punch, shift: defaultShift });
+  res.set("Cache-Control", "no-store").json({ enabled: true, date, punch, shift: defaultShift });
 }
 
 export async function punchStaffAttendance(req, res) {
   const { schoolId, appUserId } = req.actor;
+  if (!(await isShiftCheckInEnabled(schoolId))) {
+    throw new AppError(403, "SHIFT_CHECKIN_DISABLED", "Shift check-in/check-out is disabled by the school administrator.");
+  }
   const mode = req.params.mode === "check-out" ? "check-out" : "check-in";
   const staff = await StaffIdentity.findOne({ schoolId, appUserId, isActive: true }).lean();
   if (!staff) throw new AppError(404, "STAFF_PROFILE_REQUIRED", "No active staff profile is linked to your account.");
@@ -598,7 +628,7 @@ export async function punchStaffAttendance(req, res) {
       { upsert: true, returnDocument: "after" },
     ).lean();
     await TeacherAttendance.updateOne(
-      { schoolId, teacherId: appUserId, date },
+      { schoolId, teacherId: staff.id, date },
       {
         $setOnInsert: {
           id: await nextId("teacher_attendance"),
@@ -633,8 +663,8 @@ export async function punchStaffAttendance(req, res) {
     ).lean();
     if (isHalfDay) {
       await TeacherAttendance.updateOne(
-        { schoolId, teacherId: appUserId, date },
-        { $set: { attendanceStatus: "half_day", updatedAt: now } },
+        { schoolId, teacherId: staff.id, date },
+        { $set: { attendanceStatus: "half_day", teacherRemarks: `Checked out early (${workedMinutes}m worked)`, updatedAt: now } },
       );
     }
   }
@@ -643,6 +673,9 @@ export async function punchStaffAttendance(req, res) {
 
 export async function ingestBiometricPunch(req, res) {
   const { schoolId, appUserId } = req.actor;
+  if (!(await isShiftCheckInEnabled(schoolId))) {
+    throw new AppError(403, "SHIFT_CHECKIN_DISABLED", "Shift check-in/check-out is disabled by the school administrator.");
+  }
   const employeeCode = String(req.body?.employeeCode || "").trim();
   const deviceId = String(req.body?.deviceId || "biometric-device").trim();
   const punchType = req.body?.type === "out" ? "check-out" : "check-in";

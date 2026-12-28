@@ -18,7 +18,7 @@ export default defineConfig(({ mode }) => {
     backendEnv.PORT ||
     "3000";
   const apiProxyTarget =
-    frontendEnv.VITE_API_PROXY_TARGET || `http://localhost:${backendPort}`;
+    frontendEnv.VITE_API_PROXY_TARGET || `http://127.0.0.1:${backendPort}`;
 
   return {
     resolve: {
@@ -31,17 +31,17 @@ export default defineConfig(({ mode }) => {
         "/api": {
           target: apiProxyTarget,
           changeOrigin: true,
-          configure: configureApiProxy,
+          configure: (proxy) => configureApiProxy(proxy, apiProxyTarget),
         },
         "/health": {
           target: apiProxyTarget,
           changeOrigin: true,
-          configure: configureApiProxy,
+          configure: (proxy) => configureApiProxy(proxy, apiProxyTarget),
         },
         "/ready": {
           target: apiProxyTarget,
           changeOrigin: true,
-          configure: configureApiProxy,
+          configure: (proxy) => configureApiProxy(proxy, apiProxyTarget),
         },
       },
     },
@@ -54,8 +54,12 @@ export default defineConfig(({ mode }) => {
  * starting. http-proxy otherwise prints a noisy ECONNREFUSED stack for every
  * request, including best-effort logout and session cleanup requests.
  */
-function configureApiProxy(proxy) {
-  const handleProxyError = (_error, _request, response) => {
+function configureApiProxy(proxy, target) {
+  const handleProxyError = (error, request, response) => {
+    const code = error?.code || error?.cause?.code || "PROXY_ERROR";
+    if (code !== "ECONNREFUSED") {
+      console.warn(`[api-proxy] ${code} ${request?.method || ""} ${request?.url || ""} -> ${target}`);
+    }
     if (!response || response.headersSent || response.writableEnded) return;
     response.writeHead(503, {
       "Content-Type": "application/json; charset=utf-8",

@@ -141,8 +141,6 @@ export function AIIntelligencePage({ token, roles = [], defaultTab = "dashboard"
   const [teacherTool, setTeacherTool] = useState("lesson-plan");
   const [tClass, setTClass] = useState("Class 8");
   const [tSubject, setTSubject] = useState("Science");
-  const [tChapter, setTChapter] = useState("");
-  const [tTopic, setTTopic] = useState("");
   const [tChapters, setTChapters] = useState([{ chapter: "", topicList: [], topicDraft: "" }]);
   const [tMarks, setTMarks] = useState("40");
   const [tCount, setTCount] = useState("10");
@@ -398,7 +396,6 @@ export function AIIntelligencePage({ token, roles = [], defaultTab = "dashboard"
                         for (const nt of newTopics) {
                           if (!merged.includes(nt)) merged.push(nt);
                         }
-                        if (idx === 0) setTTopic(merged.join(", "));
                         return { ...row, topicList: merged, topicDraft: "" };
                       }),
                     );
@@ -412,7 +409,6 @@ export function AIIntelligencePage({ token, roles = [], defaultTab = "dashboard"
                           onChange={(e) => {
                             const val = e.target.value;
                             setTChapters((prev) => prev.map((row, i) => (i === idx ? { ...row, chapter: val } : row)));
-                            if (idx === 0) setTChapter(val);
                           }}
                           className="h-9 flex-1 rounded-md border bg-background px-2.5 text-sm font-medium"
                         />
@@ -444,7 +440,6 @@ export function AIIntelligencePage({ token, roles = [], defaultTab = "dashboard"
                                   prev.map((row, i) => {
                                     if (i !== idx) return row;
                                     const next = (row.topicList || []).filter((_, j) => j !== ti);
-                                    if (idx === 0) setTTopic(next.join(", "));
                                     return { ...row, topicList: next };
                                   }),
                                 )
@@ -649,6 +644,28 @@ export function AIIntelligencePage({ token, roles = [], defaultTab = "dashboard"
                     onClick={() => setContentPreviewMode("edit")}
                   >
                     <Pencil size={13} /> Edit Markdown
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() =>
+                      runAction(async () => {
+                        const res = await generateAIContent(token, {
+                          contentType: cType,
+                          audience: cAudience,
+                          language: cLang,
+                          tone: cTone,
+                          details: cDetails,
+                          currentDraft: cDraft,
+                          enhanceWithAI: true,
+                        });
+                        setCDraft(res?.message?.content || cDraft);
+                      })
+                    }
+                  >
+                    <Sparkles size={13} /> Enhance with AI
                   </Button>
                   <Button type="button" size="sm" variant="outline" onClick={() => navigator.clipboard?.writeText(cDraft)}><Copy size={13} /> Copy</Button>
                   <Button type="button" size="sm" variant="outline" onClick={() => downloadTextFile("school-content-draft.md", cDraft)}><Download size={13} /> MD</Button>

@@ -24,10 +24,17 @@ import {
   getExportSummary,
   getRolePermissions,
   getSecuritySettings,
+  testCommunication,
   updateCommunicationSettings,
   updateRolePermissions,
   updateSecuritySettings,
 } from "../controllers/adminControls.controller.js";
+import {
+  downloadImportTemplate,
+  executeBulkImport,
+  listImportTemplates,
+  previewBulkImport,
+} from "../controllers/adminImports.controller.js";
 import { requireRole } from "../middleware/requireRole.js";
 import { AppError } from "../middleware/requestContext.js";
 import { requirePermission } from "../policy/authorize.js";
@@ -205,9 +212,16 @@ export function createMongoAdminRouter({ requireAuth, provisionAuthUser } = {}) 
   router.get("/exports/summary", getExportSummary);
   router.get("/exports/:dataset", exportDataset);
 
+  // Bulk CSV Import Wizard
+  router.get("/imports/templates", listImportTemplates);
+  router.get("/imports/:dataset/template", downloadImportTemplate);
+  router.post("/imports/:dataset/preview", previewBulkImport);
+  router.post("/imports/:dataset", executeBulkImport);
+
   // Notification / Communication Settings
   router.get("/communications", getCommunicationSettings);
   router.put("/communications", updateCommunicationSettings);
+  router.post("/communications/test", testCommunication);
 
   // Global Security & Session Controls
   router.get("/security", getSecuritySettings);

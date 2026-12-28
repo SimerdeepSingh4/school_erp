@@ -41,7 +41,7 @@ export async function resolveTeacherAcademicScope(actor) {
   }
   const assignments = await TeacherAssignment.find({
     schoolId,
-    teacherId: staff.id,
+    staffIdentityId: staff.id,
     isActive: true,
   }).lean();
 
@@ -61,9 +61,14 @@ export async function resolveTeacherAcademicScope(actor) {
 }
 
 export async function resolveStudentSelfId(actor) {
+  const subject = actor.authUserId || actor.authSubject || null;
+  if (!subject) {
+    throw new AppError(403, "STUDENT_ACCESS_NOT_LINKED", "Your student account is not linked to an active student record.");
+  }
   const access = await StudentAccess.findOne({
     schoolId: actor.schoolId,
-    appUserId: actor.appUserId,
+    authSubject: subject,
+    activatedAt: { $ne: null },
     revokedAt: null,
   }).lean();
   if (!access) {
@@ -73,14 +78,20 @@ export async function resolveStudentSelfId(actor) {
 }
 
 export async function resolveParentLinkedStudentIds(actor) {
-  const or = [];
-  if (actor.authSubject) or.push({ authSubject: actor.authSubject });
-  if (actor.email) or.push({ email: String(actor.email).toLowerCase().trim() });
-  if (!or.length) return [];
+  const subject = actor.authUserId || actor.authSubject || null;
+  if (!subject) return [];
+  const today = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
   const links = await GuardianLink.find({
     schoolId: actor.schoolId,
+    authSubject: subject,
     revokedAt: null,
-    $or: or,
+    activatedAt: { $ne: null },
+    expiresOn: { $gte: today },
   }).lean();
   return [...new Set(links.map((l) => l.studentId).filter(Boolean))];
 }

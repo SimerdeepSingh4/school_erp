@@ -12,18 +12,22 @@ const adminConfigSchema = new mongoose.Schema(
         fromEmail: { type: String, default: "" },
         username: { type: String, default: "" },
         hasPassword: { type: Boolean, default: false },
+        passwordEncrypted: { type: String, default: "" },
       },
       sms: {
         enabled: { type: Boolean, default: false },
         provider: { type: String, default: "custom" },
+        apiUrl: { type: String, default: "" },
         senderId: { type: String, default: "" },
         hasApiKey: { type: Boolean, default: false },
+        apiKeyEncrypted: { type: String, default: "" },
       },
       whatsapp: {
         enabled: { type: Boolean, default: false },
         provider: { type: String, default: "meta" },
         phoneNumberId: { type: String, default: "" },
         hasApiKey: { type: Boolean, default: false },
+        apiKeyEncrypted: { type: String, default: "" },
       },
       templates: {
         absentAlert: {
@@ -51,6 +55,9 @@ const adminConfigSchema = new mongoose.Schema(
       requireSpecialChar: { type: Boolean, default: false },
       sessionMaxHours: { type: Number, default: 336 },
       maxConcurrentSessions: { type: Number, default: 5 },
+    },
+    attendanceSettings: {
+      shiftCheckInEnabled: { type: Boolean, default: false },
     },
     rolePermissions: {
       type: mongoose.Schema.Types.Mixed,

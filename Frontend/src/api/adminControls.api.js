@@ -11,6 +11,33 @@ export function downloadExportDataset(token, dataset, format = "csv", signal) {
   });
 }
 
+export function fetchImportTemplates(token, signal) {
+  return apiRequest("/api/v1/admin/imports/templates", { token, signal });
+}
+
+export function downloadImportTemplate(token, dataset, signal) {
+  return apiDownload(`/api/v1/admin/imports/${encodeURIComponent(dataset)}/template`, {
+    token,
+    signal,
+  });
+}
+
+export function previewBulkImport(token, dataset, csv) {
+  return apiRequest(`/api/v1/admin/imports/${encodeURIComponent(dataset)}/preview`, {
+    method: "POST",
+    token,
+    body: JSON.stringify({ csv }),
+  });
+}
+
+export function commitBulkImport(token, dataset, csv) {
+  return apiRequest(`/api/v1/admin/imports/${encodeURIComponent(dataset)}`, {
+    method: "POST",
+    token,
+    body: JSON.stringify({ csv }),
+  });
+}
+
 export function fetchCommunicationSettings(token, signal) {
   return apiRequest("/api/v1/admin/communications", { token, signal });
 }
@@ -20,6 +47,14 @@ export function saveCommunicationSettings(token, communication) {
     method: "PUT",
     token,
     body: JSON.stringify({ communication }),
+  });
+}
+
+export function sendCommunicationTest(token, payload) {
+  return apiRequest("/api/v1/admin/communications/test", {
+    method: "POST",
+    token,
+    body: JSON.stringify(payload),
   });
 }
 
