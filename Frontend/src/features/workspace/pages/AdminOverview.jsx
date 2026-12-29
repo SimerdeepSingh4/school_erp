@@ -47,56 +47,56 @@ const quickDestinations = [
 function KpiCard({ title, value, status, footer, prominent, variant = "orange", progress, onAction, actionLabel }) {
   const palette = {
     orange: {
-      card: "border-[#e04d34] bg-[#f05d43] text-white",
+      card: "border-[#FFC0CB] bg-[#FF8243] text-white",
       title: "text-white/90",
-      badge: "bg-white/22 text-white",
+      badge: "bg-[#FCE883] text-[#142020]",
       track: "bg-white/25",
-      bar: "bg-white",
-      muted: "text-white/88",
-      link: "text-white",
+      bar: "bg-[#FCE883]",
+      muted: "text-white/90",
+      link: "text-[#FCE883]",
     },
     green: {
-      card: "border-[#4c5bf0] bg-[#5c6bff] text-white",
+      card: "border-[#069494] bg-[#069494] text-white",
       title: "text-white/90",
-      badge: "bg-white/22 text-white",
+      badge: "bg-[#FCE883] text-[#142020]",
       track: "bg-white/25",
-      bar: "bg-white",
-      muted: "text-white/88",
-      link: "text-white",
+      bar: "bg-[#FCE883]",
+      muted: "text-white/90",
+      link: "text-[#FCE883]",
     },
     yellow: {
-      card: "border-[#e8ab2e] bg-[#f5bc42] text-[#171936]",
-      title: "text-[#171936]/85",
-      badge: "bg-white/80 text-[#171936]",
-      track: "bg-[#171936]/15",
-      bar: "bg-[#171936]",
-      muted: "text-[#171936]/80",
-      link: "text-[#171936]",
+      card: "border-[#FF8243]/40 bg-[#FCE883] text-[#142020]",
+      title: "text-[#142020]",
+      badge: "bg-[#FFC0CB] text-[#142020]",
+      track: "bg-[#142020]/15",
+      bar: "bg-[#FFC0CB]",
+      muted: "text-[#142020]/85",
+      link: "text-[#142020]",
     },
     pink: {
-      card: "border-[#0b775c] bg-[#0d8a6a] text-white",
+      card: "border-[#FFC0CB] bg-[#FFC0CB] text-[#142020]",
       title: "text-white/90",
-      badge: "bg-white/22 text-white",
+      badge: "bg-[#FCE883] text-[#142020]",
       track: "bg-white/25",
-      bar: "bg-white",
-      muted: "text-white/88",
-      link: "text-white",
+      bar: "bg-[#FCE883]",
+      muted: "text-white/90",
+      link: "text-[#FCE883]",
     },
   };
   const s = palette[variant] ?? palette.orange;
   return (
     <section
       className={cn(
-        "flex min-h-36 min-w-0 flex-col rounded-2xl border p-5 shadow-[0_6px_18px_rgba(0,97,143,0.12)] transition-transform duration-150 hover:-translate-y-0.5",
-        prominent ? "border-[#00618f] bg-gradient-to-br from-[#00618f] to-[#0a82b8] text-white" : s.card,
+        "flex min-h-36 min-w-0 flex-col rounded-2xl border p-5 shadow-xs transition-transform duration-150 hover:-translate-y-0.5",
+        prominent ? "border-[#069494] bg-[#069494] text-white" : s.card,
       )}
     >
       <div className="flex items-start justify-between gap-2">
-        <h2 className={cn("text-xs font-bold tracking-wide uppercase", prominent ? "text-[#e6c52b]" : s.title)}>
+        <h2 className={cn("text-xs font-bold tracking-wide uppercase", prominent ? "text-[#FCE883]" : s.title)}>
           {title}
         </h2>
         {status && (
-          <span className={cn("rounded-full px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap", prominent ? "bg-white/15 text-[#e6c52b]" : s.badge)}>
+          <span className={cn("rounded-full px-2.5 py-0.5 text-[11px] font-bold whitespace-nowrap", prominent ? "bg-[#FCE883] text-[#142020]" : s.badge)}>
             {status}
           </span>
         )}
@@ -104,13 +104,13 @@ function KpiCard({ title, value, status, footer, prominent, variant = "orange", 
       <p className="mt-2 text-3xl/9 font-extrabold tracking-tight tabular-nums">{value}</p>
       {progress && (
         <div className="mt-2.5 space-y-1">
-          <div className={cn("h-2 w-full overflow-hidden rounded-full", prominent ? "bg-white/20" : s.track)}>
+          <div className={cn("h-2 w-full overflow-hidden rounded-full", prominent ? "bg-white/25" : s.track)}>
             <div
-              className={cn("h-full rounded-full transition-all", prominent ? "bg-[#e6c52b]" : s.bar)}
+              className={cn("h-full rounded-full transition-all", prominent ? "bg-[#FCE883]" : s.bar)}
               style={{ width: `${Math.min(100, Math.max(0, progress.percent))}%` }}
             />
           </div>
-          <p className={cn("text-xs tabular-nums", prominent ? "text-white/85" : s.muted)}>
+          <p className={cn("text-xs tabular-nums", prominent ? "text-white/90" : s.muted)}>
             {progress.label}
           </p>
         </div>
@@ -123,7 +123,7 @@ function KpiCard({ title, value, status, footer, prominent, variant = "orange", 
             onClick={onAction}
             className={cn(
               "inline-flex shrink-0 items-center gap-1 font-bold hover:underline focus-visible:outline-2 focus-visible:outline-ring",
-              prominent ? "text-[#e6c52b]" : s.link,
+              prominent ? "text-[#FCE883]" : s.link,
             )}
           >
             {actionLabel} <ArrowRight size={13} aria-hidden="true" />
@@ -137,12 +137,12 @@ function KpiCard({ title, value, status, footer, prominent, variant = "orange", 
 function QueueSummary({ actions, onNavigate, canNavigate }) {
   const showQueue = canNavigate("operations");
   return (
-    <section className="flex min-h-36 flex-col rounded-2xl border border-[#e6c52b]/45 bg-gradient-to-br from-[#e6c52b]/22 via-[#fdf8e3] to-white p-5 shadow-[0_2px_10px_rgba(230,197,43,0.12)]">
+    <section className="flex min-h-36 flex-col rounded-2xl border border-[#FCE883] bg-[#FFF8DB] p-5 shadow-xs">
       <div className="mb-2 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <h2 className="text-xs font-semibold tracking-wide uppercase text-[#00618f]">Pending actions</h2>
+          <h2 className="text-xs font-bold tracking-wide uppercase text-[#142020]">Pending actions</h2>
           {actions.length > 0 && (
-            <span className="rounded-full bg-[#e16445] px-2 py-0.5 text-[0.6875rem] font-semibold text-white tabular-nums">
+            <span className="rounded-full bg-[#FFC0CB] px-2 py-0.5 text-[0.6875rem] font-bold text-[#142020] tabular-nums">
               {actions.length}
             </span>
           )}
@@ -555,27 +555,27 @@ export function AdminOverview({ token, data, schoolName, session, operations, on
 
   const reservedStatusCards = (
     <div className="grid gap-3 sm:grid-cols-2">
-      <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#21a878]/40 bg-gradient-to-br from-[#21a878]/16 via-[#eefbf5] to-white px-4 py-3.5 text-sm shadow-xs">
+      <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#069494]/35 bg-[#069494]/10 px-4 py-3.5 text-sm shadow-xs">
         <div className="flex items-center gap-3 min-w-0">
-          <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#21a878] text-white"><Landmark size={16} aria-hidden="true" /></span>
+          <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#069494] text-white"><Landmark size={16} aria-hidden="true" /></span>
           <div className="min-w-0">
-            <p className="font-bold text-[#137250]">Session fee collections</p>
-            <p className="text-xs text-muted-foreground tabular-nums">
+            <p className="font-bold text-[#069494]">Session fee collections</p>
+            <p className="text-xs text-[#142020]/80 tabular-nums">
               {!session ? "No session selected" : fees.isError ? "Collections unavailable" : !fees.data ? "Loading collections…"
                 : currency.format(fees.data.collected / 100) + " collected · " + currency.format(fees.data.outstanding / 100) + " outstanding"}
             </p>
           </div>
         </div>
         {canNavigate("finance") && (
-          <Button size="sm" className="bg-[#21a878] text-white hover:bg-[#198f65]" onClick={() => onNavigate({ page: "finance" })}>Finance</Button>
+          <Button size="sm" className="border-0 bg-[#069494] font-bold text-white hover:bg-[#FF8243]" onClick={() => onNavigate({ page: "finance" })}>Finance</Button>
         )}
       </div>
-      <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#d86ba8]/40 bg-gradient-to-br from-[#d86ba8]/18 via-[#fdf2f8] to-white px-4 py-3.5 text-sm shadow-xs">
+      <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#FF8243]/35 bg-[#FF8243]/10 px-4 py-3.5 text-sm shadow-xs">
         <div className="flex items-center gap-3 min-w-0">
-          <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#d86ba8] text-white"><UserCheck size={16} aria-hidden="true" /></span>
+          <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#FF8243] text-white"><UserCheck size={16} aria-hidden="true" /></span>
           <div className="min-w-0">
-            <p className="font-bold text-[#8e2d65]">Student attendance today</p>
-            <p className="text-xs text-muted-foreground">{report.error|| (report.data?report.data.sections.reduce((n,s)=>n+s.present,0)+" present · "+report.data.sections.reduce((n,s)=>n+s.unmarked,0)+" unmarked":"Awaiting register data")}</p>
+            <p className="font-bold text-[#142020]">Student attendance today</p>
+            <p className="text-xs text-[#142020]/80">{report.error|| (report.data?report.data.sections.reduce((n,s)=>n+s.present,0)+" present · "+report.data.sections.reduce((n,s)=>n+s.unmarked,0)+" unmarked":"Awaiting register data")}</p>
           </div>
         </div>
         <StatusPill tone="error">{report.data?`${report.data.sections.reduce((n,s)=>n+s.absent,0)} absent`:"—"}</StatusPill>
@@ -654,24 +654,24 @@ export function AdminOverview({ token, data, schoolName, session, operations, on
               {visibleQuickDestinations.map((item, idx) => {
                 const Icon = item.icon;
                 const chipPalette = [
-                  "bg-[#e16445] text-white",
-                  "bg-[#e6c52b] text-[#122634]",
-                  "bg-[#21a878] text-white",
-                  "bg-[#d86ba8] text-white",
-                  "bg-[#00618f] text-white",
+                  "bg-[#069494] text-white",
+                  "bg-[#FCE883] text-[#142020]",
+                  "bg-[#FF8243] text-white",
+                  "bg-[#FFC0CB] text-[#142020]",
+                  "bg-[#069494] text-white",
                 ];
                 return (
                   <button
                     key={item.id}
                     type="button"
                     onClick={() => onNavigate(item.destination)}
-                    className="flex items-center gap-3 rounded-2xl border border-border bg-card p-3 text-left shadow-xs transition-all duration-150 hover:-translate-y-0.5 hover:border-[#00618f]/40 hover:bg-[#f4f9fc] focus-visible:outline-2 focus-visible:outline-ring"
+                    className="flex items-center gap-3 rounded-2xl border border-[#d5e0e0] bg-card p-3 text-left shadow-xs transition-all duration-150 hover:-translate-y-0.5 hover:border-[#069494] hover:bg-[#FFF8DB] focus-visible:outline-2 focus-visible:outline-ring"
                   >
                     <span className={cn("grid size-9 shrink-0 place-items-center rounded-xl shadow-xs", chipPalette[idx % chipPalette.length])}>
                       <Icon size={17} aria-hidden="true" />
                     </span>
                     <span className="min-w-0">
-                      <span className="block truncate text-sm font-bold text-[#00618f]">{item.label}</span>
+                      <span className="block truncate text-sm font-bold text-[#069494]">{item.label}</span>
                       <span className="block truncate text-xs text-muted-foreground">{item.description}</span>
                     </span>
                   </button>

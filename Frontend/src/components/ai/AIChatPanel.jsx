@@ -9,7 +9,7 @@ import {
   sendAIMessageFeedback,
 } from "@/api/ai.api.js";
 import { Button } from "@/components/ui/button.jsx";
-import { DataState, Panel } from "@/components/ui/workspace.jsx";
+import { DataState } from "@/components/ui/workspace.jsx";
 import { MarkdownPreview } from "@/components/ai/MarkdownPreview.jsx";
 
 export function AIChatPanel({
@@ -72,21 +72,25 @@ export function AIChatPanel({
 
   return (
     <div className="grid gap-4 lg:grid-cols-[260px_minmax(0,1fr)]">
-      <Panel
-        title="Conversations"
-        action={
-          <Button type="button" size="sm" variant="outline" onClick={() => { setActiveConvId(""); setError(""); }}>
+      <div className="overflow-hidden rounded-2xl border border-[#d5e0e0] bg-white shadow-xs">
+        <div className="flex items-center justify-between gap-2 border-b-2 border-[#FCE883] bg-[#069494] px-4 py-3 text-white">
+          <h3 className="text-sm font-extrabold">Conversations</h3>
+          <Button
+            type="button"
+            size="sm"
+            className="h-7 rounded-full border-0 bg-[#FCE883] px-2.5 text-xs font-bold text-[#142020] hover:bg-[#FF8243] hover:text-white"
+            onClick={() => { setActiveConvId(""); setError(""); }}
+          >
             <MessageSquarePlus size={14} /> New
           </Button>
-        }
-      >
-        <div className="max-h-[420px] divide-y overflow-y-auto">
+        </div>
+        <div className="max-h-[420px] divide-y divide-[#eef3f3] overflow-y-auto">
           {conversations.length === 0 ? (
-            <p className="p-4 text-xs text-muted-foreground">No saved conversations yet.</p>
+            <p className="p-4 text-xs text-[#4c5e5e]">No saved conversations yet.</p>
           ) : conversations.map((c) => (
             <div
               key={c.id}
-              className={`flex items-center justify-between gap-2 px-3 py-2.5 text-xs ${activeConvId === c.id ? "bg-muted font-semibold" : "hover:bg-muted/50"}`}
+              className={`flex items-center justify-between gap-2 px-3 py-2.5 text-xs transition-colors ${activeConvId === c.id ? "bg-[#FCE883]/35 font-bold text-[#142020]" : "text-[#142020] hover:bg-[#f4f7f7]"}`}
             >
               <button type="button" className="min-w-0 flex-1 truncate text-left" onClick={() => setActiveConvId(c.id)}>
                 {c.title}
@@ -94,7 +98,7 @@ export function AIChatPanel({
               <button
                 type="button"
                 aria-label="Delete conversation"
-                className="text-muted-foreground hover:text-destructive"
+                className="text-[#4c5e5e] hover:text-[#FFC0CB]"
                 onClick={async () => {
                   await deleteAIConversation(token, c.id);
                   if (activeConvId === c.id) setActiveConvId("");
@@ -106,9 +110,13 @@ export function AIChatPanel({
             </div>
           ))}
         </div>
-      </Panel>
+      </div>
 
-      <Panel title={title} description={description}>
+      <div className="overflow-hidden rounded-2xl border border-[#d5e0e0] bg-white shadow-xs">
+        <div className="border-b-2 border-[#FCE883] bg-[#069494] px-5 py-3.5 text-white">
+          <h3 className="text-base font-extrabold">{title}</h3>
+          {description && <p className="mt-0.5 text-xs text-white/85">{description}</p>}
+        </div>
         <div className="flex flex-col gap-3 p-4">
           {suggestedQuestions.length > 0 && (
             <div className="flex flex-wrap gap-1.5">
@@ -118,7 +126,7 @@ export function AIChatPanel({
                   type="button"
                   disabled={busy}
                   onClick={() => submitPrompt(q)}
-                  className="rounded-full border border-border bg-muted/60 px-3 py-1 text-xs hover:bg-muted"
+                  className="rounded-full border border-[#FCE883] bg-[#FFF8DB] px-3 py-1 text-xs font-semibold text-[#142020] transition-colors hover:bg-[#FCE883]"
                 >
                   {q}
                 </button>
@@ -126,17 +134,24 @@ export function AIChatPanel({
             </div>
           )}
 
-          <div className="min-h-[260px] max-h-[420px] space-y-3 overflow-y-auto rounded-lg border bg-background p-3">
+          <div className="min-h-[260px] max-h-[420px] space-y-3 overflow-y-auto rounded-2xl border border-[#d5e0e0] bg-[#f4f7f7] p-3.5">
             {!activeConvId && !busy && (
               <DataState>Ask a question or click a suggested prompt above to start.</DataState>
             )}
             {activeConvId && msgQuery.isPending && <DataState kind="loading">Loading messages…</DataState>}
             {messages.map((m) => (
-              <div key={m.id} className={`rounded-lg p-3 text-sm ${m.role === "user" ? "ml-8 bg-primary/10" : "mr-8 border bg-card"}`}>
-                <div className="mb-1 flex items-center justify-between text-[11px] font-semibold uppercase text-muted-foreground">
+              <div
+                key={m.id}
+                className={`rounded-2xl p-3.5 text-sm shadow-2xs ${
+                  m.role === "user"
+                    ? "ml-8 bg-[#069494] text-white"
+                    : "mr-8 border border-[#d5e0e0] border-l-4 border-l-[#FF8243] bg-white text-[#142020]"
+                }`}
+              >
+                <div className={`mb-1 flex items-center justify-between text-[11px] font-bold uppercase ${m.role === "user" ? "text-[#FCE883]" : "text-[#FF8243]"}`}>
                   <span>{m.role === "user" ? "You" : "AI Assistant"}</span>
                   {m.role === "assistant" && (
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1.5 text-[#4c5e5e]">
                       <button
                         type="button"
                         onClick={() => {
@@ -144,12 +159,12 @@ export function AIChatPanel({
                           setCopiedId(m.id);
                           setTimeout(() => setCopiedId(""), 1200);
                         }}
-                        className="inline-flex items-center gap-1 hover:text-foreground"
+                        className="inline-flex items-center gap-1 hover:text-[#069494]"
                       >
                         <Copy size={12} /> {copiedId === m.id ? "Copied" : "Copy"}
                       </button>
-                      <button type="button" onClick={() => sendAIMessageFeedback(token, m.id, "up")} className="hover:text-success"><ThumbsUp size={12} /></button>
-                      <button type="button" onClick={() => sendAIMessageFeedback(token, m.id, "down")} className="hover:text-destructive"><ThumbsDown size={12} /></button>
+                      <button type="button" onClick={() => sendAIMessageFeedback(token, m.id, "up")} className="hover:text-[#069494]"><ThumbsUp size={12} /></button>
+                      <button type="button" onClick={() => sendAIMessageFeedback(token, m.id, "down")} className="hover:text-[#FFC0CB]"><ThumbsDown size={12} /></button>
                     </div>
                   )}
                 </div>
@@ -185,14 +200,18 @@ export function AIChatPanel({
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder="Type your question…"
-              className="h-10 flex-1 rounded-md border bg-background px-3 text-sm"
+              className="h-10 flex-1 rounded-xl border border-[#9cb2b2] bg-white px-3.5 text-sm text-[#142020] placeholder:text-[#6b7f7f] focus:border-[#069494] focus:outline-none"
             />
-            <Button type="submit" disabled={busy || !input.trim()}>
+            <Button
+              type="submit"
+              disabled={busy || !input.trim()}
+              className="rounded-xl border-0 bg-[#069494] px-4 font-bold text-white shadow-xs hover:bg-[#FF8243]"
+            >
               <Send size={14} /> Send
             </Button>
           </form>
         </div>
-      </Panel>
+      </div>
     </div>
   );
 }

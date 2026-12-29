@@ -64,7 +64,7 @@ test("teacher and student roles cannot access parent portal routes (403)", async
   assert.equal(resTeacher.status, 403);
 
   const resStudent = await fetch(`${baseUrl}/api/v1/parent/ptm/m1`, {
-    method: "PATCH",
+    method: " PATCH",
     headers: { "x-test-roles": "student", "content-type": "application/json" },
     body: JSON.stringify({ action: "confirm" }),
   });

@@ -1,6 +1,30 @@
 import { useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bot, CheckCircle2, Copy, Download, Pencil, RefreshCw, Sparkles, Trash2, Upload } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowRight,
+  BarChart3,
+  Bot,
+  Calendar,
+  CheckCircle2,
+  ChevronRight,
+  Clock,
+  Copy,
+  Cpu,
+  DollarSign,
+  Download,
+  FileScan,
+  FileText,
+  GraduationCap,
+  MessageSquare,
+  Pencil,
+  RefreshCw,
+  Send,
+  Sparkles,
+  Trash2,
+  Upload,
+  Zap,
+} from "lucide-react";
 import {
   confirmOCRTask,
   createOCRTask,
@@ -23,9 +47,59 @@ import {
 } from "@/api/ai.api.js";
 import { AIChatPanel } from "@/components/ai/AIChatPanel.jsx";
 import { MarkdownPreview } from "@/components/ai/MarkdownPreview.jsx";
-import { PageHeader } from "@/components/layout/PageHeader.jsx";
 import { Button } from "@/components/ui/button.jsx";
 import { DataState, Panel, StatusPill, WorkspaceTable } from "@/components/ui/workspace.jsx";
+
+function AiRobotIllustration({ className = "h-28 w-28" }) {
+  return (
+    <svg viewBox="0 0 160 140" className={className} aria-hidden="true">
+      <defs>
+        <linearGradient id="botBody" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#FFFFFF" />
+          <stop offset="100%" stopColor="#DCE6FF" />
+        </linearGradient>
+        <linearGradient id="botScreen" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#1B1948" />
+          <stop offset="100%" stopColor="#0E1230" />
+        </linearGradient>
+      </defs>
+      {/* Antenna */}
+      <line x1="80" y1="16" x2="80" y2="32" stroke="#6D44C5" strokeWidth="4" strokeLinecap="round" />
+      <circle cx="80" cy="14" r="6" fill="#7C5DFA" />
+      {/* Ears */}
+      <rect x="28" y="54" width="12" height="24" rx="6" fill="#6D44C5" />
+      <rect x="120" y="54" width="12" height="24" rx="6" fill="#6D44C5" />
+      {/* Head */}
+      <rect x="38" y="30" width="84" height="68" rx="28" fill="url(#botBody)" stroke="#C7D2FE" strokeWidth="2.5" />
+      {/* Visor screen */}
+      <rect x="50" y="46" width="60" height="36" rx="14" fill="url(#botScreen)" />
+      {/* Eyes */}
+      <path d="M62 64 Q67 57 72 64" fill="none" stroke="#38BDF8" strokeWidth="4" strokeLinecap="round" />
+      <path d="M88 64 Q93 57 98 64" fill="none" stroke="#38BDF8" strokeWidth="4" strokeLinecap="round" />
+      {/* Smile */}
+      <path d="M73 72 Q80 78 87 72" fill="none" stroke="#7DD3FC" strokeWidth="2.5" strokeLinecap="round" />
+      {/* Body */}
+      <rect x="48" y="102" width="64" height="34" rx="17" fill="url(#botBody)" stroke="#C7D2FE" strokeWidth="2.5" />
+      <circle cx="80" cy="119" r="7" fill="#7C5DFA" opacity="0.85" />
+      {/* Wave hand */}
+      <circle cx="28" cy="108" r="10" fill="url(#botBody)" stroke="#C7D2FE" strokeWidth="2" />
+      <circle cx="132" cy="112" r="9" fill="url(#botBody)" stroke="#C7D2FE" strokeWidth="2" />
+    </svg>
+  );
+}
+
+function formatLogDate(value) {
+  if (!value) return "—";
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toLocaleString("en-IN", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
+function formatFeatureLabel(value) {
+  return String(value || "assistant")
+    .replace(/[_-]+/g, " ")
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+}
 
 const formatInr = (n) => `₹${Number(n ?? 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -174,6 +248,8 @@ export function AIIntelligencePage({ token, roles = [], defaultTab = "dashboard"
   const [convSearch, setConvSearch] = useState("");
   const [renameId, setRenameId] = useState("");
   const [renameText, setRenameText] = useState("");
+  const [quickPrompt, setQuickPrompt] = useState("");
+  const [pendingPrompt, setPendingPrompt] = useState("");
 
   // Queries
   const dashQuery = useQuery({ queryKey: ["ai-dash", token], enabled: Boolean(token), queryFn: ({ signal }) => fetchAIDashboard(token, signal) });
@@ -217,17 +293,64 @@ export function AIIntelligencePage({ token, roles = [], defaultTab = "dashboard"
 
   const status = dashQuery.data?.status ?? {};
   const metrics = dashQuery.data?.metrics ?? {};
+  const recentLogs = dashQuery.data?.recentLogs ?? [];
   const parentChildren = ctxQuery.data?.context?.parent?.children ?? [];
+  const primaryAssistantTab = canSchoolAssistant ? "school" : canTeacher ? "teacher" : isStudent ? "student" : isParent ? "parent" : "history";
+
+  const quickActionMeta = {
+    school: { title: "School Assistant", desc: "Get help with school tasks", icon: GraduationCap, bg: "bg-white border-[#d5e0e0] border-t-3 border-t-[#069494] hover:bg-[#FFF8DB]", iconBg: "bg-[#069494] text-white" },
+    teacher: { title: "Teacher Assistant", desc: "Support for teachers", icon: Sparkles, bg: "bg-white border-[#d5e0e0] border-t-3 border-t-[#FCE883] hover:bg-[#FFF8DB]", iconBg: "bg-[#FCE883] text-[#142020]" },
+    content: { title: "Content Generator", desc: "Create educational content", icon: FileText, bg: "bg-white border-[#d5e0e0] border-t-3 border-t-[#FF8243] hover:bg-[#FFF8DB]", iconBg: "bg-[#FF8243] text-white" },
+    ocr: { title: "Document OCR", desc: "Extract text from files", icon: FileScan, bg: "bg-white border-[#d5e0e0] border-t-3 border-t-[#FFC0CB] hover:bg-[#FFF8DB]", iconBg: "bg-[#FFC0CB] text-[#142020]" },
+    "early-warning": { title: "Early Warning", desc: "Detect issues early", icon: AlertTriangle, bg: "bg-white border-[#d5e0e0] border-t-3 border-t-[#FF8243] hover:bg-[#FFF8DB]", iconBg: "bg-[#FF8243] text-white" },
+    analytics: { title: "Analytics & Insights", desc: "Get smart insights", icon: BarChart3, bg: "bg-white border-[#d5e0e0] border-t-3 border-t-[#069494] hover:bg-[#FFF8DB]", iconBg: "bg-[#069494] text-white" },
+    history: { title: "Conversation History", desc: "View past chats", icon: MessageSquare, bg: "bg-white border-[#d5e0e0] border-t-3 border-t-[#FCE883] hover:bg-[#FFF8DB]", iconBg: "bg-[#FCE883] text-[#142020]" },
+    student: { title: "Student Learning", desc: "Ask study questions", icon: GraduationCap, bg: "bg-white border-[#d5e0e0] border-t-3 border-t-[#069494] hover:bg-[#FFF8DB]", iconBg: "bg-[#069494] text-white" },
+    parent: { title: "Parent Assistant", desc: "Child progress help", icon: Bot, bg: "bg-white border-[#d5e0e0] border-t-3 border-t-[#FCE883] hover:bg-[#FFF8DB]", iconBg: "bg-[#FCE883] text-[#142020]" },
+  };
+  const dashboardQuickTabs = tabs.filter((t) => quickActionMeta[t.id]).slice(0, 7);
+
+  function handleQuickAsk(e) {
+    e.preventDefault();
+    const q = quickPrompt.trim();
+    if (!q) {
+      setTab(primaryAssistantTab);
+      return;
+    }
+    setPendingPrompt(q);
+    setQuickPrompt("");
+    setTab(primaryAssistantTab);
+  }
 
   return (
     <div className="space-y-4">
-      <PageHeader
-        title="AI Intelligence"
-        context={`${status.provider === "openai" ? "OpenAI" : "Gemini"} (${status.model || "gemini-3.5-flash-lite"})`}
-        description="Permission-scoped School, Teacher, Student, Parent, OCR, Early Warning, and Analytics assistants."
-      />
+      <div className="relative overflow-hidden rounded-2xl border-b-4 border-[#FCE883] bg-[#069494] px-6 py-5 text-white shadow-xs">
+        <div className="relative z-10 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex min-w-0 items-center gap-4">
+            <span className="grid size-16 shrink-0 place-items-center rounded-2xl bg-[#FCE883] text-[#142020] shadow-xs">
+              <Cpu size={32} aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-2xl font-extrabold tracking-tight text-white sm:text-3xl">
+                  AI Intelligence
+                </h1>
+                <span className="rounded-full bg-[#FCE883] px-2.5 py-0.5 text-[11px] font-bold text-[#142020]">
+                  {status.provider === "openai" ? "OpenAI" : "Gemini"} · {status.model || "gemini-3.5-flash-lite"}
+                </span>
+              </div>
+              <p className="mt-1 text-sm font-medium text-white/85">
+                Leverage the power of AI for smarter school management
+              </p>
+            </div>
+          </div>
+          <div className="hidden items-center gap-3 sm:flex">
+            <AiRobotIllustration className="-my-4 h-28 w-32 drop-shadow-sm" />
+          </div>
+        </div>
+      </div>
 
-      <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="AI Intelligence sections">
+      <div className="flex flex-wrap gap-1.5 rounded-2xl border border-[#d5e0e0] bg-white p-2 shadow-2xs" role="tablist" aria-label="AI Intelligence sections">
         {tabs.map((t) => (
           <button
             key={t.id}
@@ -235,8 +358,10 @@ export function AIIntelligencePage({ token, roles = [], defaultTab = "dashboard"
             role="tab"
             aria-selected={tab === t.id}
             onClick={() => { setTab(t.id); setError(""); setNotice(""); }}
-            className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
-              tab === t.id ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card hover:bg-muted"
+            className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition-all ${
+              tab === t.id
+                ? "bg-[#069494] text-white shadow-xs"
+                : "text-[#142020] hover:bg-[#FCE883]/45 hover:text-[#142020]"
             }`}
           >
             {t.label}
@@ -245,49 +370,246 @@ export function AIIntelligencePage({ token, roles = [], defaultTab = "dashboard"
       </div>
 
       {!status.providerConfigured && dashQuery.isSuccess && (
-        <div className="rounded-xl border border-warning bg-warm p-3 text-xs">
+        <div className="rounded-2xl border border-[#FCD34D] bg-[#FFFBEB] p-3.5 text-xs text-[#92400E]">
           <strong>AI API Key Not Configured:</strong> Add <code>GEMINI_API_KEY</code> (or <code>OPENAI_API_KEY</code>) in <code>Backend/.env</code> and restart the backend server to generate live AI responses. Analytics, Early Warning scans, Conversation History, Usage, and Settings remain operational.
         </div>
       )}
 
-      {error && <p role="alert" className="rounded-lg bg-error-surface p-3 text-sm text-destructive">{error}</p>}
-      {notice && <p role="status" className="rounded-lg bg-success-surface p-3 text-sm text-success">{notice}</p>}
+      {error && <p role="alert" className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] p-3 text-sm font-semibold text-[#B91C1C]">{error}</p>}
+      {notice && <p role="status" className="rounded-xl border border-[#BBF7D0] bg-[#ECFDF5] p-3 text-sm font-semibold text-[#166534]">{notice}</p>}
 
       {/* 1. AI DASHBOARD */}
       {tab === "dashboard" && (
         dashQuery.isPending ? <DataState kind="loading">Loading AI dashboard…</DataState> : (
           <div className="space-y-4">
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              <div className="rounded-xl border bg-card p-4">
-                <p className="text-[11px] font-semibold uppercase text-muted-foreground">AI Status</p>
-                <div className="mt-1 flex items-center gap-2">
-                  <StatusPill tone={status.aiEnabled && status.providerConfigured ? "success" : "warning"}>
-                    {!status.aiEnabled ? "Disabled by Admin" : status.providerConfigured ? "Configured" : "Key Missing"}
-                  </StatusPill>
+            <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+              <button
+                type="button"
+                onClick={() => setTab(isAdmin ? "settings" : primaryAssistantTab)}
+                className="group flex items-center justify-between gap-3 rounded-2xl bg-[#069494] p-4 text-left text-white shadow-xs transition-all hover:-translate-y-0.5 hover:brightness-105"
+              >
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-white/20 text-white">
+                    <BarChart3 size={22} aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-white/85">AI Status</p>
+                    <p className="mt-0.5 flex items-center gap-1.5 text-base font-extrabold text-white">
+                      <span className={`size-2 rounded-full ${status.aiEnabled && status.providerConfigured ? "bg-[#FCE883]" : "bg-white/60"}`} />
+                      <span>
+                        {!status.aiEnabled ? "Disabled" : status.providerConfigured ? "Configured" : "Key Missing"}
+                      </span>
+                    </p>
+                  </div>
                 </div>
-              </div>
-              <div className="rounded-xl border bg-card p-4">
-                <p className="text-[11px] font-semibold uppercase text-muted-foreground">Today / Monthly Requests</p>
-                <p className="mt-1 text-xl font-bold tabular-nums">{metrics.todayRequests ?? 0} / {metrics.monthlyRequests ?? 0}</p>
-              </div>
-              <div className="rounded-xl border bg-card p-4">
-                <p className="text-[11px] font-semibold uppercase text-muted-foreground">Est. Monthly Cost (USD)</p>
-                <p className="mt-1 text-xl font-bold tabular-nums">${Number(metrics.estimatedMonthlyCostUsd ?? 0).toFixed(4)}</p>
-              </div>
-              <div className="rounded-xl border bg-card p-4">
-                <p className="text-[11px] font-semibold uppercase text-muted-foreground">Open Early Warnings</p>
-                <p className="mt-1 text-xl font-bold tabular-nums">{metrics.openWarnings ?? 0}</p>
-              </div>
+                <ArrowRight size={16} className="shrink-0 text-[#FCE883] transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setTab(isAdmin ? "usage" : "history")}
+                className="group flex items-center justify-between gap-3 rounded-2xl bg-[#FCE883] p-4 text-left text-[#142020] shadow-xs transition-all hover:-translate-y-0.5 hover:brightness-105"
+              >
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-white/75 text-[#142020]">
+                    <Calendar size={22} aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-[#142020]/80">Today / Monthly Requests</p>
+                    <p className="mt-0.5 text-xl font-extrabold tabular-nums text-[#142020]">
+                      {metrics.todayRequests ?? 0} / {metrics.monthlyRequests ?? 0}
+                    </p>
+                  </div>
+                </div>
+                <ChevronRight size={16} className="shrink-0 text-[#142020] transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setTab(isAdmin ? "usage" : "analytics")}
+                className="group flex items-center justify-between gap-3 rounded-2xl bg-[#FF8243] p-4 text-left text-white shadow-xs transition-all hover:-translate-y-0.5 hover:brightness-105"
+              >
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-white/20 text-white">
+                    <DollarSign size={22} aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-white/85">Est. Monthly Cost (USD)</p>
+                    <p className="mt-0.5 text-xl font-extrabold tabular-nums text-white">
+                      ${Number(metrics.estimatedMonthlyCostUsd ?? 0).toFixed(4)}
+                    </p>
+                  </div>
+                </div>
+                <ChevronRight size={16} className="shrink-0 text-[#FCE883] transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setTab(canEarlyWarning ? "early-warning" : "history")}
+                className="group flex items-center justify-between gap-3 rounded-2xl bg-[#FFC0CB] p-4 text-left text-[#142020] shadow-xs transition-all hover:-translate-y-0.5 hover:brightness-105"
+              >
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-white/20 text-white">
+                    <AlertTriangle size={22} aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-white/85">Open Early Warnings</p>
+                    <p className="mt-0.5 text-xl font-extrabold tabular-nums text-white">
+                      {metrics.openWarnings ?? 0}
+                    </p>
+                  </div>
+                </div>
+                <ChevronRight size={16} className="shrink-0 text-[#FCE883] transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+              </button>
             </div>
-            <Panel title="Quick Actions">
-              <div className="flex flex-wrap gap-2 p-4">
-                {tabs.filter((t) => t.id !== "dashboard").map((t) => (
-                  <Button key={t.id} type="button" size="sm" variant="outline" onClick={() => setTab(t.id)}>
-                    <Sparkles size={13} /> {t.label}
-                  </Button>
-                ))}
+
+            <section className="rounded-2xl border border-[#E2DAFA] bg-white p-5 shadow-[0_2px_10px_rgba(109,68,197,0.06)]">
+              <div className="mb-4 flex items-center justify-between gap-3">
+                <div className="flex items-start gap-2.5">
+                  <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-xl bg-[#F3F0FF] text-[#6D44C5]">
+                    <Zap size={16} className="fill-[#6D44C5]" aria-hidden="true" />
+                  </span>
+                  <div>
+                    <h2 className="text-base font-extrabold text-[#17163B]">Quick Actions</h2>
+                    <p className="text-xs text-[#64748B]">Access AI features instantly</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setTab(primaryAssistantTab)}
+                  className="inline-flex items-center gap-1 text-xs font-bold text-[#6D44C5] hover:underline"
+                >
+                  View All <ArrowRight size={13} aria-hidden="true" />
+                </button>
               </div>
-            </Panel>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
+                {dashboardQuickTabs.map((t) => {
+                  const meta = quickActionMeta[t.id];
+                  const Icon = meta.icon;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => setTab(t.id)}
+                      className={`flex flex-col items-center rounded-2xl border p-3.5 text-center shadow-2xs transition-all duration-150 hover:-translate-y-0.5 hover:shadow-sm ${meta.bg}`}
+                    >
+                      <span className={`grid size-11 place-items-center rounded-2xl ${meta.iconBg}`}>
+                        <Icon size={20} aria-hidden="true" />
+                      </span>
+                      <span className="mt-2.5 text-xs font-extrabold leading-tight text-[#17163B]">
+                        {meta.title}
+                      </span>
+                      <span className="mt-0.5 text-[11px] leading-tight text-[#64748B]">
+                        {meta.desc}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+
+            <div className="grid gap-4 lg:grid-cols-[minmax(0,1.75fr)_minmax(280px,1fr)]">
+              <section className="overflow-hidden rounded-2xl border border-[#E2DAFA] bg-white shadow-[0_2px_10px_rgba(109,68,197,0.06)]">
+                <div className="flex items-start gap-2.5 border-b border-[#F1ECFE] px-5 py-4">
+                  <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-xl bg-[#EDE9FE] text-[#6D44C5]">
+                    <Clock size={16} aria-hidden="true" />
+                  </span>
+                  <div>
+                    <h2 className="text-base font-extrabold text-[#17163B]">Recent Activity</h2>
+                    <p className="text-xs text-[#64748B]">Latest AI interactions and system activity</p>
+                  </div>
+                </div>
+                {recentLogs.length ? (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead>
+                        <tr className="border-b-2 border-[#FCE883] bg-[#069494] text-white">
+                          <th className="px-5 py-2.5 font-bold">Date & Time</th>
+                          <th className="px-4 py-2.5 font-bold">Feature</th>
+                          <th className="px-4 py-2.5 font-bold">Action</th>
+                          <th className="px-5 py-2.5 text-right font-bold">Status</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#F1F5F9]">
+                        {recentLogs.slice(0, 6).map((log) => {
+                          const ok = log.status === "success";
+                          return (
+                            <tr key={log._id} className="hover:bg-[#FAF8FF]">
+                              <td className="whitespace-nowrap px-5 py-3 text-[#475569] tabular-nums">
+                                {formatLogDate(log.createdAt)}
+                              </td>
+                              <td className="px-4 py-3 font-semibold text-[#17163B]">
+                                {formatFeatureLabel(log.feature || log.assistantType)}
+                              </td>
+                              <td className="px-4 py-3 text-[#475569]">
+                                {log.model ? `${log.model}` : "AI request"}
+                                {log.totalTokens ? ` · ${log.totalTokens} tokens` : ""}
+                              </td>
+                              <td className="px-5 py-3 text-right">
+                                <span
+                                  className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                                    ok
+                                      ? "bg-[#E6F9EE] text-[#15803D]"
+                                      : log.status === "error" || log.status === "failed"
+                                        ? "bg-[#FEF2F2] text-[#B91C1C]"
+                                        : "bg-[#EDE9FE] text-[#5B37B7]"
+                                  }`}
+                                >
+                                  <span className={`size-1.5 rounded-full ${ok ? "bg-[#16A34A]" : log.status === "error" || log.status === "failed" ? "bg-[#DC2626]" : "bg-[#6D44C5]"}`} />
+                                  {formatFeatureLabel(log.status || "info")}
+                                </span>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <div className="p-6 text-center text-sm text-[#64748B]">
+                    No recent AI activity yet. Ask the AI Assistant on the right to get started.
+                  </div>
+                )}
+              </section>
+
+              <section className="flex flex-col justify-between overflow-hidden rounded-2xl border-t-4 border-[#FCE883] bg-[#069494] p-5 text-white shadow-xs">
+                <div className="text-center">
+                  <div className="inline-flex items-center gap-1.5 text-base font-extrabold text-white">
+                    <Sparkles size={16} className="text-[#FCE883]" aria-hidden="true" />
+                    AI Assistant
+                  </div>
+                  <p className="mt-1 text-xs text-white/85">
+                    Ask anything about your school or get instant help!
+                  </p>
+                </div>
+
+                <div className="my-5 flex items-center gap-3">
+                  <div className="shrink-0">
+                    <AiRobotIllustration className="h-20 w-20 drop-shadow-sm" />
+                  </div>
+                  <div className="rounded-2xl rounded-bl-sm bg-white px-4 py-2.5 text-xs font-bold text-[#142020] shadow-xs">
+                    How can I help you today?
+                  </div>
+                </div>
+
+                <form onSubmit={handleQuickAsk} className="flex items-center gap-2 rounded-2xl bg-white p-1.5 shadow-xs">
+                  <input
+                    type="text"
+                    value={quickPrompt}
+                    onChange={(e) => setQuickPrompt(e.target.value)}
+                    placeholder="Type your question..."
+                    className="h-9 min-w-0 flex-1 bg-transparent px-3 text-xs font-medium text-[#142020] placeholder:text-[#6b7f7f] focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    aria-label="Ask AI Assistant"
+                    className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#FF8243] text-white transition-colors hover:bg-[#FFC0CB]"
+                  >
+                    <Send size={15} aria-hidden="true" />
+                  </button>
+                </form>
+              </section>
+            </div>
           </div>
         )
       )}
@@ -295,10 +617,12 @@ export function AIIntelligencePage({ token, roles = [], defaultTab = "dashboard"
       {/* 2. SCHOOL ASSISTANT */}
       {tab === "school" && (
         <AIChatPanel
+          key={`school-${pendingPrompt ? "p" : "d"}`}
           token={token}
           assistantType="school"
           title="AI School Assistant"
           description="Ask natural-language questions backed by live MongoDB school records."
+          initialPrompt={pendingPrompt}
           suggestedQuestions={[
             "How many students are currently enrolled?",
             "Show total fee collection and pending dues this month.",

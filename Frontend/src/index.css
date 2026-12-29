@@ -58,44 +58,44 @@
 
 :root {
   color-scheme: light;
-  --brand-blue: #141533;
-  --brand-coral: #f05d43;
-  --brand-yellow: #f5bc42;
-  --brand-green: #0d8a6a;
-  --brand-pink: #5c6bff;
+  --brand-blue: #069494;
+  --brand-coral: #FF8243;
+  --brand-yellow: #FCE883;
+  --brand-green: #069494;
+  --brand-pink: #FFC0CB;
   --brand-white: #ffffff;
 
-  --background: #f1f3fc;
+  --background: #f4f7f7;
   --card: #ffffff;
-  --card-foreground: #171936;
+  --card-foreground: #142020;
   --popover: #ffffff;
-  --popover-foreground: #171936;
-  --foreground: #171936;
-  --muted: #f2f4fb;
-  --muted-foreground: #68708d;
-  --border: #e3e7f5;
-  --input: #c9d0e8;
-  --primary: #5c6bff;
+  --popover-foreground: #142020;
+  --foreground: #142020;
+  --muted: #eef3f3;
+  --muted-foreground: #4c5e5e;
+  --border: #d5e0e0;
+  --input: #9cb2b2;
+  --primary: #069494;
   --primary-foreground: #ffffff;
-  --primary-hover: #4957e6;
+  --primary-hover: #FF8243;
   --secondary: #ffffff;
-  --secondary-foreground: #141533;
-  --accent: #edf0ff;
-  --accent-foreground: #3743b8;
-  --ring: #5c6bff;
-  --rail: #141533;
-  --rail-foreground: #f4f5fc;
-  --rail-active: #23254d;
-  --lime: #f5bc42;
-  --warm: #fff6df;
-  --success: #0d8a6a;
-  --success-surface: #e8f7f2;
-  --warning: #b06e06;
-  --warning-surface: #fff5dc;
-  --destructive: #d9463b;
-  --error-surface: #ffecea;
-  --info: #4252d6;
-  --info-surface: #eef0ff;
+  --secondary-foreground: #069494;
+  --accent: #fff6d1;
+  --accent-foreground: #142020;
+  --ring: #069494;
+  --rail: #069494;
+  --rail-foreground: #ffffff;
+  --rail-active: #FCE883;
+  --lime: #FCE883;
+  --warm: #fff8db;
+  --success: #069494;
+  --success-surface: #e3f4f4;
+  --warning: #8f4700;
+  --warning-surface: #fce883;
+  --destructive: #8f2d3e;
+  --error-surface: #ffc0cb;
+  --info: #069494;
+  --info-surface: #e3f4f4;
   --disabled: #949ab8;
   --disabled-surface: #f1f3fa;
   --radius: 0.625rem;
@@ -237,7 +237,7 @@
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background-color: rgba(92, 107, 255, 0.55);
+  background-color: rgba(6, 148, 148, 0.45);
 }
 
 ::-webkit-scrollbar-corner {

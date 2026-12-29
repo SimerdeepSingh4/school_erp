@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { attachApprovedLeaveToRoster } from "../src/controllers/attendance.controller.js";
 
 test("attendance roster attaches only the matching approved leave to each student", () => {
-  const roster = [
+  const roster = [ 
     { studentId: "student-1", enrolmentId: "enrolment-1" },
     { studentId: "student-2", enrolmentId: "enrolment-2" },
   ];

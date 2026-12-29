@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Download, Pencil, Plus, ShieldAlert, Trash2, Wrench } from "lucide-react";
+import { AlertTriangle, Bus, Download, Pencil, Plus, Route, ShieldAlert, Trash2, Users, Wrench } from "lucide-react";
 import {
   addRouteStop,
   assignTransportStaff,
@@ -52,7 +52,6 @@ import {
   updateTransportStaff,
   updateVehicle,
 } from "@/api/transport.api.js";
-import { PageHeader } from "@/components/layout/PageHeader.jsx";
 import { Button } from "@/components/ui/button.jsx";
 import { DataState, Panel, StatusPill, WorkspaceTable } from "@/components/ui/workspace.jsx";
 
@@ -334,13 +333,38 @@ export function TransportPage({ token, roles = [], permissions = [] }) {
 
   return (
     <div className="space-y-4">
-      <PageHeader
-        title="Transport Management"
-        context="Fleet, routes, student allocations, attendance & safety"
-        description="Manage buses, drivers, conductors, routes, stops, daily pickup/drop tracking, fuel, maintenance, and transport expenses."
-      />
+      <div className="relative overflow-hidden rounded-2xl border-b-4 border-[#FCE883] bg-[#069494] px-6 py-5 text-white shadow-xs">
+        <div className="relative z-10 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex min-w-0 items-center gap-4">
+            <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-[#FCE883] text-[#142020] shadow-xs">
+              <Bus size={30} aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-2xl font-extrabold tracking-tight text-white sm:text-3xl">
+                  Transport Management
+                </h1>
+                <span className="rounded-full bg-[#FCE883] px-2.5 py-0.5 text-[11px] font-extrabold text-[#142020]">
+                  Fleet & Routes
+                </span>
+              </div>
+              <p className="mt-1 text-sm font-medium text-white/85">
+                Manage buses, drivers, conductors, routes, stops, daily pickup/drop tracking, fuel, maintenance, and transport expenses.
+              </p>
+            </div>
+          </div>
+          <div className="hidden items-center gap-2.5 sm:flex">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/18 px-3 py-1.5 text-xs font-bold text-white ring-1 ring-white/25">
+              <Route size={14} aria-hidden="true" /> {summary.activeRoutes ?? 0} Active Routes
+            </span>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FF8243] px-3 py-1.5 text-xs font-bold text-white">
+              <Users size={14} aria-hidden="true" /> {summary.totalTransportStudents ?? 0} Students
+            </span>
+          </div>
+        </div>
+      </div>
 
-      <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Transport sections">
+      <div className="flex flex-wrap gap-1.5 rounded-2xl border border-[#d5e0e0] bg-white p-2 shadow-2xs" role="tablist" aria-label="Transport sections">
         {allTabs.map((t) => (
           <button
             key={t.id}
@@ -348,8 +372,10 @@ export function TransportPage({ token, roles = [], permissions = [] }) {
             role="tab"
             aria-selected={tab === t.id}
             onClick={() => { setTab(t.id); setError(""); setNotice(""); }}
-            className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
-              tab === t.id ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card hover:bg-muted"
+            className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition-all ${
+              tab === t.id
+                ? "bg-[#069494] text-white shadow-xs"
+                : "text-[#142020] hover:bg-[#FCE883]/45 hover:text-[#142020]"
             }`}
           >
             {t.label}
@@ -357,44 +383,47 @@ export function TransportPage({ token, roles = [], permissions = [] }) {
         ))}
       </div>
 
-      {error && <p role="alert" className="rounded-lg bg-error-surface p-3 text-sm text-destructive">{error}</p>}
-      {notice && <p role="status" className="rounded-lg bg-success-surface p-3 text-sm text-success">{notice}</p>}
+      {error && <p role="alert" className="rounded-xl border border-[#FFC0CB] bg-[#FFC0CB]/12 p-3 text-sm font-semibold text-[#FFC0CB]">{error}</p>}
+      {notice && <p role="status" className="rounded-xl border border-[#069494] bg-[#069494]/12 p-3 text-sm font-semibold text-[#069494]">{notice}</p>}
 
       {/* DASHBOARD */}
       {tab === "dashboard" && (
         dashQuery.isPending ? <DataState kind="loading">Loading transport dashboard…</DataState> : (
           <div className="space-y-4">
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
               {[
-                { label: "Total Vehicles", value: summary.totalVehicles ?? 0 },
-                { label: "Active Vehicles", value: summary.activeVehicles ?? 0 },
-                { label: "Available / Assigned", value: `${summary.availableVehicles ?? 0} / ${summary.assignedVehicles ?? 0}` },
-                { label: "Drivers / Conductors", value: `${summary.totalDrivers ?? 0} / ${summary.totalConductors ?? 0}` },
-                { label: "Active Routes", value: summary.activeRoutes ?? 0 },
-                { label: "Transport Students", value: summary.totalTransportStudents ?? 0 },
-                { label: "Today Pickup / Drop", value: `${summary.todaysPickupCount ?? 0} / ${summary.todaysDropCount ?? 0}` },
-                { label: "Expiring / Maintenance", value: `${summary.expiringDocuments ?? 0} / ${summary.pendingMaintenance ?? 0}`, cls: "text-warning" },
+                { label: "Total Vehicles", value: summary.totalVehicles ?? 0, bg: "bg-[#069494] text-white" },
+                { label: "Active Vehicles", value: summary.activeVehicles ?? 0, bg: "bg-[#FCE883] text-[#142020]" },
+                { label: "Available / Assigned", value: `${summary.availableVehicles ?? 0} / ${summary.assignedVehicles ?? 0}`, bg: "bg-[#FF8243] text-white" },
+                { label: "Drivers / Conductors", value: `${summary.totalDrivers ?? 0} / ${summary.totalConductors ?? 0}`, bg: "bg-[#FFC0CB] text-[#142020]" },
+                { label: "Active Routes", value: summary.activeRoutes ?? 0, bg: "bg-[#FCE883] text-[#142020]" },
+                { label: "Transport Students", value: summary.totalTransportStudents ?? 0, bg: "bg-[#069494] text-white" },
+                { label: "Today Pickup / Drop", value: `${summary.todaysPickupCount ?? 0} / ${summary.todaysDropCount ?? 0}`, bg: "bg-[#FFC0CB] text-[#142020]" },
+                { label: "Expiring / Maintenance", value: `${summary.expiringDocuments ?? 0} / ${summary.pendingMaintenance ?? 0}`, bg: "bg-[#FF8243] text-white" },
                 ...(summary.monthlyFeeCollection !== null ? [
-                  { label: "Monthly Fee Collection", value: formatInr(summary.monthlyFeeCollection), cls: "text-success" },
-                  { label: "Monthly Transport Expenses", value: formatInr(summary.monthlyTransportExpenses), cls: "text-destructive" },
-                  { label: "Monthly Fuel", value: formatInr(summary.monthlyFuel) },
-                  { label: "Monthly Maintenance", value: formatInr(summary.monthlyMaintenance) },
+                  { label: "Monthly Fee Collection", value: formatInr(summary.monthlyFeeCollection), bg: "bg-[#069494] text-white" },
+                  { label: "Monthly Transport Expenses", value: formatInr(summary.monthlyTransportExpenses), bg: "bg-[#FFC0CB] text-[#142020]" },
+                  { label: "Monthly Fuel", value: formatInr(summary.monthlyFuel), bg: "bg-[#FCE883] text-[#142020]" },
+                  { label: "Monthly Maintenance", value: formatInr(summary.monthlyMaintenance), bg: "bg-[#FF8243] text-white" },
                 ] : []),
               ].map((card) => (
-                <div key={card.label} className="rounded-xl border border-border bg-card p-4">
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{card.label}</p>
-                  <p className={`mt-1 text-xl font-bold tabular-nums ${card.cls || ""}`}>{card.value}</p>
+                <div
+                  key={card.label}
+                  className={`rounded-2xl ${card.bg} p-4 shadow-xs transition-transform duration-150 hover:-translate-y-0.5`}
+                >
+                  <p className="text-[11px] font-bold uppercase tracking-wider opacity-85">{card.label}</p>
+                  <p className="mt-1.5 text-2xl font-extrabold tabular-nums">{card.value}</p>
                 </div>
               ))}
             </div>
 
             {dashQuery.data?.expiringVehicles?.length > 0 && (
               <Panel title="Document Expiry Alerts">
-                <div className="divide-y p-4 text-sm">
+                <div className="divide-y divide-[#FEE2E2] p-4 text-sm">
                   {dashQuery.data.expiringVehicles.map((v) => (
-                    <div key={v.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                      <span className="flex items-center gap-2 font-semibold"><AlertTriangle size={14} className="text-warning" /> {v.vehicleNumber} ({v.registrationNumber})</span>
-                      <span className="text-xs text-muted-foreground">Ins: {v.insuranceExpiry || "—"} · Fit: {v.fitnessExpiry || "—"} · Permit: {v.permitExpiry || "—"} · PUC: {v.pollutionExpiry || "—"}</span>
+                    <div key={v.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#FEF2F2]/70 px-3 py-2.5 my-1">
+                      <span className="flex items-center gap-2 font-bold text-[#991B1B]"><AlertTriangle size={15} className="text-[#DC2626]" /> {v.vehicleNumber} ({v.registrationNumber})</span>
+                      <span className="text-xs font-medium text-[#7F1D1D]">Ins: {v.insuranceExpiry || "—"} · Fit: {v.fitnessExpiry || "—"} · Permit: {v.permitExpiry || "—"} · PUC: {v.pollutionExpiry || "—"}</span>
                     </div>
                   ))}
                 </div>
@@ -402,19 +431,22 @@ export function TransportPage({ token, roles = [], permissions = [] }) {
             )}
 
             <Panel title="Route-wise Student Distribution & Vehicle Capacity">
-              <div className="space-y-2.5 p-4">
+              <div className="space-y-3 p-4">
                 {(dashQuery.data?.charts?.routeOccupancy ?? []).length === 0 ? (
                   <DataState>No routes configured yet.</DataState>
                 ) : (
-                  dashQuery.data.charts.routeOccupancy.map((r) => {
+                  dashQuery.data.charts.routeOccupancy.map((r, idx) => {
                     const pct = r.capacity ? Math.min(100, Math.round((r.students / r.capacity) * 100)) : 0;
+                    const barColors = ["bg-[#0B63B6]", "bg-[#7C3AED]", "bg-[#059669]", "bg-[#0891B2]", "bg-[#EA580C]"];
                     return (
-                      <div key={r.routeId} className="space-y-1 text-xs">
-                        <div className="flex justify-between font-medium">
+                      <div key={r.routeId} className="space-y-1.5 rounded-xl border border-[#E6EEF6] bg-[#F8FBFF] p-3 text-xs">
+                        <div className="flex justify-between font-bold text-[#0A3B6E]">
                           <span>{r.routeCode} · {r.name}</span>
-                          <span className="tabular-nums">{r.students} / {r.capacity || "—"} students ({pct}%)</span>
+                          <span className="tabular-nums text-[#0B63B6]">{r.students} / {r.capacity || "—"} students ({pct}%)</span>
                         </div>
-                        <div className="h-2 rounded-full bg-muted"><div className="h-2 rounded-full bg-primary" style={{ width: `${pct}%` }} /></div>
+                        <div className="h-2.5 overflow-hidden rounded-full bg-[#DCE8F5]">
+                          <div className={`h-full rounded-full transition-all ${barColors[idx % barColors.length]}`} style={{ width: `${pct}%` }} />
+                        </div>
                       </div>
                     );
                   })

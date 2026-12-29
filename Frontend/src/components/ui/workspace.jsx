@@ -13,33 +13,33 @@ const STATUS_TONES = {
 
 const KPI_TONES = {
   coral: {
-    card: "bg-[#f05d43] text-white border-transparent shadow-[0_8px_20px_rgba(240,93,67,0.24)]",
-    pillText: "text-[#f05d43]",
-    wave: "#ff856e",
+    card: "bg-[#FF8243] text-white border-transparent shadow-[0_8px_20px_rgba(190,81,3,0.26)]",
+    pillText: "text-[#FF8243]",
+    wave: "#FCE883",
   },
   indigo: {
-    card: "bg-[#5c6bff] text-white border-transparent shadow-[0_8px_20px_rgba(92,107,255,0.26)]",
-    pillText: "text-[#5c6bff]",
-    wave: "#808cff",
+    card: "bg-[#069494] text-white border-transparent shadow-[0_8px_20px_rgba(6,148,148,0.26)]",
+    pillText: "text-[#069494]",
+    wave: "#FCE883",
   },
   amber: {
-    card: "bg-[#f5bc42] text-[#171936] border-transparent shadow-[0_8px_20px_rgba(245,188,66,0.24)]",
-    pillText: "text-[#b06e06]",
-    wave: "#ffd16b",
+    card: "bg-[#FCE883] text-[#142020] border-transparent shadow-[0_8px_20px_rgba(255,206,27,0.28)]",
+    pillText: "text-[#142020]",
+    wave: "#FF8243",
   },
   emerald: {
-    card: "bg-[#0d8a6a] text-white border-transparent shadow-[0_8px_20px_rgba(13,138,106,0.22)]",
-    pillText: "text-[#0d8a6a]",
-    wave: "#2eb38f",
+    card: "bg-[#069494] text-white border-transparent shadow-[0_8px_20px_rgba(6,148,148,0.26)]",
+    pillText: "text-[#069494]",
+    wave: "#FCE883",
   },
   navy: {
-    card: "bg-[#141533] text-white border-transparent shadow-[0_8px_20px_rgba(20,21,51,0.24)]",
-    pillText: "text-[#141533]",
-    wave: "#2e3168",
+    card: "bg-[#FFC0CB] text-[#142020] border-transparent shadow-[0_8px_20px_rgba(183,65,14,0.26)]",
+    pillText: "text-[#142020]",
+    wave: "#FCE883",
   },
   soft: {
-    card: "bg-card text-foreground border-border shadow-[0_2px_10px_rgba(20,21,51,0.04)]",
-    pillText: "text-primary",
+    card: "bg-card text-foreground border-[#d5e0e0] border-t-2 border-t-[#FCE883] shadow-[0_2px_10px_rgba(6,148,148,0.06)]",
+    pillText: "text-[#069494]",
     wave: null,
   },
 };
@@ -190,7 +190,7 @@ export function WorkspaceTable({ caption, columns, children, empty, emptyAction 
     <div className="overflow-x-auto">
       <table className="w-full border-collapse text-left text-sm">
         <caption className="sr-only">{caption}</caption>
-        <thead className="border-b border-border bg-muted/65 text-[0.7rem] font-semibold tracking-wider uppercase text-muted-foreground">
+        <thead className="border-b-2 border-[#FCE883] bg-[#069494] text-[0.7rem] font-bold tracking-wider uppercase text-white">
           <tr>
             {columns.map(({ label, numeric }) => (
               <th key={label} scope="col" className={cn("px-4 py-3 whitespace-nowrap", numeric && "text-right")}>{label}</th>
