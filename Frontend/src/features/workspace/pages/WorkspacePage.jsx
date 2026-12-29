@@ -35,10 +35,13 @@ import { SalarySlipsPage } from "@/features/payroll/SalarySlipsPage.jsx";
 import { PayrollBatchPage } from "@/features/payroll/PayrollBatchPage.jsx";
 import { HrLifecyclePage } from "@/features/hr/HrLifecyclePage.jsx";
 import { ExpensesPage } from "@/features/finance/ExpensesPage.jsx";
+import { ScholarshipsPage } from "@/features/finance/ScholarshipsPage.jsx";
+import { AccountingPage } from "@/features/finance/AccountingPage.jsx";
 import { InventoryPage } from "@/features/inventory/InventoryPage.jsx";
 import { TransportPage } from "@/features/transport/TransportPage.jsx";
 import { FrontOfficePage } from "@/features/front-office/FrontOfficePage.jsx";
 import { InfirmaryPage } from "@/features/infirmary/InfirmaryPage.jsx";
+import { DocumentDesignerPage } from "@/features/documents/DocumentDesignerPage.jsx";
 import { AIIntelligencePage } from "@/features/ai/AIIntelligencePage.jsx";
 import { TeacherClassesPage } from "@/features/school-setup/TeacherClassesPage.jsx";
 import { TeacherDashboard } from "./TeacherDashboard.jsx";
@@ -112,7 +115,10 @@ const pages = {
   "finance/reports": { label: "Collection reports", breadcrumb: "Reports", group: "finance", roles: ["accounts", "principal", "admin"] },
   "finance/controls": { label: "Requests & audit", breadcrumb: "Requests & audit", group: "finance", roles: ["accounts", "principal", "admin"] },
   "finance/expenses": { label: "Expenses & ledger", breadcrumb: "Expenses", group: "finance", roles: ["accounts", "principal", "admin"] },
+  "finance/scholarships": { label: "Scholarships & aid", breadcrumb: "Scholarships", group: "finance", roles: ["accounts", "principal", "admin", "admissions", "registrar"] },
+  "finance/accounting": { label: "Accounting & reconciliation", breadcrumb: "Accounting", group: "finance", roles: ["accounts", "principal", "admin"] },
   rooms: { label: "Labs & rooms", group: "campus", roles: ["admin"] },
+  "document-designer": { label: "Document & ID Designer", breadcrumb: "Documents & IDs", group: "academics", roles: ["admin", "principal", "academic_coordinator", "examination_controller", "registrar", "admissions"] },
   inventory: { label: "Inventory & Assets", group: "inventory", roles: ["admin", "principal", "accounts", "teacher", "class_teacher", "subject_teacher", "librarian"] },
   transport: { label: "Transport", group: "transport", roles: ["admin", "principal", "transport_manager"] },
   "front-office": { label: "Front Office", group: "front-office", roles: ["principal", "admin"] },
@@ -163,12 +169,15 @@ const sections = [
   "portal-attendance": ["portal.student", "portal.parent"], finance: ["fees.view", "fees.manage", "fees.collect", "finance.post"], "finance/collect": ["fees.collect", "fees.manage"],
   "finance/structures": ["fees.configure", "fees.manage"], "finance/students": ["fees.view", "fees.manage", "fees.collect"], "finance/dues": ["fees.view", "fees.manage", "fees.collect"],
   "finance/verification": ["fees.clear", "fees.manage"], "finance/settings": ["fees.configure", "school.admin.manage", "principal.overview"], "finance/reports": ["fees.view", "fees.manage", "reports.view"],
-  "finance/controls": ["fees.manage", "finance.approve"], "finance/expenses": ["finance.expenses.manage", "finance.post", "fees.manage"], rooms: ["school.admin.manage"], inventory: ["inventory.manage"],
+  "finance/controls": ["fees.manage", "finance.approve"], "finance/expenses": ["finance.expenses.manage", "finance.post", "fees.manage"],
+  "finance/scholarships": ["fees.view", "fees.manage", "finance.post", "principal.overview", "school.admin.manage", "admissions.manage", "students.manage"],
+  "finance/accounting": ["fees.view", "fees.manage", "finance.post", "principal.overview", "school.admin.manage"], rooms: ["school.admin.manage"], inventory: ["inventory.manage"],
   settings: ["school.admin.manage"], users: ["school.admin.manage"], audit: ["audit.view"], exports: ["reports.export"],
   communications: ["school.admin.manage"], security: ["school.admin.manage"], "authorization-policy": ["school.admin.manage"], "custom-roles": ["school.admin.manage", "roles.manage"],
   transport: ["transport.manage", "transport.routes.manage", "transport.vehicles.manage", "transport.assignments.manage", "transport.attendance.manage", "transport.incidents.manage", "transport.reports.view"],
   "front-office": ["front_office.view", "front_office.visitors.manage", "front_office.gate_passes.manage", "front_office.complaints.manage"],
   infirmary: ["infirmary.view", "infirmary.profiles.manage", "infirmary.visits.manage"],
+  "document-designer": ["school.admin.manage", "principal.overview", "school.structure.manage", "manage_exams", "manage_results", "students.manage", "admissions.manage"],
   ai: ["ai.use"],
 };
 
@@ -192,6 +201,7 @@ function useSetupData(token, enabled, teacherView) {
 const ADMIN_SIDEBAR_PAGES = new Set([
   "overview",
   "rooms",
+  "document-designer",
   "settings",
   "users",
   "audit",
@@ -415,6 +425,7 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
   const adminSidebarItems = [
     ["overview", "Overview", LayoutDashboard],
     ["rooms", "Labs & rooms", GraduationCap],
+    ["document-designer", "Documents & IDs", BookOpen],
     ["settings", "School profile", Settings],
     ["users", "Users & access", UsersRound],
     ["audit", "Audit history", Settings],
@@ -608,6 +619,8 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
     content = <FrontOfficePage token={token} permissions={user.permissions ?? []} />;
   } else if (page === "infirmary") {
     content = <InfirmaryPage token={token} permissions={user.permissions ?? []} />;
+  } else if (page === "document-designer") {
+    content = <DocumentDesignerPage token={token} workspaceSessionId={session?.id ?? ""} roles={user.roles} />;
   } else if (page === "ai") {
     content = <AIIntelligencePage token={token} roles={user.roles} />;
   } else if (page === "conduct") {
@@ -638,6 +651,10 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
         onSelect={(id) => navigate({ page: id })} />}
       {page === "finance/expenses" ? (
         <ExpensesPage token={token} session={session} canApprove={isPrincipal || isAdmin} />
+      ) : page === "finance/scholarships" ? (
+        <ScholarshipsPage token={token} roles={user.roles} />
+      ) : page === "finance/accounting" ? (
+        <AccountingPage token={token} />
       ) : (
         <FeesPage key={session?.id} workspaceSessionId={session?.id} token={token}
           section={financeSection} onNavigate={navigate} />

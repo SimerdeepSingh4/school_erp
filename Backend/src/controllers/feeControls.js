@@ -97,7 +97,7 @@ async function adjustment(kind, actor, body, session, apply) {
     }, { session });
   } else if (apply) {
     await FeePayment.updateOne({ ...scope, id, status: "confirmed" }, {
-      $set: { status: kind === "refund" ? "refunded" : "cancelled" },
+      $set: { status: kind === "refund" ? "refunded" : "cancelled", activePaymentKey: null },
     }, { session });
     await FeeObligation.updateOne({ ...scope, id: due.id }, { $set: { status: "pending", paidAt: null } }, { session });
   }

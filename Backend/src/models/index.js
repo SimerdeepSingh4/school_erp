@@ -102,3 +102,6 @@ export { AdminConfig } from "./AdminConfig.js";
 export { SchoolAuthorizationPolicy } from "./SchoolAuthorizationPolicy.js";
 export { VisitorLog, StudentGatePass, HelpdeskTicket } from "./FrontOffice.js";
 export { StudentHealthProfile, InfirmaryVisit } from "./Infirmary.js";
+export { DocumentTemplate } from "./DocumentTemplate.js";
+export { ScholarshipTier, ScholarshipAward } from "./Scholarship.js";
+export { LedgerAccount, JournalVoucher, BankStatementLine } from "./Accounting.js";

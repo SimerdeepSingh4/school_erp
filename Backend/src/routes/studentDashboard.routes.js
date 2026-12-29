@@ -5,6 +5,7 @@ import { listStudentLessonMaterials } from "../controllers/timetable.controller.
 import { createStudentRazorpayOrder, getStudentFeeReceipt, getStudentFeeSummary, updateStudentGatewayOrderStatus, verifyStudentRazorpayPayment } from "../controllers/fees.controller.js";
 import { cancelStudentLeave, createStudentLeave, downloadStudentLeaveAttachment, listStudentLeaves } from "../controllers/leave.controller.js";
 import { changeStudentPassword, getStudentCalendar, getStudentNotifications, getStudentProfile } from "../controllers/studentPortalExtras.controller.js";
+import { getMyStudentIdCard } from "../controllers/documentTemplates.controller.js";
 import {
   LibraryCopy,
   LibraryLoan,
@@ -80,6 +81,7 @@ export function createMongoStudentDashboardRouter({ identityAuth }) {
   router.delete("/leaves/:leaveId", cancelStudentLeave);
   router.get("/leaves/:leaveId/attachment", downloadStudentLeaveAttachment);
   router.get("/profile", getStudentProfile);
+  router.get("/id-card", getMyStudentIdCard);
   router.post("/profile/password", changeStudentPassword);
   router.get("/calendar", getStudentCalendar);
   router.get("/notifications", getStudentNotifications);
