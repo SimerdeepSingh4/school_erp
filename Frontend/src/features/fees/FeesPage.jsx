@@ -39,65 +39,67 @@ const STUDENT_PAGE_SIZE = 25;
 function ReceiptCopy({ copyLabel, receipt }) {
   const { payment, obligation, school, student, session, batchItems } = receipt;
   return (
-    <div className={`space-y-2 p-4 text-sm ${copyLabel === "Parent Copy" ? "print-break border-t border-dashed border-border" : ""}`}>
-      <div className="flex items-start justify-between gap-4 border-b pb-2.5">
+    <div className={`space-y-2.5 p-4 text-sm print:space-y-1.5 print:p-2 print:text-xs ${copyLabel === "Parent Copy" ? "print-break border-t border-dashed border-border" : ""}`}>
+      <div className="flex items-start justify-between gap-4 border-b border-border pb-2 print:pb-1.5">
         <div>
           <p className="text-[0.6875rem] font-semibold uppercase tracking-wide text-muted-foreground">{copyLabel}</p>
-          <h2 className="text-lg font-bold">{school?.name || "School"}</h2>
-          <p className="text-xs text-muted-foreground">{school?.code || ""}</p>
+          <h2 className="text-lg font-bold leading-tight print:text-base">{school?.name || "School"}</h2>
+          {school?.code && <p className="text-xs text-muted-foreground print:text-[0.6875rem]">{school.code}</p>}
         </div>
         <div className="text-right">
-          <p className="font-bold">{payment.receiptNumber}</p>
-          <p className="text-xs text-muted-foreground">Date: {payment.paymentDate}</p>
+          <p className="font-bold tabular-nums">{payment.receiptNumber}</p>
+          <p className="text-xs text-muted-foreground print:text-[0.6875rem]">Date: {payment.paymentDate}</p>
         </div>
       </div>
-      <div className="grid gap-1 sm:grid-cols-2">
+      <div className="grid grid-cols-2 gap-x-6 gap-y-1 leading-snug">
         <p><b>Student:</b> {student?.fullName} ({student?.admissionNumber})</p>
         <p><b>Class / section:</b> {receipt.className || "—"} / {receipt.sectionName || "—"}</p>
         <p><b>Session:</b> {session?.name || "—"}</p>
         <p><b>Method:</b> {String(payment.method || "").replace("-", " ").toUpperCase()} · <b>Status:</b> {payment.status}</p>
       </div>
       {batchItems?.length ? (
-        <table className="mt-2 w-full border-collapse text-xs">
+        <table className="mt-1.5 w-full border-collapse text-xs">
           <thead>
-            <tr className="border-b bg-muted/40 text-left">
-              <th className="p-1.5">Installment / Fee Head</th>
-              <th className="p-1.5 text-right">Amount</th>
+            <tr className="border-b border-border bg-muted/40 text-left">
+              <th className="px-2 py-1">Installment / Fee Head</th>
+              <th className="px-2 py-1 text-right">Amount</th>
             </tr>
           </thead>
-          <tbody className="divide-y">
+          <tbody className="divide-y divide-border">
             {batchItems.map((item) => (
               <tr key={item.id}>
-                <td className="p-1.5">
+                <td className="px-2 py-1">
                   <span className="font-semibold">{item.installmentName}</span>
                   {item.feeHeadName ? ` · ${item.feeHeadName}` : ""}
                 </td>
-                <td className="p-1.5 text-right tabular-nums">{money(item.amount)}</td>
+                <td className="px-2 py-1 text-right tabular-nums">{money(item.amount)}</td>
               </tr>
             ))}
           </tbody>
         </table>
       ) : (
-        <div className="space-y-1">
+        <div className="grid grid-cols-2 gap-x-6 gap-y-1 leading-snug">
           <p><b>Structure:</b> {receipt.structureName || (obligation?.structureId ? "Fee structure" : "Individual fee")} · <b>Installment:</b> {obligation?.installmentName}</p>
           {obligation?.components?.length ? (
-            <ul className="ml-5 list-disc text-xs">
-              {obligation.components.map((item, index) => (
-                <li key={`${item.feeHeadId}-${index}`}>{item.feeHeadName} · {item.installmentName} · {money(item.amount)}</li>
-              ))}
-            </ul>
+            <div className="col-span-2">
+              <ul className="ml-4 list-disc text-xs">
+                {obligation.components.map((item, index) => (
+                  <li key={`${item.feeHeadId}-${index}`}>{item.feeHeadName} · {item.installmentName} · {money(item.amount)}</li>
+                ))}
+              </ul>
+            </div>
           ) : (
             <p><b>Fee:</b> {obligation?.feeHeadName}</p>
           )}
           {obligation?.concession > 0 && <p><b>Concession:</b> {money(obligation.concession)}</p>}
         </div>
       )}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-2">
-        <p className="text-xs italic text-muted-foreground">{formatRupeesInWords(payment.amount)}</p>
-        <p className="text-base font-bold tabular-nums">Total Paid: {money(payment.amount)}</p>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-1.5">
+        <p className="text-xs italic text-muted-foreground print:text-[0.6875rem]">{formatRupeesInWords(payment.amount)}</p>
+        <p className="text-base font-bold tabular-nums print:text-sm">Total Paid: {money(payment.amount)}</p>
       </div>
       {payment.reference && <p className="text-xs"><b>Reference:</b> {payment.reference} {payment.bankName ? `· ${payment.bankName}` : ""}</p>}
-      <div className="flex flex-wrap justify-between gap-2 pt-2 text-xs text-muted-foreground">
+      <div className="flex flex-wrap items-end justify-between gap-2 pt-3 text-xs text-muted-foreground print:pt-2 print:text-[0.6875rem]">
         <p><b>Collected by:</b> {receipt.collectorName} · <b>Remaining dues:</b> {money(receipt.remainingDues)}</p>
         <p>Authorized signature: ____________________</p>
       </div>

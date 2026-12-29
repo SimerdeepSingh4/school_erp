@@ -147,7 +147,14 @@ async function resolveTeacherStaff(actor) {
 
 export async function listMySalarySlips(req, res) {
   const schoolId = req.actor.schoolId;
-  const staff = await resolveTeacherStaff(req.actor);
+  const staff = await StaffIdentity.findOne({
+    schoolId,
+    appUserId: req.actor.appUserId,
+    isActive: true,
+  }).lean();
+  if (!staff) {
+    return res.json({ slips: [], filters: { months: [], financialYears: [] } });
+  }
 
   // Backfill any already-approved salary expenses for this teacher into SalarySlip.
   const approvedExpenses = await SchoolExpense.find({

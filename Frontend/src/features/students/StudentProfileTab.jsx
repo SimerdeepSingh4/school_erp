@@ -1,10 +1,14 @@
 import { useEffect, useState } from "react";
+import { Printer } from "lucide-react";
 import { apiRequest } from "@/api/client.js";
+import { fetchMyStudentIdCard } from "@/api/documentTemplates.api.js";
 import { Button } from "@/components/ui/button.jsx";
 import { DataState, Panel, StatusPill } from "@/components/ui/workspace.jsx";
+import { IdCardBackDoc, IdCardDoc } from "@/features/documents/DocumentPreview.jsx";
 
 export function StudentProfileTab({ token }) {
   const [profile, setProfile] = useState(null);
+  const [idCardData, setIdCardData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -17,10 +21,14 @@ export function StudentProfileTab({ token }) {
 
   useEffect(() => {
     const controller = new AbortController();
-    apiRequest("/api/v1/student/profile", { token, signal: controller.signal })
-      .then((res) => {
+    Promise.all([
+      apiRequest("/api/v1/student/profile", { token, signal: controller.signal }),
+      fetchMyStudentIdCard(token, controller.signal).catch(() => ({ approved: false })),
+    ])
+      .then(([profileRes, idRes]) => {
         if (!controller.signal.aborted) {
-          setProfile(res.profile);
+          setProfile(profileRes.profile);
+          setIdCardData(idRes);
           setError("");
         }
       })
@@ -68,6 +76,26 @@ export function StudentProfileTab({ token }) {
 
   return (
     <div className="space-y-4">
+      {idCardData?.approved && idCardData.template && idCardData.student && (
+        <Panel
+          title="My Student ID Card"
+          description="Approved official school ID card generated with your details."
+          action={
+            <Button type="button" variant="outline" size="sm" onClick={() => window.print()}>
+              <Printer size={14} /> Print / Save PDF
+            </Button>
+          }
+        >
+          <div className="flex flex-wrap justify-center gap-5 bg-muted/30 p-5">
+            <div data-print="student-id-card" className="flex flex-wrap justify-center gap-5">
+              <IdCardDoc student={idCardData.student} config={idCardData.template} />
+              {idCardData.template?.templates?.id_card?.enableBackSide && (
+                <IdCardBackDoc student={idCardData.student} config={idCardData.template} />
+              )}
+            </div>
+          </div>
+        </Panel>
+      )}
       <Panel title="Personal & enrolment details" description="Your active school record.">
         <dl className="grid gap-4 p-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
           {[

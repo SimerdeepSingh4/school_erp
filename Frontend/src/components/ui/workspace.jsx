@@ -186,6 +186,16 @@ function selectTableRow(event) {
 }
 
 export function WorkspaceTable({ caption, columns, children, empty, emptyAction }) {
+  if (!columns) {
+    return (
+      <div className="overflow-x-auto">
+        <table className="w-full border-collapse text-left text-sm [&_thead]:border-b [&_thead]:border-border [&_thead]:bg-muted/65 [&_thead]:text-[0.7rem] [&_thead]:font-semibold [&_thead]:tracking-wider [&_thead]:uppercase [&_thead]:text-muted-foreground [&_th]:px-4 [&_th]:py-3 [&_th]:whitespace-nowrap [&_tbody]:divide-y [&_tbody]:divide-border/80 [&_tbody_tr]:transition-colors [&_tbody_tr:hover]:bg-accent/45 [&_td]:h-[46px] [&_td]:px-4 [&_td]:py-2.5 [&_tfoot_td]:px-4 [&_tfoot_td]:py-3">
+          {caption && <caption className="sr-only">{caption}</caption>}
+          {children}
+        </table>
+      </div>
+    );
+  }
   return (
     <div className="overflow-x-auto">
       <table className="w-full border-collapse text-left text-sm">
