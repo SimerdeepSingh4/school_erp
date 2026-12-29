@@ -78,14 +78,14 @@ function KpiCard({ title, value, status, footer, prominent, progress, icon: Icon
           <Icon
             size={15}
             aria-hidden="true"
-            className={prominent ? "text-lime" : "text-[#069494]"}
+            className={prominent ? "text-lime" : "text-emerald-700"}
           />
         )}
       </div>
       <div className="mt-2 flex items-baseline justify-between gap-2">
         <p className="text-3xl/9 font-bold tracking-tight tabular-nums">{value}</p>
         {status && (
-          <span className={cn("text-xs font-semibold", prominent ? "text-lime" : "text-[#069494]")}>
+          <span className={cn("text-xs font-semibold", prominent ? "text-lime" : "text-emerald-700")}>
             {status}
           </span>
         )}
@@ -236,10 +236,10 @@ function StaffPreview({ token, person, assignments, onNavigate, onUpdated }) {
 
   return (
     <div className="space-y-3.5">
-      <div className="rounded-2xl border-b-4 border-[#FCE883] bg-[#069494] p-4 text-white shadow-xs">
+      <div className="rounded-2xl border-b-4 border-amber-300 bg-emerald-500 p-4 text-white shadow-xs">
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
-            <span className="grid size-12 shrink-0 place-items-center rounded-full bg-[#FCE883] text-sm font-extrabold text-[#142020]">
+            <span className="grid size-12 shrink-0 place-items-center rounded-full bg-amber-400 text-sm font-extrabold text-emerald-950">
               {initialsFor(person.name)}
             </span>
             <div className="min-w-0">
@@ -249,16 +249,16 @@ function StaffPreview({ token, person, assignments, onNavigate, onUpdated }) {
           </div>
           <span className={cn(
             "inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-bold",
-            active ? "bg-[#FCE883] text-[#142020]" : "bg-[#FFC0CB] text-[#142020]",
+            active ? "bg-amber-400 text-emerald-950" : "bg-violet-100 text-emerald-950",
           )}>
-            <span className={cn("size-1.5 rounded-full", active ? "bg-[#069494]" : "bg-white")} />
+            <span className={cn("size-1.5 rounded-full", active ? "bg-emerald-500" : "bg-white")} />
             {active ? "Active" : "Inactive"}
           </span>
         </div>
       </div>
 
       {savedNotice && (
-        <p role="status" className="rounded-xl border border-[#069494] bg-[#069494]/12 px-3 py-2 text-xs font-bold text-[#069494]">
+        <p role="status" className="rounded-xl border border-emerald-500 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-700">
           {savedNotice}
         </p>
       )}
@@ -275,16 +275,16 @@ function StaffPreview({ token, person, assignments, onNavigate, onUpdated }) {
           }}
         />
       ) : (
-        <div className="overflow-hidden rounded-2xl border border-[#d5e0e0] bg-white p-3.5 shadow-xs">
+        <div className="overflow-hidden rounded-2xl border border-border bg-white p-3.5 shadow-xs">
           <div className="mb-3 flex items-center justify-between gap-2">
-            <span className="text-xs font-extrabold tracking-wide uppercase text-[#069494]">
+            <span className="text-xs font-extrabold tracking-wide uppercase text-emerald-700">
               Profile details
             </span>
             {token && (
               <Button
                 type="button"
                 size="xs"
-                className="rounded-full border-0 bg-[#FCE883] px-3 font-bold text-[#142020] hover:bg-[#FF8243] hover:text-white"
+                className="rounded-full border-0 bg-amber-400 px-3 font-bold text-emerald-950 hover:bg-orange-900 hover:text-white"
                 onClick={() => setEditing(true)}
               >
                 <Pencil size={12} aria-hidden="true" /> Edit profile
@@ -327,7 +327,7 @@ function StaffPreview({ token, person, assignments, onNavigate, onUpdated }) {
                   person.roles.map((role) => (
                     <span
                       key={role}
-                      className="rounded-full bg-[#069494]/12 px-2.5 py-0.5 text-[11px] font-bold text-[#069494]"
+                      className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700"
                     >
                       {roleNames[role] ?? role}
                     </span>
@@ -341,9 +341,9 @@ function StaffPreview({ token, person, assignments, onNavigate, onUpdated }) {
         </div>
       )}
 
-      <section aria-labelledby="staff-assignments-heading" className="space-y-2 rounded-2xl border border-[#d5e0e0] bg-white p-3.5 shadow-xs">
+      <section aria-labelledby="staff-assignments-heading" className="space-y-2 rounded-2xl border border-border bg-white p-3.5 shadow-xs">
         <div className="flex items-center justify-between gap-2">
-          <h3 id="staff-assignments-heading" className="text-xs font-extrabold tracking-wide uppercase text-[#069494]">
+          <h3 id="staff-assignments-heading" className="text-xs font-extrabold tracking-wide uppercase text-emerald-700">
             Active section assignments ({staffAssignments.length})
           </h3>
         </div>
@@ -352,13 +352,13 @@ function StaffPreview({ token, person, assignments, onNavigate, onUpdated }) {
             {staffAssignments.slice(0, 6).map((item) => (
               <li
                 key={item.id}
-                className="flex items-center justify-between gap-2 rounded-xl border border-[#d5e0e0] bg-[#f4f7f7] px-3 py-2 text-xs"
+                className="flex items-center justify-between gap-2 rounded-xl border border-border bg-neutral-50 px-3 py-2 text-xs"
               >
-                <span className="font-bold text-[#142020]">
+                <span className="font-bold text-emerald-950">
                   {item.className} · {item.sectionName}
                   {item.subjectName ? ` (${item.subjectName})` : ""}
                 </span>
-                <span className="font-semibold text-[#FF8243]">{item.sessionName}</span>
+                <span className="font-semibold text-orange-800">{item.sessionName}</span>
               </li>
             ))}
           </ul>
@@ -371,7 +371,7 @@ function StaffPreview({ token, person, assignments, onNavigate, onUpdated }) {
         <Button
           type="button"
           size="sm"
-          className="rounded-full border-0 bg-[#069494] px-4 font-bold text-white shadow-xs hover:bg-[#FF8243]"
+          className="rounded-full border-0 bg-emerald-500 px-4 font-semibold text-emerald-950 shadow-xs hover:bg-orange-950"
           onClick={() => onNavigate({ page: "setup", tab: "assignments" })}
         >
           Manage assignments
@@ -379,7 +379,7 @@ function StaffPreview({ token, person, assignments, onNavigate, onUpdated }) {
         <Button
           type="button"
           size="sm"
-          className="rounded-full border-0 bg-[#FCE883] px-4 font-bold text-[#142020] hover:bg-[#FF8243] hover:text-white"
+          className="rounded-full border-0 bg-amber-400 px-4 font-bold text-emerald-950 hover:bg-orange-900 hover:text-white"
           onClick={() => onNavigate({ page: "users" })}
         >
           Manage user access
@@ -564,7 +564,7 @@ export function StaffDirectory({
                 className="flex w-full items-center justify-between gap-2 rounded px-1.5 py-1 text-left font-medium hover:bg-card hover:text-primary focus-visible:outline-2 focus-visible:outline-ring"
               >
                 <span>Add new staff account</span>
-                <ArrowRight size={14} className="shrink-0 text-[#069494]" aria-hidden="true" />
+                <ArrowRight size={14} className="shrink-0 text-emerald-700" aria-hidden="true" />
               </button>
             </li>
             <li>
@@ -574,7 +574,7 @@ export function StaffDirectory({
                 className="flex w-full items-center justify-between gap-2 rounded px-1.5 py-1 text-left font-medium hover:bg-card hover:text-primary focus-visible:outline-2 focus-visible:outline-ring"
               >
                 <span>Assign teachers to sections</span>
-                <ArrowRight size={14} className="shrink-0 text-[#069494]" aria-hidden="true" />
+                <ArrowRight size={14} className="shrink-0 text-emerald-700" aria-hidden="true" />
               </button>
             </li>
             <li>
@@ -584,7 +584,7 @@ export function StaffDirectory({
                 className="flex w-full items-center justify-between gap-2 rounded px-1.5 py-1 text-left font-medium hover:bg-card hover:text-primary focus-visible:outline-2 focus-visible:outline-ring"
               >
                 <span>Manage user roles & access</span>
-                <ArrowRight size={14} className="shrink-0 text-[#069494]" aria-hidden="true" />
+                <ArrowRight size={14} className="shrink-0 text-emerald-700" aria-hidden="true" />
               </button>
             </li>
           </ul>
@@ -695,7 +695,7 @@ export function StaffDirectory({
                             {initialsFor(person.name)}
                           </span>
                           <span className="min-w-0">
-                            <span className="block font-bold text-[#069494]">
+                            <span className="block font-bold text-emerald-700">
                               {person.name}
                             </span>
                             <span className="block text-xs text-muted-foreground tabular-nums">

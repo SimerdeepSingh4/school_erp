@@ -159,14 +159,14 @@ function ApplicantDetails({
 
   return (
     <div className="space-y-4">
-      <div className="rounded-2xl border-b-4 border-[#FCE883] bg-[#069494] p-4 text-white shadow-xs">
+      <div className="rounded-2xl border-b-4 border-amber-300 bg-emerald-500 p-4 text-white shadow-xs">
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 items-start gap-3">
-            <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-[#FCE883] text-base font-extrabold text-[#142020] shadow-xs">
+            <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-amber-400 text-base font-extrabold text-emerald-950 shadow-xs">
               {initials}
             </span>
             <div className="min-w-0">
-              <span className="inline-flex items-center rounded-full bg-white/20 px-2.5 py-0.5 text-[11px] font-bold tracking-wide uppercase text-[#FCE883]">
+              <span className="inline-flex items-center rounded-full bg-white/20 px-2.5 py-0.5 text-[11px] font-bold tracking-wide uppercase text-amber-700">
                 {application.applicationReference}
               </span>
               <h2 className="mt-1 text-lg font-extrabold leading-tight text-white wrap-break-word">
@@ -187,117 +187,117 @@ function ApplicantDetails({
           className={cn(
             "rounded-xl border px-3.5 py-2.5 text-sm font-semibold",
             feedback.kind === "error"
-              ? "border-[#FFC0CB] bg-[#FFC0CB]/12 text-[#FFC0CB]"
-              : "border-[#069494] bg-[#069494]/12 text-[#069494]",
+              ? "border-violet-300 bg-violet-100/12 text-violet-900"
+              : "border-emerald-500 bg-emerald-50 text-emerald-700",
           )}
         >
           {feedback.message}
         </p>
       )}
 
-      <div className="overflow-hidden rounded-2xl border border-[#d5e0e0] bg-white shadow-xs">
-        <div className="border-b border-[#FCE883] bg-[#069494] px-4 py-2 text-[11px] font-extrabold tracking-wider uppercase text-white">
+      <div className="overflow-hidden rounded-2xl border border-border bg-white shadow-xs">
+        <div className="border-b border-amber-300 bg-emerald-500 px-4 py-2 text-[11px] font-extrabold tracking-wider uppercase text-white">
           Student & academic details
         </div>
         <dl className="grid grid-cols-1 gap-2.5 p-3.5 text-sm sm:grid-cols-2">
-          <div className="rounded-xl border border-[#d5e0e0] bg-[#f4f7f7] px-3 py-2">
-            <dt className="text-[11px] font-bold uppercase tracking-wide text-[#069494]">Applying class</dt>
-            <dd className="mt-0.5 font-extrabold text-[#142020]">{application.applyingClass || "—"}</dd>
+          <div className="rounded-xl border border-border bg-neutral-50 px-3 py-2">
+            <dt className="text-[11px] font-bold uppercase tracking-wide text-emerald-700">Applying class</dt>
+            <dd className="mt-0.5 font-extrabold text-emerald-950">{application.applyingClass || "—"}</dd>
           </div>
-          <div className="rounded-xl border border-[#d5e0e0] bg-[#f4f7f7] px-3 py-2">
-            <dt className="text-[11px] font-bold uppercase tracking-wide text-[#FF8243]">Session text</dt>
-            <dd className="mt-0.5 font-extrabold text-[#142020]">{application.academicSession || "—"}</dd>
+          <div className="rounded-xl border border-border bg-neutral-50 px-3 py-2">
+            <dt className="text-[11px] font-bold uppercase tracking-wide text-orange-800">Session text</dt>
+            <dd className="mt-0.5 font-extrabold text-emerald-950">{application.academicSession || "—"}</dd>
           </div>
-          <div className="rounded-xl border border-[#d5e0e0] bg-[#f4f7f7] px-3 py-2">
-            <dt className="text-[11px] font-bold uppercase tracking-wide text-[#FFC0CB]">Date of birth</dt>
-            <dd className="mt-0.5 font-bold tabular-nums text-[#142020]">{application.dateOfBirth || "—"}</dd>
+          <div className="rounded-xl border border-border bg-neutral-50 px-3 py-2">
+            <dt className="text-[11px] font-bold uppercase tracking-wide text-violet-900">Date of birth</dt>
+            <dd className="mt-0.5 font-bold tabular-nums text-emerald-950">{application.dateOfBirth || "—"}</dd>
           </div>
-          <div className="rounded-xl border border-[#d5e0e0] bg-[#f4f7f7] px-3 py-2">
-            <dt className="text-[11px] font-bold uppercase tracking-wide text-[#069494]">Gender</dt>
-            <dd className="mt-0.5 font-bold text-[#142020]">{statusLabel(application.gender) || "—"}</dd>
+          <div className="rounded-xl border border-border bg-neutral-50 px-3 py-2">
+            <dt className="text-[11px] font-bold uppercase tracking-wide text-emerald-700">Gender</dt>
+            <dd className="mt-0.5 font-bold text-emerald-950">{statusLabel(application.gender) || "—"}</dd>
           </div>
-          <div className="rounded-xl border border-[#d5e0e0] bg-[#f4f7f7] px-3 py-2 sm:col-span-2">
-            <dt className="text-[11px] font-bold uppercase tracking-wide text-[#FF8243]">Student contact</dt>
-            <dd className="mt-0.5 font-semibold text-[#142020]">
+          <div className="rounded-xl border border-border bg-neutral-50 px-3 py-2 sm:col-span-2">
+            <dt className="text-[11px] font-bold uppercase tracking-wide text-orange-800">Student contact</dt>
+            <dd className="mt-0.5 font-semibold text-emerald-950">
               {[application.studentMobile, application.studentEmail].filter(Boolean).join(" · ") || "—"}
             </dd>
           </div>
         </dl>
       </div>
 
-      <div className="overflow-hidden rounded-2xl border border-[#d5e0e0] bg-white shadow-xs">
-        <div className="border-b border-[#FCE883] bg-[#FF8243] px-4 py-2 text-[11px] font-extrabold tracking-wider uppercase text-white">
+      <div className="overflow-hidden rounded-2xl border border-border bg-white shadow-xs">
+        <div className="border-b border-amber-300 bg-orange-950 px-4 py-2 text-[11px] font-extrabold tracking-wider uppercase text-white">
           Parents, guardian & address
         </div>
-        <dl className="divide-y divide-[#eef3f3] px-4 py-1 text-sm">
+        <dl className="divide-y divide-border px-4 py-1 text-sm">
           <div className="grid grid-cols-[110px_minmax(0,1fr)] gap-2 py-2.5">
-            <dt className="text-xs font-bold text-[#4c5e5e]">Parents</dt>
-            <dd className="font-semibold text-[#142020]">{[
+            <dt className="text-xs font-bold text-muted-foreground">Parents</dt>
+            <dd className="font-semibold text-emerald-950">{[
               application.fatherName && `Father: ${application.fatherName}${application.fatherPhone ? ` · ${application.fatherPhone}` : ""}`,
               application.motherName && `Mother: ${application.motherName}${application.motherPhone ? ` · ${application.motherPhone}` : ""}`,
             ].filter(Boolean).join("; ") || "—"}</dd>
           </div>
           <div className="grid grid-cols-[110px_minmax(0,1fr)] gap-2 py-2.5">
-            <dt className="text-xs font-bold text-[#4c5e5e]">Guardian</dt>
-            <dd className="font-bold text-[#142020] wrap-break-word">
-              {application.guardianName} {application.guardianRelationship ? <span className="ml-1 inline-flex rounded-full bg-[#FCE883] px-2 py-0.5 text-[11px] font-bold text-[#142020]">{application.guardianRelationship}</span> : null}
+            <dt className="text-xs font-bold text-muted-foreground">Guardian</dt>
+            <dd className="font-bold text-emerald-950 wrap-break-word">
+              {application.guardianName} {application.guardianRelationship ? <span className="ml-1 inline-flex rounded-full bg-amber-400 px-2 py-0.5 text-[11px] font-bold text-emerald-950">{application.guardianRelationship}</span> : null}
             </dd>
           </div>
           <div className="grid grid-cols-[110px_minmax(0,1fr)] gap-2 py-2.5">
-            <dt className="text-xs font-bold text-[#4c5e5e]">Phone</dt>
-            <dd className="font-bold tabular-nums text-[#069494]">{application.guardianPhone || "—"}</dd>
+            <dt className="text-xs font-bold text-muted-foreground">Phone</dt>
+            <dd className="font-bold tabular-nums text-emerald-700">{application.guardianPhone || "—"}</dd>
           </div>
           <div className="grid grid-cols-[110px_minmax(0,1fr)] gap-2 py-2.5">
-            <dt className="text-xs font-bold text-[#4c5e5e]">Email</dt>
-            <dd className="font-semibold break-all text-[#FFC0CB]">{application.guardianEmail || "—"}</dd>
+            <dt className="text-xs font-bold text-muted-foreground">Email</dt>
+            <dd className="font-semibold break-all text-violet-900">{application.guardianEmail || "—"}</dd>
           </div>
           <div className="grid grid-cols-[110px_minmax(0,1fr)] gap-2 py-2.5">
-            <dt className="text-xs font-bold text-[#4c5e5e]">Address</dt>
-            <dd className="font-medium text-[#142020] wrap-break-word">{application.address || "—"}</dd>
+            <dt className="text-xs font-bold text-muted-foreground">Address</dt>
+            <dd className="font-medium text-emerald-950 wrap-break-word">{application.address || "—"}</dd>
           </div>
           {application.permanentAddress && (
             <div className="grid grid-cols-[110px_minmax(0,1fr)] gap-2 py-2.5">
-              <dt className="text-xs font-bold text-[#4c5e5e]">Permanent</dt>
-              <dd className="font-medium text-[#142020] wrap-break-word">{application.permanentAddress}</dd>
+              <dt className="text-xs font-bold text-muted-foreground">Permanent</dt>
+              <dd className="font-medium text-emerald-950 wrap-break-word">{application.permanentAddress}</dd>
             </div>
           )}
           {application.previousSchool && (
             <div className="grid grid-cols-[110px_minmax(0,1fr)] gap-2 py-2.5">
-              <dt className="text-xs font-bold text-[#4c5e5e]">Prev. school</dt>
-              <dd className="font-medium text-[#142020] wrap-break-word">{application.previousSchool}</dd>
+              <dt className="text-xs font-bold text-muted-foreground">Prev. school</dt>
+              <dd className="font-medium text-emerald-950 wrap-break-word">{application.previousSchool}</dd>
             </div>
           )}
           {application.notes && (
             <div className="grid grid-cols-[110px_minmax(0,1fr)] gap-2 py-2.5">
-              <dt className="text-xs font-bold text-[#4c5e5e]">Notes</dt>
-              <dd className="font-medium text-[#142020] wrap-break-word">{application.notes}</dd>
+              <dt className="text-xs font-bold text-muted-foreground">Notes</dt>
+              <dd className="font-medium text-emerald-950 wrap-break-word">{application.notes}</dd>
             </div>
           )}
         </dl>
       </div>
 
       {isEnrolled && (
-        <div className="rounded-2xl border border-[#069494] bg-[#069494]/10 p-4 text-sm text-[#142020] shadow-xs">
+        <div className="rounded-2xl border border-emerald-500 bg-emerald-50 p-4 text-sm text-emerald-950 shadow-xs">
           <div className="flex items-start gap-3">
-            <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#069494] text-white">
+            <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-emerald-500 text-emerald-950">
               <CheckCircle2 size={18} aria-hidden="true" />
             </span>
             <div className="min-w-0 flex-1">
-              <p className="font-extrabold text-[#069494]">Applicant enrolled</p>
+              <p className="font-extrabold text-emerald-700">Applicant enrolled</p>
               {application.admissionNumber && (
-                <p className="mt-1 inline-flex rounded-full bg-[#FCE883] px-2.5 py-0.5 text-xs font-bold text-[#142020]">
+                <p className="mt-1 inline-flex rounded-full bg-amber-400 px-2.5 py-0.5 text-xs font-bold text-emerald-950">
                   Admission No: {application.admissionNumber}
                 </p>
               )}
-              {placement && <p className="mt-1.5 text-xs font-semibold text-[#142020]">Enrolled in {placement}</p>}
-              <p className="mt-0.5 text-xs text-[#4c5e5e]">
+              {placement && <p className="mt-1.5 text-xs font-semibold text-emerald-950">Enrolled in {placement}</p>}
+              <p className="mt-0.5 text-xs text-muted-foreground">
                 Student ID #{application.convertedStudentId} · Enrolment ID #{application.convertedEnrolmentId}
               </p>
               {onOpenStudent && application.convertedStudentId && (
                 <Button
                   type="button"
                   size="sm"
-                  className="mt-3 rounded-full border-0 bg-[#069494] px-4 font-bold text-white hover:bg-[#FF8243]"
+                  className="mt-3 rounded-full border-0 bg-emerald-500 px-4 font-semibold text-emerald-950 hover:bg-orange-950"
                   onClick={() => onOpenStudent({ id: application.convertedStudentId, admissionNumber: application.admissionNumber })}
                 >
                   Open student record

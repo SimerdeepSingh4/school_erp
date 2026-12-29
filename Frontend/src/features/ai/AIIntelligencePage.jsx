@@ -298,15 +298,15 @@ export function AIIntelligencePage({ token, roles = [], defaultTab = "dashboard"
   const primaryAssistantTab = canSchoolAssistant ? "school" : canTeacher ? "teacher" : isStudent ? "student" : isParent ? "parent" : "history";
 
   const quickActionMeta = {
-    school: { title: "School Assistant", desc: "Get help with school tasks", icon: GraduationCap, bg: "bg-white border-[#d5e0e0] border-t-3 border-t-[#069494] hover:bg-[#FFF8DB]", iconBg: "bg-[#069494] text-white" },
-    teacher: { title: "Teacher Assistant", desc: "Support for teachers", icon: Sparkles, bg: "bg-white border-[#d5e0e0] border-t-3 border-t-[#FCE883] hover:bg-[#FFF8DB]", iconBg: "bg-[#FCE883] text-[#142020]" },
-    content: { title: "Content Generator", desc: "Create educational content", icon: FileText, bg: "bg-white border-[#d5e0e0] border-t-3 border-t-[#FF8243] hover:bg-[#FFF8DB]", iconBg: "bg-[#FF8243] text-white" },
-    ocr: { title: "Document OCR", desc: "Extract text from files", icon: FileScan, bg: "bg-white border-[#d5e0e0] border-t-3 border-t-[#FFC0CB] hover:bg-[#FFF8DB]", iconBg: "bg-[#FFC0CB] text-[#142020]" },
-    "early-warning": { title: "Early Warning", desc: "Detect issues early", icon: AlertTriangle, bg: "bg-white border-[#d5e0e0] border-t-3 border-t-[#FF8243] hover:bg-[#FFF8DB]", iconBg: "bg-[#FF8243] text-white" },
-    analytics: { title: "Analytics & Insights", desc: "Get smart insights", icon: BarChart3, bg: "bg-white border-[#d5e0e0] border-t-3 border-t-[#069494] hover:bg-[#FFF8DB]", iconBg: "bg-[#069494] text-white" },
-    history: { title: "Conversation History", desc: "View past chats", icon: MessageSquare, bg: "bg-white border-[#d5e0e0] border-t-3 border-t-[#FCE883] hover:bg-[#FFF8DB]", iconBg: "bg-[#FCE883] text-[#142020]" },
-    student: { title: "Student Learning", desc: "Ask study questions", icon: GraduationCap, bg: "bg-white border-[#d5e0e0] border-t-3 border-t-[#069494] hover:bg-[#FFF8DB]", iconBg: "bg-[#069494] text-white" },
-    parent: { title: "Parent Assistant", desc: "Child progress help", icon: Bot, bg: "bg-white border-[#d5e0e0] border-t-3 border-t-[#FCE883] hover:bg-[#FFF8DB]", iconBg: "bg-[#FCE883] text-[#142020]" },
+    school: { title: "School Assistant", desc: "Get help with school tasks", icon: GraduationCap, bg: "bg-white border-border border-t-3 border-t-[#069494] hover:bg-amber-50", iconBg: "bg-emerald-500 text-emerald-950" },
+    teacher: { title: "Teacher Assistant", desc: "Support for teachers", icon: Sparkles, bg: "bg-white border-border border-t-3 border-t-[#FCE883] hover:bg-amber-50", iconBg: "bg-amber-400 text-emerald-950" },
+    content: { title: "Content Generator", desc: "Create educational content", icon: FileText, bg: "bg-white border-border border-t-3 border-t-[#FF8243] hover:bg-amber-50", iconBg: "bg-orange-950 text-orange-200" },
+    ocr: { title: "Document OCR", desc: "Extract text from files", icon: FileScan, bg: "bg-white border-border border-t-3 border-t-[#FFC0CB] hover:bg-amber-50", iconBg: "bg-violet-100 text-emerald-950" },
+    "early-warning": { title: "Early Warning", desc: "Detect issues early", icon: AlertTriangle, bg: "bg-white border-border border-t-3 border-t-[#FF8243] hover:bg-amber-50", iconBg: "bg-orange-950 text-orange-200" },
+    analytics: { title: "Analytics & Insights", desc: "Get smart insights", icon: BarChart3, bg: "bg-white border-border border-t-3 border-t-[#069494] hover:bg-amber-50", iconBg: "bg-emerald-500 text-emerald-950" },
+    history: { title: "Conversation History", desc: "View past chats", icon: MessageSquare, bg: "bg-white border-border border-t-3 border-t-[#FCE883] hover:bg-amber-50", iconBg: "bg-amber-400 text-emerald-950" },
+    student: { title: "Student Learning", desc: "Ask study questions", icon: GraduationCap, bg: "bg-white border-border border-t-3 border-t-[#069494] hover:bg-amber-50", iconBg: "bg-emerald-500 text-emerald-950" },
+    parent: { title: "Parent Assistant", desc: "Child progress help", icon: Bot, bg: "bg-white border-border border-t-3 border-t-[#FCE883] hover:bg-amber-50", iconBg: "bg-amber-400 text-emerald-950" },
   };
   const dashboardQuickTabs = tabs.filter((t) => quickActionMeta[t.id]).slice(0, 7);
 
@@ -324,10 +324,10 @@ export function AIIntelligencePage({ token, roles = [], defaultTab = "dashboard"
 
   return (
     <div className="space-y-4">
-      <div className="relative overflow-hidden rounded-2xl border-b-4 border-[#FCE883] bg-[#069494] px-6 py-5 text-white shadow-xs">
+      <div className="relative overflow-hidden rounded-2xl border-b-4 border-amber-300 bg-emerald-500 px-6 py-5 text-white shadow-xs">
         <div className="relative z-10 flex flex-wrap items-center justify-between gap-4">
           <div className="flex min-w-0 items-center gap-4">
-            <span className="grid size-16 shrink-0 place-items-center rounded-2xl bg-[#FCE883] text-[#142020] shadow-xs">
+            <span className="grid size-16 shrink-0 place-items-center rounded-2xl bg-amber-400 text-emerald-950 shadow-xs">
               <Cpu size={32} aria-hidden="true" />
             </span>
             <div className="min-w-0">
@@ -335,7 +335,7 @@ export function AIIntelligencePage({ token, roles = [], defaultTab = "dashboard"
                 <h1 className="text-2xl font-extrabold tracking-tight text-white sm:text-3xl">
                   AI Intelligence
                 </h1>
-                <span className="rounded-full bg-[#FCE883] px-2.5 py-0.5 text-[11px] font-bold text-[#142020]">
+                <span className="rounded-full bg-amber-400 px-2.5 py-0.5 text-[11px] font-bold text-emerald-950">
                   {status.provider === "openai" ? "OpenAI" : "Gemini"} · {status.model || "gemini-3.5-flash-lite"}
                 </span>
               </div>
@@ -350,7 +350,7 @@ export function AIIntelligencePage({ token, roles = [], defaultTab = "dashboard"
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-1.5 rounded-2xl border border-[#d5e0e0] bg-white p-2 shadow-2xs" role="tablist" aria-label="AI Intelligence sections">
+      <div className="flex flex-wrap gap-1.5 rounded-2xl border border-border bg-white p-2 shadow-2xs" role="tablist" aria-label="AI Intelligence sections">
         {tabs.map((t) => (
           <button
             key={t.id}
@@ -360,8 +360,8 @@ export function AIIntelligencePage({ token, roles = [], defaultTab = "dashboard"
             onClick={() => { setTab(t.id); setError(""); setNotice(""); }}
             className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition-all ${
               tab === t.id
-                ? "bg-[#069494] text-white shadow-xs"
-                : "text-[#142020] hover:bg-[#FCE883]/45 hover:text-[#142020]"
+                ? "bg-emerald-500 text-emerald-950 shadow-xs"
+                : "text-emerald-950 hover:bg-amber-100 hover:text-emerald-950"
             }`}
           >
             {t.label}
@@ -386,7 +386,7 @@ export function AIIntelligencePage({ token, roles = [], defaultTab = "dashboard"
               <button
                 type="button"
                 onClick={() => setTab(isAdmin ? "settings" : primaryAssistantTab)}
-                className="group flex items-center justify-between gap-3 rounded-2xl bg-[#069494] p-4 text-left text-white shadow-xs transition-all hover:-translate-y-0.5 hover:brightness-105"
+                className="group flex items-center justify-between gap-3 rounded-2xl bg-emerald-500 p-4 text-left text-white shadow-xs transition-all hover:-translate-y-0.5 hover:brightness-105"
               >
                 <div className="flex min-w-0 items-center gap-3">
                   <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-white/20 text-white">
@@ -395,39 +395,39 @@ export function AIIntelligencePage({ token, roles = [], defaultTab = "dashboard"
                   <div className="min-w-0">
                     <p className="text-xs font-semibold text-white/85">AI Status</p>
                     <p className="mt-0.5 flex items-center gap-1.5 text-base font-extrabold text-white">
-                      <span className={`size-2 rounded-full ${status.aiEnabled && status.providerConfigured ? "bg-[#FCE883]" : "bg-white/60"}`} />
+                      <span className={`size-2 rounded-full ${status.aiEnabled && status.providerConfigured ? "bg-amber-400" : "bg-white/60"}`} />
                       <span>
                         {!status.aiEnabled ? "Disabled" : status.providerConfigured ? "Configured" : "Key Missing"}
                       </span>
                     </p>
                   </div>
                 </div>
-                <ArrowRight size={16} className="shrink-0 text-[#FCE883] transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+                <ArrowRight size={16} className="shrink-0 text-amber-700 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
               </button>
 
               <button
                 type="button"
                 onClick={() => setTab(isAdmin ? "usage" : "history")}
-                className="group flex items-center justify-between gap-3 rounded-2xl bg-[#FCE883] p-4 text-left text-[#142020] shadow-xs transition-all hover:-translate-y-0.5 hover:brightness-105"
+                className="group flex items-center justify-between gap-3 rounded-2xl bg-amber-400 p-4 text-left text-emerald-950 shadow-xs transition-all hover:-translate-y-0.5 hover:brightness-105"
               >
                 <div className="flex min-w-0 items-center gap-3">
-                  <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-white/75 text-[#142020]">
+                  <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-white/75 text-emerald-950">
                     <Calendar size={22} aria-hidden="true" />
                   </span>
                   <div className="min-w-0">
-                    <p className="text-xs font-semibold text-[#142020]/80">Today / Monthly Requests</p>
-                    <p className="mt-0.5 text-xl font-extrabold tabular-nums text-[#142020]">
+                    <p className="text-xs font-semibold text-emerald-900">Today / Monthly Requests</p>
+                    <p className="mt-0.5 text-xl font-extrabold tabular-nums text-emerald-950">
                       {metrics.todayRequests ?? 0} / {metrics.monthlyRequests ?? 0}
                     </p>
                   </div>
                 </div>
-                <ChevronRight size={16} className="shrink-0 text-[#142020] transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+                <ChevronRight size={16} className="shrink-0 text-emerald-950 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
               </button>
 
               <button
                 type="button"
                 onClick={() => setTab(isAdmin ? "usage" : "analytics")}
-                className="group flex items-center justify-between gap-3 rounded-2xl bg-[#FF8243] p-4 text-left text-white shadow-xs transition-all hover:-translate-y-0.5 hover:brightness-105"
+                className="group flex items-center justify-between gap-3 rounded-2xl bg-orange-950 p-4 text-left text-white shadow-xs transition-all hover:-translate-y-0.5 hover:brightness-105"
               >
                 <div className="flex min-w-0 items-center gap-3">
                   <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-white/20 text-white">
@@ -440,13 +440,13 @@ export function AIIntelligencePage({ token, roles = [], defaultTab = "dashboard"
                     </p>
                   </div>
                 </div>
-                <ChevronRight size={16} className="shrink-0 text-[#FCE883] transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+                <ChevronRight size={16} className="shrink-0 text-amber-700 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
               </button>
 
               <button
                 type="button"
                 onClick={() => setTab(canEarlyWarning ? "early-warning" : "history")}
-                className="group flex items-center justify-between gap-3 rounded-2xl bg-[#FFC0CB] p-4 text-left text-[#142020] shadow-xs transition-all hover:-translate-y-0.5 hover:brightness-105"
+                className="group flex items-center justify-between gap-3 rounded-2xl bg-violet-100 p-4 text-left text-emerald-950 shadow-xs transition-all hover:-translate-y-0.5 hover:brightness-105"
               >
                 <div className="flex min-w-0 items-center gap-3">
                   <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-white/20 text-white">
@@ -459,7 +459,7 @@ export function AIIntelligencePage({ token, roles = [], defaultTab = "dashboard"
                     </p>
                   </div>
                 </div>
-                <ChevronRight size={16} className="shrink-0 text-[#FCE883] transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+                <ChevronRight size={16} className="shrink-0 text-amber-700 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
               </button>
             </div>
 
@@ -523,7 +523,7 @@ export function AIIntelligencePage({ token, roles = [], defaultTab = "dashboard"
                   <div className="overflow-x-auto">
                     <table className="w-full text-left text-xs">
                       <thead>
-                        <tr className="border-b-2 border-[#FCE883] bg-[#069494] text-white">
+                        <tr className="border-b-2 border-amber-300 bg-emerald-500 text-emerald-950">
                           <th className="px-5 py-2.5 font-bold">Date & Time</th>
                           <th className="px-4 py-2.5 font-bold">Feature</th>
                           <th className="px-4 py-2.5 font-bold">Action</th>
@@ -572,10 +572,10 @@ export function AIIntelligencePage({ token, roles = [], defaultTab = "dashboard"
                 )}
               </section>
 
-              <section className="flex flex-col justify-between overflow-hidden rounded-2xl border-t-4 border-[#FCE883] bg-[#069494] p-5 text-white shadow-xs">
+              <section className="flex flex-col justify-between overflow-hidden rounded-2xl border-t-4 border-amber-300 bg-emerald-500 p-5 text-white shadow-xs">
                 <div className="text-center">
                   <div className="inline-flex items-center gap-1.5 text-base font-extrabold text-white">
-                    <Sparkles size={16} className="text-[#FCE883]" aria-hidden="true" />
+                    <Sparkles size={16} className="text-amber-700" aria-hidden="true" />
                     AI Assistant
                   </div>
                   <p className="mt-1 text-xs text-white/85">
@@ -587,7 +587,7 @@ export function AIIntelligencePage({ token, roles = [], defaultTab = "dashboard"
                   <div className="shrink-0">
                     <AiRobotIllustration className="h-20 w-20 drop-shadow-sm" />
                   </div>
-                  <div className="rounded-2xl rounded-bl-sm bg-white px-4 py-2.5 text-xs font-bold text-[#142020] shadow-xs">
+                  <div className="rounded-2xl rounded-bl-sm bg-white px-4 py-2.5 text-xs font-bold text-emerald-950 shadow-xs">
                     How can I help you today?
                   </div>
                 </div>
@@ -598,12 +598,12 @@ export function AIIntelligencePage({ token, roles = [], defaultTab = "dashboard"
                     value={quickPrompt}
                     onChange={(e) => setQuickPrompt(e.target.value)}
                     placeholder="Type your question..."
-                    className="h-9 min-w-0 flex-1 bg-transparent px-3 text-xs font-medium text-[#142020] placeholder:text-[#6b7f7f] focus:outline-none"
+                    className="h-9 min-w-0 flex-1 bg-transparent px-3 text-xs font-medium text-emerald-950 placeholder:text-muted-foreground focus:outline-none"
                   />
                   <button
                     type="submit"
                     aria-label="Ask AI Assistant"
-                    className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#FF8243] text-white transition-colors hover:bg-[#FFC0CB]"
+                    className="grid size-9 shrink-0 place-items-center rounded-xl bg-orange-950 text-orange-200 transition-colors hover:bg-violet-100"
                   >
                     <Send size={15} aria-hidden="true" />
                   </button>

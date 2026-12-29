@@ -333,10 +333,10 @@ export function TransportPage({ token, roles = [], permissions = [] }) {
 
   return (
     <div className="space-y-4">
-      <div className="relative overflow-hidden rounded-2xl border-b-4 border-[#FCE883] bg-[#069494] px-6 py-5 text-white shadow-xs">
+      <div className="relative overflow-hidden rounded-2xl border-b-4 border-amber-300 bg-emerald-500 px-6 py-5 text-white shadow-xs">
         <div className="relative z-10 flex flex-wrap items-center justify-between gap-4">
           <div className="flex min-w-0 items-center gap-4">
-            <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-[#FCE883] text-[#142020] shadow-xs">
+            <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-amber-400 text-emerald-950 shadow-xs">
               <Bus size={30} aria-hidden="true" />
             </span>
             <div className="min-w-0">
@@ -344,7 +344,7 @@ export function TransportPage({ token, roles = [], permissions = [] }) {
                 <h1 className="text-2xl font-extrabold tracking-tight text-white sm:text-3xl">
                   Transport Management
                 </h1>
-                <span className="rounded-full bg-[#FCE883] px-2.5 py-0.5 text-[11px] font-extrabold text-[#142020]">
+                <span className="rounded-full bg-amber-400 px-2.5 py-0.5 text-[11px] font-extrabold text-emerald-950">
                   Fleet & Routes
                 </span>
               </div>
@@ -357,14 +357,14 @@ export function TransportPage({ token, roles = [], permissions = [] }) {
             <span className="inline-flex items-center gap-1.5 rounded-full bg-white/18 px-3 py-1.5 text-xs font-bold text-white ring-1 ring-white/25">
               <Route size={14} aria-hidden="true" /> {summary.activeRoutes ?? 0} Active Routes
             </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FF8243] px-3 py-1.5 text-xs font-bold text-white">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-orange-950 px-3 py-1.5 text-xs font-bold text-white">
               <Users size={14} aria-hidden="true" /> {summary.totalTransportStudents ?? 0} Students
             </span>
           </div>
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-1.5 rounded-2xl border border-[#d5e0e0] bg-white p-2 shadow-2xs" role="tablist" aria-label="Transport sections">
+      <div className="flex flex-wrap gap-1.5 rounded-2xl border border-border bg-white p-2 shadow-2xs" role="tablist" aria-label="Transport sections">
         {allTabs.map((t) => (
           <button
             key={t.id}
@@ -374,8 +374,8 @@ export function TransportPage({ token, roles = [], permissions = [] }) {
             onClick={() => { setTab(t.id); setError(""); setNotice(""); }}
             className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition-all ${
               tab === t.id
-                ? "bg-[#069494] text-white shadow-xs"
-                : "text-[#142020] hover:bg-[#FCE883]/45 hover:text-[#142020]"
+                ? "bg-emerald-500 text-emerald-950 shadow-xs"
+                : "text-emerald-950 hover:bg-amber-100 hover:text-emerald-950"
             }`}
           >
             {t.label}
@@ -383,8 +383,8 @@ export function TransportPage({ token, roles = [], permissions = [] }) {
         ))}
       </div>
 
-      {error && <p role="alert" className="rounded-xl border border-[#FFC0CB] bg-[#FFC0CB]/12 p-3 text-sm font-semibold text-[#FFC0CB]">{error}</p>}
-      {notice && <p role="status" className="rounded-xl border border-[#069494] bg-[#069494]/12 p-3 text-sm font-semibold text-[#069494]">{notice}</p>}
+      {error && <p role="alert" className="rounded-xl border border-violet-300 bg-violet-100/12 p-3 text-sm font-semibold text-violet-900">{error}</p>}
+      {notice && <p role="status" className="rounded-xl border border-emerald-500 bg-emerald-50 p-3 text-sm font-semibold text-emerald-700">{notice}</p>}
 
       {/* DASHBOARD */}
       {tab === "dashboard" && (
@@ -392,19 +392,19 @@ export function TransportPage({ token, roles = [], permissions = [] }) {
           <div className="space-y-4">
             <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
               {[
-                { label: "Total Vehicles", value: summary.totalVehicles ?? 0, bg: "bg-[#069494] text-white" },
-                { label: "Active Vehicles", value: summary.activeVehicles ?? 0, bg: "bg-[#FCE883] text-[#142020]" },
-                { label: "Available / Assigned", value: `${summary.availableVehicles ?? 0} / ${summary.assignedVehicles ?? 0}`, bg: "bg-[#FF8243] text-white" },
-                { label: "Drivers / Conductors", value: `${summary.totalDrivers ?? 0} / ${summary.totalConductors ?? 0}`, bg: "bg-[#FFC0CB] text-[#142020]" },
-                { label: "Active Routes", value: summary.activeRoutes ?? 0, bg: "bg-[#FCE883] text-[#142020]" },
-                { label: "Transport Students", value: summary.totalTransportStudents ?? 0, bg: "bg-[#069494] text-white" },
-                { label: "Today Pickup / Drop", value: `${summary.todaysPickupCount ?? 0} / ${summary.todaysDropCount ?? 0}`, bg: "bg-[#FFC0CB] text-[#142020]" },
-                { label: "Expiring / Maintenance", value: `${summary.expiringDocuments ?? 0} / ${summary.pendingMaintenance ?? 0}`, bg: "bg-[#FF8243] text-white" },
+                { label: "Total Vehicles", value: summary.totalVehicles ?? 0, bg: "bg-emerald-500 text-emerald-950" },
+                { label: "Active Vehicles", value: summary.activeVehicles ?? 0, bg: "bg-amber-400 text-emerald-950" },
+                { label: "Available / Assigned", value: `${summary.availableVehicles ?? 0} / ${summary.assignedVehicles ?? 0}`, bg: "bg-orange-950 text-orange-200" },
+                { label: "Drivers / Conductors", value: `${summary.totalDrivers ?? 0} / ${summary.totalConductors ?? 0}`, bg: "bg-violet-100 text-emerald-950" },
+                { label: "Active Routes", value: summary.activeRoutes ?? 0, bg: "bg-amber-400 text-emerald-950" },
+                { label: "Transport Students", value: summary.totalTransportStudents ?? 0, bg: "bg-emerald-500 text-emerald-950" },
+                { label: "Today Pickup / Drop", value: `${summary.todaysPickupCount ?? 0} / ${summary.todaysDropCount ?? 0}`, bg: "bg-violet-100 text-emerald-950" },
+                { label: "Expiring / Maintenance", value: `${summary.expiringDocuments ?? 0} / ${summary.pendingMaintenance ?? 0}`, bg: "bg-orange-950 text-orange-200" },
                 ...(summary.monthlyFeeCollection !== null ? [
-                  { label: "Monthly Fee Collection", value: formatInr(summary.monthlyFeeCollection), bg: "bg-[#069494] text-white" },
-                  { label: "Monthly Transport Expenses", value: formatInr(summary.monthlyTransportExpenses), bg: "bg-[#FFC0CB] text-[#142020]" },
-                  { label: "Monthly Fuel", value: formatInr(summary.monthlyFuel), bg: "bg-[#FCE883] text-[#142020]" },
-                  { label: "Monthly Maintenance", value: formatInr(summary.monthlyMaintenance), bg: "bg-[#FF8243] text-white" },
+                  { label: "Monthly Fee Collection", value: formatInr(summary.monthlyFeeCollection), bg: "bg-emerald-500 text-emerald-950" },
+                  { label: "Monthly Transport Expenses", value: formatInr(summary.monthlyTransportExpenses), bg: "bg-violet-100 text-emerald-950" },
+                  { label: "Monthly Fuel", value: formatInr(summary.monthlyFuel), bg: "bg-amber-400 text-emerald-950" },
+                  { label: "Monthly Maintenance", value: formatInr(summary.monthlyMaintenance), bg: "bg-orange-950 text-orange-200" },
                 ] : []),
               ].map((card) => (
                 <div

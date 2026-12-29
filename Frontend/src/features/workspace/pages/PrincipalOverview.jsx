@@ -178,7 +178,6 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
   const gaps = data.leaveSubstitutionGaps ?? { teachersOnLeaveToday: 0, affectedPeriods: 0, coveredPeriods: 0, uncoveredPeriods: 0, items: [] };
   const transport = data.transportAlerts ?? { expiredDocsCount: 0, expiringDocsCount: 0, openIncidentsCount: 0, emergencyCount: 0, pendingMaintenanceCount: 0, expiredDocs: [], expiringDocs: [], recentIncidents: [] };
   const library = data.libraryAlerts ?? { activeLoans: 0, overdueCount: 0, dueSoonCount: 0, overdueItems: [] };
-  const totalAlerts = transport.expiredDocsCount + transport.openIncidentsCount + library.overdueCount;
   const allUnmarked = studentAtt.unmarkedSections ?? [];
   const filteredUnmarked = unmarkedSearch.trim()
     ? allUnmarked.filter((sec) =>
@@ -253,7 +252,7 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
 
       {exportError && <DataState kind="error">{exportError}</DataState>}
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
         <KpiCard
           title="Student attendance today"
           value={studentAtt.percentage !== null ? `${studentAtt.percentage}%` : "—"}
@@ -285,22 +284,6 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
           icon={GraduationCap}
           variant="teal"
           onClick={() => onNavigate({ page: "exams" })}
-        />
-        <KpiCard
-          title="Leave & substitution gaps"
-          value={gaps.uncoveredPeriods}
-          subtitle={`${gaps.teachersOnLeaveToday} staff on leave · ${gaps.coveredPeriods}/${gaps.affectedPeriods} periods covered`}
-          icon={CalendarOff}
-          variant="rust"
-          onClick={() => onNavigate({ page: "substitutions" })}
-        />
-        <KpiCard
-          title="Transport & library alerts"
-          value={totalAlerts}
-          subtitle={`${transport.expiredDocsCount} expired docs · ${transport.openIncidentsCount} incidents · ${library.overdueCount} overdue books`}
-          icon={AlertTriangle}
-          variant={transport.emergencyCount > 0 ? "rust" : "yellow"}
-          onClick={() => onNavigate({ page: "transport" })}
         />
       </div>
 
