@@ -13,40 +13,34 @@ const STATUS_TONES = {
 
 const KPI_TONES = {
   coral: {
-    card: "bg-[#FF8243] text-white border-transparent shadow-[0_8px_20px_rgba(190,81,3,0.26)]",
-    pillText: "text-[#FF8243]",
-    wave: "#FCE883",
+    card: "bg-[#C94F14] text-white border-transparent shadow-xs",
+    pillText: "text-[#C94F14]",
   },
   indigo: {
-    card: "bg-[#069494] text-white border-transparent shadow-[0_8px_20px_rgba(6,148,148,0.26)]",
-    pillText: "text-[#069494]",
-    wave: "#FCE883",
+    card: "bg-[#057878] text-white border-transparent shadow-xs",
+    pillText: "text-[#057878]",
   },
   amber: {
-    card: "bg-[#FCE883] text-[#142020] border-transparent shadow-[0_8px_20px_rgba(255,206,27,0.28)]",
-    pillText: "text-[#142020]",
-    wave: "#FF8243",
+    card: "bg-[#B8860B] text-white border-transparent shadow-xs",
+    pillText: "text-[#8F6800]",
   },
   emerald: {
-    card: "bg-[#069494] text-white border-transparent shadow-[0_8px_20px_rgba(6,148,148,0.26)]",
-    pillText: "text-[#069494]",
-    wave: "#FCE883",
+    card: "bg-[#057878] text-white border-transparent shadow-xs",
+    pillText: "text-[#057878]",
   },
   navy: {
-    card: "bg-[#FFC0CB] text-[#142020] border-transparent shadow-[0_8px_20px_rgba(183,65,14,0.26)]",
-    pillText: "text-[#142020]",
-    wave: "#FCE883",
+    card: "bg-[#B0435F] text-white border-transparent shadow-xs",
+    pillText: "text-[#B0435F]",
   },
   soft: {
-    card: "bg-card text-foreground border-[#d5e0e0] border-t-2 border-t-[#FCE883] shadow-[0_2px_10px_rgba(6,148,148,0.06)]",
-    pillText: "text-[#069494]",
-    wave: null,
+    card: "bg-card text-foreground border-[#d5e0e0] border-t-2 border-t-[#B8860B] shadow-xs",
+    pillText: "text-[#057878]",
   },
 };
 
 export function KpiTile({ label, value, detail, icon: Icon, tone = "indigo", onClick, actionLabel = "View Details →", className }) {
   const s = KPI_TONES[tone] ?? KPI_TONES.indigo;
-  const isLight = tone === "soft" || tone === "amber";
+  const isLight = tone === "soft";
   const Tag = onClick ? "button" : "div";
   return (
     <Tag
@@ -59,24 +53,6 @@ export function KpiTile({ label, value, detail, icon: Icon, tone = "indigo", onC
         className,
       )}
     >
-      {s.wave && (
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 320 90"
-          preserveAspectRatio="none"
-          className="pointer-events-none absolute inset-x-0 bottom-0 h-18 w-full opacity-35"
-        >
-          <path
-            d="M0 58 C 65 20, 125 85, 200 45 C 250 18, 285 30, 320 12 L320 90 L0 90 Z"
-            fill={s.wave}
-          />
-          <path
-            d="M0 74 C 80 42, 160 90, 240 58 C 275 44, 300 48, 320 40 L320 90 L0 90 Z"
-            fill="#ffffff"
-            fillOpacity="0.22"
-          />
-        </svg>
-      )}
       <div className="relative z-10 flex w-full items-start gap-3">
         {Icon && (
           <span

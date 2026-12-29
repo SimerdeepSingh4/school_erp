@@ -41,40 +41,36 @@ function triggerDownload(blob, filename) {
 function KpiCard({ title, value, subtitle, icon: Icon, variant = "teal", onClick }) {
   const palette = {
     teal: {
-      card: "bg-[#069494] text-white shadow-xs",
-      pillText: "text-[#069494]",
+      card: "bg-[#057878] text-white shadow-xs",
+      pillText: "text-[#057878]",
       iconWrap: "bg-white/20 text-white",
       titleText: "text-white/90",
       valText: "text-white",
       subText: "text-white/90",
-      wave: "#FCE883",
     },
     yellow: {
-      card: "bg-[#FCE883] text-[#142020] shadow-xs",
-      pillText: "text-[#142020]",
-      iconWrap: "bg-white/75 text-[#142020]",
-      titleText: "text-[#142020]/85",
-      valText: "text-[#142020]",
-      subText: "text-[#142020]/85",
-      wave: "#FF8243",
-    },
-    orange: {
-      card: "bg-[#FF8243] text-white shadow-xs",
-      pillText: "text-[#FF8243]",
+      card: "bg-[#B8860B] text-white shadow-xs",
+      pillText: "text-[#8F6800]",
       iconWrap: "bg-white/20 text-white",
       titleText: "text-white/90",
       valText: "text-white",
       subText: "text-white/90",
-      wave: "#FCE883",
+    },
+    orange: {
+      card: "bg-[#C94F14] text-white shadow-xs",
+      pillText: "text-[#C94F14]",
+      iconWrap: "bg-white/20 text-white",
+      titleText: "text-white/90",
+      valText: "text-white",
+      subText: "text-white/90",
     },
     rust: {
-      card: "bg-[#FFC0CB] text-[#142020] shadow-xs",
-      pillText: "text-[#142020]",
-      iconWrap: "bg-white/70 text-[#142020]",
-      titleText: "text-[#142020]/85",
-      valText: "text-[#142020]",
-      subText: "text-[#142020]/85",
-      wave: "#FCE883",
+      card: "bg-[#B0435F] text-white shadow-xs",
+      pillText: "text-[#B0435F]",
+      iconWrap: "bg-white/20 text-white",
+      titleText: "text-white/90",
+      valText: "text-white",
+      subText: "text-white/90",
     },
   };
   const s = palette[variant] ?? palette.teal;
@@ -84,22 +80,6 @@ function KpiCard({ title, value, subtitle, icon: Icon, variant = "teal", onClick
       onClick={onClick}
       className={`group relative flex w-full flex-col justify-between gap-4 overflow-hidden rounded-2xl p-5 text-left transition-all duration-150 hover:-translate-y-1 hover:brightness-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${s.card}`}
     >
-      <svg
-        aria-hidden="true"
-        viewBox="0 0 320 90"
-        preserveAspectRatio="none"
-        className="pointer-events-none absolute inset-x-0 bottom-0 h-20 w-full opacity-25"
-      >
-        <path
-          d="M0 58 C 65 20, 125 85, 200 45 C 250 18, 285 30, 320 12 L320 90 L0 90 Z"
-          fill={s.wave}
-        />
-        <path
-          d="M0 74 C 80 42, 160 90, 240 58 C 275 44, 300 48, 320 40 L320 90 L0 90 Z"
-          fill="#ffffff"
-          fillOpacity="0.22"
-        />
-      </svg>
       <div className="relative z-10 flex w-full items-start gap-3.5">
         <span className={`grid size-12 shrink-0 place-items-center rounded-2xl ${s.iconWrap}`}>
           <Icon size={24} aria-hidden="true" />
