@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Download, Eye, Search } from "lucide-react";
+import { Eye, Search } from "lucide-react";
 import {
   downloadAdminSalarySlipPdf,
   downloadMySalarySlipPdf,
@@ -35,6 +35,7 @@ export function SalarySlipsPage({ token, mode = "teacher" }) {
   const [previewSlip, setPreviewSlip] = useState(null);
   const [downloadingId, setDownloadingId] = useState("");
   const [downloadError, setDownloadError] = useState("");
+  const [downloadNotice, setDownloadNotice] = useState("");
 
   const query = useQuery({
     queryKey: [
@@ -61,6 +62,7 @@ export function SalarySlipsPage({ token, mode = "teacher" }) {
   async function handleDownloadPdf(slip) {
     setDownloadingId(slip.id);
     setDownloadError("");
+    setDownloadNotice("");
     try {
       const blob = isAdminView
         ? await downloadAdminSalarySlipPdf(token, slip.id)
@@ -72,6 +74,8 @@ export function SalarySlipsPage({ token, mode = "teacher" }) {
       document.body.appendChild(link);
       link.click();
       link.remove();
+      const size = blob.size < 1024 ? `${blob.size} B` : `${(blob.size / 1024).toFixed(1)} KB`;
+      setDownloadNotice(`PDF downloaded · ${size}`);
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (err) {
       setDownloadError(err.message || "Could not download salary slip PDF.");
@@ -223,16 +227,6 @@ export function SalarySlipsPage({ token, mode = "teacher" }) {
                       >
                         <Eye size={13} /> View
                       </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        disabled={downloadingId === slip.id}
-                        onClick={() => handleDownloadPdf(slip)}
-                      >
-                        <Download size={13} />
-                        {downloadingId === slip.id ? "…" : "PDF"}
-                      </Button>
                     </div>
                   </td>
                 </tr>
@@ -245,6 +239,7 @@ export function SalarySlipsPage({ token, mode = "teacher" }) {
       <SalarySlipPreviewModal
         slip={previewSlip}
         downloading={Boolean(previewSlip && downloadingId === previewSlip.id)}
+        downloadNotice={downloadNotice}
         onDownloadPdf={handleDownloadPdf}
         onClose={() => setPreviewSlip(null)}
       />

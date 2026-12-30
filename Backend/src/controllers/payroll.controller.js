@@ -1,7 +1,7 @@
 import { AppError } from "../middleware/requestContext.js";
 import { AppUser, SalarySlip, School, SchoolExpense, StaffIdentity } from "../models/index.js";
 import { syncSalarySlipFromExpense } from "./expenses.controller.js";
-import { buildTextPdf } from "../utils/simplePdf.js";
+import { buildSalarySlipPdf } from "../utils/salarySlipPdf.js";
 
 function maskSensitive(value, visibleDigits = 4) {
   const raw = String(value ?? "").trim();
@@ -73,66 +73,16 @@ function serializeSalarySlip(doc, { staff, user, school } = {}) {
   };
 }
 
-function formatMoney(amount) {
-  return `INR ${Number(amount ?? 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-}
-
 function sendSlipPdf(res, slip) {
-  const schoolLine = [slip.school?.name, slip.school?.code ? `(${slip.school.code})` : ""]
-    .filter(Boolean)
-    .join(" ");
-  const contactLine = [slip.school?.address, slip.school?.phone, slip.school?.email]
-    .filter(Boolean)
-    .join(" | ");
-
-  const lines = [
-    schoolLine || "School ERP - Official Salary Slip",
-    ...(contactLine ? [contactLine] : []),
-    `SALARY SLIP - ${slip.salaryMonth} (FY ${slip.financialYear})`,
-    "----------------------------------------------------------------------",
-    `Employee Name : ${slip.employeeName}   |   Employee ID : ${slip.employeeCode}`,
-    `Designation   : ${slip.designation || "-"}   |   Department : ${slip.department || "-"}`,
-    `Joining Date  : ${slip.joiningDate || "-"}   |   Bank Account: ${slip.bankName ? `${slip.bankName} ` : ""}${slip.bankAccountMasked || "-"}${slip.ifscCode ? ` (${slip.ifscCode})` : ""}`,
-    ...(slip.workingDays ? [`Working Days  : ${slip.workingDays}   |   Paid Days : ${slip.paidDays ?? slip.workingDays}   |   LOP Days : ${slip.lopDays || 0}`] : []),
-    "----------------------------------------------------------------------",
-    "EARNINGS",
-    `  Basic Salary        : ${formatMoney(slip.earnings.basicSalary)}`,
-    `  HRA                 : ${formatMoney(slip.earnings.hra)}`,
-    `  DA                  : ${formatMoney(slip.earnings.da)}`,
-    `  Other Allowances    : ${formatMoney(slip.earnings.otherAllowances)}`,
-    `  Arrears / Extra     : ${formatMoney(slip.earnings.additionalEarnings || slip.arrears || 0)}`,
-    `  Gross Earnings      : ${formatMoney(slip.grossEarnings)}`,
-    "----------------------------------------------------------------------",
-    "DEDUCTIONS",
-    `  Provident Fund (PF) : ${formatMoney(slip.deductions.providentFund)}`,
-    `  ESI                 : ${formatMoney(slip.deductions.esi || 0)}`,
-    `  Professional Tax    : ${formatMoney(slip.deductions.professionalTax)}`,
-    `  TDS                 : ${formatMoney(slip.deductions.tds)}`,
-    `  LOP Deduction       : ${formatMoney(slip.deductions.lopDeduction || 0)}`,
-    `  Other Deductions    : ${formatMoney(slip.deductions.otherDeductions)}`,
-    `  Total Deductions    : ${formatMoney(slip.totalDeductions)}`,
-    "----------------------------------------------------------------------",
-    `NET PAYABLE SALARY    : ${formatMoney(slip.netSalary)}`,
-    ...(slip.amountInWords ? [`Amount in Words       : ${slip.amountInWords}`] : []),
-    `Payment Status        : ${String(slip.paymentStatus).toUpperCase()}`,
-    `Payment Date          : ${slip.paymentDate || "-"}`,
-    `Payment Reference     : ${slip.paymentReferenceMasked || "-"}`,
-  ];
-
-  const pdfBuffer = buildTextPdf(lines);
+  const pdfBuffer = buildSalarySlipPdf(slip);
   const safeCode = String(slip.employeeCode || "emp").replace(/[^a-zA-Z0-9_-]/g, "_");
   const safeMonth = String(slip.salaryMonth || "slip").replace(/[^a-zA-Z0-9_-]/g, "_");
-
   res.setHeader("Content-Type", "application/pdf");
-  res.setHeader(
-    "Content-Disposition",
-    `attachment; filename="salary-slip-${safeCode}-${safeMonth}.pdf"`,
-  );
+  res.setHeader("Content-Disposition", `attachment; filename="salary-slip-${safeCode}-${safeMonth}.pdf"`);
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Cache-Control", "private, no-store");
   return res.status(200).send(pdfBuffer);
 }
-
 async function resolveTeacherStaff(actor) {
   const staff = await StaffIdentity.findOne({
     schoolId: actor.schoolId,

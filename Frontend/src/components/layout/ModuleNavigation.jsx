@@ -19,8 +19,8 @@ export function ModuleNavigation({ label, items, current, onSelect, disabled, cl
           className={cn(
             "flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-[0.8125rem] font-semibold whitespace-nowrap transition-all focus-visible:outline-2 focus-visible:outline-ring disabled:text-disabled",
             id === current
-              ? "bg-primary text-primary-foreground shadow-sm"
-              : "text-muted-foreground hover:bg-muted hover:text-foreground",
+              ? "bg-[#057878] text-white shadow-sm"
+              : "text-[#334848] hover:bg-[#e4f2f2] hover:text-[#057878]",
           )}
         >
           {Icon && <Icon size={15} aria-hidden="true" />}

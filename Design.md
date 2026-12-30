@@ -103,6 +103,8 @@ Use [WorkspaceColumns](Frontend/src/components/layout/WorkspaceColumns.jsx) for 
 | Admin overview | [Frontend/src/features/workspace/pages/AdminOverview.jsx](Frontend/src/features/workspace/pages/AdminOverview.jsx). Its two compositions share summaries and the queue. |
 | Staff directory | [Frontend/src/features/workspace/pages/StaffDirectory.jsx](Frontend/src/features/workspace/pages/StaffDirectory.jsx). Reuse its filtered table and persistent record preview for future directories. |
 
+Panels use a white surface, a quiet border, a 10 px radius and no resting shadow. A narrow primary accent beside the title establishes hierarchy; descriptions and actions stay aligned in the same header. Page headings use the same surface and accent. KPI tones stay within forest, teal, sage and warm gold; reserve red and orange for semantic warnings, errors and urgent records.
+
 Typical table contents are a caption for assistive technology, stable column headings, text cells for records, and tabular right-aligned numbers for counts and money. Put row actions beside the affected record. Let tables with many columns scroll within their panel. Add pagination when a server supports bounded pages. Keep real filter state when displaying details, retrying, or coming back from a record.
 
 Group form fields by task. Keep labels visible and associate hints and invalid messages with controls. Preserve form values on failure. Use a clear verb on submit. Disable only dependent actions during saving and announce the saved result after the server confirms. Confirm destructive operations in a named dialog, describe the affected record and consequence, and place initial focus on Cancel.

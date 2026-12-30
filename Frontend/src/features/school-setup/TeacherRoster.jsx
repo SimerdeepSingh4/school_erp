@@ -42,58 +42,68 @@ export function TeacherRoster({ token, records, session }) {
     return () => controller.abort();
   }, [date, section, session.id, token, refresh]);
   return (
-    <section className="grid gap-3 rounded-lg border bg-card p-4">
-      <h2>Section roster</h2>
-      <label>
-        Section{" "}
-        <select
-          value={section}
-          onChange={(e) => {
+    <section className="overflow-hidden rounded-2xl border border-[#d5e0e0] bg-white shadow-xs">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-[#B8860B] bg-[#057878] px-5 py-3 text-white">
+        <h2 className="text-base font-bold">Section roster</h2>
+        <Button
+          variant="outline"
+          size="sm"
+          className="rounded-full border-0 bg-white px-3.5 font-bold text-[#057878] hover:bg-[#e4f2f2]"
+          onClick={() => {
             setResult(null);
-            setSection(e.target.value);
+            setRefresh((v) => v + 1);
           }}
         >
-          {records.map((r) => (
-            <option key={r.id} value={r.id}>
-              {r.name}
-            </option>
+          Reload register
+        </Button>
+      </div>
+      <div className="grid gap-3 p-4">
+        <div className="flex flex-wrap items-end gap-3 rounded-xl border border-[#d5e0e0] bg-[#f8fbfb] p-3">
+          <label className="grid gap-1 text-xs font-bold uppercase tracking-wide text-[#057878]">
+            Section
+            <select
+              value={section}
+              onChange={(e) => {
+                setResult(null);
+                setSection(e.target.value);
+              }}
+              className="h-9 min-w-[180px] rounded-lg border border-input bg-white px-3 text-sm font-semibold text-[#142020]"
+            >
+              {records.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="grid gap-1 text-xs font-bold uppercase tracking-wide text-[#057878]">
+            Roster date
+            <input
+              type="date"
+              min={session.startDate}
+              max={session.endDate}
+              value={date}
+              onChange={(e) => {
+                setResult(null);
+                setDate(e.target.value);
+              }}
+              className="h-9 rounded-lg border border-input bg-white px-3 text-sm font-semibold text-[#142020]"
+            />
+          </label>
+        </div>
+        {error && <p role="alert" className="rounded-xl border border-[#B0435F] bg-[#fcebef] px-3.5 py-2 text-sm font-semibold text-[#8F2D3E]">{error}</p>}
+        {result &&
+          (result.students.length ? (
+            <Register
+              key={section + date + result.revision}
+              token={token}
+              result={result}
+              reload={() => setRefresh((v) => v + 1)}
+            />
+          ) : (
+            <p className="rounded-xl bg-[#f4f7f7] p-4 text-sm text-[#4c5e5e]">No students were enrolled on this date.</p>
           ))}
-        </select>
-      </label>
-      <label>
-        Roster date{" "}
-        <input
-          type="date"
-          min={session.startDate}
-          max={session.endDate}
-          value={date}
-          onChange={(e) => {
-            setResult(null);
-            setDate(e.target.value);
-          }}
-        />
-      </label>
-      {error && <p role="alert">{error}</p>}
-      <Button
-        variant="outline"
-        onClick={() => {
-          setResult(null);
-          setRefresh((v) => v + 1);
-        }}
-      >
-        Reload register
-      </Button>
-      {result &&
-        (result.students.length ? (
-          <Register
-            key={section + date + result.revision}
-            token={token}
-            result={result}
-            reload={() => setRefresh((v) => v + 1)}
-          />
-        ) : (
-          <p>No students were enrolled on this date.</p>
-        ))}
+      </div>
     </section>
   );
 }

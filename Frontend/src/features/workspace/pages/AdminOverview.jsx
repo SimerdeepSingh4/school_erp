@@ -47,66 +47,66 @@ const quickDestinations = [
 function KpiCard({ title, value, status, footer, prominent, variant = "orange", progress, onAction, actionLabel }) {
   const palette = {
     orange: {
-      card: "border-[#FFC0CB] bg-[#FF8243] text-white",
+      card: "border-[#C94F14] bg-[#C94F14] text-white",
       title: "text-white/90",
-      badge: "bg-[#FCE883] text-[#142020]",
+      badge: "bg-white/20 text-white",
       track: "bg-white/25",
-      bar: "bg-[#FCE883]",
+      bar: "bg-white",
       muted: "text-white/90",
-      link: "text-[#FCE883]",
+      link: "text-white",
     },
     green: {
-      card: "border-[#069494] bg-[#069494] text-white",
+      card: "border-[#057878] bg-[#057878] text-white",
       title: "text-white/90",
-      badge: "bg-[#FCE883] text-[#142020]",
+      badge: "bg-white/20 text-white",
       track: "bg-white/25",
-      bar: "bg-[#FCE883]",
+      bar: "bg-white",
       muted: "text-white/90",
-      link: "text-[#FCE883]",
+      link: "text-white",
     },
     yellow: {
-      card: "border-[#FF8243]/40 bg-[#FCE883] text-[#142020]",
-      title: "text-[#142020]",
-      badge: "bg-[#FFC0CB] text-[#142020]",
-      track: "bg-[#142020]/15",
-      bar: "bg-[#FFC0CB]",
-      muted: "text-[#142020]/85",
-      link: "text-[#142020]",
+      card: "border-[#B8860B] bg-[#B8860B] text-white",
+      title: "text-white/90",
+      badge: "bg-white/20 text-white",
+      track: "bg-white/25",
+      bar: "bg-white",
+      muted: "text-white/90",
+      link: "text-white",
     },
     pink: {
-      card: "border-[#FFC0CB] bg-[#FFC0CB] text-[#142020]",
+      card: "border-[#B0435F] bg-[#B0435F] text-white",
       title: "text-white/90",
-      badge: "bg-[#FCE883] text-[#142020]",
+      badge: "bg-white/20 text-white",
       track: "bg-white/25",
-      bar: "bg-[#FCE883]",
+      bar: "bg-white",
       muted: "text-white/90",
-      link: "text-[#FCE883]",
+      link: "text-white",
     },
   };
   const s = palette[variant] ?? palette.orange;
   return (
     <section
       className={cn(
-        "flex min-h-36 min-w-0 flex-col rounded-2xl border p-5 shadow-xs transition-transform duration-150 hover:-translate-y-0.5",
-        prominent ? "border-[#069494] bg-[#069494] text-white" : s.card,
+        "flex min-h-32 min-w-0 flex-col rounded-2xl border p-4 shadow-xs transition-transform duration-150 hover:-translate-y-0.5",
+        prominent ? "border-[#057878] bg-[#057878] text-white" : s.card,
       )}
     >
       <div className="flex items-start justify-between gap-2">
-        <h2 className={cn("text-xs font-bold tracking-wide uppercase", prominent ? "text-[#FCE883]" : s.title)}>
+        <h2 className={cn("text-xs font-bold tracking-wide uppercase", prominent ? "text-white/90" : s.title)}>
           {title}
         </h2>
         {status && (
-          <span className={cn("rounded-full px-2.5 py-0.5 text-[11px] font-bold whitespace-nowrap", prominent ? "bg-[#FCE883] text-[#142020]" : s.badge)}>
+          <span className={cn("rounded-full px-2.5 py-0.5 text-[11px] font-bold whitespace-nowrap", prominent ? "bg-white/20 text-white" : s.badge)}>
             {status}
           </span>
         )}
       </div>
-      <p className="mt-2 text-3xl/9 font-extrabold tracking-tight tabular-nums">{value}</p>
+      <p className="mt-2 text-2xl font-extrabold tracking-tight tabular-nums">{value}</p>
       {progress && (
-        <div className="mt-2.5 space-y-1">
-          <div className={cn("h-2 w-full overflow-hidden rounded-full", prominent ? "bg-white/25" : s.track)}>
+        <div className="mt-2 space-y-1">
+          <div className={cn("h-1.5 w-full overflow-hidden rounded-full", prominent ? "bg-white/25" : s.track)}>
             <div
-              className={cn("h-full rounded-full transition-all", prominent ? "bg-[#FCE883]" : s.bar)}
+              className={cn("h-full rounded-full transition-all", prominent ? "bg-white" : s.bar)}
               style={{ width: `${Math.min(100, Math.max(0, progress.percent))}%` }}
             />
           </div>
@@ -567,12 +567,12 @@ export function AdminOverview({ token, data, schoolName, session, operations, on
           </div>
         </div>
         {canNavigate("finance") && (
-          <Button size="sm" className="border-0 bg-[#069494] font-bold text-white hover:bg-[#FF8243]" onClick={() => onNavigate({ page: "finance" })}>Finance</Button>
+          <Button size="sm" className="border-0 bg-[#069494] font-bold text-white hover:bg-[#B8860B]" onClick={() => onNavigate({ page: "finance" })}>Finance</Button>
         )}
       </div>
-      <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#FF8243]/35 bg-[#FF8243]/10 px-4 py-3.5 text-sm shadow-xs">
+      <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#B8860B]/35 bg-[#B8860B]/10 px-4 py-3.5 text-sm shadow-xs">
         <div className="flex items-center gap-3 min-w-0">
-          <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#FF8243] text-white"><UserCheck size={16} aria-hidden="true" /></span>
+          <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#B8860B] text-white"><UserCheck size={16} aria-hidden="true" /></span>
           <div className="min-w-0">
             <p className="font-bold text-[#142020]">Student attendance today</p>
             <p className="text-xs text-[#142020]/80">{report.error|| (report.data?report.data.sections.reduce((n,s)=>n+s.present,0)+" present · "+report.data.sections.reduce((n,s)=>n+s.unmarked,0)+" unmarked":"Awaiting register data")}</p>
@@ -656,7 +656,7 @@ export function AdminOverview({ token, data, schoolName, session, operations, on
                 const chipPalette = [
                   "bg-[#069494] text-white",
                   "bg-[#FCE883] text-[#142020]",
-                  "bg-[#FF8243] text-white",
+                  "bg-[#B8860B] text-white",
                   "bg-[#FFC0CB] text-[#142020]",
                   "bg-[#069494] text-white",
                 ];

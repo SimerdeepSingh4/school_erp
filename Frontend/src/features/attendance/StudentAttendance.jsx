@@ -73,7 +73,7 @@ function AttendanceRecords({ records, monthly, value, today, onDay }) {
           {[["", { label: "All records", icon: CalendarDays }], ...Object.entries(categories)].map(([id, category]) => (
             <button key={id} type="button" aria-pressed={filter === id} onClick={() => setFilter(id)}
               className={`flex min-h-16 items-center gap-2 rounded-xl border p-3 text-left focus-visible:outline-2 focus-visible:outline-ring lg:flex-1 ${!id ? "col-span-2 border-rail bg-rail text-rail-foreground" : "border-border bg-card hover:bg-muted"} ${filter === id ? "ring-2 ring-primary ring-offset-1" : ""}`}>
-              <span className={`grid size-8 shrink-0 place-items-center rounded-lg ${category.style ?? "bg-rail-active text-lime"}`}>
+              <span className={`grid size-8 shrink-0 place-items-center rounded-lg ${category.style ?? "bg-white/20 text-white"}`}>
                 <category.icon size={17} aria-hidden="true" />
               </span>
               <span className="text-sm font-semibold">{category.label}

@@ -1,4 +1,5 @@
-import { AlertCircle, LoaderCircle } from "lucide-react";
+import { Children, Fragment, isValidElement, useState } from "react";
+import { AlertCircle, ChevronLeft, ChevronRight, LoaderCircle } from "lucide-react";
 import { cn } from "@/lib/utils.js";
 import { Button } from "./button.jsx";
 
@@ -13,8 +14,8 @@ const STATUS_TONES = {
 
 const KPI_TONES = {
   coral: {
-    card: "bg-[#C94F14] text-white border-transparent shadow-xs",
-    pillText: "text-[#C94F14]",
+    card: "bg-[#53645B] text-white border-transparent shadow-xs",
+    pillText: "text-[#53645B]",
   },
   indigo: {
     card: "bg-[#057878] text-white border-transparent shadow-xs",
@@ -25,15 +26,15 @@ const KPI_TONES = {
     pillText: "text-[#8F6800]",
   },
   emerald: {
-    card: "bg-[#057878] text-white border-transparent shadow-xs",
-    pillText: "text-[#057878]",
+    card: "bg-[#1B6B4F] text-white border-transparent shadow-xs",
+    pillText: "text-[#1B6B4F]",
   },
   navy: {
-    card: "bg-[#B0435F] text-white border-transparent shadow-xs",
-    pillText: "text-[#B0435F]",
+    card: "bg-[#244B42] text-white border-transparent shadow-xs",
+    pillText: "text-[#244B42]",
   },
   soft: {
-    card: "bg-card text-foreground border-[#d5e0e0] border-t-2 border-t-[#B8860B] shadow-xs",
+    card: "bg-card text-foreground border-[#d5e0e0] border-t-[3px] border-t-[#B8860B] shadow-xs",
     pillText: "text-[#057878]",
   },
 };
@@ -47,28 +48,28 @@ export function KpiTile({ label, value, detail, icon: Icon, tone = "indigo", onC
       type={onClick ? "button" : undefined}
       onClick={onClick}
       className={cn(
-        "group relative flex min-h-32 w-full min-w-0 flex-col justify-between gap-3 overflow-hidden rounded-2xl border p-5 text-left transition-all duration-150",
+        "group relative flex min-h-28 w-full min-w-0 flex-col justify-between gap-2.5 overflow-hidden rounded-2xl border p-4 text-left transition-all duration-150",
         onClick && "cursor-pointer hover:-translate-y-0.5 hover:brightness-[1.03] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
         s.card,
         className,
       )}
     >
-      <div className="relative z-10 flex w-full items-start gap-3">
+      <div className="relative z-10 flex w-full items-start gap-2.5">
         {Icon && (
           <span
             className={cn(
-              "grid size-11 shrink-0 place-items-center rounded-2xl",
+              "grid size-10 shrink-0 place-items-center rounded-xl",
               isLight ? "bg-foreground/10 text-current" : "bg-white/22 text-white backdrop-blur-[2px]",
             )}
           >
-            <Icon size={21} aria-hidden="true" />
+            <Icon size={19} aria-hidden="true" />
           </span>
         )}
         <div className="min-w-0 flex-1">
-          <span className={cn("block text-[11px] font-bold uppercase tracking-wider", isLight ? "opacity-75" : "text-white/90")}>
+          <span className={cn("block truncate text-[10.5px] font-bold uppercase tracking-wider", isLight ? "opacity-75" : "text-white/90")}>
             {label}
           </span>
-          <span className="mt-1 block text-3xl leading-none font-extrabold tabular-nums">
+          <span className="mt-1 block truncate text-xl leading-tight font-extrabold tabular-nums xl:text-2xl">
             {value}
           </span>
         </div>
@@ -109,17 +110,17 @@ export function Panel({ title, description, action, children, className }) {
   return (
     <section
       className={cn(
-        "min-w-0 overflow-hidden rounded-2xl border border-border bg-card shadow-[0_2px_10px_rgba(20,21,51,0.04)]",
+        "min-w-0 overflow-hidden rounded-[10px] border border-border bg-card",
         className,
       )}
     >
       {title && (
-        <header className="flex min-h-13 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border bg-card px-5 py-3.5">
-          <div className="min-w-0">
-            <h2 className="text-[0.95rem] font-bold tracking-[-0.01em] text-foreground">{title}</h2>
-            {description && <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>}
+        <header className="flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border bg-card px-4 py-3 sm:px-5">
+          <div className="min-w-0 border-l-[3px] border-l-primary pl-3">
+            <h2 className="text-base font-bold leading-snug tracking-tight text-foreground">{title}</h2>
+            {description && <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{description}</p>}
           </div>
-          {action}
+          {action && <div className="flex shrink-0 flex-wrap items-center gap-2">{action}</div>}
         </header>
       )}
       {children}
@@ -161,44 +162,136 @@ function selectTableRow(event) {
   row.querySelector("button[data-row-select]:enabled")?.click();
 }
 
-export function WorkspaceTable({ caption, columns, children, empty, emptyAction }) {
+function flattenTableRows(children) {
+  const result = [];
+  for (const child of Children.toArray(children)) {
+    if (isValidElement(child) && child.type === Fragment) {
+      result.push(...flattenTableRows(child.props.children));
+    } else if (child !== null && child !== undefined && child !== false) {
+      result.push(child);
+    }
+  }
+  return result;
+}
+
+export function WorkspaceTable({
+  caption,
+  columns,
+  children,
+  empty,
+  emptyAction,
+  pageSize = 10,
+  paginate = true,
+}) {
+  const [page, setPage] = useState(1);
+  const [rowsPerPage, setRowsPerPage] = useState(pageSize);
+
   if (!columns) {
     return (
       <div className="overflow-x-auto">
-        <table className="w-full border-collapse text-left text-sm [&_thead]:border-b [&_thead]:border-border [&_thead]:bg-muted/65 [&_thead]:text-[0.7rem] [&_thead]:font-semibold [&_thead]:tracking-wider [&_thead]:uppercase [&_thead]:text-muted-foreground [&_th]:px-4 [&_th]:py-3 [&_th]:whitespace-nowrap [&_tbody]:divide-y [&_tbody]:divide-border/80 [&_tbody_tr]:transition-colors [&_tbody_tr:hover]:bg-accent/45 [&_td]:h-[46px] [&_td]:px-4 [&_td]:py-2.5 [&_tfoot_td]:px-4 [&_tfoot_td]:py-3">
+        <table className="w-full border-collapse text-left text-sm [&_thead]:border-b-2 [&_thead]:border-[#B8860B] [&_thead]:bg-[#057878] [&_thead]:text-[0.7rem] [&_thead]:font-bold [&_thead]:tracking-wider [&_thead]:uppercase [&_thead]:text-white [&_th]:px-4 [&_th]:py-3 [&_th]:whitespace-nowrap [&_tbody]:divide-y [&_tbody]:divide-border/80 [&_tbody_tr]:transition-colors [&_tbody_tr:hover]:bg-accent/45 [&_td]:h-[46px] [&_td]:px-4 [&_td]:py-2.5 [&_tfoot_td]:px-4 [&_tfoot_td]:py-3">
           {caption && <caption className="sr-only">{caption}</caption>}
           {children}
         </table>
       </div>
     );
   }
+
+  const allRows = flattenTableRows(children);
+  const totalRows = allRows.length;
+  const effectivePageSize = Math.max(1, Number(rowsPerPage) || 10);
+  const showPagination = paginate && pageSize !== false && pageSize > 0 && totalRows > Math.min(effectivePageSize, 5) && totalRows > effectivePageSize;
+  const totalPages = Math.max(1, Math.ceil(totalRows / effectivePageSize));
+  const currentPage = Math.min(page, totalPages);
+  const startIndex = (currentPage - 1) * effectivePageSize;
+  const visibleRows = paginate && pageSize !== false && pageSize > 0
+    ? allRows.slice(startIndex, startIndex + effectivePageSize)
+    : allRows;
+  const showFooterBar = paginate && pageSize !== false && pageSize > 0 && totalRows > 5 && (totalRows > effectivePageSize || rowsPerPage !== pageSize);
+
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full border-collapse text-left text-sm">
-        <caption className="sr-only">{caption}</caption>
-        <thead className="border-b-2 border-[#FCE883] bg-[#069494] text-[0.7rem] font-bold tracking-wider uppercase text-white">
-          <tr>
-            {columns.map(({ label, numeric }) => (
-              <th key={label} scope="col" className={cn("px-4 py-3 whitespace-nowrap", numeric && "text-right")}>{label}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody
-          onClick={selectTableRow}
-          className="divide-y divide-border/80 [&_tr]:transition-colors [&_tr:hover]:bg-accent/45 [&_tr:has(button[data-row-select]:enabled)]:cursor-pointer [&_td]:h-[46px] [&_td]:px-4 [&_td]:py-2.5"
-        >
-          {children || (
+    <div>
+      <div className="overflow-x-auto">
+        <table className="w-full border-collapse text-left text-sm">
+          <caption className="sr-only">{caption}</caption>
+          <thead className="border-b-2 border-[#B8860B] bg-[#057878] text-[0.7rem] font-bold tracking-wider uppercase text-white">
             <tr>
-              <td colSpan={columns.length} className="text-muted-foreground">
-                <div className="flex flex-wrap items-center justify-between gap-2 py-2">
-                  <span>{empty}</span>
-                  {emptyAction}
-                </div>
-              </td>
+              {columns.map(({ label, numeric }) => (
+                <th key={label} scope="col" className={cn("px-4 py-3 whitespace-nowrap", numeric && "text-right")}>{label}</th>
+              ))}
             </tr>
-          )}
-        </tbody>
-      </table>
+          </thead>
+          <tbody
+            onClick={selectTableRow}
+            className="divide-y divide-border/80 [&_tr]:transition-colors [&_tr:hover]:bg-accent/45 [&_tr:has(button[data-row-select]:enabled)]:cursor-pointer [&_td]:h-[46px] [&_td]:px-4 [&_td]:py-2.5"
+          >
+            {visibleRows.length ? visibleRows : (
+              <tr>
+                <td colSpan={columns.length} className="text-muted-foreground">
+                  <div className="flex flex-wrap items-center justify-between gap-2 py-2">
+                    <span>{empty}</span>
+                    {emptyAction}
+                  </div>
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {(showPagination || showFooterBar) && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-[#f8fbfb] px-4 py-2.5 text-xs">
+          <div className="flex flex-wrap items-center gap-3 text-muted-foreground tabular-nums">
+            <span>
+              Showing <strong className="text-foreground">{startIndex + 1}–{Math.min(startIndex + effectivePageSize, totalRows)}</strong> of <strong className="text-foreground">{totalRows}</strong>
+            </span>
+            <label className="inline-flex items-center gap-1.5">
+              <span>Rows</span>
+              <select
+                aria-label="Rows per page"
+                value={effectivePageSize}
+                onChange={(e) => {
+                  setRowsPerPage(Number(e.target.value));
+                  setPage(1);
+                }}
+                className="h-7 rounded-lg border border-input bg-card px-2 text-xs font-semibold text-foreground outline-none focus-visible:outline-2 focus-visible:outline-ring"
+              >
+                {[5, 10, 25, 50].map((size) => (
+                  <option key={size} value={size}>{size}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              disabled={currentPage <= 1}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              className="rounded-full border-[#d5e0e0] bg-white px-2.5 font-semibold text-[#142020] hover:bg-[#e4f2f2] disabled:opacity-45"
+            >
+              <ChevronLeft size={14} aria-hidden="true" />
+              Prev
+            </Button>
+            <span className="rounded-full bg-[#057878] px-3 py-1 text-xs font-bold text-white tabular-nums">
+              {currentPage} / {totalPages}
+            </span>
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              disabled={currentPage >= totalPages}
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              className="rounded-full border-[#d5e0e0] bg-white px-2.5 font-semibold text-[#142020] hover:bg-[#e4f2f2] disabled:opacity-45"
+            >
+              Next
+              <ChevronRight size={14} aria-hidden="true" />
+            </Button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

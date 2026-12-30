@@ -69,7 +69,7 @@ function KpiCard({ title, value, status, footer, prominent, progress, icon: Icon
         <h2
           className={cn(
             "text-xs font-semibold tracking-wide uppercase",
-            prominent ? "text-lime" : "text-muted-foreground",
+            prominent ? "text-white/90" : "text-muted-foreground",
           )}
         >
           {title}
@@ -78,23 +78,23 @@ function KpiCard({ title, value, status, footer, prominent, progress, icon: Icon
           <Icon
             size={15}
             aria-hidden="true"
-            className={prominent ? "text-lime" : "text-[#069494]"}
+            className={prominent ? "text-white" : "text-[#069494]"}
           />
         )}
       </div>
       <div className="mt-2 flex items-baseline justify-between gap-2">
         <p className="text-3xl/9 font-bold tracking-tight tabular-nums">{value}</p>
         {status && (
-          <span className={cn("text-xs font-semibold", prominent ? "text-lime" : "text-[#069494]")}>
+          <span className={cn("text-xs font-semibold", prominent ? "text-white" : "text-[#069494]")}>
             {status}
           </span>
         )}
       </div>
       {progress && (
         <div className="mt-2 space-y-1">
-          <div className={cn("h-1.5 w-full overflow-hidden rounded-full", prominent ? "bg-rail-active" : "bg-muted")}>
+          <div className={cn("h-1.5 w-full overflow-hidden rounded-full", prominent ? "bg-white/25" : "bg-muted")}>
             <div
-              className={cn("h-full rounded-full transition-all", prominent ? "bg-lime" : "bg-primary")}
+              className={cn("h-full rounded-full transition-all", prominent ? "bg-white" : "bg-primary")}
               style={{ width: `${Math.min(100, Math.max(0, progress.percent))}%` }}
             />
           </div>
@@ -284,7 +284,7 @@ function StaffPreview({ token, person, assignments, onNavigate, onUpdated }) {
               <Button
                 type="button"
                 size="xs"
-                className="rounded-full border-0 bg-[#FCE883] px-3 font-bold text-[#142020] hover:bg-[#FF8243] hover:text-white"
+                className="rounded-full border-0 bg-[#FCE883] px-3 font-bold text-[#142020] hover:bg-[#B8860B] hover:text-white"
                 onClick={() => setEditing(true)}
               >
                 <Pencil size={12} aria-hidden="true" /> Edit profile
@@ -358,7 +358,7 @@ function StaffPreview({ token, person, assignments, onNavigate, onUpdated }) {
                   {item.className} · {item.sectionName}
                   {item.subjectName ? ` (${item.subjectName})` : ""}
                 </span>
-                <span className="font-semibold text-[#FF8243]">{item.sessionName}</span>
+                <span className="font-semibold text-[#B8860B]">{item.sessionName}</span>
               </li>
             ))}
           </ul>
@@ -371,7 +371,7 @@ function StaffPreview({ token, person, assignments, onNavigate, onUpdated }) {
         <Button
           type="button"
           size="sm"
-          className="rounded-full border-0 bg-[#069494] px-4 font-bold text-white shadow-xs hover:bg-[#FF8243]"
+          className="rounded-full border-0 bg-[#069494] px-4 font-bold text-white shadow-xs hover:bg-[#B8860B]"
           onClick={() => onNavigate({ page: "setup", tab: "assignments" })}
         >
           Manage assignments
@@ -379,7 +379,7 @@ function StaffPreview({ token, person, assignments, onNavigate, onUpdated }) {
         <Button
           type="button"
           size="sm"
-          className="rounded-full border-0 bg-[#FCE883] px-4 font-bold text-[#142020] hover:bg-[#FF8243] hover:text-white"
+          className="rounded-full border-0 bg-[#FCE883] px-4 font-bold text-[#142020] hover:bg-[#B8860B] hover:text-white"
           onClick={() => onNavigate({ page: "users" })}
         >
           Manage user access

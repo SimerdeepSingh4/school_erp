@@ -39,6 +39,7 @@ import { StudentNotificationsTab } from "./StudentNotificationsTab.jsx";
 import { AppShell } from "@/components/layout/AppShell.jsx";
 import { Button } from "@/components/ui/button.jsx";
 import { DataState, Panel, StatusPill, WorkspaceTable } from "@/components/ui/workspace.jsx";
+import { buildPdfDocumentHtml, escapePdfHtml, openAndPrintPdf } from "@/lib/pdfPrint.js";
 
 import { StudentOverview } from "./StudentOverview.jsx";
 import { AIIntelligencePage } from "@/features/ai/AIIntelligencePage.jsx";
@@ -61,16 +62,8 @@ const STUDENT_TABS = [
   { id: "profile", label: "Profile & security", icon: UserCircle2 },
 ];
 
-function setPrintTitle(nextTitle) {
-  globalThis.document.title = nextTitle;
-}
-
 function printReportCard({ student, result, attendanceSummary }) {
-  const esc = (val) => String(val ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
+  const esc = escapePdfHtml;
   const marks = result.marks ?? [];
   const totalObtained = marks.reduce((sum, m) => sum + (m.isAbsent ? 0 : Number(m.marksObtained ?? 0)), 0);
   const totalMax = marks.reduce((sum, m) => sum + Number(m.maximumMarks ?? 100), 0);
@@ -78,89 +71,58 @@ function printReportCard({ student, result, attendanceSummary }) {
   const percentage = percentageNum.toFixed(1);
   const overallGrade = !totalMax ? "—" : percentageNum >= 90 ? "A+" : percentageNum >= 80 ? "A" : percentageNum >= 70 ? "B+" : percentageNum >= 60 ? "B" : percentageNum >= 50 ? "C" : percentageNum >= 33 ? "D" : "F";
   const allPassed = marks.length > 0 && !marks.some((m) => m.passed === false || m.isAbsent);
-  const attendanceLine = attendanceSummary?.total > 0
-    ? ` · Attendance: ${attendanceSummary.present} / ${attendanceSummary.total} days (${attendanceSummary.pct}%)`
-    : "";
+  const statusLabel = !totalMax ? "Grade only" : allPassed ? "PASS" : "NEEDS IMPROVEMENT";
 
-  const rows = marks.map((m) => `
-    <tr>
-      <td>${esc(m.subjectName || m.subjectId)}${(m.components ?? []).map(p =>
-        `<br><small>${esc(p.name)} ${esc(p.score)} / ${esc(p.maximum)}</small>`).join("")}</td>
-      <td class="num">${esc(m.maximumMarks === 0 ? "—" : m.maximumMarks ?? 100)}</td>
-      <td class="num">${esc(m.maximumMarks === 0 ? "—" : m.passingMarks ?? Math.round((m.maximumMarks ?? 100) * 0.33))}</td>
-      <td class="num">${m.isAbsent ? "Absent" : esc(m.marksObtained ?? "—")}</td>
-      <td class="num">${esc(m.grade || "—")}</td>
-      <td>${esc(m.isAbsent ? "Absent" : m.maximumMarks === 0 ? "Graded" : m.passed === false ? "Below Pass" : "Pass")}</td>
-      <td>${esc(m.remarks || "—")}</td>
-    </tr>
-  `).join("");
+  const rows = marks.map((m) => {
+    const tone = m.isAbsent || m.passed === false ? "badge-error" : m.maximumMarks === 0 ? "badge-info" : "badge-success";
+    const rowStatus = m.isAbsent ? "Absent" : m.maximumMarks === 0 ? "Graded" : m.passed === false ? "Below Pass" : "Pass";
+    return `
+      <tr>
+        <td><strong>${esc(m.subjectName || m.subjectId)}</strong>${(m.components ?? []).map((p) =>
+          `<br><small style="color:#4c5e5e">${esc(p.name)} ${esc(p.score)} / ${esc(p.maximum)}</small>`).join("")}</td>
+        <td class="num">${esc(m.maximumMarks === 0 ? "—" : m.maximumMarks ?? 100)}</td>
+        <td class="num">${esc(m.maximumMarks === 0 ? "—" : m.passingMarks ?? Math.round((m.maximumMarks ?? 100) * 0.33))}</td>
+        <td class="num">${m.isAbsent ? "Absent" : esc(m.marksObtained ?? "—")}</td>
+        <td class="num"><strong>${esc(m.grade || "—")}</strong></td>
+        <td><span class="badge ${tone}">${esc(rowStatus)}</span></td>
+        <td>${esc(m.remarks || "—")}</td>
+      </tr>
+    `;
+  }).join("");
 
-  const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(student.fullName)}_${esc(result.title || result.name)}_Report_Card</title>
-    <style>
-      @page { size: A4 portrait; margin: 14mm; }
-      body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; color: #111; margin: 0; }
-      header { border-bottom: 2px solid #222; padding-bottom: 10px; margin-bottom: 14px; }
-      h1 { font-size: 20px; margin: 0 0 4px 0; }
-      .meta { font-size: 12.5px; color: #444; line-height: 1.5; }
-      table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 12px; }
-      th, td { border: 1px solid #999; padding: 7px 9px; text-align: left; }
-      th { background: #f2f2f2; font-weight: 700; text-transform: uppercase; font-size: 10.5px; }
-      .num { text-align: right; font-variant-numeric: tabular-nums; }
-      tfoot td { font-weight: 700; background: #f8f8f8; }
-      .summary { margin-top: 14px; display: flex; justify-content: space-between; font-size: 12.5px; border: 1px solid #bbb; padding: 10px 12px; background: #fafafa; }
-      .signatures { margin-top: 48px; display: flex; justify-content: space-between; font-size: 12px; }
-      .sig { width: 180px; border-top: 1px solid #333; padding-top: 6px; text-align: center; font-weight: 600; }
-    </style></head><body>
-    <header>
-      <h1>${esc(student.school)} — Report Card</h1>
-      <div class="meta">
-        <strong>${esc(student.fullName)}</strong> · Admission no. ${esc(student.admissionNumber)}<br/>
-        ${esc(student.class)} · Section ${esc(student.section)} · Session ${esc(student.session)}${esc(attendanceLine)}<br/>
-        Examination: <strong>${esc(result.title || result.name)}</strong>
-      </div>
-    </header>
-    <table>
+  const meta = [
+    { label: "Student Name", value: student.fullName },
+    { label: "Admission No.", value: student.admissionNumber },
+    { label: "Class & Section", value: `${student.class} · ${student.section}` },
+    { label: "Academic Session", value: student.session },
+  ];
+  if (attendanceSummary?.total > 0) {
+    meta.push({
+      label: "Attendance",
+      value: `${attendanceSummary.present} / ${attendanceSummary.total} days (${attendanceSummary.pct}%)`,
+    });
+  }
+
+  const html = buildPdfDocumentHtml({
+    schoolName: student.school || "School ERP",
+    title: `${result.title || result.name} — Report Card`,
+    subtitle: `Official Student Academic Progress Statement`,
+    meta,
+    stats: [
+      { label: "Total Marks", value: totalMax ? `${totalObtained} / ${totalMax}` : "—" },
+      { label: "Percentage", value: totalMax ? `${percentage}%` : "—", tone: "gold" },
+      { label: "Overall Grade", value: overallGrade, tone: allPassed ? "green" : "rose" },
+      { label: "Result", value: statusLabel, tone: allPassed ? "green" : "rose" },
+    ],
+    bodyHtml: `<table>
       <thead><tr><th>Subject</th><th class="num">Max</th><th class="num">Pass</th><th class="num">Obtained</th><th class="num">Grade</th><th>Status</th><th>Teacher Note</th></tr></thead>
       <tbody>${rows}</tbody>
-      <tfoot><tr><td>Total</td><td class="num">${totalMax || "—"}</td><td class="num">—</td><td class="num">${totalMax ? totalObtained : "—"}</td><td class="num">${overallGrade}</td><td>${!totalMax ? "Grade only" : allPassed ? "PASS" : "NEEDS IMPROVEMENT"}</td><td>${totalMax ? percentage + "%" : "—"}</td></tr></tfoot>
-    </table>
-    <div class="summary">
-      <span><strong>Percentage:</strong> ${totalMax ? percentage + "%" : "—"}</span>
-      <span><strong>Overall Grade:</strong> ${overallGrade}</span>
-      <span><strong>Result:</strong> ${!totalMax ? "Grade only" : allPassed ? "PASS" : "NEEDS IMPROVEMENT"}</span>
-    </div>
-    <div class="signatures">
-      <div class="sig">Class Teacher</div>
-      <div class="sig">Principal</div>
-    </div>
-  </body></html>`;
+      <tfoot><tr><td>Total</td><td class="num">${totalMax || "—"}</td><td class="num">—</td><td class="num">${totalMax ? totalObtained : "—"}</td><td class="num">${overallGrade}</td><td>${statusLabel}</td><td>${totalMax ? `${percentage}%` : "—"}</td></tr></tfoot>
+    </table>`,
+    signatures: ["Class Teacher", "Parent / Guardian", "Principal"],
+  });
 
-  const iframe = document.createElement("iframe");
-  iframe.style.position = "fixed";
-  iframe.style.right = "0";
-  iframe.style.bottom = "0";
-  iframe.style.width = "0";
-  iframe.style.height = "0";
-  iframe.style.border = "0";
-  document.body.appendChild(iframe);
-  const doc = iframe.contentWindow?.document;
-  if (!doc) {
-    iframe.remove();
-    return;
-  }
-  const previousTitle = globalThis.document.title;
-  setPrintTitle(`${student.fullName}_${result.title || result.name}_report_card`);
-  doc.open();
-  doc.write(html);
-  doc.close();
-  iframe.contentWindow.focus();
-  setTimeout(() => {
-    iframe.contentWindow?.print();
-    setTimeout(() => {
-      setPrintTitle(previousTitle);
-      iframe.remove();
-    }, 1000);
-  }, 150);
+  openAndPrintPdf(html, `${student.fullName}_${result.title || result.name}_report_card`);
 }
 
 function StudentMaterialsTab({ token }) {
@@ -391,10 +353,51 @@ function StudentFeesTab({ token, student }) {
     </Panel>
     <Panel title="Payment and receipt history">
       <WorkspaceTable caption="My fee receipts and pending payments" columns={[{ label: "Receipt / reference" }, { label: "Payment date" }, { label: "Method" }, { label: "Amount", numeric: true }, { label: "Status" }, { label: "Receipt" }]} empty="No fee payments recorded yet.">
-        {data.payments.map((payment) => <tr key={payment.id}><td className="font-medium">{payment.receiptNumber}</td><td>{payment.paymentDate}</td><td className="capitalize">{payment.method.replaceAll("-", " ")}</td><td className="text-right">{money(payment.amount)}</td><td><StatusPill tone={payment.status === "confirmed" ? "success" : payment.status === "pending-clearance" ? "warning" : "error"}>{payment.status === "confirmed" ? "Confirmed" : payment.status === "pending-clearance" ? "Pending Clearance" : payment.status === "bounced" ? "Bounced" : "Failed"}</StatusPill></td><td>{payment.status === "confirmed" ? <Button size="sm" variant="outline" onClick={() => setReceiptPayment(payment)}>View / print</Button> : "Available after confirmation"}</td></tr>)}
+        {data.payments.map((payment) => <tr key={payment.id}><td className="font-medium">{payment.receiptNumber}</td><td>{payment.paymentDate}</td><td className="capitalize">{payment.method.replaceAll("-", " ")}</td><td className="text-right">{money(payment.amount)}</td><td><StatusPill tone={payment.status === "confirmed" ? "success" : payment.status === "pending-clearance" ? "warning" : "error"}>{payment.status === "confirmed" ? "Confirmed" : payment.status === "pending-clearance" ? "Pending Clearance" : payment.status === "bounced" ? "Bounced" : "Failed"}</StatusPill></td><td>{payment.status === "confirmed" ? <Button size="sm" variant="outline" onClick={() => setReceiptPayment(payment)}>View</Button> : "Available after confirmation"}</td></tr>)}
       </WorkspaceTable>
     </Panel>
-    {receiptPayment && <Panel title="Fee receipt" action={<Button type="button" variant="outline" onClick={() => window.print()}>Print / save PDF</Button>}><div className="space-y-2 p-5 text-sm" data-print="student-fee-receipt"><h2 className="border-b pb-2 text-lg font-bold">{student?.school || "School"} · Fee receipt</h2><p><b>Receipt:</b> {receiptPayment.receiptNumber} · <b>Date:</b> {receiptPayment.paymentDate}</p><p><b>Student:</b> {student?.fullName} · <b>Admission no.:</b> {student?.admissionNumber}</p><p><b>Class / section:</b> {data.className} / {data.sectionName} · <b>Session:</b> {data.session?.name}</p><p><b>Installment:</b> {data.obligations.find((row) => row.id === receiptPayment.obligationId)?.installmentName}</p><p><b>Fee-head allocation:</b></p><ul className="list-inside list-disc">{(data.obligations.find((row) => row.id === receiptPayment.obligationId)?.components || []).map((component, index) => <li key={`${component.feeHeadId}-${index}`}>{component.feeHeadName}: {money(component.amount)}</li>)}</ul><p><b>Amount received:</b> {money(receiptPayment.amount)} · <b>Method:</b> {receiptPayment.method.replaceAll("-", " ")}</p><p><b>Paid before this receipt:</b> {money(receiptPreviousPaid)} · <b>Remaining after receipt:</b> {money(Math.max(0, data.total - receiptPreviousPaid - receiptPayment.amount))}</p><p><b>Status:</b> Confirmed</p></div></Panel>}
+    {receiptPayment && (() => {
+      const obligation = data.obligations.find((row) => row.id === receiptPayment.obligationId);
+      const components = obligation?.components?.length ? obligation.components : [{ feeHeadName: obligation?.feeHeadName || "School fees", amount: receiptPayment.amount }];
+      return (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-5" role="dialog" aria-modal="true" aria-label="Student fee receipt preview">
+          <section className="flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl">
+            <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-3.5">
+              <div><h2 className="font-bold">Fee receipt</h2><p className="text-xs text-muted-foreground">Confirmed payment · {receiptPayment.receiptNumber}</p></div>
+              <div className="flex items-center gap-2 print:hidden">
+                <Button type="button" size="sm" onClick={() => window.print()}><Printer size={14} /> Print / Save PDF</Button>
+                <Button type="button" size="sm" variant="ghost" aria-label="Close fee receipt" onClick={() => setReceiptPayment(null)}>Close</Button>
+              </div>
+            </header>
+            <div className="overflow-y-auto p-4 sm:p-6">
+              <article data-print="student-fee-receipt" className="mx-auto max-w-xl space-y-5 rounded-xl border border-border bg-white p-5 text-sm text-foreground sm:p-7">
+                <div className="flex items-start justify-between gap-4 border-b-2 border-primary pb-4">
+                  <div><p className="text-xs font-semibold uppercase tracking-wider text-primary">Official fee receipt</p><h3 className="mt-1 text-xl font-bold">{student?.school || "School"}</h3><p className="text-xs text-muted-foreground">Student payment record</p></div>
+                  <div className="text-right"><p className="text-xs text-muted-foreground">Receipt number</p><p className="font-bold tabular-nums">{receiptPayment.receiptNumber}</p><p className="mt-1 text-xs text-muted-foreground">Date: {receiptPayment.paymentDate}</p></div>
+                </div>
+                <div className="grid gap-x-6 gap-y-4 rounded-lg bg-muted/35 p-4 sm:grid-cols-2">
+                  <div><p className="text-xs text-muted-foreground">Student name</p><p className="font-semibold">{student?.fullName}</p></div>
+                  <div><p className="text-xs text-muted-foreground">Admission number</p><p className="font-semibold">{student?.admissionNumber || "—"}</p></div>
+                  <div><p className="text-xs text-muted-foreground">Class / section</p><p className="font-semibold">{data.className || "—"} / {data.sectionName || "—"}</p></div>
+                  <div><p className="text-xs text-muted-foreground">Academic session</p><p className="font-semibold">{data.session?.name || "—"}</p></div>
+                </div>
+                <div><div className="mb-2 flex items-center justify-between"><h4 className="font-bold">Payment allocation</h4><span className="text-xs text-muted-foreground">{obligation?.installmentName || "Installment"}</span></div>
+                  <div className="divide-y rounded-lg border border-border px-3">
+                    {components.map((component, index) => <div key={`${component.feeHeadId || component.feeHeadName}-${index}`} className="flex justify-between gap-3 py-2.5"><span>{component.feeHeadName || "Fee"}</span><span className="font-medium tabular-nums">{money(component.amount)}</span></div>)}
+                  </div>
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="rounded-lg border border-border p-3"><p className="text-xs text-muted-foreground">Payment method</p><p className="font-semibold capitalize">{receiptPayment.method.replaceAll("-", " ")}</p></div>
+                  <div className="rounded-lg border border-border p-3"><p className="text-xs text-muted-foreground">Payment status</p><p className="font-semibold">Confirmed</p></div>
+                </div>
+                <div className="rounded-xl border border-primary/30 bg-accent/25 p-4"><div className="flex flex-wrap items-end justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Amount received</p><p className="text-2xl font-bold tabular-nums">{money(receiptPayment.amount)}</p></div><div className="text-right text-xs text-muted-foreground"><p>Paid before: <b className="text-foreground">{money(receiptPreviousPaid)}</b></p><p>Balance after: <b className="text-foreground">{money(Math.max(0, data.total - receiptPreviousPaid - receiptPayment.amount))}</b></p></div></div></div>
+                <p className="border-t border-dashed pt-4 text-center text-xs text-muted-foreground">Keep this receipt for your records.</p>
+              </article>
+            </div>
+          </section>
+        </div>
+      );
+    })()}
     {!data.onlinePaymentsConfigured && <p className="text-sm text-muted-foreground">Online payment is not configured. Contact the school accounts office to pay an installment.</p>}
   </div>;
 }
@@ -620,12 +623,40 @@ export default function StudentDashboard({
 
   const schoolName = data?.student?.school || initialSchool?.name || "School ERP";
   const shellUser = user ?? { fullName: data?.student?.fullName || "Student", email: "", roles: ["student"] };
-  const navItems = STUDENT_TABS.map(({ id, label, icon }) => ({
-    id,
-    label,
-    icon,
-    destination: { page: id },
-  }));
+  const tabById = new Map(STUDENT_TABS.map((t) => [t.id, t]));
+  const toChild = (id) => {
+    const tab = tabById.get(id);
+    return tab ? { id: tab.id, label: tab.label, icon: tab.icon, destination: { page: tab.id } } : null;
+  };
+  const navItems = [
+    toChild("dashboard"),
+    toChild("ai-tutor"),
+    {
+      id: "grp-student-academics",
+      label: "Academics",
+      icon: BookOpen,
+      children: ["timetable", "homework", "materials", "notices"].map(toChild).filter(Boolean),
+    },
+    {
+      id: "grp-student-attendance",
+      label: "Attendance",
+      icon: ClipboardCheck,
+      children: ["attendance", "leave"].map(toChild).filter(Boolean),
+    },
+    {
+      id: "grp-student-exams",
+      label: "Exams & Results",
+      icon: GraduationCap,
+      children: ["exams", "results"].map(toChild).filter(Boolean),
+    },
+    {
+      id: "grp-student-services",
+      label: "Fees & Campus",
+      icon: Library,
+      children: ["fees", "library", "calendar", "notifications"].map(toChild).filter(Boolean),
+    },
+    toChild("profile"),
+  ].filter(Boolean);
   const searchEntries = STUDENT_TABS.map(({ id, label }) => ({
     id,
     title: label,

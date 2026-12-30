@@ -47,6 +47,7 @@ import {
 } from "@/api/ai.api.js";
 import { AIChatPanel } from "@/components/ai/AIChatPanel.jsx";
 import { MarkdownPreview } from "@/components/ai/MarkdownPreview.jsx";
+import { buildPdfDocumentHtml, openAndPrintPdf } from "@/lib/pdfPrint.js";
 import { Button } from "@/components/ui/button.jsx";
 import { DataState, Panel, StatusPill, WorkspaceTable } from "@/components/ui/workspace.jsx";
 
@@ -116,78 +117,14 @@ function downloadTextFile(filename, text) {
 }
 
 function downloadPdfFromHtml(title, bodyHtml) {
-  const win = window.open("", "_blank", "width=900,height=700");
-  if (!win) return;
   const safeTitle = String(title || "AI Document").replace(/[<>&"]/g, "");
-  win.document.write(`<!doctype html>
-<html>
-<head>
-  <meta charset="utf-8" />
-  <title>${safeTitle}</title>
-  <style>
-    @page { margin: 18mm 16mm; }
-    * { box-sizing: border-box; }
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      color: #111827;
-      line-height: 1.55;
-      font-size: 13px;
-      margin: 0;
-      padding: 20px;
-    }
-    p { margin: 0 0 10px; }
-    strong { font-weight: 700; }
-    em { font-style: italic; }
-    ul, ol { margin: 0 0 10px 20px; padding: 0; }
-    li { margin-bottom: 4px; }
-    hr { border: 0; border-top: 1px solid #d1d5db; margin: 14px 0; }
-    blockquote {
-      margin: 10px 0;
-      padding: 8px 12px;
-      border-left: 3px solid #2563eb;
-      background: #f3f4f6;
-      color: #374151;
-      font-style: italic;
-    }
-    pre {
-      background: #f3f4f6;
-      border: 1px solid #d1d5db;
-      border-radius: 6px;
-      padding: 10px 12px;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 11.5px;
-      white-space: pre-wrap;
-      word-break: break-word;
-    }
-    code {
-      background: #f3f4f6;
-      padding: 1px 4px;
-      border-radius: 4px;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 11.5px;
-    }
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      margin: 12px 0;
-      font-size: 12px;
-    }
-    th, td {
-      border: 1px solid #d1d5db;
-      padding: 7px 10px;
-      text-align: left;
-    }
-    th { background: #f3f4f6; font-weight: 700; }
-    .text-lg { font-size: 20px; font-weight: 700; margin: 14px 0 8px; }
-    .text-base { font-size: 16px; font-weight: 700; margin: 12px 0 6px; }
-    .text-sm { font-size: 14px; font-weight: 700; margin: 10px 0 4px; }
-  </style>
-</head>
-<body>${bodyHtml}</body>
-</html>`);
-  win.document.close();
-  win.focus();
-  setTimeout(() => win.print(), 250);
+  const html = buildPdfDocumentHtml({
+    title: safeTitle,
+    subtitle: "AI Intelligence Generated Document",
+    bodyHtml,
+    footerNote: "Generated via School ERP · AI Intelligence",
+  });
+  openAndPrintPdf(html, safeTitle);
 }
 
 export function AIIntelligencePage({ token, roles = [], defaultTab = "dashboard" }) {
@@ -300,9 +237,9 @@ export function AIIntelligencePage({ token, roles = [], defaultTab = "dashboard"
   const quickActionMeta = {
     school: { title: "School Assistant", desc: "Get help with school tasks", icon: GraduationCap, bg: "bg-white border-[#d5e0e0] border-t-3 border-t-[#069494] hover:bg-[#FFF8DB]", iconBg: "bg-[#069494] text-white" },
     teacher: { title: "Teacher Assistant", desc: "Support for teachers", icon: Sparkles, bg: "bg-white border-[#d5e0e0] border-t-3 border-t-[#FCE883] hover:bg-[#FFF8DB]", iconBg: "bg-[#FCE883] text-[#142020]" },
-    content: { title: "Content Generator", desc: "Create educational content", icon: FileText, bg: "bg-white border-[#d5e0e0] border-t-3 border-t-[#FF8243] hover:bg-[#FFF8DB]", iconBg: "bg-[#FF8243] text-white" },
+    content: { title: "Content Generator", desc: "Create educational content", icon: FileText, bg: "bg-white border-[#d5e0e0] border-t-3 border-t-[#B8860B] hover:bg-[#FFF8DB]", iconBg: "bg-[#B8860B] text-white" },
     ocr: { title: "Document OCR", desc: "Extract text from files", icon: FileScan, bg: "bg-white border-[#d5e0e0] border-t-3 border-t-[#FFC0CB] hover:bg-[#FFF8DB]", iconBg: "bg-[#FFC0CB] text-[#142020]" },
-    "early-warning": { title: "Early Warning", desc: "Detect issues early", icon: AlertTriangle, bg: "bg-white border-[#d5e0e0] border-t-3 border-t-[#FF8243] hover:bg-[#FFF8DB]", iconBg: "bg-[#FF8243] text-white" },
+    "early-warning": { title: "Early Warning", desc: "Detect issues early", icon: AlertTriangle, bg: "bg-white border-[#d5e0e0] border-t-3 border-t-[#B8860B] hover:bg-[#FFF8DB]", iconBg: "bg-[#B8860B] text-white" },
     analytics: { title: "Analytics & Insights", desc: "Get smart insights", icon: BarChart3, bg: "bg-white border-[#d5e0e0] border-t-3 border-t-[#069494] hover:bg-[#FFF8DB]", iconBg: "bg-[#069494] text-white" },
     history: { title: "Conversation History", desc: "View past chats", icon: MessageSquare, bg: "bg-white border-[#d5e0e0] border-t-3 border-t-[#FCE883] hover:bg-[#FFF8DB]", iconBg: "bg-[#FCE883] text-[#142020]" },
     student: { title: "Student Learning", desc: "Ask study questions", icon: GraduationCap, bg: "bg-white border-[#d5e0e0] border-t-3 border-t-[#069494] hover:bg-[#FFF8DB]", iconBg: "bg-[#069494] text-white" },
@@ -427,7 +364,7 @@ export function AIIntelligencePage({ token, roles = [], defaultTab = "dashboard"
               <button
                 type="button"
                 onClick={() => setTab(isAdmin ? "usage" : "analytics")}
-                className="group flex items-center justify-between gap-3 rounded-2xl bg-[#FF8243] p-4 text-left text-white shadow-xs transition-all hover:-translate-y-0.5 hover:brightness-105"
+                className="group flex items-center justify-between gap-3 rounded-2xl bg-[#B8860B] p-4 text-left text-white shadow-xs transition-all hover:-translate-y-0.5 hover:brightness-105"
               >
                 <div className="flex min-w-0 items-center gap-3">
                   <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-white/20 text-white">
@@ -603,7 +540,7 @@ export function AIIntelligencePage({ token, roles = [], defaultTab = "dashboard"
                   <button
                     type="submit"
                     aria-label="Ask AI Assistant"
-                    className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#FF8243] text-white transition-colors hover:bg-[#FFC0CB]"
+                    className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#B8860B] text-white transition-colors hover:bg-[#FFC0CB]"
                   >
                     <Send size={15} aria-hidden="true" />
                   </button>

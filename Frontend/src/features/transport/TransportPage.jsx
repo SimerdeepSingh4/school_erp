@@ -357,7 +357,7 @@ export function TransportPage({ token, roles = [], permissions = [] }) {
             <span className="inline-flex items-center gap-1.5 rounded-full bg-white/18 px-3 py-1.5 text-xs font-bold text-white ring-1 ring-white/25">
               <Route size={14} aria-hidden="true" /> {summary.activeRoutes ?? 0} Active Routes
             </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FF8243] px-3 py-1.5 text-xs font-bold text-white">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#B8860B] px-3 py-1.5 text-xs font-bold text-white">
               <Users size={14} aria-hidden="true" /> {summary.totalTransportStudents ?? 0} Students
             </span>
           </div>
@@ -383,7 +383,7 @@ export function TransportPage({ token, roles = [], permissions = [] }) {
         ))}
       </div>
 
-      {error && <p role="alert" className="rounded-xl border border-[#FFC0CB] bg-[#FFC0CB]/12 p-3 text-sm font-semibold text-[#FFC0CB]">{error}</p>}
+      {error && <p role="alert" className="rounded-xl border border-[#B0435F]/40 bg-[#fcebef] p-3 text-sm font-semibold text-[#8F2D3E]">{error}</p>}
       {notice && <p role="status" className="rounded-xl border border-[#069494] bg-[#069494]/12 p-3 text-sm font-semibold text-[#069494]">{notice}</p>}
 
       {/* DASHBOARD */}
@@ -394,17 +394,17 @@ export function TransportPage({ token, roles = [], permissions = [] }) {
               {[
                 { label: "Total Vehicles", value: summary.totalVehicles ?? 0, bg: "bg-[#069494] text-white" },
                 { label: "Active Vehicles", value: summary.activeVehicles ?? 0, bg: "bg-[#FCE883] text-[#142020]" },
-                { label: "Available / Assigned", value: `${summary.availableVehicles ?? 0} / ${summary.assignedVehicles ?? 0}`, bg: "bg-[#FF8243] text-white" },
+                { label: "Available / Assigned", value: `${summary.availableVehicles ?? 0} / ${summary.assignedVehicles ?? 0}`, bg: "bg-[#B8860B] text-white" },
                 { label: "Drivers / Conductors", value: `${summary.totalDrivers ?? 0} / ${summary.totalConductors ?? 0}`, bg: "bg-[#FFC0CB] text-[#142020]" },
                 { label: "Active Routes", value: summary.activeRoutes ?? 0, bg: "bg-[#FCE883] text-[#142020]" },
                 { label: "Transport Students", value: summary.totalTransportStudents ?? 0, bg: "bg-[#069494] text-white" },
                 { label: "Today Pickup / Drop", value: `${summary.todaysPickupCount ?? 0} / ${summary.todaysDropCount ?? 0}`, bg: "bg-[#FFC0CB] text-[#142020]" },
-                { label: "Expiring / Maintenance", value: `${summary.expiringDocuments ?? 0} / ${summary.pendingMaintenance ?? 0}`, bg: "bg-[#FF8243] text-white" },
+                { label: "Expiring / Maintenance", value: `${summary.expiringDocuments ?? 0} / ${summary.pendingMaintenance ?? 0}`, bg: "bg-[#B8860B] text-white" },
                 ...(summary.monthlyFeeCollection !== null ? [
                   { label: "Monthly Fee Collection", value: formatInr(summary.monthlyFeeCollection), bg: "bg-[#069494] text-white" },
                   { label: "Monthly Transport Expenses", value: formatInr(summary.monthlyTransportExpenses), bg: "bg-[#FFC0CB] text-[#142020]" },
                   { label: "Monthly Fuel", value: formatInr(summary.monthlyFuel), bg: "bg-[#FCE883] text-[#142020]" },
-                  { label: "Monthly Maintenance", value: formatInr(summary.monthlyMaintenance), bg: "bg-[#FF8243] text-white" },
+                  { label: "Monthly Maintenance", value: formatInr(summary.monthlyMaintenance), bg: "bg-[#B8860B] text-white" },
                 ] : []),
               ].map((card) => (
                 <div

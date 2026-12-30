@@ -141,10 +141,50 @@ export function AttendanceAccountLinksPage({ token, canManageRecovery = false })
       </form>
     </Panel>
     <Panel title="Manage Parent and Student roles" description="Grant roles to existing school accounts before linking them.">
-      <ul className="divide-y divide-border px-4">{data.schoolAccounts.map((account) => <li key={account.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
-        <div><p className="font-semibold">{account.name}</p><p className="text-xs text-muted-foreground">{account.email} · {account.roles.join(", ") || "No roles"}</p></div>
-        <div className="flex flex-wrap gap-2">{["parent", "student"].map((role) => <Button key={role} type="button" size="sm" variant="outline" disabled={busy || busyId === account.id} onClick={() => changeRole(account, role)}>{account.roles.includes(role) ? `Remove ${role}` : `Grant ${role}`}</Button>)}</div>
-      </li>)}</ul>
+      <ul className="divide-y divide-[#eef3f3] px-4">
+        {data.schoolAccounts.map((account) => (
+          <li key={account.id} className="flex flex-col gap-2.5 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
+              <p className="font-bold text-[#057878]">{account.name}</p>
+              <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                <span>{account.email}</span>
+                {account.roles.length ? (
+                  account.roles.map((r) => (
+                    <span key={r} className="rounded-full bg-[#e4f2f2] px-2 py-0.5 text-[11px] font-bold capitalize text-[#057878]">
+                      {r}
+                    </span>
+                  ))
+                ) : (
+                  <span className="rounded-full bg-muted px-2 py-0.5 text-[11px]">No roles</span>
+                )}
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {["parent", "student"].map((role) => {
+                const hasRole = account.roles.includes(role);
+                return (
+                  <Button
+                    key={role}
+                    type="button"
+                    size="sm"
+                    disabled={busy || busyId === account.id}
+                    onClick={() => changeRole(account, role)}
+                    className={
+                      hasRole
+                        ? "rounded-full border-0 bg-[#B0435F] px-3.5 font-bold text-white shadow-xs hover:bg-[#91324B]"
+                        : role === "parent"
+                          ? "rounded-full border-0 bg-[#057878] px-3.5 font-bold text-white shadow-xs hover:bg-[#046060]"
+                          : "rounded-full border-0 bg-[#B8860B] px-3.5 font-bold text-white shadow-xs hover:bg-[#9B7006]"
+                    }
+                  >
+                    {hasRole ? `Remove ${role}` : `Grant ${role}`}
+                  </Button>
+                );
+              })}
+            </div>
+          </li>
+        ))}
+      </ul>
     </Panel>
     <Panel title="Existing Parent links"><div className="overflow-x-auto"><WorkspaceTable columns={[{ label: "Parent" }, { label: "Student" }, { label: "Relationship" }, { label: "Status" }, { label: "Action" }]}>{parentLinks}</WorkspaceTable></div></Panel>
     <Panel title="Student account links"><div className="overflow-x-auto"><WorkspaceTable columns={[{ label: "Student account" }, { label: "Student record" }, { label: "Action" }]}>{studentLinks}</WorkspaceTable></div></Panel>

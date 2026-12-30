@@ -1,16 +1,20 @@
-import { GraduationCap } from "lucide-react";
+import schoolIcon from "@/assets/school-icon.png";
 import { cn } from "@/lib/utils.js";
 
 export function SchoolEmblem({ className }) {
   return (
     <span
       className={cn(
-        "grid size-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-[#e6c52b] via-[#21a878] to-[#d86ba8] text-white shadow-sm",
+        "grid size-10 shrink-0 place-items-center overflow-hidden rounded-xl border border-[#B8860B]/45 bg-white p-1 shadow-sm",
         className,
       )}
       aria-hidden="true"
     >
-      <GraduationCap size={21} />
+      <img
+        src={schoolIcon}
+        alt=""
+        className="size-full object-contain"
+      />
     </span>
   );
 }

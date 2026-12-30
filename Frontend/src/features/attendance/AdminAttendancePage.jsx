@@ -456,22 +456,61 @@ export function AdminAttendancePage({ token, data, session }) {
             <DataState>No students found for this section and month.</DataState>
           ) : (
             <div className="space-y-3 p-4">
-              {historyRows.map((student) => (
-                <section key={student.studentId} className="rounded-lg border border-border p-3">
-                  <h3 className="mb-2 font-semibold">
-                    {student.displayName || student.fullName || registerState.students.find((item) => item.studentId === student.studentId)?.displayName || `Student ${student.admissionNumber || student.studentId}`}
-                  </h3>
-                  <div className="grid grid-cols-7 gap-1.5 sm:grid-cols-10 lg:grid-cols-15">
-                    {Object.entries(student.days ?? {}).sort(([left], [right]) => left.localeCompare(right)).map(([day, status]) => (
-                      <div key={day} title={`${day}: ${status === "P" ? "Present" : "Absent"}`} className={`grid min-h-12 place-items-center rounded-md border px-1 text-center text-xs font-semibold ${status === "P" ? "border-success/30 bg-success-surface text-success" : "border-destructive/30 bg-error-surface text-destructive"}`}>
-                        <span>{day}</span>
-                        <span>{status}</span>
+              {historyRows.map((student) => {
+                const entries = Object.entries(student.days ?? {}).sort(([left], [right]) => left.localeCompare(right));
+                const pCount = entries.filter(([, s]) => s === "P").length;
+                const aCount = entries.filter(([, s]) => s !== "P").length;
+                const sName =
+                  student.displayName ||
+                  student.fullName ||
+                  registerState.students.find((item) => item.studentId === student.studentId)?.displayName ||
+                  `Student ${student.admissionNumber || student.studentId}`;
+                return (
+                  <section
+                    key={student.studentId}
+                    className="overflow-hidden rounded-xl border border-[#d5e0e0] bg-white shadow-2xs"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#eef3f3] bg-[#f4f7f7] px-4 py-2.5">
+                      <h3 className="font-bold text-[#057878]">{sName}</h3>
+                      <div className="flex items-center gap-1.5 text-xs font-bold tabular-nums">
+                        <span className="rounded-full bg-[#1B6B4F] px-2.5 py-0.5 text-white">{pCount} Present</span>
+                        <span className="rounded-full bg-[#B0435F] px-2.5 py-0.5 text-white">{aCount} Absent</span>
                       </div>
-                    ))}
-                    {!Object.keys(student.days ?? {}).length && <p className="col-span-full text-sm text-muted-foreground">No attendance recorded this month.</p>}
-                  </div>
-                </section>
-              ))}
+                    </div>
+                    <div className="flex flex-wrap gap-2 p-3.5">
+                      {entries.map(([day, status]) => {
+                        const isPresent = status === "P";
+                        const shortDate = /^\d{4}-\d{2}-\d{2}$/.test(day)
+                          ? new Date(`${day}T00:00:00`).toLocaleDateString("en-IN", { day: "2-digit", month: "short" })
+                          : day;
+                        return (
+                          <div
+                            key={day}
+                            title={`${day}: ${isPresent ? "Present" : "Absent"}`}
+                            className={`inline-flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs font-bold tabular-nums ${
+                              isPresent
+                                ? "border-[#1B6B4F]/30 bg-[#e6f5ef] text-[#14533C]"
+                                : "border-[#B0435F]/35 bg-[#fcebef] text-[#8F2D3E]"
+                            }`}
+                          >
+                            <span>{shortDate}</span>
+                            <span
+                              className={`grid size-5 place-items-center rounded-full text-[11px] font-extrabold text-white ${
+                                isPresent ? "bg-[#1B6B4F]" : "bg-[#B0435F]"
+                              }`}
+                            >
+                              {status}
+                            </span>
+                          </div>
+                        );
+                      })}
+                      {!entries.length && (
+                        <p className="text-sm text-muted-foreground">No attendance recorded this month.</p>
+                      )}
+                    </div>
+                  </section>
+                );
+              })}
             </div>
           )}
         </Panel>
@@ -486,9 +525,13 @@ export function AdminAttendancePage({ token, data, session }) {
           </p>
           <Button
             type="button"
-            variant={activePermission ? "outline" : "default"}
             disabled={saving || !selectedSection}
             onClick={handlePermission}
+            className={
+              activePermission
+                ? "rounded-full border-0 bg-[#B0435F] px-4 font-bold text-white shadow-xs hover:bg-[#91324B]"
+                : "rounded-full border-0 bg-[#057878] px-4 font-bold text-white shadow-xs hover:bg-[#046060]"
+            }
           >
             {activePermission ? "Revoke permission" : "Grant permission"}
           </Button>

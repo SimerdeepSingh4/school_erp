@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Check, Clock, Download, RefreshCw, ShieldCheck, X } from "lucide-react";
-import { getMyTeacherAttendance, getSchoolTeacherAttendance, markStaffAttendance, reviewTeacherAttendance, bulkApproveTeacherAttendance, getTeacherAttendanceAudit } from "@/api/teacherAttendance.api.js";
+import { getMyTeacherAttendance, getSchoolTeacherAttendance, markStaffAttendance, reviewTeacherAttendance, bulkApproveTeacherAttendance, getTeacherAttendanceAudit, submitMyTeacherAttendance } from "@/api/teacherAttendance.api.js";
 import { apiRequest } from "@/api/client.js";
 import { Button } from "@/components/ui/button.jsx";
 import { PageHeader } from "@/components/layout/PageHeader.jsx";
 import { DataState, Panel, StatusPill } from "@/components/ui/workspace.jsx";
+import { buildPdfDocumentHtml, escapePdfHtml, openAndPrintPdf } from "@/lib/pdfPrint.js";
 
 const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 const attendanceLabels = { present: "Present", absent: "Absent", half_day: "Half day", leave: "Leave" };
@@ -19,16 +20,72 @@ function downloadCsv(name, records) {
   const anchor = document.createElement("a"); anchor.href = url; anchor.download = `${name}.csv`; anchor.click(); URL.revokeObjectURL(url);
 }
 function printReport(records) {
-  const popup = window.open("", "_blank", "width=900,height=700");
-  if (!popup) return;
-  const escape = (value) => String(value ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
-  const rows = records.map((row) => `<tr><td>${escape(row.date)}</td><td>${escape(row.teacher)}</td><td>${escape(row.email)}</td><td>${escape(row.employeeCode)}</td><td>${escape(row.department)}</td><td>${escape(attendanceLabels[row.attendanceStatus])}</td><td>${escape(row.approvalStatus)}</td><td>${escape(row.principalRemarks)}</td></tr>`).join("");
-  popup.document.write(`<html><head><title>Teacher attendance report</title><style>body{font:14px Arial;padding:24px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #999;padding:8px;text-align:left}</style></head><body><h1>Teacher attendance report</h1><table><thead><tr><th>Date</th><th>Teacher</th><th>Email</th><th>Employee ID</th><th>Department</th><th>Attendance</th><th>Approval</th><th>Principal remarks</th></tr></thead><tbody>${rows}</tbody></table><script>window.onload=()=>window.print()</script></body></html>`);
-  popup.document.close();
+  const toneFor = (s) => (s === "present" || s === "approved" ? "badge-success" : s === "absent" || s === "rejected" ? "badge-error" : s === "half_day" || s === "pending" ? "badge-warning" : "badge-info");
+  const rows = records
+    .map(
+      (row) => `<tr>
+        <td>${escapePdfHtml(row.date)}</td>
+        <td><strong>${escapePdfHtml(row.teacher)}</strong><br><small style="color:#4c5e5e">${escapePdfHtml(row.email)}</small></td>
+        <td>${escapePdfHtml(row.employeeCode)}</td>
+        <td>${escapePdfHtml(row.department || "—")}</td>
+        <td><span class="badge ${toneFor(row.attendanceStatus)}">${escapePdfHtml(attendanceLabels[row.attendanceStatus] || row.attendanceStatus)}</span></td>
+        <td><span class="badge ${toneFor(row.approvalStatus)}">${escapePdfHtml(row.approvalStatus)}</span></td>
+        <td>${escapePdfHtml(row.principalRemarks || row.teacherRemarks || "—")}</td>
+      </tr>`,
+    )
+    .join("");
+  const presentCount = records.filter((r) => r.attendanceStatus === "present").length;
+  const absentCount = records.filter((r) => r.attendanceStatus === "absent").length;
+  const pendingCount = records.filter((r) => r.approvalStatus === "pending").length;
+  const html = buildPdfDocumentHtml({
+    title: "Teacher & Staff Attendance Report",
+    subtitle: "Attendance summary with approval status and remarks",
+    stats: [
+      { label: "Total Records", value: records.length },
+      { label: "Present", value: presentCount, tone: "green" },
+      { label: "Absent", value: absentCount, tone: "rose" },
+      { label: "Pending", value: pendingCount, tone: "gold" },
+    ],
+    bodyHtml: `<table><thead><tr><th>Date</th><th>Staff Member</th><th>Employee ID</th><th>Department</th><th>Attendance</th><th>Approval</th><th>Remarks</th></tr></thead><tbody>${rows}</tbody></table>`,
+    signatures: ["Verified By (HR / Admin)", "Principal"],
+  });
+  openAndPrintPdf(html, "Teacher_Attendance_Report");
 }
 
 function Stats({ summary, labels }) {
-  return <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{labels.map(([key, label], index) => <div key={key} className={`rounded-xl border border-border bg-card p-4 shadow-sm ${index === 0 ? "border-l-4 border-l-primary" : ""}`}><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{label}</p><p className="mt-1 text-2xl font-bold tabular-nums">{key === "attendancePercentage" ? `${summary?.[key] ?? 0}%` : summary?.[key] ?? 0}</p><p className="mt-1 text-xs text-muted-foreground">{key === "pendingApprovals" ? "Needs review" : key === "attendancePercentage" ? "Based on submitted days" : "This period"}</p></div>)}</div>;
+  const toneStyles = {
+    totalWorkingDays: "border-[#057878]/30 bg-[#e4f2f2] text-[#057878]",
+    totalTeachers: "border-[#057878]/30 bg-[#e4f2f2] text-[#057878]",
+    presentDays: "border-[#1B6B4F]/30 bg-[#e6f5ef] text-[#14533C]",
+    absentDays: "border-[#B0435F]/35 bg-[#fcebef] text-[#8F2D3E]",
+    halfDays: "border-[#B8860B]/35 bg-[#fff6dc] text-[#8F6800]",
+    leaveDays: "border-[#1E4D6B]/30 bg-[#e8f0f6] text-[#1E4D6B]",
+    pendingApprovals: "border-[#C94F14]/35 bg-[#fef0e9] text-[#A6400F]",
+    approvedAttendance: "border-[#1B6B4F]/30 bg-[#e6f5ef] text-[#14533C]",
+    rejectedAttendance: "border-[#B0435F]/35 bg-[#fcebef] text-[#8F2D3E]",
+    attendancePercentage: "border-[#057878] bg-[#057878] text-white",
+  };
+  return (
+    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+      {labels.map(([key, label]) => {
+        const isHero = key === "attendancePercentage";
+        const style = toneStyles[key] ?? "border-[#d5e0e0] bg-white text-[#142020]";
+        return (
+          <div key={key} className={`rounded-xl border border-l-4 p-4 shadow-2xs ${style}`}>
+            <p className={`text-[11px] font-bold uppercase tracking-wider ${isHero ? "text-white/85" : "opacity-85"}`}>
+              {label}
+            </p>
+            <p className={`mt-1 text-2xl font-extrabold tabular-nums ${isHero ? "text-white" : "text-[#142020]"}`}>
+              {key === "attendancePercentage" ? `${summary?.[key] ?? 0}%` : summary?.[key] ?? 0}
+            </p>
+            <p className={`mt-1 text-xs ${isHero ? "text-white/85" : "text-[#4c5e5e]"}`}>
+              {key === "pendingApprovals" ? "Needs review" : key === "attendancePercentage" ? "Based on submitted days" : "This period"}
+            </p>
+          </div>
+        );
+      })}
+    </div>
+  );
 }
 
 export function TeacherAttendancePage({ token, role, permissions = [] }) {
@@ -45,7 +102,8 @@ export function TeacherAttendancePage({ token, role, permissions = [] }) {
   const [selectedTeacherId, setSelectedTeacherId] = useState("");
   const [month, setMonth] = useState(today.slice(0, 7));
   const [date, setDate] = useState("");
-  const [status, setStatus] = useState("");
+  const [status, setStatus] = useState("pending");
+  const [showAllApproved, setShowAllApproved] = useState(false);
   const [search, setSearch] = useState("");
   const [department, setDepartment] = useState("");
   const [page, setPage] = useState(1);
@@ -57,10 +115,15 @@ export function TeacherAttendancePage({ token, role, permissions = [] }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [registerNotice, setRegisterNotice] = useState("");
   const [selected, setSelected] = useState([]);
   const [markDate, setMarkDate] = useState(today);
+  const [selfDate, setSelfDate] = useState(today);
+  const [selfStatus, setSelfStatus] = useState("present");
+  const [selfRemarks, setSelfRemarks] = useState("");
   const [bulkDraft, setBulkDraft] = useState({});
   const [bulkRemarks, setBulkRemarks] = useState({});
+  const [savingStaffId, setSavingStaffId] = useState("");
   const [punchState, setPunchState] = useState({ loaded: false, enabled: false, punch: null, shift: null, error: "" });
   const [shiftToggleBusy, setShiftToggleBusy] = useState(false);
   const [shiftCheckInEnabled, setShiftCheckInEnabled] = useState(false);
@@ -72,12 +135,12 @@ export function TeacherAttendancePage({ token, role, permissions = [] }) {
   const load = useCallback(async (signal) => {
     setLoading(true); setError("");
     try {
-      const params = { ...(!date ? { month } : { date }), ...(isTeacher ? { page, limit: 100 } : {}), ...(!isTeacher && selectedTeacherId ? { teacherId: selectedTeacherId } : {}), ...(status ? { status } : {}) };
+      const params = { ...(!date ? { month } : { date }), ...(isTeacher ? { page, limit: 100 } : {}), ...(!isTeacher && selectedTeacherId ? { teacherId: selectedTeacherId } : {}) };
       const result = isTeacher ? await getMyTeacherAttendance(token, params, signal) : await getSchoolTeacherAttendance(token, params, signal, canDecide ? "principal" : "admin");
       if (!signal?.aborted) { setRows(result.items ?? []); setSummary(result.summary ?? {}); setDailySummary(result.dailySummary ?? []); setProfile(result.teacher ?? null); setTeachers(result.teachers ?? []); setPages(result.pages ?? 1); setSelected([]); }
     } catch (failure) { if (!signal?.aborted) { setError(failure.message || "Attendance could not be loaded."); setRows([]); } }
     finally { if (!signal?.aborted) setLoading(false); }
-  }, [month, date, status, selectedTeacherId, isTeacher, canDecide, token, page]);
+  }, [month, date, selectedTeacherId, isTeacher, canDecide, token, page]);
   useEffect(() => { const controller = new AbortController(); const timer = setTimeout(() => load(controller.signal), 0); return () => { clearTimeout(timer); controller.abort(); }; }, [load, reload]);
 
   useEffect(() => {
@@ -122,6 +185,7 @@ export function TeacherAttendancePage({ token, role, permissions = [] }) {
     }
   }
 
+  const [registerFilter, setRegisterFilter] = useState("all");
   const savedForMarkDate = useMemo(() => {
     const map = new Map();
     for (const row of rows) {
@@ -129,24 +193,81 @@ export function TeacherAttendancePage({ token, role, permissions = [] }) {
     }
     return map;
   }, [rows, markDate]);
+  const registerStats = useMemo(() => {
+    let approved = 0;
+    let pending = 0;
+    let rejected = 0;
+    let unmarked = 0;
+    for (const staff of teachers) {
+      const rec = savedForMarkDate.get(staff.id);
+      if (!rec) unmarked += 1;
+      else if (rec.approvalStatus === "approved") approved += 1;
+      else if (rec.approvalStatus === "pending") pending += 1;
+      else if (rec.approvalStatus === "rejected") rejected += 1;
+    }
+    return { total: teachers.length, approved, pending, rejected, unmarked };
+  }, [teachers, savedForMarkDate]);
+  const filteredRegisterTeachers = useMemo(() => {
+    if (registerFilter === "all") return teachers;
+    return teachers.filter((staff) => {
+      const rec = savedForMarkDate.get(staff.id);
+      if (registerFilter === "unmarked") return !rec;
+      return rec?.approvalStatus === registerFilter;
+    });
+  }, [teachers, savedForMarkDate, registerFilter]);
+  const pendingRegisterIds = useMemo(() => teachers
+    .filter((staff) => !staff.isCurrentUser && savedForMarkDate.get(staff.id)?.approvalStatus === "pending")
+    .map((staff) => savedForMarkDate.get(staff.id).id), [teachers, savedForMarkDate]);
+  const ownPendingRegisterCount = useMemo(() => teachers
+    .filter((staff) => staff.isCurrentUser && savedForMarkDate.get(staff.id)?.approvalStatus === "pending")
+    .length, [teachers, savedForMarkDate]);
 
+  const markableTeachers = useMemo(
+    () => (isAdmin
+      ? teachers
+      : teachers.filter((staff) => !staff.isCurrentUser && savedForMarkDate.get(staff.id)?.approvalStatus !== "approved")),
+    [isAdmin, teachers, savedForMarkDate],
+  );
   async function submitBulkRegister(event) {
     event.preventDefault();
-    if (!teachers.length) { setError("No active staff members found."); return; }
-    const entries = teachers.map((staff) => ({
+    if (!markableTeachers.length) { setError("No active staff members available to mark."); return; }
+    const entries = markableTeachers.map((staff) => ({
       teacherId: staff.id,
       attendanceStatus: bulkDraft[staff.id] ?? savedForMarkDate.get(staff.id)?.attendanceStatus ?? "present",
       remarks: bulkRemarks[staff.id] ?? "",
     }));
-    setBusy(true); setError(""); setNotice("");
+    setBusy(true); setError(""); setNotice(""); setRegisterNotice("");
     try {
       const res = await markStaffAttendance(token, { date: markDate, entries });
-      setNotice(`Saved daily attendance for ${res?.count ?? entries.length} staff member(s).`);
+      setRegisterNotice(`Saved attendance for ${res?.count ?? entries.length} staff member(s).`);
       setBulkDraft({});
       setBulkRemarks({});
       setReload((value) => value + 1);
     } catch (failure) { setError(failure.message || "Attendance could not be saved."); }
     finally { setBusy(false); }
+  }
+
+  async function approveRegisterPending() {
+    if (!pendingRegisterIds.length) return;
+    setBusy(true); setError(""); setNotice(""); setRegisterNotice("");
+    let approvedCount = 0;
+    try {
+      for (let start = 0; start < pendingRegisterIds.length; start += 100) {
+        const batch = pendingRegisterIds.slice(start, start + 100);
+        await bulkApproveTeacherAttendance(token, batch);
+        approvedCount += batch.length;
+      }
+      setRegisterFilter("all");
+      setBulkDraft({});
+      setBulkRemarks({});
+      setRegisterNotice(`Approved ${approvedCount} pending record(s) for ${markDate}.`);
+    } catch (failure) {
+      if (approvedCount) setRegisterNotice(`Approved ${approvedCount} record(s) before the remaining approval stopped.`);
+      setError(failure.message || "Pending attendance could not be approved.");
+    } finally {
+      setReload((value) => value + 1);
+      setBusy(false);
+    }
   }
 
   async function handlePunch(mode) {
@@ -166,15 +287,99 @@ export function TeacherAttendancePage({ token, role, permissions = [] }) {
       setPunchBusy(false);
     }
   }
-  async function decide(id, decision, text = "") {
+  const existingSelfRecord = useMemo(
+    () => (isTeacher ? rows.find((row) => row.date === selfDate) ?? null : null),
+    [isTeacher, rows, selfDate],
+  );
+  async function submitSelfAttendance(event) {
+    event.preventDefault();
     setBusy(true); setError(""); setNotice("");
-    try { await reviewTeacherAttendance(token, id, decision, text); setRejectionId(""); setRejectionRemarks(""); setNotice(decision === "approve" ? "Attendance approved." : "Attendance rejected."); setReload((value) => value + 1); }
+    try {
+      await submitMyTeacherAttendance(token, {
+        date: selfDate,
+        attendanceStatus: selfStatus,
+        teacherRemarks: selfRemarks.trim(),
+      });
+      setNotice(`Attendance for ${selfDate} (${attendanceLabels[selfStatus]}) submitted for Principal approval.`);
+      setSelfRemarks("");
+      setReload((value) => value + 1);
+    } catch (failure) {
+      setError(failure.message || "Attendance could not be submitted.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function markOneStaff(staff, nextStatus) {
+    if (!isAdmin && staff.isCurrentUser) return;
+    const savedRow = savedForMarkDate.get(staff.id) ?? null;
+    if (savedRow?.approvalStatus === "approved" && !isAdmin) return;
+    if (savedRow && savedRow.attendanceStatus === nextStatus && savedRow.approvalStatus === "approved") {
+      return;
+    }
+    setBulkDraft((prev) => ({ ...prev, [staff.id]: nextStatus }));
+    setSavingStaffId(staff.id);
+    setError("");
+    setRegisterNotice("");
+    try {
+      const remark = (bulkRemarks[staff.id] ?? "").trim() || (savedRow && (savedRow.attendanceStatus !== nextStatus || markDate < today) ? "Updated in daily register" : "");
+      await markStaffAttendance(token, {
+        date: markDate,
+        entries: [{ teacherId: staff.id, attendanceStatus: nextStatus, remarks: remark }],
+      });
+      setBulkDraft((prev) => {
+        const next = { ...prev };
+        delete next[staff.id];
+        return next;
+      });
+      setBulkRemarks((prev) => {
+        const next = { ...prev };
+        delete next[staff.id];
+        return next;
+      });
+      setRegisterNotice(`Updated ${staff.fullName} → ${attendanceLabels[nextStatus]} (Approved).`);
+      setReload((value) => value + 1);
+    } catch (failure) {
+      setBulkDraft((prev) => {
+        const next = { ...prev };
+        delete next[staff.id];
+        return next;
+      });
+      setError(failure.message || `Could not update attendance for ${staff.fullName}.`);
+    } finally {
+      setSavingStaffId("");
+    }
+  }
+
+  async function decide(id, decision, text = "") {
+    setBusy(true); setError(""); setNotice(""); setRegisterNotice("");
+    try {
+      const reviewedRow = rows.find((row) => row.id === id) ?? null;
+      await reviewTeacherAttendance(token, id, decision, text);
+      setRejectionId("");
+      setRejectionRemarks("");
+      setBulkDraft({});
+      setBulkRemarks({});
+      const statusLabel = reviewedRow ? ` (${attendanceLabels[reviewedRow.attendanceStatus]})` : "";
+      const msg = decision === "approve"
+        ? `Attendance approved${statusLabel}.`
+        : "Attendance rejected.";
+      setNotice(msg);
+      if (reviewedRow?.date === markDate) setRegisterNotice(`${reviewedRow.teacher ?? "Staff"}: ${msg}`);
+      setReload((value) => value + 1);
+    }
     catch (failure) { setError(failure.message || "Review could not be saved."); }
     finally { setBusy(false); }
   }
   async function bulkApprove() {
-    setBusy(true); setError("");
-    try { await bulkApproveTeacherAttendance(token, selected); setNotice(`${selected.length} attendance records approved.`); setReload((value) => value + 1); }
+    setBusy(true); setError(""); setRegisterNotice("");
+    try {
+      await bulkApproveTeacherAttendance(token, selected);
+      setBulkDraft({});
+      setBulkRemarks({});
+      setNotice(`${selected.length} attendance records approved.`);
+      setRegisterNotice(`${selected.length} pending record(s) approved.`);
+      setReload((value) => value + 1);
+    }
     catch (failure) { setError(failure.message || "Bulk approval failed."); }
     finally { setBusy(false); }
   }
@@ -184,12 +389,18 @@ export function TeacherAttendancePage({ token, role, permissions = [] }) {
     catch (failure) { setError(failure.message || "Attendance audit could not be loaded."); }
   }
 
+  const pendingCount = useMemo(() => rows.filter((row) => row.approvalStatus === "pending").length, [rows]);
+  const approvedCount = useMemo(() => rows.filter((row) => row.approvalStatus === "approved").length, [rows]);
+  const rejectedCount = useMemo(() => rows.filter((row) => row.approvalStatus === "rejected").length, [rows]);
   const visibleRows = useMemo(() => rows.filter((row) => {
     const query = search.trim().toLowerCase();
     const matchesSearch = !query || `${row.teacher ?? ""} ${row.email ?? ""} ${row.employeeCode ?? ""}`.toLowerCase().includes(query);
     const matchesDepartment = !department || row.department === department;
-    return matchesSearch && matchesDepartment;
-  }), [rows, search, department]);
+    const matchesStatus = isTeacher || !status || row.approvalStatus === status;
+    return matchesSearch && matchesDepartment && matchesStatus;
+  }), [rows, search, department, isTeacher, status]);
+  const hasSearchOrFilter = Boolean(search.trim() || selectedTeacherId || date || department);
+  const needsApprovedSearch = !isTeacher && (status === "approved" || status === "") && !hasSearchOrFilter && !showAllApproved;
   const visibleTeachers = useMemo(() => {
     const query = search.trim().toLowerCase();
     return teachers.filter((item) => {
@@ -213,7 +424,21 @@ export function TeacherAttendancePage({ token, role, permissions = [] }) {
     return row.attendanceStatus === "present" ? "bg-success-surface text-success" : row.attendanceStatus === "absent" ? "bg-error-surface text-destructive" : row.attendanceStatus === "half_day" ? "bg-info-surface text-info" : "bg-muted text-muted-foreground";
   };
   return <div className="space-y-4">
-    <PageHeader title={isTeacher ? "My attendance" : "Staff attendance"} context={isTeacher ? "Personal attendance, shifts, and approvals" : canDecide ? "Daily register, Principal review, and school history" : "Daily register and school reports"} actions={<Button type="button" variant="outline" onClick={() => setReload((value) => value + 1)} disabled={loading}><RefreshCw size={15} /> Refresh</Button>} />
+    <PageHeader
+      title={isTeacher ? "My attendance" : "Staff attendance"}
+      context={isTeacher ? "Personal attendance, shifts, and approvals" : canDecide ? "Daily register, Principal review, and school history" : "Daily register and school reports"}
+      actions={
+        <Button
+          type="button"
+          size="sm"
+          onClick={() => setReload((value) => value + 1)}
+          disabled={loading}
+          className="rounded-full border-0 bg-white px-4 font-bold text-[#8F6800] shadow-xs hover:bg-[#fff4d6]"
+        >
+          <RefreshCw size={15} /> Refresh
+        </Button>
+      }
+    />
     <Stats summary={summary} labels={isTeacher ? [["totalWorkingDays", "Submitted days"], ["presentDays", "Present"], ["absentDays", "Absent"], ["halfDays", "Half days"], ["leaveDays", "Leave"], ["pendingApprovals", "Pending"], ["approvedAttendance", "Approved"], ["rejectedAttendance", "Rejected"], ["attendancePercentage", "Attendance rate"]] : [["totalTeachers", "Total staff"], ["presentDays", "Present"], ["absentDays", "Absent"], ["halfDays", "Half days"], ["leaveDays", "On leave"], ["pendingApprovals", "Pending"], ["approvedAttendance", "Approved"], ["rejectedAttendance", "Rejected"]]} />
     {!isTeacher && has("school.admin.manage") && (
       <Panel
@@ -262,33 +487,126 @@ export function TeacherAttendancePage({ token, role, permissions = [] }) {
         </div>
       </Panel>
     )}
-    {isTeacher && profile && <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/20 bg-primary/5 px-4 py-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-primary">Personal attendance</p><p className="mt-1 font-bold">{profile.fullName}</p><p className="text-sm text-muted-foreground">Employee ID {profile.employeeCode}{profile.department ? ` · ${profile.department}` : ""}{profile.joiningDate ? ` · Joined ${profile.joiningDate}` : ""}</p></div><ShieldCheck size={24} className="text-primary" /></div>}
-    {!isTeacher && <Panel title="Teacher directory" description="Search by teacher name or employee ID, then select a teacher to filter their attendance below.">
-      <div className="flex flex-wrap items-end gap-3 p-4">
-        <label className="grid min-w-56 flex-1 gap-1 text-sm font-medium">Search teacher / employee ID<input className="h-11 rounded-md border border-input bg-background px-3" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Name or employee ID" /></label>
-        <label className="grid min-w-48 gap-1 text-sm font-medium">Search by department<select value={department} onChange={(event) => setDepartment(event.target.value)} className="h-11 rounded-md border border-input bg-background px-3"><option value="">All departments</option>{departments.map((name) => <option key={name} value={name}>{name}</option>)}</select></label>
-        {selectedTeacherId && <Button type="button" variant="outline" onClick={() => setSelectedTeacherId("")}>Show all teachers</Button>}
+    {isTeacher && (
+      <Panel
+        title="Mark my attendance"
+        description="Submit your daily attendance. It stays pending until approved by the Principal."
+      >
+        <form onSubmit={submitSelfAttendance} className="space-y-4 border-t-2 border-[#B8860B] bg-[#f8fbfb] p-4 sm:p-5">
+          {notice && <p role="status" className="rounded-lg bg-success-surface p-3 text-sm text-success">{notice}</p>}
+          {error && <p role="alert" className="rounded-lg bg-error-surface p-3 text-sm text-destructive">{error}</p>}
+          <div className="grid gap-4 md:grid-cols-[180px_1fr]">
+            <label className="grid gap-1.5 text-xs font-bold uppercase tracking-wide text-[#057878]">
+              Date
+              <input
+                type="date"
+                max={today}
+                required
+                value={selfDate}
+                onChange={(event) => setSelfDate(event.target.value || today)}
+                className="h-10 rounded-lg border border-[#b9cfcf] bg-white px-3 text-sm font-semibold normal-case text-[#142020] focus:border-[#057878] focus:outline-none"
+              />
+            </label>
+            <div className="grid gap-1.5">
+              <span className="text-xs font-bold uppercase tracking-wide text-[#057878]">Status</span>
+              <div className="flex flex-wrap gap-2">
+                {[
+                  ["present", "Present", "bg-[#1B6B4F] border-[#1B6B4F] text-white", "border-[#1B6B4F]/40 bg-white text-[#1B6B4F] hover:bg-[#e6f5ef]"],
+                  ["absent", "Absent", "bg-[#B0435F] border-[#B0435F] text-white", "border-[#B0435F]/40 bg-white text-[#B0435F] hover:bg-[#fcebef]"],
+                  ["half_day", "Half day", "bg-[#B8860B] border-[#B8860B] text-white", "border-[#B8860B]/40 bg-white text-[#8F6800] hover:bg-[#fff6dc]"],
+                  ["leave", "Leave", "bg-[#1E4D6B] border-[#1E4D6B] text-white", "border-[#1E4D6B]/40 bg-white text-[#1E4D6B] hover:bg-[#e8f0f6]"],
+                ].map(([value, label, activeCls, idleCls]) => {
+                  const active = selfStatus === value;
+                  return (
+                    <button
+                      key={value}
+                      type="button"
+                      disabled={busy || existingSelfRecord?.approvalStatus === "approved"}
+                      onClick={() => setSelfStatus(value)}
+                      className={`h-10 rounded-lg border px-4 text-sm font-bold transition-colors disabled:opacity-50 ${active ? activeCls : idleCls}`}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="grid min-w-60 flex-1 gap-1.5 text-xs font-bold uppercase tracking-wide text-[#057878]">
+              Remarks (optional)
+              <input
+                type="text"
+                maxLength={500}
+                value={selfRemarks}
+                onChange={(event) => setSelfRemarks(event.target.value)}
+                disabled={busy || existingSelfRecord?.approvalStatus === "approved"}
+                placeholder="Reason for leave, half day, or note…"
+                className="h-10 rounded-lg border border-[#b9cfcf] bg-white px-3 text-sm font-normal normal-case text-[#142020] focus:border-[#057878] focus:outline-none disabled:opacity-60"
+              />
+            </label>
+            <Button
+              type="submit"
+              disabled={busy || existingSelfRecord?.approvalStatus === "approved"}
+              className="h-10 rounded-lg border-0 bg-[#057878] px-5 font-bold text-white shadow-xs hover:bg-[#B8860B] disabled:opacity-50"
+            >
+              {busy ? "Submitting…" : existingSelfRecord ? (existingSelfRecord.approvalStatus === "approved" ? "Already Approved" : "Update Attendance") : "Submit Attendance"}
+            </Button>
+          </div>
+          {existingSelfRecord && (
+            <p className="text-xs text-[#4c5e5e]">
+              Saved for <strong>{selfDate}</strong>:{" "}
+              <strong className="text-[#142020]">{attendanceLabels[existingSelfRecord.attendanceStatus]}</strong>{" "}
+              (<span className="capitalize font-semibold">{existingSelfRecord.approvalStatus}</span>)
+              {existingSelfRecord.approvalStatus === "approved" ? " — approved attendance cannot be edited." : " — you can update and resubmit until approved."}
+            </p>
+          )}
+        </form>
+      </Panel>
+    )}
+    {isTeacher && profile && (
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#b9cfcf] border-l-4 border-l-[#057878] bg-[#e4f2f2] px-4 py-3 shadow-2xs">
+        <div>
+          <p className="text-[11px] font-bold uppercase tracking-wider text-[#057878]">Personal attendance</p>
+          <p className="mt-0.5 text-base font-bold text-[#142020]">{profile.fullName}</p>
+          <p className="text-xs text-[#4c5e5e]">
+            Employee ID <strong className="text-[#142020]">{profile.employeeCode}</strong>
+            {profile.department ? ` · ${profile.department}` : ""}
+            {profile.joiningDate ? ` · Joined ${profile.joiningDate}` : ""}
+          </p>
+        </div>
+        <span className="grid size-10 place-items-center rounded-xl bg-[#057878] text-white shadow-2xs">
+          <ShieldCheck size={20} />
+        </span>
       </div>
-      {!visibleTeachers.length ? <DataState>No teachers match this search.</DataState> : <ul className="grid gap-2 px-4 pb-4 sm:grid-cols-2 xl:grid-cols-3">{visibleTeachers.map((item) => <li key={item.id}><button type="button" aria-pressed={selectedTeacherId === item.id} onClick={() => setSelectedTeacherId((current) => current === item.id ? "" : item.id)} className={`min-h-16 w-full rounded-lg border p-3 text-left focus-visible:outline-2 focus-visible:outline-ring ${selectedTeacherId === item.id ? "border-primary bg-accent" : "border-border bg-card hover:bg-muted"}`}><span className="block font-semibold">{item.fullName}</span><span className="mt-0.5 block text-sm text-muted-foreground">{item.email}</span><span className="mt-0.5 block text-xs text-muted-foreground">{item.employeeCode}{item.department ? ` · ${item.department}` : ""}</span></button></li>)}</ul>}
+    )}
+    {!isTeacher && <Panel title="Teacher directory" description="Search by teacher name or employee ID, then select a teacher to filter their attendance below.">
+      <div className="flex flex-wrap items-end gap-3 border-t-2 border-[#B8860B] bg-[#f8fbfb] p-4">
+        <label className="grid min-w-56 flex-1 gap-1.5 text-xs font-bold uppercase tracking-wide text-[#057878]">Search teacher / employee ID<input className="h-10 rounded-lg border border-[#b9cfcf] bg-white px-3 text-sm font-normal normal-case text-[#142020] focus:border-[#057878] focus:outline-none" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Name or employee ID" /></label>
+        <label className="grid min-w-48 gap-1.5 text-xs font-bold uppercase tracking-wide text-[#057878]">Search by department<select value={department} onChange={(event) => setDepartment(event.target.value)} className="h-10 rounded-lg border border-[#b9cfcf] bg-white px-3 text-sm font-semibold normal-case text-[#142020] focus:border-[#057878] focus:outline-none"><option value="">All departments</option>{departments.map((name) => <option key={name} value={name}>{name}</option>)}</select></label>
+        {selectedTeacherId && <Button type="button" size="sm" className="h-10 border-0 bg-[#B0435F] font-semibold text-white hover:bg-[#8F2D3E]" onClick={() => setSelectedTeacherId("")}>Show all teachers</Button>}
+      </div>
+      {!visibleTeachers.length ? <DataState>No teachers match this search.</DataState> : <ul className="grid gap-2.5 bg-white p-4 sm:grid-cols-2 xl:grid-cols-3">{visibleTeachers.map((item) => <li key={item.id}><button type="button" aria-pressed={selectedTeacherId === item.id} onClick={() => setSelectedTeacherId((current) => current === item.id ? "" : item.id)} className={`min-h-16 w-full rounded-xl border border-l-4 p-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-ring ${selectedTeacherId === item.id ? "border-[#057878] border-l-[#057878] bg-[#e4f2f2]" : "border-[#d5e0e0] border-l-[#B8860B] bg-white hover:bg-[#f8fbfb]"}`}><span className="block font-bold text-[#057878]">{item.fullName}</span><span className="mt-0.5 block text-xs text-[#4c5e5e]">{item.email}</span><span className="mt-0.5 block text-xs font-semibold text-[#8F6800]">{item.employeeCode}{item.department ? ` · ${item.department}` : ""}</span></button></li>)}</ul>}
     </Panel>}
     {canMarkStaff && (
       <Panel
         title="Daily bulk staff register"
         description="Everyone defaults to Present (or their saved mark for the date). Flip exceptions and save once."
       >
-        <form onSubmit={submitBulkRegister} className="space-y-3 p-4">
+        <form onSubmit={submitBulkRegister} className="space-y-3 border-t-2 border-[#B8860B] bg-[#f8fbfb] p-4">
           <div className="flex flex-wrap items-end justify-between gap-3">
-            <label className="grid gap-1 text-sm font-semibold">
+            <label className="grid gap-1.5 text-xs font-bold uppercase tracking-wide text-[#057878]">
               Register date
               <input
                 type="date"
                 max={today}
-                className="h-10 rounded-md border border-input bg-background px-3 font-normal"
+                className="h-10 rounded-lg border border-[#b9cfcf] bg-white px-3 text-sm font-semibold normal-case text-[#142020] focus:border-[#057878] focus:outline-none"
                 value={markDate}
                 onChange={(event) => {
                   setMarkDate(event.target.value);
                   setBulkDraft({});
                   setBulkRemarks({});
+                  setRegisterNotice("");
                 }}
                 required
               />
@@ -296,68 +614,166 @@ export function TeacherAttendancePage({ token, role, permissions = [] }) {
             <div className="flex flex-wrap gap-2">
               <Button
                 type="button"
-                variant="outline"
-                disabled={busy || !teachers.length}
+                disabled={busy || !markableTeachers.length}
+                className="h-10 border-0 bg-[#1B6B4F] font-bold text-white hover:bg-[#14533C]"
                 onClick={() => {
                   const allPresent = {};
-                  for (const s of teachers) allPresent[s.id] = "present";
+                  for (const s of markableTeachers) allPresent[s.id] = "present";
                   setBulkDraft(allPresent);
                 }}
               >
                 Mark all Present
               </Button>
-              <Button type="submit" disabled={busy || !teachers.length}>
-                {busy ? "Saving…" : `Save register (${teachers.length})`}
+              {canDecide && pendingRegisterIds.length > 0 && (
+                <Button
+                  type="button"
+                  disabled={busy}
+                  onClick={approveRegisterPending}
+                  className="h-10 border-0 bg-[#B8860B] font-bold text-white hover:bg-[#8F6800]"
+                >
+                  {busy ? "Approving…" : `Approve pending (${pendingRegisterIds.length})`}
+                </Button>
+              )}
+              <Button type="submit" disabled={busy || !markableTeachers.length} className="h-10 border-0 bg-[#057878] font-bold text-white hover:bg-[#B8860B]">
+                {busy ? "Saving…" : `Save register (${markableTeachers.length})`}
               </Button>
             </div>
           </div>
+          {canDecide && ownPendingRegisterCount > 0 && (
+            <p className="rounded-lg border border-[#d8c37e] bg-[#fff9e8] px-3 py-2 text-xs text-[#765700]">
+              Your own pending attendance needs approval from another Principal.
+            </p>
+          )}
+          {registerNotice && <p role="status" className="rounded-lg border border-[#b7d8c9] bg-[#e6f5ef] px-3 py-2 text-sm font-semibold text-[#14533C]">{registerNotice}</p>}
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#d5e0e0] bg-white px-3 py-2.5">
+            <span className="mr-1 text-[11px] font-bold uppercase tracking-wider text-[#057878]">
+              {markDate}:
+            </span>
+            {[
+              ["all", `All (${registerStats.total})`, "bg-[#057878] text-white", "bg-[#e4f2f2] text-[#057878] hover:bg-[#d0e8e8]"],
+              ["approved", `✓ Approved (${registerStats.approved})`, "bg-[#1B6B4F] text-white", "bg-[#e6f5ef] text-[#14533C] hover:bg-[#d2ecdf]"],
+              ["pending", `Pending (${registerStats.pending})`, "bg-[#C94F14] text-white", "bg-[#fef0e9] text-[#A6400F] hover:bg-[#fde1d2]"],
+              ["unmarked", `Not marked (${registerStats.unmarked})`, "bg-[#1E4D6B] text-white", "bg-[#eef3f6] text-[#1E4D6B] hover:bg-[#dde8ee]"],
+              ...(registerStats.rejected > 0 ? [["rejected", `Rejected (${registerStats.rejected})`, "bg-[#B0435F] text-white", "bg-[#fcebef] text-[#8F2D3E] hover:bg-[#f7d6de]"]] : []),
+            ].map(([value, label, activeCls, idleCls]) => (
+              <button
+                key={value}
+                type="button"
+                onClick={() => setRegisterFilter(value)}
+                className={`rounded-full px-3 py-1 text-xs font-bold transition-colors ${registerFilter === value ? activeCls : idleCls}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
           {!teachers.length ? (
             <DataState>No active staff profiles found.</DataState>
+          ) : !filteredRegisterTeachers.length ? (
+            <DataState>No staff members in this status filter for {markDate}.</DataState>
           ) : (
-            <div className="overflow-x-auto rounded-lg border border-border">
-              <table className="w-full min-w-[760px] border-collapse text-sm">
-                <thead className="bg-muted/75 text-xs uppercase tracking-wide text-muted-foreground">
+            <div className="overflow-x-auto rounded-xl border border-[#d5e0e0] bg-white">
+              <table className="w-full min-w-[820px] border-collapse text-sm">
+                <thead className="border-b-2 border-[#B8860B] bg-[#057878] text-[0.7rem] font-bold uppercase tracking-wider text-white">
                   <tr>
-                    <th className="px-3 py-2 text-left">Staff member</th>
-                    <th className="px-3 py-2 text-left">Role / Dept</th>
-                    <th className="px-3 py-2 text-left">Status</th>
-                    <th className="px-3 py-2 text-left">Remark (optional)</th>
+                    <th className="px-4 py-3 text-left">Staff member</th>
+                    <th className="px-4 py-3 text-left">Role / Dept</th>
+                    <th className="px-4 py-3 text-left">Status</th>
+                    <th className="px-4 py-3 text-left">Remark (optional)</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
-                  {teachers.map((staff) => {
-                    const currentStatus = bulkDraft[staff.id] ?? savedForMarkDate.get(staff.id)?.attendanceStatus ?? "present";
+                  {filteredRegisterTeachers.map((staff) => {
+                    const savedRow = savedForMarkDate.get(staff.id) ?? null;
+                    const lockedSelf = !isAdmin && Boolean(staff.isCurrentUser);
+                    const isFixedApproved = !isAdmin && savedRow?.approvalStatus === "approved";
+                    const isRowLocked = lockedSelf || isFixedApproved;
+                    const currentStatus = isFixedApproved ? savedRow.attendanceStatus : (bulkDraft[staff.id] ?? savedRow?.attendanceStatus ?? "present");
+                    const hasDraft = Object.prototype.hasOwnProperty.call(bulkDraft, staff.id);
+                    const btnPalette = {
+                      present: ["bg-[#1B6B4F] border-[#1B6B4F] text-white", "border-[#1B6B4F]/40 bg-white text-[#1B6B4F] hover:bg-[#e6f5ef]"],
+                      absent: ["bg-[#B0435F] border-[#B0435F] text-white", "border-[#B0435F]/40 bg-white text-[#B0435F] hover:bg-[#fcebef]"],
+                      half_day: ["bg-[#B8860B] border-[#B8860B] text-white", "border-[#B8860B]/40 bg-white text-[#8F6800] hover:bg-[#fff6dc]"],
+                      leave: ["bg-[#1E4D6B] border-[#1E4D6B] text-white", "border-[#1E4D6B]/40 bg-white text-[#1E4D6B] hover:bg-[#e8f0f6]"],
+                    };
+                    const rowBg = !savedRow
+                      ? "hover:bg-[#e4f2f2]/45"
+                      : savedRow.approvalStatus === "approved"
+                        ? "bg-[#e6f5ef]/50 hover:bg-[#e6f5ef]/80"
+                        : savedRow.approvalStatus === "pending"
+                          ? "bg-[#fff6dc]/60 hover:bg-[#fff6dc]"
+                          : "bg-[#fcebef]/50 hover:bg-[#fcebef]/80";
                     return (
-                      <tr key={staff.id} className="hover:bg-muted/20">
-                        <td className="px-3 py-2">
-                          <span className="font-semibold">{staff.fullName}</span>
+                      <tr key={staff.id} className={rowBg}>
+                        <td className="px-4 py-2.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-bold text-[#057878]">{staff.fullName}</span>
+                            {staff.isCurrentUser && (
+                              <span className="rounded bg-[#1E4D6B]/12 px-1.5 py-0.5 text-[10px] font-bold uppercase text-[#1E4D6B]">You</span>
+                            )}
+                          </div>
                           <span className="block text-xs text-muted-foreground">{staff.employeeCode}</span>
                         </td>
-                        <td className="px-3 py-2 text-xs text-muted-foreground">
+                        <td className="px-4 py-2.5 text-xs text-muted-foreground">
                           {staff.roles?.length ? staff.roles.join(", ") : "—"}
                           {staff.department ? ` · ${staff.department}` : ""}
                         </td>
-                        <td className="px-3 py-2">
-                          <div className="flex flex-wrap gap-1">
-                            {Object.entries(attendanceLabels).map(([value, label]) => (
-                              <Button
+                        <td className="px-4 py-2.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {isFixedApproved ? (
+                              <span className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-bold ${btnPalette[savedRow.attendanceStatus]?.[0] ?? "bg-[#1B6B4F] text-white"}`}>
+                                <Check size={12} /> Approved · {attendanceLabels[savedRow.attendanceStatus]}
+                              </span>
+                            ) : Object.entries(attendanceLabels).map(([value, label]) => (
+                              <button
                                 key={value}
                                 type="button"
-                                size="sm"
-                                variant={currentStatus === value ? "default" : "outline"}
-                                onClick={() => setBulkDraft((prev) => ({ ...prev, [staff.id]: value }))}
+                                disabled={isRowLocked || savingStaffId === staff.id}
+                                title={lockedSelf ? "Only Admin can mark your own attendance" : `Set ${label} (auto-saves as Approved)`}
+                                aria-pressed={currentStatus === value}
+                                onClick={() => markOneStaff(staff, value)}
+                                className={`rounded-md border px-2.5 py-1 text-xs font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${currentStatus === value ? btnPalette[value][0] : btnPalette[value][1]}`}
                               >
                                 {label}
-                              </Button>
+                              </button>
                             ))}
+                            {canDecide && !isRowLocked && savedRow?.approvalStatus === "pending" && (
+                              <button
+                                type="button"
+                                disabled={busy || savingStaffId === staff.id}
+                                onClick={() => decide(savedRow.id, "approve")}
+                                className="inline-flex items-center gap-1 rounded-md bg-[#1B6B4F] px-2.5 py-1 text-xs font-bold text-white shadow-2xs hover:bg-[#14533C] disabled:opacity-50"
+                              >
+                                <Check size={12} /> Approve
+                              </button>
+                            )}
                           </div>
+                          <p className="mt-1.5 text-[10px] font-medium text-[#526767]">
+                            {lockedSelf ? (
+                              "Admin marks your attendance"
+                            ) : isFixedApproved ? (
+                              "Approved attendance cannot be changed"
+                            ) : savingStaffId === staff.id ? (
+                              "Updating status…"
+                            ) : (
+                              <>
+                                Selected: <strong className="text-[#075757]">{attendanceLabels[currentStatus]}</strong>
+                                <span className="mx-1.5 text-[#9cb2b2]">·</span>
+                                {hasDraft && (!savedRow || bulkDraft[staff.id] !== savedRow.attendanceStatus)
+                                  ? "Unsaved change"
+                                  : savedRow
+                                    ? `Saved · ${savedRow.approvalStatus}`
+                                    : "Not marked yet"}
+                              </>
+                            )}
+                          </p>
                         </td>
-                        <td className="px-3 py-2">
+                        <td className="px-4 py-2.5">
                           <input
-                            className="h-9 w-full min-w-36 rounded-md border border-input bg-background px-2 text-xs"
-                            placeholder="Optional note"
+                            className="h-9 w-full min-w-36 rounded-lg border border-[#b9cfcf] bg-white px-2.5 text-xs focus:border-[#057878] focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+                            placeholder={lockedSelf ? "Admin marks" : isFixedApproved ? "—" : "Optional note"}
                             maxLength={500}
-                            value={bulkRemarks[staff.id] ?? ""}
+                            disabled={isRowLocked}
+                            value={isFixedApproved ? (savedRow?.principalRemarks || savedRow?.teacherRemarks || "") : (bulkRemarks[staff.id] ?? "")}
                             onChange={(event) => setBulkRemarks((prev) => ({ ...prev, [staff.id]: event.target.value }))}
                           />
                         </td>
@@ -372,34 +788,77 @@ export function TeacherAttendancePage({ token, role, permissions = [] }) {
       </Panel>
     )}
     {isTeacher && <Panel title="Monthly attendance calendar" description="Green: approved present · red: absent · yellow: pending · blue: half day · grey: leave · orange: rejected">
-      <div className="grid grid-cols-7 gap-1 rounded-lg bg-muted/20 p-3 sm:gap-2 sm:p-4">{["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day) => <span key={day} className="py-1 text-center text-[0.7rem] font-bold uppercase tracking-wide text-muted-foreground">{day}</span>)}
+      <div className="grid grid-cols-7 gap-1.5 border-t-2 border-[#B8860B] bg-[#f8fbfb] p-3 sm:gap-2 sm:p-4">{["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day) => <span key={day} className="rounded-md bg-[#057878] py-1.5 text-center text-[0.7rem] font-bold uppercase tracking-wider text-white">{day}</span>)}
         {calendarDays.map((date, index) => {
           if (!date) return <span key={`padding-${index}`} aria-hidden="true" />;
           const row = rows.find((item) => item.date === date);
-          return <button key={date} type="button" onClick={() => setSelectedDate(date)} aria-pressed={selectedDate === date} aria-label={`${date}: ${row ? `${attendanceLabels[row.attendanceStatus]}, ${row.approvalStatus}` : "not submitted"}`} className={`flex min-h-11 flex-col items-center justify-center rounded-lg text-sm font-semibold ${calendarClass(row)} ${selectedDate === date ? "ring-2 ring-primary" : ""}`}>{Number(date.slice(-2))}{row && <span className="text-[9px] capitalize">{row.approvalStatus}</span>}</button>;
+          return <button key={date} type="button" onClick={() => setSelectedDate(date)} aria-pressed={selectedDate === date} aria-label={`${date}: ${row ? `${attendanceLabels[row.attendanceStatus]}, ${row.approvalStatus}` : "not submitted"}`} className={`flex min-h-11 flex-col items-center justify-center rounded-lg border border-[#d5e0e0]/70 text-sm font-semibold ${calendarClass(row)} ${selectedDate === date ? "ring-2 ring-[#057878]" : ""}`}>{Number(date.slice(-2))}{row && <span className="text-[9px] capitalize">{row.approvalStatus}</span>}</button>;
         })}
       </div>
-      {selectedRecord ? <div className="border-t border-border px-4 py-3 text-sm"><p className="font-semibold">{selectedRecord.date} · {attendanceLabels[selectedRecord.attendanceStatus]} · {selectedRecord.approvalStatus}</p><p className="text-muted-foreground">Submitted {new Date(selectedRecord.submittedAt).toLocaleString()}{selectedRecord.principalRemarks ? ` · Principal: ${selectedRecord.principalRemarks}` : ""}</p>{selectedRecord.approvedAt && <p className="text-muted-foreground">Approved {new Date(selectedRecord.approvedAt).toLocaleString()}</p>}{selectedRecord.rejectedAt && <p className="text-muted-foreground">Rejected {new Date(selectedRecord.rejectedAt).toLocaleString()}</p>}</div> : selectedDate && <p className="border-t border-border px-4 py-3 text-sm text-muted-foreground">No attendance was submitted for {selectedDate}.</p>}
+      {selectedRecord ? <div className="border-t border-border bg-white px-4 py-3 text-sm"><p className="font-semibold text-[#057878]">{selectedRecord.date} · {attendanceLabels[selectedRecord.attendanceStatus]} · {selectedRecord.approvalStatus}</p><p className="text-muted-foreground">Submitted {new Date(selectedRecord.submittedAt).toLocaleString()}{selectedRecord.principalRemarks ? ` · Principal: ${selectedRecord.principalRemarks}` : ""}</p>{selectedRecord.approvedAt && <p className="text-muted-foreground">Approved {new Date(selectedRecord.approvedAt).toLocaleString()}</p>}{selectedRecord.rejectedAt && <p className="text-muted-foreground">Rejected {new Date(selectedRecord.rejectedAt).toLocaleString()}</p>}</div> : selectedDate && <p className="border-t border-border bg-white px-4 py-3 text-sm text-muted-foreground">No attendance was submitted for {selectedDate}.</p>}
     </Panel>}
     {!isTeacher && <Panel title="Date-wise teacher attendance" description="Approved present and absent counts are shown separately from submissions awaiting Principal review.">
-      {!dailySummary.length ? <DataState>No attendance submitted for this period.</DataState> : <div className="overflow-x-auto rounded-lg border border-border"><table className="w-full min-w-[980px] table-fixed border-collapse text-sm"><caption className="sr-only">Date-wise teacher attendance summary</caption><colgroup><col className="w-32" />{Array.from({ length: 6 }, (_, index) => <col key={index} className="w-20" />)}<col /></colgroup><thead className="bg-muted/75 text-xs uppercase tracking-wide text-muted-foreground"><tr><th className="px-4 py-3 text-left">Date</th><th className="px-3 py-3 text-right">Present</th><th className="px-3 py-3 text-right">Absent</th><th className="px-3 py-3 text-right">Pending</th><th className="px-3 py-3 text-right">Rejected</th><th className="px-3 py-3 text-right">Half day</th><th className="px-3 py-3 text-right">Leave</th><th className="px-4 py-3 text-left">Leave reasons</th></tr></thead><tbody className="divide-y divide-border">{dailySummary.map((day) => <tr key={day.date} className="align-top hover:bg-muted/30"><td className="whitespace-nowrap px-4 py-3 font-semibold tabular-nums">{day.date}</td><td className="px-3 py-3 text-right font-semibold tabular-nums text-success">{day.present}</td><td className="px-3 py-3 text-right font-semibold tabular-nums text-destructive">{day.absent}</td><td className="px-3 py-3 text-right font-semibold tabular-nums text-warning">{day.pending}</td><td className="px-3 py-3 text-right tabular-nums">{day.rejected}</td><td className="px-3 py-3 text-right tabular-nums">{day.halfDay}</td><td className="px-3 py-3 text-right tabular-nums">{day.leave}</td><td className="px-4 py-3">{day.leaveDetails?.length ? <ul className="space-y-3">{day.leaveDetails.map((leave, index) => <li key={`${leave.employeeCode}-${index}`} className="break-words"><div className="font-semibold">{leave.teacher}<span className="ml-2 text-xs font-normal text-muted-foreground">{leave.employeeCode}</span></div><p className="mt-0.5 text-muted-foreground">{leave.reason}</p><span className="text-xs capitalize text-muted-foreground">{leave.approvalStatus}</span></li>)}</ul> : <span className="text-muted-foreground">—</span>}</td></tr>)}</tbody></table></div>}
+      {!dailySummary.length ? <DataState>No attendance submitted for this period.</DataState> : <div className="overflow-x-auto border-t-2 border-[#B8860B]"><table className="w-full min-w-[980px] table-fixed border-collapse text-sm"><caption className="sr-only">Date-wise teacher attendance summary</caption><colgroup><col className="w-32" />{Array.from({ length: 6 }, (_, index) => <col key={index} className="w-20" />)}<col /></colgroup><thead className="border-b-2 border-[#B8860B] bg-[#057878] text-[0.7rem] font-bold uppercase tracking-wider text-white"><tr><th className="px-4 py-3 text-left">Date</th><th className="px-3 py-3 text-right">Present</th><th className="px-3 py-3 text-right">Absent</th><th className="px-3 py-3 text-right">Pending</th><th className="px-3 py-3 text-right">Rejected</th><th className="px-3 py-3 text-right">Half day</th><th className="px-3 py-3 text-right">Leave</th><th className="px-4 py-3 text-left">Leave reasons</th></tr></thead><tbody className="divide-y divide-border">{dailySummary.map((day) => <tr key={day.date} className="align-top hover:bg-[#e4f2f2]/45"><td className="whitespace-nowrap px-4 py-3 font-semibold tabular-nums text-[#057878]">{day.date}</td><td className="px-3 py-3 text-right font-bold tabular-nums text-[#1B6B4F]">{day.present}</td><td className="px-3 py-3 text-right font-bold tabular-nums text-[#B0435F]">{day.absent}</td><td className="px-3 py-3 text-right font-bold tabular-nums text-[#C94F14]">{day.pending}</td><td className="px-3 py-3 text-right tabular-nums">{day.rejected}</td><td className="px-3 py-3 text-right tabular-nums text-[#8F6800]">{day.halfDay}</td><td className="px-3 py-3 text-right tabular-nums text-[#1E4D6B]">{day.leave}</td><td className="px-4 py-3">{day.leaveDetails?.length ? <ul className="space-y-3">{day.leaveDetails.map((leave, index) => <li key={`${leave.employeeCode}-${index}`} className="break-words"><div className="font-semibold">{leave.teacher}<span className="ml-2 text-xs font-normal text-muted-foreground">{leave.employeeCode}</span></div><p className="mt-0.5 text-muted-foreground">{leave.reason}</p><span className="text-xs capitalize text-muted-foreground">{leave.approvalStatus}</span></li>)}</ul> : <span className="text-muted-foreground">—</span>}</td></tr>)}</tbody></table></div>}
     </Panel>}
-    <Panel title={isTeacher ? "Attendance history" : selectedTeacherId ? `Attendance records · ${teachers.find((item) => item.id === selectedTeacherId)?.fullName ?? "Teacher"}` : "Teacher attendance records"} description={canDecide ? "Review pending submissions or filter school history." : undefined}>
-      <div className="flex flex-wrap items-end gap-3 p-4">
-        <label className="grid gap-1 text-sm font-medium">Month<input type="month" value={month} max={today.slice(0, 7)} onChange={(event) => setMonth(event.target.value)} className="h-11 rounded-md border border-input bg-background px-3" /></label>
-        {!isTeacher && <label className="grid gap-1 text-sm font-medium">Exact date<input type="date" value={date} max={today} onChange={(event) => setDate(event.target.value)} className="h-11 rounded-md border border-input bg-background px-3" /></label>}
-        {!isTeacher && <label className="grid gap-1 text-sm font-medium">Approval<select value={status} onChange={(event) => setStatus(event.target.value)} className="h-11 rounded-md border border-input bg-background px-3"><option value="">All statuses</option><option value="pending">Pending</option><option value="approved">Approved</option><option value="rejected">Rejected</option></select></label>}
-        <Button type="button" variant="outline" onClick={() => downloadCsv("teacher-attendance", visibleRows)}><Download size={15} /> Export Excel (CSV)</Button>
-        <Button type="button" variant="outline" onClick={() => printReport(visibleRows)}><Download size={15} /> Print / PDF</Button>
-        {canDecide && visibleRows.some((row) => row.approvalStatus === "pending") && <Button type="button" variant="outline" onClick={() => { const ids = visibleRows.filter((row) => row.approvalStatus === "pending").map((row) => row.id); setSelected((current) => current.length === ids.length ? [] : ids); }}>Select visible pending</Button>}
-        {canDecide && selected.length > 0 && <Button type="button" disabled={busy} onClick={bulkApprove}>Approve selected ({selected.length})</Button>}
-        {isTeacher && pages > 1 && <div className="flex items-center gap-2"><Button type="button" variant="outline" disabled={page <= 1} onClick={() => setPage((value) => value - 1)}>Previous</Button><span className="text-sm">Page {page} of {pages}</span><Button type="button" variant="outline" disabled={page >= pages} onClick={() => setPage((value) => value + 1)}>Next</Button></div>}
+    <Panel title={isTeacher ? "Attendance history" : selectedTeacherId ? `Attendance records · ${teachers.find((item) => item.id === selectedTeacherId)?.fullName ?? "Teacher"}` : "Pending approvals & history"} description={canDecide ? "Shows pending approvals by default. Search a teacher or choose Approved to view past records." : undefined}>
+      {!isTeacher && (
+        <div className="flex flex-wrap items-center gap-2 border-t-2 border-[#B8860B] bg-white px-4 pt-3 pb-1">
+          {[
+            ["pending", `Pending (${pendingCount})`, "bg-[#C94F14] text-white", "bg-[#fef0e9] text-[#A6400F] hover:bg-[#fde1d2]"],
+            ["approved", `Approved (${approvedCount})`, "bg-[#1B6B4F] text-white", "bg-[#e6f5ef] text-[#14533C] hover:bg-[#d2ecdf]"],
+            ["rejected", `Rejected (${rejectedCount})`, "bg-[#B0435F] text-white", "bg-[#fcebef] text-[#8F2D3E] hover:bg-[#f7d6de]"],
+            ["", "All", "bg-[#057878] text-white", "bg-[#e4f2f2] text-[#057878] hover:bg-[#d0e8e8]"],
+          ].map(([value, label, activeCls, idleCls]) => (
+            <button
+              key={label}
+              type="button"
+              onClick={() => {
+                setStatus(value);
+                if (value !== "approved") setShowAllApproved(false);
+              }}
+              className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition-colors ${status === value ? activeCls : idleCls}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="flex flex-wrap items-end gap-3 bg-[#f8fbfb] p-4">
+        {!isTeacher && (
+          <label className="grid min-w-52 flex-1 gap-1.5 text-xs font-bold uppercase tracking-wide text-[#057878]">
+            Search teacher / ID
+            <input
+              type="search"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search name or employee ID…"
+              className="h-10 rounded-lg border border-[#b9cfcf] bg-white px-3 text-sm font-normal normal-case text-[#142020] focus:border-[#057878] focus:outline-none"
+            />
+          </label>
+        )}
+        <label className="grid gap-1.5 text-xs font-bold uppercase tracking-wide text-[#057878]">Month<input type="month" value={month} max={today.slice(0, 7)} onChange={(event) => setMonth(event.target.value)} className="h-10 rounded-lg border border-[#b9cfcf] bg-white px-3 text-sm font-semibold normal-case text-[#142020] focus:border-[#057878] focus:outline-none" /></label>
+        {!isTeacher && <label className="grid gap-1.5 text-xs font-bold uppercase tracking-wide text-[#057878]">Exact date<input type="date" value={date} max={today} onChange={(event) => setDate(event.target.value)} className="h-10 rounded-lg border border-[#b9cfcf] bg-white px-3 text-sm font-semibold normal-case text-[#142020] focus:border-[#057878] focus:outline-none" /></label>}
+        <Button type="button" className="h-10 border-0 bg-[#1B6B4F] font-semibold text-white hover:bg-[#14533C]" onClick={() => downloadCsv("teacher-attendance", visibleRows)}><Download size={15} /> Export Excel (CSV)</Button>
+        <Button type="button" className="h-10 border-0 bg-[#057878] font-semibold text-white hover:bg-[#046060]" onClick={() => printReport(visibleRows)}><Download size={15} /> Print / PDF</Button>
+        {canDecide && visibleRows.some((row) => row.approvalStatus === "pending") && <Button type="button" className="h-10 border-0 bg-[#B8860B] font-semibold text-white hover:bg-[#996f08]" onClick={() => { const ids = visibleRows.filter((row) => row.approvalStatus === "pending").map((row) => row.id); setSelected((current) => current.length === ids.length ? [] : ids); }}>Select visible pending</Button>}
+        {canDecide && selected.length > 0 && <Button type="button" className="h-10 border-0 bg-[#1B6B4F] font-bold text-white hover:bg-[#14533C]" disabled={busy} onClick={bulkApprove}>Approve selected ({selected.length})</Button>}
+        {isTeacher && pages > 1 && <div className="flex items-center gap-2"><Button type="button" variant="outline" disabled={page <= 1} onClick={() => setPage((value) => value - 1)}>Previous</Button><span className="rounded-full bg-[#057878] px-3 py-1 text-xs font-bold text-white">Page {page} of {pages}</span><Button type="button" variant="outline" disabled={page >= pages} onClick={() => setPage((value) => value + 1)}>Next</Button></div>}
       </div>
-      {notice && <p role="status" className="mx-4 mb-3 rounded-lg bg-success-surface p-3 text-sm text-success">{notice}</p>}
-      {error && <p role="alert" className="mx-4 mb-3 rounded-lg bg-error-surface p-3 text-sm text-destructive">{error}</p>}
-      {loading ? <DataState kind="loading">Loading teacher attendance…</DataState> : error && !rows.length ? <DataState kind="error" onRetry={() => setReload((value) => value + 1)}>{error}</DataState> : !rows.length ? <DataState>No teacher attendance records match these filters.</DataState> :
-        <div className="overflow-x-auto rounded-lg border border-border"><table className={`w-full border-collapse text-sm ${isTeacher ? "min-w-[760px]" : "min-w-[1200px]"}`}><caption className="sr-only">Teacher attendance records</caption><thead className="bg-muted/75 text-xs uppercase tracking-wide text-muted-foreground"><tr><th className="whitespace-nowrap px-4 py-3 text-left">Date</th>{!isTeacher && <><th className="px-4 py-3 text-left">Teacher</th><th className="px-4 py-3 text-left">Email</th><th className="whitespace-nowrap px-4 py-3 text-left">Employee ID</th><th className="px-4 py-3 text-left">Department</th></>}<th className="px-4 py-3 text-left">Attendance</th><th className="px-4 py-3 text-left">Approval</th><th className="px-4 py-3 text-left">Timeline</th><th className="px-4 py-3 text-left">Remarks</th>{canDecide && <th className="px-4 py-3 text-left">Actions</th>}</tr></thead><tbody className="divide-y divide-border">{visibleRows.map((row) => <tr key={row.id} className="align-top hover:bg-muted/30"><td className="whitespace-nowrap px-4 py-3 font-medium tabular-nums">{row.date}<span className="block text-xs text-muted-foreground">{row.day}</span></td>{!isTeacher && <><td className="px-4 py-3 font-semibold">{row.teacher}</td><td className="px-4 py-3">{row.email}</td><td className="whitespace-nowrap px-4 py-3">{row.employeeCode}</td><td className="px-4 py-3">{row.department}</td></>}<td className="px-4 py-3"><StatusPill tone={attendanceTone[row.attendanceStatus]}>{attendanceLabels[row.attendanceStatus]}</StatusPill></td><td className="px-4 py-3"><StatusPill tone={approvalTone[row.approvalStatus]}>{row.approvalStatus}</StatusPill></td><td className="whitespace-nowrap px-4 py-3 text-xs"><div>Submitted {row.submittedAt ? new Date(row.submittedAt).toLocaleString() : "—"}</div>{row.approvedAt && <div className="mt-1">Approved {new Date(row.approvedAt).toLocaleString()}</div>}{row.rejectedAt && <div className="mt-1">Rejected {new Date(row.rejectedAt).toLocaleString()}</div>}</td><td className="max-w-64 whitespace-normal px-4 py-3"><div><span className="text-xs font-semibold uppercase text-muted-foreground">Teacher</span><p className="break-words">{row.teacherRemarks || "—"}</p></div>{row.principalRemarks && <div className="mt-2"><span className="text-xs font-semibold uppercase text-muted-foreground">Principal</span><p className="break-words">{row.principalRemarks}</p></div>}</td>{canDecide && <td className="min-w-56 px-4 py-3"><div className="flex flex-wrap gap-2">{row.approvalStatus === "pending" ? <><Button size="sm" disabled={busy} onClick={() => decide(row.id, "approve")}><Check size={14} /> Approve</Button>{rejectionId === row.id ? <div className="flex min-w-56 gap-1"><input aria-label="Rejection reason" className="h-9 min-w-0 rounded border border-input px-2" value={rejectionRemarks} onChange={(event) => setRejectionRemarks(event.target.value)} placeholder="Required reason" /><Button size="sm" variant="destructive" disabled={busy || !rejectionRemarks.trim()} onClick={() => decide(row.id, "reject", rejectionRemarks)}><X size={14} /> Reject</Button></div> : <Button size="sm" variant="outline" disabled={busy} onClick={() => setRejectionId(row.id)}>Reject</Button>}</> : "Reviewed"}<Button size="sm" variant="ghost" onClick={() => showAudit(row.id)}>Audit</Button></div></td>}</tr>)}</tbody></table></div>}
-      {canDecide && auditFor && <div className="border-t border-border p-4"><div className="flex items-center justify-between"><h3 className="font-semibold">Attendance audit · {auditFor}</h3><Button size="sm" variant="ghost" onClick={() => setAuditFor("")}>Close</Button></div>{!auditRows.length ? <p className="mt-2 text-sm text-muted-foreground">No audit actions found.</p> : <ul className="mt-2 divide-y divide-border">{auditRows.map((entry) => <li key={entry.id} className="py-2 text-sm"><strong className="capitalize">{entry.action}</strong> · {entry.performedByRole} · {new Date(entry.timestamp).toLocaleString()} · {entry.remarks || "No remarks"}</li>)}</ul>}</div>}
+      {notice && <p role="status" className="mx-4 my-3 rounded-lg bg-success-surface p-3 text-sm text-success">{notice}</p>}
+      {error && <p role="alert" className="mx-4 my-3 rounded-lg bg-error-surface p-3 text-sm text-destructive">{error}</p>}
+      {loading ? <DataState kind="loading">Loading teacher attendance…</DataState> : error && !rows.length ? <DataState kind="error" onRetry={() => setReload((value) => value + 1)}>{error}</DataState> : needsApprovedSearch ? (
+        <DataState
+          action={
+            <Button type="button" size="sm" variant="outline" onClick={() => setShowAllApproved(true)}>
+              Show all ({visibleRows.length})
+            </Button>
+          }
+        >
+          Search by teacher name, employee ID, or select a date/department to view approved records.
+        </DataState>
+      ) : !visibleRows.length ? <DataState>{status === "pending" && !isTeacher ? "No pending approvals — all submitted attendance is reviewed!" : "No teacher attendance records match these filters."}</DataState> :
+        <div className="overflow-x-auto"><table className={`w-full border-collapse text-sm ${isTeacher ? "min-w-[760px]" : "min-w-[1200px]"}`}><caption className="sr-only">Teacher attendance records</caption><thead className="border-b-2 border-[#B8860B] bg-[#057878] text-[0.7rem] font-bold uppercase tracking-wider text-white"><tr><th className="whitespace-nowrap px-4 py-3 text-left">Date</th>{!isTeacher && <><th className="px-4 py-3 text-left">Teacher</th><th className="px-4 py-3 text-left">Email</th><th className="whitespace-nowrap px-4 py-3 text-left">Employee ID</th><th className="px-4 py-3 text-left">Department</th></>}<th className="px-4 py-3 text-left">Attendance</th><th className="px-4 py-3 text-left">Approval</th><th className="px-4 py-3 text-left">Timeline</th><th className="px-4 py-3 text-left">Remarks</th>{canDecide && <th className="px-4 py-3 text-left">Actions</th>}</tr></thead><tbody className="divide-y divide-border">{visibleRows.map((row) => <tr key={row.id} className="align-top hover:bg-[#e4f2f2]/45"><td className="whitespace-nowrap px-4 py-3 font-semibold tabular-nums text-[#057878]">{row.date}<span className="block text-xs font-normal text-muted-foreground">{row.day}</span></td>{!isTeacher && <><td className="px-4 py-3 font-bold text-[#142020]">{row.teacher}</td><td className="px-4 py-3 text-muted-foreground">{row.email}</td><td className="whitespace-nowrap px-4 py-3">{row.employeeCode}</td><td className="px-4 py-3">{row.department}</td></>}<td className="px-4 py-3"><StatusPill tone={attendanceTone[row.attendanceStatus]}>{attendanceLabels[row.attendanceStatus]}</StatusPill></td><td className="px-4 py-3"><StatusPill tone={approvalTone[row.approvalStatus]}>{row.approvalStatus}</StatusPill></td><td className="whitespace-nowrap px-4 py-3 text-xs"><div>Submitted {row.submittedAt ? new Date(row.submittedAt).toLocaleString() : "—"}</div>{row.approvedAt && <div className="mt-1">Approved {new Date(row.approvedAt).toLocaleString()}</div>}{row.rejectedAt && <div className="mt-1">Rejected {new Date(row.rejectedAt).toLocaleString()}</div>}</td><td className="max-w-64 whitespace-normal px-4 py-3"><div><span className="text-xs font-semibold uppercase text-muted-foreground">Teacher</span><p className="break-words">{row.teacherRemarks || "—"}</p></div>{row.principalRemarks && <div className="mt-2"><span className="text-xs font-semibold uppercase text-muted-foreground">Principal</span><p className="break-words">{row.principalRemarks}</p></div>}</td>{canDecide && <td className="min-w-56 px-4 py-3"><div className="flex flex-wrap gap-2">{row.approvalStatus === "pending" ? <><Button size="sm" className="border-0 bg-[#1B6B4F] font-semibold text-white hover:bg-[#14533C]" disabled={busy} onClick={() => decide(row.id, "approve")}><Check size={14} /> Approve</Button>{rejectionId === row.id ? <div className="flex min-w-56 gap-1"><input aria-label="Rejection reason" className="h-9 min-w-0 rounded border border-input px-2" value={rejectionRemarks} onChange={(event) => setRejectionRemarks(event.target.value)} placeholder="Required reason" /><Button size="sm" variant="destructive" disabled={busy || !rejectionRemarks.trim()} onClick={() => decide(row.id, "reject", rejectionRemarks)}><X size={14} /> Reject</Button></div> : <Button size="sm" className="border-0 bg-[#B0435F] font-semibold text-white hover:bg-[#8F2D3E]" disabled={busy} onClick={() => setRejectionId(row.id)}>Reject</Button>}</> : <span className="text-xs font-semibold text-muted-foreground">Reviewed</span>}<Button size="sm" variant="outline" onClick={() => showAudit(row.id)}>Audit</Button></div></td>}</tr>)}</tbody></table></div>}
+      {canDecide && auditFor && <div className="border-t border-border bg-[#f8fbfb] p-4"><div className="flex items-center justify-between"><h3 className="font-bold text-[#057878]">Attendance audit · {auditFor}</h3><Button size="sm" variant="outline" onClick={() => setAuditFor("")}>Close</Button></div>{!auditRows.length ? <p className="mt-2 text-sm text-muted-foreground">No audit actions found.</p> : <ul className="mt-2 divide-y divide-border">{auditRows.map((entry) => <li key={entry.id} className="py-2 text-sm"><strong className="capitalize text-[#057878]">{entry.action}</strong> · {entry.performedByRole} · {new Date(entry.timestamp).toLocaleString()} · {entry.remarks || "No remarks"}</li>)}</ul>}</div>}
     </Panel>
   </div>;
 }

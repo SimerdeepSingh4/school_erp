@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FinanceControls, PaymentActions, StudentFeeActions } from "./FinanceControls.jsx";
-import { Download, Printer } from "lucide-react";
+import { AlertTriangle, BarChart3, CheckCircle2, Clock, CreditCard, Download, IndianRupee, Landmark, Printer, ReceiptText, Users, Wallet } from "lucide-react";
 import {
   clearFeeCheque,
   collectFee,
@@ -12,7 +12,7 @@ import {
   markFeeChequeBounced,
 } from "@/api/fees.api.js";
 import { Button } from "@/components/ui/button.jsx";
-import { DataState, Panel, StatusPill, WorkspaceTable } from "@/components/ui/workspace.jsx";
+import { DataState, KpiTile, Panel, StatusPill, WorkspaceTable } from "@/components/ui/workspace.jsx";
 import { FeeStructuresPanel } from "@/features/fees/FeeStructuresPanel.jsx";
 import { FeeSettingsPanel } from "@/features/fees/FeeSettingsPanel.jsx";
 import { FeeVerificationPanel } from "@/features/fees/FeeVerificationPanel.jsx";
@@ -33,52 +33,53 @@ const SECTION_META = {
   reports: { title: "Collection reports & cashbook", context: "Filter collections by date, fee head, payment method, and collector" },
 };
 const money = (paise) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" }).format((Number(paise) || 0) / 100);
+const moneyWhole = (paise) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format((Number(paise) || 0) / 100);
 const today = () => new Date().toISOString().slice(0, 10);
 const STUDENT_PAGE_SIZE = 25;
 
 function ReceiptCopy({ copyLabel, receipt }) {
   const { payment, obligation, school, student, session, batchItems } = receipt;
   return (
-    <div className={`space-y-2.5 p-4 text-sm print:space-y-1.5 print:p-2 print:text-xs ${copyLabel === "Parent Copy" ? "print-break border-t border-dashed border-border" : ""}`}>
-      <div className="flex items-start justify-between gap-4 border-b border-border pb-2 print:pb-1.5">
+    <div className={`space-y-3 p-4 text-sm print:space-y-1.5 print:p-2 print:text-xs ${copyLabel === "Parent Copy" ? "print-break border-t-2 border-dashed border-[#057878]/40" : ""}`}>
+      <div className="flex items-start justify-between gap-4 rounded-t-lg border-b-2 border-[#B8860B] bg-[#057878] px-4 py-3 text-white print:px-3 print:py-2">
         <div>
-          <p className="text-[0.6875rem] font-semibold uppercase tracking-wide text-muted-foreground">{copyLabel}</p>
-          <h2 className="text-lg font-bold leading-tight print:text-base">{school?.name || "School"}</h2>
-          {school?.code && <p className="text-xs text-muted-foreground print:text-[0.6875rem]">{school.code}</p>}
+          <span className="inline-block rounded-full bg-[#FCE883] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#142020]">{copyLabel}</span>
+          <h2 className="mt-1 text-lg font-bold leading-tight text-white print:text-base">{school?.name || "School"}</h2>
+          {school?.code && <p className="text-xs text-white/80 print:text-[0.6875rem]">{school.code}</p>}
         </div>
         <div className="text-right">
-          <p className="font-bold tabular-nums">{payment.receiptNumber}</p>
-          <p className="text-xs text-muted-foreground print:text-[0.6875rem]">Date: {payment.paymentDate}</p>
+          <p className="font-bold tabular-nums text-[#FCE883]">{payment.receiptNumber}</p>
+          <p className="text-xs text-white/85 print:text-[0.6875rem]">Date: {payment.paymentDate}</p>
         </div>
       </div>
-      <div className="grid grid-cols-2 gap-x-6 gap-y-1 leading-snug">
-        <p><b>Student:</b> {student?.fullName} ({student?.admissionNumber})</p>
-        <p><b>Class / section:</b> {receipt.className || "—"} / {receipt.sectionName || "—"}</p>
-        <p><b>Session:</b> {session?.name || "—"}</p>
-        <p><b>Method:</b> {String(payment.method || "").replace("-", " ").toUpperCase()} · <b>Status:</b> {payment.status}</p>
+      <div className="grid grid-cols-2 gap-x-6 gap-y-1.5 rounded-lg border border-[#d5e0e0] border-l-4 border-l-[#B8860B] bg-[#f4f9f9] px-3.5 py-2.5 leading-snug">
+        <p><b className="text-[#057878]">Student:</b> {student?.fullName} ({student?.admissionNumber})</p>
+        <p><b className="text-[#057878]">Class / section:</b> {receipt.className || "—"} / {receipt.sectionName || "—"}</p>
+        <p><b className="text-[#057878]">Session:</b> {session?.name || "—"}</p>
+        <p><b className="text-[#057878]">Method:</b> {String(payment.method || "").replace("-", " ").toUpperCase()} · <b className="text-[#057878]">Status:</b> {payment.status}</p>
       </div>
       {batchItems?.length ? (
         <table className="mt-1.5 w-full border-collapse text-xs">
           <thead>
-            <tr className="border-b border-border bg-muted/40 text-left">
-              <th className="px-2 py-1">Installment / Fee Head</th>
-              <th className="px-2 py-1 text-right">Amount</th>
+            <tr className="border-b-2 border-[#B8860B] bg-[#057878] text-left text-white">
+              <th className="px-3 py-2">Installment / Fee Head</th>
+              <th className="px-3 py-2 text-right">Amount</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-border">
+          <tbody className="divide-y divide-[#d5e0e0]">
             {batchItems.map((item) => (
               <tr key={item.id}>
-                <td className="px-2 py-1">
-                  <span className="font-semibold">{item.installmentName}</span>
+                <td className="px-3 py-1.5">
+                  <span className="font-semibold text-[#142020]">{item.installmentName}</span>
                   {item.feeHeadName ? ` · ${item.feeHeadName}` : ""}
                 </td>
-                <td className="px-2 py-1 text-right tabular-nums">{money(item.amount)}</td>
+                <td className="px-3 py-1.5 text-right font-semibold tabular-nums">{money(item.amount)}</td>
               </tr>
             ))}
           </tbody>
         </table>
       ) : (
-        <div className="grid grid-cols-2 gap-x-6 gap-y-1 leading-snug">
+        <div className="grid grid-cols-2 gap-x-6 gap-y-1 leading-snug px-1">
           <p><b>Structure:</b> {receipt.structureName || (obligation?.structureId ? "Fee structure" : "Individual fee")} · <b>Installment:</b> {obligation?.installmentName}</p>
           {obligation?.components?.length ? (
             <div className="col-span-2">
@@ -94,14 +95,14 @@ function ReceiptCopy({ copyLabel, receipt }) {
           {obligation?.concession > 0 && <p><b>Concession:</b> {money(obligation.concession)}</p>}
         </div>
       )}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-1.5">
-        <p className="text-xs italic text-muted-foreground print:text-[0.6875rem]">{formatRupeesInWords(payment.amount)}</p>
-        <p className="text-base font-bold tabular-nums print:text-sm">Total Paid: {money(payment.amount)}</p>
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#b7d8c9] bg-[#e6f5ef] px-3.5 py-2">
+        <p className="text-xs italic text-[#14533C] print:text-[0.6875rem]">{formatRupeesInWords(payment.amount)}</p>
+        <p className="text-base font-bold tabular-nums text-[#14533C] print:text-sm">Total Paid: {money(payment.amount)}</p>
       </div>
       {payment.reference && <p className="text-xs"><b>Reference:</b> {payment.reference} {payment.bankName ? `· ${payment.bankName}` : ""}</p>}
       <div className="flex flex-wrap items-end justify-between gap-2 pt-3 text-xs text-muted-foreground print:pt-2 print:text-[0.6875rem]">
         <p><b>Collected by:</b> {receipt.collectorName} · <b>Remaining dues:</b> {money(receipt.remainingDues)}</p>
-        <p>Authorized signature: ____________________</p>
+        <p className="font-semibold text-[#057878]">Authorized signature: ____________________</p>
       </div>
     </div>
   );
@@ -366,12 +367,12 @@ export function FeesPage({ token, workspaceSessionId, section = "dashboard", onN
       <PageHeader title={meta.title} context={meta.context} />
       {data?.locked && <p role="status" className="rounded-md border p-3 text-sm">Financial session locked. You can still view reports and print confirmed receipts.</p>}
       {(!workspaceSessionId || tab !== "controls") && (
-        <div className="flex flex-wrap items-end gap-3 rounded-xl border bg-card p-4">
+        <div className="flex flex-wrap items-end gap-3 rounded-2xl border border-[#d5e0e0] border-t-[3px] border-t-[#B8860B] bg-[#f8fbfb] p-4 shadow-xs">
           {!workspaceSessionId && (
-            <label className="grid gap-1 text-sm font-semibold">
+            <label className="grid gap-1.5 text-xs font-bold uppercase tracking-wide text-[#057878]">
               Academic session
               <select
-                className="h-10 min-w-48 rounded-md border bg-background px-2 font-normal"
+                className="h-10 min-w-48 rounded-lg border border-[#b9cfcf] bg-white px-3 text-sm font-semibold normal-case text-[#142020] focus:border-[#057878] focus:outline-none"
                 value={sessionId}
                 onChange={(e) => {
                   setData(null); setReports(null); setError(""); setMessage("");
@@ -386,16 +387,16 @@ export function FeesPage({ token, workspaceSessionId, section = "dashboard", onN
           )}
           {tab !== "controls" && (
             <>
-              <label className="grid gap-1 text-sm font-semibold">
+              <label className="grid gap-1.5 text-xs font-bold uppercase tracking-wide text-[#057878]">
                 Class
-                <select className="h-10 min-w-40 rounded-md border bg-background px-2 font-normal" value={classId} onChange={(e) => { setClassId(e.target.value); setSectionId(""); setStudentId(""); setStudentPage(1); setError(""); }}>
+                <select className="h-10 min-w-40 rounded-lg border border-[#b9cfcf] bg-white px-3 text-sm font-semibold normal-case text-[#142020] focus:border-[#057878] focus:outline-none" value={classId} onChange={(e) => { setClassId(e.target.value); setSectionId(""); setStudentId(""); setStudentPage(1); setError(""); }}>
                   <option value="">All classes</option>
                   {data?.classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                 </select>
               </label>
-              <label className="grid gap-1 text-sm font-semibold">
+              <label className="grid gap-1.5 text-xs font-bold uppercase tracking-wide text-[#057878]">
                 Section
-                <select className="h-10 min-w-40 rounded-md border bg-background px-2 font-normal" value={sectionId} onChange={(e) => { setSectionId(e.target.value); setStudentId(""); setStudentPage(1); setError(""); }}>
+                <select className="h-10 min-w-40 rounded-lg border border-[#b9cfcf] bg-white px-3 text-sm font-semibold normal-case text-[#142020] focus:border-[#057878] focus:outline-none" value={sectionId} onChange={(e) => { setSectionId(e.target.value); setStudentId(""); setStudentPage(1); setError(""); }}>
                   <option value="">All sections</option>
                   {data?.sections.filter((s) => !classId || s.classId === classId).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
                 </select>
@@ -403,9 +404,9 @@ export function FeesPage({ token, workspaceSessionId, section = "dashboard", onN
             </>
           )}
           {showStudents && (
-            <label className="grid gap-1 text-sm font-semibold">
+            <label className="grid min-w-52 flex-1 gap-1.5 text-xs font-bold uppercase tracking-wide text-[#057878]">
               Find student
-              <input className="h-10 min-w-48 rounded-md border bg-background px-2 font-normal" value={search} onChange={(e) => { setSearch(e.target.value); setStudentPage(1); setStudentId(""); setError(""); }} placeholder="Name or admission no." />
+              <input className="h-10 w-full rounded-lg border border-[#b9cfcf] bg-white px-3 text-sm font-normal normal-case text-[#142020] focus:border-[#057878] focus:outline-none" value={search} onChange={(e) => { setSearch(e.target.value); setStudentPage(1); setStudentId(""); setError(""); }} placeholder="Name or admission no." />
             </label>
           )}
         </div>
@@ -418,46 +419,90 @@ export function FeesPage({ token, workspaceSessionId, section = "dashboard", onN
         <>
           {tab === "dashboard" && (
             <>
-              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
+                <KpiTile
+                  label="Total assigned"
+                  value={moneyWhole(data.totals.assigned)}
+                  detail={`${(data.totals.paidStudents || 0) + (data.totals.pendingStudents || 0)} fee accounts`}
+                  icon={Landmark}
+                  tone="indigo"
+                />
+                <KpiTile
+                  label="Total collected"
+                  value={moneyWhole(data.totals.collected)}
+                  detail={`${data.totals.assigned > 0 ? Math.round((data.totals.collected / data.totals.assigned) * 100) : 0}% of target collected`}
+                  icon={CheckCircle2}
+                  tone="emerald"
+                />
+                <KpiTile
+                  label="Outstanding"
+                  value={moneyWhole(data.totals.outstanding)}
+                  detail={`${data.totals.pendingStudents || 0} student(s) with balance`}
+                  icon={Wallet}
+                  tone="coral"
+                />
+                <KpiTile
+                  label="Overdue dues"
+                  value={moneyWhole(data.totals.overdue)}
+                  detail="Past due date installments"
+                  icon={AlertTriangle}
+                  tone="navy"
+                />
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
                 {[
-                  ["Assigned", data.totals.assigned],
-                  ["Collected", data.totals.collected],
-                  ["Online collected", data.totals.onlineCollected || 0],
-                  ["Offline collected", data.totals.offlineCollected || 0],
-                  ["Outstanding", data.totals.outstanding],
-                  ["Overdue", data.totals.overdue],
-                  ["Today", data.totals.today],
-                  ["Pending cheque amount", data.totals.pendingCheque],
-                  ["Pending cheques", data.totals.pendingChequeCount],
-                  ["Fully paid students", data.totals.paidStudents],
-                  ["Pending students", data.totals.pendingStudents],
-                ].map(([label, value]) => (
-                  <Panel key={label} title={label}>
-                    <p className="p-4 text-xl font-bold tabular-nums">
-                      {label.includes("students") || label === "Pending cheques" ? value : money(value)}
-                    </p>
-                  </Panel>
+                  { label: "Today's collection", value: moneyWhole(data.totals.today), icon: IndianRupee, cls: "border-[#B8860B]/35 bg-[#fff6dc] text-[#8F6800]" },
+                  { label: "Online collected", value: moneyWhole(data.totals.onlineCollected || 0), icon: CreditCard, cls: "border-[#057878]/30 bg-[#e4f2f2] text-[#057878]" },
+                  { label: "Offline collected", value: moneyWhole(data.totals.offlineCollected || 0), icon: Wallet, cls: "border-[#1E4D6B]/30 bg-[#e8f0f6] text-[#1E4D6B]" },
+                  { label: "Pending cheques", value: `${moneyWhole(data.totals.pendingCheque)} (${data.totals.pendingChequeCount || 0})`, icon: Clock, cls: "border-[#C94F14]/35 bg-[#fef0e9] text-[#A6400F]" },
+                  { label: "Fully paid students", value: data.totals.paidStudents || 0, icon: CheckCircle2, cls: "border-[#1B6B4F]/30 bg-[#e6f5ef] text-[#14533C]" },
+                  { label: "Pending students", value: data.totals.pendingStudents || 0, icon: Users, cls: "border-[#B0435F]/35 bg-[#fcebef] text-[#8F2D3E]" },
+                ].map(({ label, value, icon: CardIcon, cls }) => (
+                  <div key={label} className={`rounded-xl border border-l-4 p-3 shadow-2xs ${cls}`}>
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="truncate text-[10px] font-bold uppercase tracking-wider opacity-85">{label}</p>
+                      <CardIcon size={14} aria-hidden="true" className="shrink-0 opacity-80" />
+                    </div>
+                    <p className="mt-1 truncate text-base font-extrabold tabular-nums text-[#142020]">{value}</p>
+                  </div>
                 ))}
               </div>
+
               <div className="grid gap-4 lg:grid-cols-2">
                 <Panel title="Collection by payment mode" description="Confirmed collections in the selected session.">
-                  <div className="grid gap-2 p-4 sm:grid-cols-3">
-                    {modeTotals.map(([modeKey, total]) => (
-                      <div key={modeKey} className="rounded-md border bg-muted/30 p-3">
-                        <p className="text-xs uppercase text-muted-foreground">{modeKey.replace("-", " ")}</p>
-                        <p className="mt-1 font-bold tabular-nums">{money(total)}</p>
-                      </div>
-                    ))}
+                  <div className="grid gap-2.5 p-4 sm:grid-cols-3">
+                    {modeTotals.map(([modeKey, total], index) => {
+                      const borders = ["border-t-[#057878]", "border-t-[#B8860B]", "border-t-[#1B6B4F]", "border-t-[#C94F14]", "border-t-[#1E4D6B]"];
+                      return (
+                        <div key={modeKey} className={`rounded-xl border border-[#d5e0e0] border-t-[3px] ${borders[index % borders.length]} bg-[#f8fbfb] p-3.5 shadow-2xs`}>
+                          <p className="text-[11px] font-bold uppercase tracking-wide text-[#4c5e5e]">{modeKey.replace("-", " ")}</p>
+                          <p className="mt-1 text-base font-extrabold tabular-nums text-[#142020]">{money(total)}</p>
+                        </div>
+                      );
+                    })}
                   </div>
                 </Panel>
                 {onNavigate && (
                   <Panel title="Quick actions" description="Jump directly to daily accounting workflows.">
-                    <div className="flex flex-wrap gap-2 p-4">
-                      {canCollect && <Button type="button" onClick={() => onNavigate({ page: "finance/collect" })}>Collect fees</Button>}
-                      <Button type="button" variant="outline" onClick={() => onNavigate({ page: "finance/dues" })}>Outstanding dues</Button>
-                      <Button type="button" variant="outline" onClick={() => onNavigate({ page: "finance/students" })}>Student ledgers</Button>
-                      <Button type="button" variant="outline" onClick={() => onNavigate({ page: "finance/structures" })}>Fee structures</Button>
-                      <Button type="button" variant="outline" onClick={() => onNavigate({ page: "finance/reports" })}>Collection reports</Button>
+                    <div className="grid gap-2.5 p-4 sm:grid-cols-2">
+                      {canCollect && (
+                        <Button type="button" className="h-10 justify-start border-0 bg-[#057878] font-bold text-white hover:bg-[#046060]" onClick={() => onNavigate({ page: "finance/collect" })}>
+                          <ReceiptText size={16} /> Collect fees
+                        </Button>
+                      )}
+                      <Button type="button" className="h-10 justify-start border-0 bg-[#B0435F] font-bold text-white hover:bg-[#8F2D3E]" onClick={() => onNavigate({ page: "finance/dues" })}>
+                        <AlertTriangle size={16} /> Outstanding dues
+                      </Button>
+                      <Button type="button" className="h-10 justify-start border-0 bg-[#1E4D6B] font-bold text-white hover:bg-[#163a52]" onClick={() => onNavigate({ page: "finance/students" })}>
+                        <Users size={16} /> Student ledgers
+                      </Button>
+                      <Button type="button" className="h-10 justify-start border-0 bg-[#B8860B] font-bold text-white hover:bg-[#996f08]" onClick={() => onNavigate({ page: "finance/structures" })}>
+                        <Landmark size={16} /> Fee structures
+                      </Button>
+                      <Button type="button" className="h-10 justify-start border-0 bg-[#1B6B4F] font-bold text-white hover:bg-[#14533C]" onClick={() => onNavigate({ page: "finance/reports" })}>
+                        <BarChart3 size={16} /> Collection reports
+                      </Button>
                     </div>
                   </Panel>
                 )}
@@ -467,20 +512,24 @@ export function FeesPage({ token, workspaceSessionId, section = "dashboard", onN
                   {data.payments.slice(0, 25).map((p) => (
                     <tr key={p.id}>
                       <td>
-                        <button disabled={p.status !== "confirmed"} className="font-semibold text-primary underline disabled:text-muted-foreground disabled:no-underline" onClick={() => openReceipt(p.id)}>
+                        <button disabled={p.status !== "confirmed"} className="font-semibold text-[#057878] underline underline-offset-2 disabled:text-muted-foreground disabled:no-underline" onClick={() => openReceipt(p.id)}>
                           {p.status === "pending-clearance" ? "Receipt after clearance" : p.receiptNumber}
                         </button>
                       </td>
-                      <td>{p.student?.fullName}</td>
-                      <td>{p.paymentDate}</td>
-                      <td>{p.method}</td>
-                      <td className="text-right tabular-nums">{money(p.amount)}</td>
+                      <td className="font-semibold text-[#142020]">{p.student?.fullName}</td>
+                      <td className="tabular-nums text-muted-foreground">{p.paymentDate}</td>
+                      <td>
+                        <span className="inline-flex rounded-full bg-[#e4f2f2] px-2.5 py-0.5 text-[11px] font-bold uppercase text-[#057878]">
+                          {p.method}
+                        </span>
+                      </td>
+                      <td className="text-right font-bold tabular-nums text-[#142020]">{money(p.amount)}</td>
                       <td>
                         <StatusPill tone={p.status === "confirmed" ? "success" : p.status === "bounced" ? "error" : "warning"}>{p.status}</StatusPill>
                         {can("clear") && p.method === "cheque" && p.status === "pending-clearance" && (
                           <span className="ml-2 inline-flex gap-1.5">
-                            <Button size="sm" variant="outline" disabled={busy} onClick={() => act(() => clearFeeCheque(token, p.id), "Cheque cleared and installment marked paid.")}>Clear</Button>
-                            <Button size="sm" variant="outline" disabled={busy} onClick={() => handleBounceCheque(p.id)}>Bounce</Button>
+                            <Button size="sm" className="border-0 bg-[#1B6B4F] font-semibold text-white hover:bg-[#14533C]" disabled={busy} onClick={() => act(() => clearFeeCheque(token, p.id), "Cheque cleared and installment marked paid.")}>Clear</Button>
+                            <Button size="sm" className="border-0 bg-[#B0435F] font-semibold text-white hover:bg-[#8F2D3E]" disabled={busy} onClick={() => handleBounceCheque(p.id)}>Bounce</Button>
                           </span>
                         )}
                       </td>
@@ -498,15 +547,25 @@ export function FeesPage({ token, workspaceSessionId, section = "dashboard", onN
                 <WorkspaceTable caption="Session student fee accounts" columns={[{ label: "Student" }, { label: "Admission no." }, { label: "Class / section" }, { label: "Outstanding", numeric: true }, { label: "Action" }]} empty="No students match the selected filters.">
                   {students.map((s) => (
                     <tr key={s.id}>
-                      <td>{s.fullName}</td>
-                      <td>{s.admissionNumber}</td>
+                      <td className="font-bold text-[#057878]">{s.fullName}</td>
+                      <td className="tabular-nums text-muted-foreground">{s.admissionNumber}</td>
                       <td>{data.classes.find((c) => c.id === s.classId)?.name} / {data.sections.find((x) => x.id === s.sectionId)?.name}</td>
-                      <td className="text-right tabular-nums">{money(s.outstanding)}</td>
+                      <td className="text-right tabular-nums">
+                        {s.outstanding > 0 ? (
+                          <span className="inline-flex rounded-full bg-[#fcebef] px-2.5 py-0.5 text-xs font-bold text-[#8F2D3E]">
+                            {money(s.outstanding)}
+                          </span>
+                        ) : (
+                          <span className="inline-flex rounded-full bg-[#e6f5ef] px-2.5 py-0.5 text-xs font-bold text-[#14533C]">
+                            Paid
+                          </span>
+                        )}
+                      </td>
                       <td>
                         <div className="flex gap-1.5">
                           <Button size="sm" variant="outline" data-row-select onClick={() => selectStudentAndResetBanners(s)}>View</Button>
                           {tab === "students" && canCollect && s.outstanding > 0 && (
-                            <Button size="sm" onClick={() => jumpToCollect(s)}>Collect</Button>
+                            <Button size="sm" className="border-0 bg-[#1B6B4F] font-semibold text-white hover:bg-[#14533C]" onClick={() => jumpToCollect(s)}>Collect</Button>
                           )}
                         </div>
                       </td>

@@ -3,7 +3,7 @@ import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ModuleNavigation } from "@/components/layout/ModuleNavigation.jsx";
 import { useWorkspaceStore } from "@/stores/workspaceStore.js";
-import { BookOpen, Building2, Bus, GraduationCap, LayoutDashboard, Landmark, Package, Settings, Sparkles, Stethoscope, UsersRound } from "lucide-react";
+import { BookOpen, Building2, Bus, CalendarCheck2, ClipboardCheck, GraduationCap, LayoutDashboard, Landmark, Megaphone, Package, Settings, Sparkles, Stethoscope, UsersRound } from "lucide-react";
 import { fetchSchoolSettings } from "@/api/admin.api.js";
 import { loadSchoolSetup } from "@/api/setup.api.js";
 import { AppShell } from "@/components/layout/AppShell.jsx";
@@ -307,7 +307,7 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
     if (id === "student-leaves") return !isPrincipal && !isHr && hasPermission("teaching.manage", "leave.review");
     if (teacherOnlyPages.has(id)) {
       if (id === "my-salary-slips") return !isStudent && !isParent && hasPermission("payroll.view_own");
-      if (id === "my-attendance") return !isStudent && !isParent && hasPermission("attendance.self");
+      if (id === "my-attendance") return !isStudent && !isParent && !isPrincipal && !isAdmin && hasPermission("attendance.self");
       return hasPermission("teaching.manage");
     }
     if (managerOnlyPages.has(id)) {
@@ -401,42 +401,63 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
     return () => controller.abort();
   }, [initialSchool, isAdmin, schoolRetry, token]);
 
-  const items = sections.flatMap((group) => {
-    const groupPages = allowed.filter(([, config]) => config.group === group.id);
-    if (
-      (group.id === "people" && isManager) ||
-      (group.id === "academics" && (isManager || isTeacher || isStudent || isParent || groupPages.length > 1)) ||
-      (group.id === "finance" && !isManager)
-    ) {
-      return groupPages.map(([id, config]) => ({
+  const navGroups = [
+    { id: "grp-overview", label: "Overview", icon: LayoutDashboard, pageIds: ["overview", "principal-overview", "student-overview", "teacher-dashboard"] },
+    { id: "grp-people", label: "Staff & HR", icon: UsersRound, pageIds: ["staff", "hr-lifecycle", "admin-admissions", "admissions", "attendance-links"] },
+    { id: "grp-students", label: "Students", icon: GraduationCap, pageIds: ["students", "class-students"] },
+    { id: "grp-attendance", label: "Attendance", icon: CalendarCheck2, pageIds: ["admin-attendance", "attendance-reports", "teacher-attendance", "my-attendance", "attendance", "leaves", "student-leaves", "portal-attendance"] },
+    { id: "grp-academics", label: "Academics", icon: BookOpen, pageIds: ["management", "setup", "subjects", "teaching", "academic-content", "academic-notices", "teaching-oversight", "admin-timetable", "timetable", "substitutions", "teacher-substitutions", "document-designer"] },
+    { id: "grp-exams", label: "Exams & Results", icon: ClipboardCheck, pageIds: ["exams", "results"] },
+    { id: "grp-comms", label: "Communication", icon: Megaphone, pageIds: ["calendar", "announcements", "conduct", "parent-communication", "parent-portal"] },
+    { id: "grp-finance", label: "Finance & Fees", icon: Landmark, pageIds: ["finance", "finance/collect", "finance/structures", "finance/students", "finance/dues", "finance/verification", "finance/settings", "finance/reports", "finance/controls", "finance/expenses", "finance/scholarships", "finance/accounting", "salary-slips", "my-salary-slips", "payroll-runs"] },
+    { id: "grp-campus", label: "Operations", icon: Building2, pageIds: ["library", "inventory", "transport", "front-office", "infirmary", "rooms"] },
+    { id: "grp-ai", label: "AI Intelligence", icon: Sparkles, pageIds: ["ai"] },
+    { id: "grp-admin", label: "Administration", icon: Settings, pageIds: ["settings", "users", "audit", "exports", "communications", "security", "authorization-policy", "custom-roles"] },
+  ];
+
+  const allowedMap = new Map(allowed);
+  const groupedSidebarItems = navGroups.flatMap((grp) => {
+    const matched = grp.pageIds
+      .filter((id) => allowedMap.has(id))
+      .map((id) => ({
         id,
-        label: config.label,
-        icon: group.icon,
+        label: pages[id]?.breadcrumb && grp.id === "grp-finance" ? pages[id].breadcrumb : (pages[id]?.label ?? id),
+        icon: grp.icon,
         destination: { page: id },
       }));
-    }
-    const item = groupPages[0];
-    if (!item) return [];
-    const home = group.id === "people" && isManager ? "staff" : item[0];
-    const label = group.id === "academics" && home === "exams" ? "Exam date sheets" : group.label;
-    return [{ ...group, label, destination: { page: home } }];
+    if (!matched.length) return [];
+    if (matched.length === 1) return matched;
+    return [{
+      id: grp.id,
+      label: grp.label,
+      icon: grp.icon,
+      children: matched,
+    }];
   });
 
   const adminSidebarItems = [
-    ["overview", "Overview", LayoutDashboard],
-    ["rooms", "Labs & rooms", GraduationCap],
-    ["document-designer", "Documents & IDs", BookOpen],
-    ["settings", "School profile", Settings],
-    ["users", "Users & access", UsersRound],
-    ["audit", "Audit history", Settings],
-    ["exports", "Data exports", Settings],
-    ["communications", "Communications", Settings],
-    ["security", "Security & sessions", Settings],
-    ["authorization-policy", "Authorization policy", Settings],
-    ["custom-roles", "Custom roles", Settings],
-  ].filter(([id]) => allowed.some(([allowedId]) => allowedId === id))
-    .map(([id, label, icon]) => ({ id, label, icon, destination: { page: id } }));
-  const sidebarItems = isAdmin ? adminSidebarItems : items;
+    { id: "overview", label: "Overview", icon: LayoutDashboard, destination: { page: "overview" } },
+    { id: "rooms", label: "Labs & rooms", icon: GraduationCap, destination: { page: "rooms" } },
+    { id: "document-designer", label: "Documents & IDs", icon: BookOpen, destination: { page: "document-designer" } },
+    {
+      id: "grp-admin-settings",
+      label: "Administration",
+      icon: Settings,
+      children: [
+        ["settings", "School profile"],
+        ["users", "Users & access"],
+        ["audit", "Audit history"],
+        ["exports", "Data exports"],
+        ["communications", "Communications"],
+        ["security", "Security & sessions"],
+        ["authorization-policy", "Authorization policy"],
+        ["custom-roles", "Custom roles"],
+      ]
+        .filter(([id]) => allowedMap.has(id))
+        .map(([id, label]) => ({ id, label, icon: Settings, destination: { page: id } })),
+    },
+  ].filter((item) => (item.children ? item.children.length > 0 : allowedMap.has(item.id)));
+  const sidebarItems = isAdmin ? adminSidebarItems : groupedSidebarItems;
 
   function navigate(destination) {
     if (!allowed.some(([id]) => id === destination.page)) return;

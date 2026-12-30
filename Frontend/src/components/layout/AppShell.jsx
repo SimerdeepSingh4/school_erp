@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Menu } from "@base-ui/react/menu";
-import { ChevronRight, LogOut, Menu as MenuIcon, PanelLeftClose, PanelLeftOpen, Plus, Search, X } from "lucide-react";
+import { Bot, ChevronDown, ChevronRight, LogOut, Menu as MenuIcon, PanelLeftClose, PanelLeftOpen, Plus, Search, X } from "lucide-react";
 import { SchoolEmblem } from "@/components/common/SchoolBrandMark.jsx";
 import { cn } from "@/lib/utils.js";
 import { Button } from "@/components/ui/button.jsx";
@@ -8,10 +8,160 @@ import { buttonVariants } from "@/components/ui/button-variants.js";
 import { ModalDialog } from "@/components/ui/ModalDialog.jsx";
 import { SelectField } from "@/components/ui/SelectField.jsx";
 import { NotificationCenter } from "@/components/layout/NotificationCenter.jsx";
+import { AIChatPanel } from "@/components/ai/AIChatPanel.jsx";
 
 const menuPanel = "min-w-48 max-w-[calc(100vw-2rem)] rounded-xl border border-border bg-popover p-1.5 text-sm shadow-(--shadow-overlay)";
 const menuItem = "flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-3 py-2 outline-none data-highlighted:bg-accent data-highlighted:text-accent-foreground md:min-h-9";
 const roleNames = { admin: "Administrator", principal: "Principal", teacher: "Teacher", class_teacher: "Class Teacher", subject_teacher: "Subject Teacher", examination_controller: "Examination Controller", academic_coordinator: "Academic Coordinator", admissions: "Admissions", accounts: "Accountant", hr: "HR Manager", transport_manager: "Transport Manager", driver: "Driver", conductor: "Conductor", student: "Student", parent: "Parent" };
+
+function flattenNavItems(items) {
+  const result = [];
+  for (const item of items) {
+    if (Array.isArray(item.children) && item.children.length > 0) {
+      result.push(...item.children);
+    } else {
+      result.push(item);
+    }
+  }
+  return result;
+}
+
+function SidebarNavList({ items, current, collapsed = false, onNavigate, onAfterNavigate }) {
+  const [openGroups, setOpenGroups] = useState({});
+
+  function toggleGroup(id, currentlyOpen) {
+    setOpenGroups((prev) => ({ ...prev, [id]: !currentlyOpen }));
+  }
+
+  return (
+    <>
+      {items.map((item) => {
+        const { id, label, icon: Icon, destination, children } = item;
+        const hasChildren = Array.isArray(children) && children.length > 0;
+        if (!hasChildren) {
+          const active = current === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              aria-current={active ? "page" : undefined}
+              title={collapsed ? label : undefined}
+              onClick={() => {
+                onNavigate(destination);
+                onAfterNavigate?.();
+              }}
+              className={cn(
+                "group relative flex min-h-10 w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-sm font-medium transition-all duration-150 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary",
+                collapsed && "md:justify-center md:px-0",
+                active
+                  ? "bg-[#B8860B] font-bold text-white shadow-sm"
+                  : "text-white/90 hover:bg-black/16 hover:text-white",
+              )}
+            >
+              {active && !collapsed && (
+                <span aria-hidden="true" className="absolute left-0 h-5 w-1 rounded-r-full bg-[#FCE883]" />
+              )}
+              <span
+                className={cn(
+                  "grid size-7 shrink-0 place-items-center rounded-lg transition-colors",
+                  active ? "bg-white/20 text-white" : "bg-black/15 text-[#FCE883]/90 group-hover:bg-black/22 group-hover:text-[#FCE883]",
+                )}
+              >
+                <Icon size={16} aria-hidden="true" />
+              </span>
+              <span className={cn("truncate", collapsed && "md:sr-only")}>{label}</span>
+            </button>
+          );
+        }
+
+        const isGroupActive = children.some((child) => child.id === current);
+        const isOpen = (openGroups[id] ?? isGroupActive) && !collapsed;
+
+        return (
+          <div key={id} className="space-y-1">
+            <button
+              type="button"
+              aria-expanded={isOpen}
+              title={collapsed ? label : undefined}
+              onClick={() => {
+                if (collapsed) {
+                  onNavigate(children[0].destination);
+                  onAfterNavigate?.();
+                } else {
+                  toggleGroup(id, isOpen);
+                }
+              }}
+              className={cn(
+                "group relative flex min-h-10 w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-sm font-semibold transition-all duration-150 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary",
+                collapsed ? "md:justify-center md:px-0" : "justify-between",
+                isGroupActive || isOpen
+                  ? "bg-[#046060] text-white shadow-inner"
+                  : "text-white/90 hover:bg-black/16 hover:text-white",
+              )}
+            >
+              <span className="flex min-w-0 items-center gap-2.5">
+                <span
+                  className={cn(
+                    "grid size-7 shrink-0 place-items-center rounded-lg transition-colors",
+                    isGroupActive || isOpen
+                      ? "bg-[#B8860B] text-white shadow-2xs"
+                      : "bg-black/15 text-[#FCE883]/90 group-hover:bg-black/22 group-hover:text-[#FCE883]",
+                  )}
+                >
+                  <Icon size={16} aria-hidden="true" />
+                </span>
+                <span className={cn("truncate", collapsed && "md:sr-only")}>{label}</span>
+              </span>
+              {!collapsed && (
+                <ChevronDown
+                  size={15}
+                  aria-hidden="true"
+                  className={cn(
+                    "shrink-0 text-[#FCE883]/80 transition-transform duration-200",
+                    isOpen && "rotate-180 text-[#FCE883]",
+                  )}
+                />
+              )}
+            </button>
+
+            {isOpen && (
+              <div className="ml-3 space-y-0.5 rounded-xl border border-[#FCE883]/20 bg-[#045c5c]/65 p-1.5">
+                {children.map((child) => {
+                  const childActive = current === child.id;
+                  return (
+                    <button
+                      key={child.id}
+                      type="button"
+                      aria-current={childActive ? "page" : undefined}
+                      onClick={() => {
+                        onNavigate(child.destination);
+                        onAfterNavigate?.();
+                      }}
+                      className={cn(
+                        "relative flex min-h-8.5 w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-[0.8125rem] transition-colors",
+                        childActive
+                          ? "bg-[#B8860B] font-bold text-white shadow-2xs"
+                          : "font-medium text-white/90 hover:bg-white/12 hover:text-white",
+                      )}
+                    >
+                      {childActive && (
+                        <span
+                          aria-hidden="true"
+                          className="size-2 shrink-0 rounded-full bg-[#FCE883]"
+                        />
+                      )}
+                      <span className="truncate">{child.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </>
+  );
+}
 
 function MobileDrawer({ open, onClose, items, current, schoolName, user, onNavigate, onSignOut }) {
   if (!open) return null;
@@ -38,28 +188,7 @@ function MobileDrawer({ open, onClose, items, current, schoolName, user, onNavig
             </button>
           </div>
           <div className="flex-1 space-y-1 overflow-y-auto pr-1">
-            {items.map(({ id, label, icon: Icon, destination }) => {
-              const active = current === id;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  aria-current={active ? "page" : undefined}
-                  onClick={() => {
-                    onNavigate(destination);
-                    onClose();
-                  }}
-                  className={cn(
-                    "relative flex min-h-10 w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm font-medium transition-colors",
-                    active ? "bg-rail-active font-bold text-[#142020]" : "text-white/85 hover:bg-[#FF8243] hover:text-white",
-                  )}
-                >
-                  {active && <span aria-hidden="true" className="absolute left-0 h-5 w-1 rounded-r-full bg-[#FFC0CB]" />}
-                  <Icon size={18} aria-hidden="true" className={cn("shrink-0", active ? "text-[#142020]" : "text-white/80")} />
-                  <span className="truncate">{label}</span>
-                </button>
-              );
-            })}
+            <SidebarNavList items={items} current={current} onNavigate={onNavigate} onAfterNavigate={onClose} />
           </div>
         </div>
         {user && (
@@ -84,21 +213,22 @@ function MobileDrawer({ open, onClose, items, current, schoolName, user, onNavig
 function NavigationRail({ items, current, schoolName, user, collapsed, onToggleCollapse, onOpenMobileMenu, onNavigate, onSignOut }) {
   const initials = user?.fullName?.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "S";
   const primaryRole = user?.roles?.[0] ? (roleNames[user.roles[0]] ?? user.roles[0]) : "Member";
-  const mobileBarItems = items.slice(0, 4);
+  const flatItems = flattenNavItems(items);
+  const mobileBarItems = flatItems.slice(0, 4);
 
   return (
     <nav
       aria-label="Main navigation"
       className={cn(
-        "fixed inset-x-0 bottom-0 z-30 flex items-center gap-1 border-t border-rail-active bg-rail px-2 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] text-rail-foreground transition-[width] duration-200 md:sticky md:top-3 md:flex md:h-[calc(100dvh-1.5rem)] md:flex-col md:justify-between md:self-start md:overflow-x-hidden md:rounded-(--radius-shell) md:border-0 md:p-2.5 md:shadow-sm",
+        "fixed inset-x-0 bottom-0 z-30 flex items-center gap-1 border-t border-rail-active bg-rail px-2 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] text-rail-foreground transition-[width] duration-200 md:sticky md:top-2 md:flex md:h-[calc(100dvh-1rem)] md:flex-col md:justify-between md:self-start md:overflow-x-hidden md:rounded-(--radius-shell) md:border md:border-[#045c5c] md:p-2 md:shadow-[0_8px_24px_rgba(5,120,120,0.22)]",
         collapsed ? "md:w-[68px]" : "md:w-60",
       )}
     >
-      <div className="flex w-full items-center gap-1 md:flex-col md:items-stretch md:gap-1.5">
+      <div className="flex w-full min-w-0 items-center gap-1 md:min-h-0 md:flex-1 md:flex-col md:items-stretch md:gap-2">
         <div
           className={cn(
-            "mb-2 hidden items-center border-b border-white/10 pb-2.5 md:flex",
-            collapsed ? "justify-center" : "justify-between gap-2 px-1",
+            "mb-1 hidden items-center rounded-xl border border-[#FCE883]/25 bg-[#046060] py-2 shadow-inner md:flex",
+            collapsed ? "justify-center px-1" : "justify-between gap-2 px-2.5",
           )}
         >
           <span className="flex min-w-0 items-center gap-2.5" title={schoolName}>
@@ -134,15 +264,15 @@ function NavigationRail({ items, current, schoolName, user, collapsed, onToggleC
                 onClick={() => onNavigate(destination)}
                 className={cn(
                   "flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[0.6875rem]/4 font-medium transition-colors",
-                  active ? "bg-rail-active font-bold text-[#142020]" : "text-white/85 hover:bg-[#FF8243] hover:text-white",
+                  active ? "bg-rail-active font-bold text-white" : "text-white/85 hover:bg-white/15 hover:text-white",
                 )}
               >
-                <Icon size={18} aria-hidden="true" className={cn("shrink-0", active ? "text-[#142020]" : "text-white/80")} />
+                <Icon size={18} aria-hidden="true" className={cn("shrink-0", active ? "text-white" : "text-white/80")} />
                 <span className="max-w-full truncate">{label}</span>
               </button>
             );
           })}
-          {items.length > 4 && (
+          {flatItems.length > 4 && (
             <button
               type="button"
               onClick={onOpenMobileMenu}
@@ -155,54 +285,20 @@ function NavigationRail({ items, current, schoolName, user, collapsed, onToggleC
           )}
         </div>
 
-        <div className="hidden w-full md:flex md:flex-col md:items-stretch md:gap-1">
-          {items.map(({ id, label, icon: Icon, destination }) => {
-            const active = current === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                aria-current={active ? "page" : undefined}
-                title={collapsed ? label : undefined}
-                onClick={() => onNavigate(destination)}
-                className={cn(
-                  "group relative flex min-h-12 min-w-13 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1.5 text-[0.6875rem]/4 font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary md:min-h-10 md:flex-none md:flex-row md:gap-3 md:px-3 md:py-2 md:text-sm",
-                  collapsed ? "md:justify-center md:px-0" : "md:justify-start",
-                  active
-                    ? "bg-rail-active font-bold text-[#142020]"
-                    : "text-white/90 hover:bg-[#FF8243] hover:text-white",
-                )}
-              >
-                {active && !collapsed && (
-                  <span
-                    aria-hidden="true"
-                    className="hidden h-5 w-1 rounded-full bg-[#FFC0CB] md:block"
-                  />
-                )}
-                <Icon
-                  size={18}
-                  aria-hidden="true"
-                  className={cn(
-                    "shrink-0 transition-transform duration-150 group-hover:scale-105",
-                    active ? "text-[#142020]" : "text-white/80 group-hover:text-white",
-                  )}
-                />
-                <span className={cn("truncate", collapsed && "md:sr-only")}>{label}</span>
-              </button>
-            );
-          })}
+        <div className="hidden w-full md:flex md:flex-col md:items-stretch md:gap-1 md:overflow-y-auto">
+          <SidebarNavList items={items} current={current} collapsed={collapsed} onNavigate={onNavigate} />
         </div>
       </div>
 
       {user && (
         <div
           className={cn(
-            "hidden border-t border-white/10 pt-2.5 md:flex md:items-center",
-            collapsed ? "md:flex-col md:gap-2" : "md:justify-between md:gap-2 md:px-1",
+            "hidden rounded-xl border border-[#FCE883]/25 bg-[#046060] p-2 shadow-inner md:flex md:items-center",
+            collapsed ? "md:flex-col md:gap-2" : "md:justify-between md:gap-2",
           )}
         >
           <div className="flex min-w-0 items-center gap-2.5">
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[#B8860B] text-xs font-bold text-white shadow-2xs">
               {initials}
             </span>
             {!collapsed && (
@@ -364,6 +460,7 @@ export function AppShell({ schoolName, user, token, items, group, title, searchE
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const searchButton = useRef(null);
   const activeItem = items.find((item) => item.id === group);
+  const showSchoolAssistant = Boolean(token && user?.roles?.some((role) => role === "admin" || role === "principal"));
   const showGroup = activeItem && activeItem.label !== title;
 
   useEffect(() => {
@@ -383,7 +480,7 @@ export function AppShell({ schoolName, user, token, items, group, title, searchE
   return (
     <div
       className={cn(
-        "grid min-h-dvh bg-background md:gap-2.5 md:p-3",
+        "grid min-h-dvh bg-background md:gap-2 md:p-2",
         sidebarCollapsed ? "md:grid-cols-[68px_minmax(0,1fr)]" : "md:grid-cols-[240px_minmax(0,1fr)]",
       )}
     >
@@ -410,7 +507,7 @@ export function AppShell({ schoolName, user, token, items, group, title, searchE
         onSignOut={onSignOut}
       />
       <div className="min-w-0 bg-card pb-[calc(3.75rem+env(safe-area-inset-bottom))] md:rounded-(--radius-shell) md:border md:border-border md:pb-0">
-        <header className="sticky top-0 z-20 flex min-h-13 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border bg-card px-4 py-2 md:top-3 md:rounded-t-(--radius-shell) lg:px-5">
+        <header className="sticky top-0 z-20 flex min-h-13 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border bg-card px-4 py-2 md:top-2 md:rounded-t-(--radius-shell) lg:px-5">
           <nav aria-label="Breadcrumb" className="flex min-w-0 flex-1 items-center gap-1.5 text-sm md:gap-2">
             <button
               type="button"
@@ -455,6 +552,33 @@ export function AppShell({ schoolName, user, token, items, group, title, searchE
         </main>
       </div>
       <SearchWorkspace entries={searchEntries} open={searchOpen} onClose={() => setSearchOpen(false)} onNavigate={onNavigate} />
+      {showSchoolAssistant && <FloatingSchoolAssistant token={token} />}
+    </div>
+  );
+}
+
+function FloatingSchoolAssistant({ token }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-4 z-40 flex flex-col items-end gap-2 md:bottom-5 md:right-5">
+      {open && (
+        <section aria-label="School Assistant chat" className="flex h-[min(460px,calc(100dvh-8rem))] w-[min(350px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-[#d5e0e0] bg-white shadow-2xl">
+          <header className="flex items-center justify-between border-b-2 border-[#FCE883] bg-[#069494] px-3.5 py-2 text-white">
+            <div>
+              <h2 className="text-sm font-extrabold leading-tight">School Assistant</h2>
+              <p className="text-[11px] text-white/85">Ask about your school</p>
+            </div>
+            <button type="button" aria-label="Close School Assistant" onClick={() => setOpen(false)} className="flex size-8 items-center justify-center rounded-lg hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white"><X size={16} /></button>
+          </header>
+          <div className="flex min-h-0 flex-1 flex-col">
+            <AIChatPanel compact token={token} assistantType="school" title="AI Assistant" description="Ask anything about your school or get instant help!" suggestedQuestions={["Summarize today's school activity", "What should I review today?"]} />
+          </div>
+        </section>
+      )}
+      <button type="button" aria-label={open ? "School Assistant is open" : "Open School Assistant"} aria-expanded={open} onClick={() => setOpen((value) => !value)} className="flex min-h-11 items-center gap-2 rounded-full border-2 border-white bg-[#069494] px-3.5 text-xs font-bold text-white shadow-lg transition-colors hover:bg-[#087f7f] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#069494]">
+        {open ? <X size={16} /> : <Bot size={17} />}
+        <span>{open ? "Close" : "School Assistant"}</span>
+      </button>
     </div>
   );
 }

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { AppError } from "../middleware/requestContext.js";
 import {
   BankStatementLine,
-  JournalVoucher,
+  JournalVoucher,      
   LedgerAccount,
 } from "../models/index.js";
 import { DEFAULT_CHART_OF_ACCOUNTS } from "../models/Accounting.js";

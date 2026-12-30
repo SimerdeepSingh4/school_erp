@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/layout/PageHeader.jsx";
 import { Button } from "@/components/ui/button.jsx";
 import { SelectField } from "@/components/ui/SelectField.jsx";
 import { DataState, Panel, WorkspaceTable } from "@/components/ui/workspace.jsx";
+import { buildPdfDocumentHtml, escapePdfHtml, openAndPrintPdf } from "@/lib/pdfPrint.js";
 
 const schoolDateFormatter = new Intl.DateTimeFormat("en-CA", {
   timeZone: "Asia/Kolkata",
@@ -47,22 +48,23 @@ function downloadExcel(title, headers, rows) {
   URL.revokeObjectURL(url);
 }
 
-function printPdf(title, headers, rows) {
-  const printWindow = window.open("", "_blank", "noopener,noreferrer");
-  if (!printWindow) return;
-  const tableRows = [
-    `<tr>${headers.map((header) => `<th>${escapeHtml(header)}</th>`).join("")}</tr>`,
-    ...rows.map(
+function printPdf(title, headers, rows, subtitle = "") {
+  const numericCols = new Set(headers.map((h, i) => (/present|absent|total/i.test(h) ? i : -1)).filter((i) => i >= 0));
+  const thead = `<tr>${headers.map((h, i) => `<th class="${numericCols.has(i) ? "num" : ""}">${escapePdfHtml(h)}</th>`).join("")}</tr>`;
+  const tbody = rows
+    .map(
       (row) =>
-        `<tr>${row.map((value) => `<td>${escapeHtml(value)}</td>`).join("")}</tr>`,
-    ),
-  ].join("");
-  printWindow.document.write(
-    `<html><head><title>${escapeHtml(title)}</title><style>body{font-family:Arial,sans-serif;padding:24px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #777;padding:8px;text-align:left}th{background:#eee}</style></head><body><h1>${escapeHtml(title)}</h1><table>${tableRows}</table></body></html>`,
-  );
-  printWindow.document.close();
-  printWindow.focus();
-  printWindow.print();
+        `<tr>${row.map((val, i) => `<td class="${numericCols.has(i) ? "num" : ""}">${escapePdfHtml(val)}</td>`).join("")}</tr>`,
+    )
+    .join("");
+  const html = buildPdfDocumentHtml({
+    title,
+    subtitle,
+    stats: [{ label: "Total Records", value: rows.length, tone: "" }],
+    bodyHtml: `<table><thead>${thead}</thead><tbody>${tbody}</tbody></table>`,
+    signatures: ["Class Teacher", "Principal"],
+  });
+  openAndPrintPdf(html, title);
 }
 
 export function AttendanceReportsPage({ token, data, session }) {
@@ -169,6 +171,34 @@ export function AttendanceReportsPage({ token, data, session }) {
     "Absent",
     "Total",
   ];
+  const dailyColumns = [
+    { label: "Class" },
+    { label: "Section" },
+    { label: "Date" },
+    { label: "Present", numeric: true },
+    { label: "Absent", numeric: true },
+    { label: "Total", numeric: true },
+  ];
+  const monthlyColumns = [
+    { label: "Student" },
+    { label: "Admission no." },
+    { label: "Roll no." },
+    { label: "Present", numeric: true },
+    { label: "Absent", numeric: true },
+    { label: "Total", numeric: true },
+  ];
+  const summary = useMemo(() => {
+    let present = 0;
+    let absent = 0;
+    let total = 0;
+    for (const row of rows) {
+      present += Number(row.presentRatio) || 0;
+      absent += Number(row.absentRatio) || 0;
+      total += Number(mode === "daily" ? row.totalCount : row.totalDays) || 0;
+    }
+    const rate = total > 0 ? Math.round((present / total) * 100) : 0;
+    return { count: rows.length, present, absent, total, rate };
+  }, [mode, rows]);
   const dailyExportRows = rows.map((row) => [
     row.className,
     row.sectionName,
@@ -197,7 +227,7 @@ export function AttendanceReportsPage({ token, data, session }) {
     if (format === "excel") {
       downloadExcel(title, headers, exportRows);
     } else {
-      printPdf(title, headers, exportRows);
+      printPdf(title, headers, exportRows, session?.name ? `Academic Session ${session.name}` : "");
     }
   }
 
@@ -206,17 +236,17 @@ export function AttendanceReportsPage({ token, data, session }) {
       <PageHeader title="Attendance reports" context={session?.name} />
 
       <Panel title="Report filters">
-        <div className="grid gap-4 p-4 sm:grid-cols-2 lg:grid-cols-5 sm:p-5">
-          <label className="grid gap-1.5 text-sm font-semibold">
+        <div className="grid gap-4 border-t-2 border-[#B8860B] bg-[#f8fbfb] p-4 sm:grid-cols-2 lg:grid-cols-5 sm:p-5">
+          <label className="grid gap-1.5 text-xs font-bold tracking-wide uppercase text-[#057878]">
             Report
-            <SelectField value={mode} onChange={(event) => setMode(event.target.value)}>
+            <SelectField value={mode} onChange={(event) => setMode(event.target.value)} className="border-[#b9cfcf] bg-white font-semibold normal-case text-foreground">
               <option value="daily">Date-wise</option>
               <option value="monthly">Monthly student-wise</option>
             </SelectField>
           </label>
-          <label className="grid gap-1.5 text-sm font-semibold">
+          <label className="grid gap-1.5 text-xs font-bold tracking-wide uppercase text-[#057878]">
             Academic session
-            <SelectField value={sessionId} onChange={(event) => setSessionId(event.target.value)}>
+            <SelectField value={sessionId} onChange={(event) => setSessionId(event.target.value)} className="border-[#b9cfcf] bg-white font-semibold normal-case text-foreground">
               {data.sessions.map((item) => (
                 <option key={item.id} value={item.id}>
                   {item.name}
@@ -224,7 +254,7 @@ export function AttendanceReportsPage({ token, data, session }) {
               ))}
             </SelectField>
           </label>
-          <label className="grid gap-1.5 text-sm font-semibold">
+          <label className="grid gap-1.5 text-xs font-bold tracking-wide uppercase text-[#057878]">
             Class
             <SelectField
               value={classId}
@@ -232,6 +262,7 @@ export function AttendanceReportsPage({ token, data, session }) {
                 setClassId(event.target.value);
                 setSectionId("");
               }}
+              className="border-[#b9cfcf] bg-white font-semibold normal-case text-foreground"
             >
               <option value="">All classes</option>
               {data.classes.map((item) => (
@@ -241,9 +272,9 @@ export function AttendanceReportsPage({ token, data, session }) {
               ))}
             </SelectField>
           </label>
-          <label className="grid gap-1.5 text-sm font-semibold">
+          <label className="grid gap-1.5 text-xs font-bold tracking-wide uppercase text-[#057878]">
             Section
-            <SelectField value={sectionId} onChange={(event) => setSectionId(event.target.value)}>
+            <SelectField value={sectionId} onChange={(event) => setSectionId(event.target.value)} className="border-[#b9cfcf] bg-white font-semibold normal-case text-foreground">
               <option value="">All sections</option>
               {sectionOptions.map((item) => (
                 <option key={item.id} value={item.id}>
@@ -253,40 +284,73 @@ export function AttendanceReportsPage({ token, data, session }) {
             </SelectField>
           </label>
           {mode === "daily" ? (
-            <label className="grid gap-1.5 text-sm font-semibold">
+            <label className="grid gap-1.5 text-xs font-bold tracking-wide uppercase text-[#057878]">
               Date
               <input
                 type="date"
                 value={date}
                 max={today}
                 onChange={(event) => setDate(event.target.value || today)}
-                className="h-11 w-full rounded-lg border border-input bg-card px-3 text-base"
+                className="h-11 w-full rounded-lg border border-[#b9cfcf] bg-white px-3 text-sm font-semibold normal-case text-foreground focus:border-[#057878] focus:outline-none"
               />
             </label>
           ) : (
-            <label className="grid gap-1.5 text-sm font-semibold">
+            <label className="grid gap-1.5 text-xs font-bold tracking-wide uppercase text-[#057878]">
               Month
               <input
                 type="month"
                 value={month}
                 max={today.slice(0, 7)}
                 onChange={(event) => setMonth(event.target.value || today.slice(0, 7))}
-                className="h-11 w-full rounded-lg border border-input bg-card px-3 text-base"
+                className="h-11 w-full rounded-lg border border-[#b9cfcf] bg-white px-3 text-sm font-semibold normal-case text-foreground focus:border-[#057878] focus:outline-none"
               />
             </label>
           )}
         </div>
       </Panel>
 
+      {!loading && !error && rows.length > 0 && (
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="rounded-xl bg-[#057878] px-4 py-3 text-white shadow-xs">
+            <p className="text-[11px] font-bold tracking-wider uppercase text-white/80">
+              {mode === "daily" ? "Sections reported" : "Students reported"}
+            </p>
+            <p className="mt-1 text-2xl font-bold tabular-nums">{summary.count}</p>
+          </div>
+          <div className="rounded-xl bg-[#1B6B4F] px-4 py-3 text-white shadow-xs">
+            <p className="text-[11px] font-bold tracking-wider uppercase text-white/80">Present</p>
+            <p className="mt-1 text-2xl font-bold tabular-nums">{summary.present}</p>
+          </div>
+          <div className="rounded-xl bg-[#B0435F] px-4 py-3 text-white shadow-xs">
+            <p className="text-[11px] font-bold tracking-wider uppercase text-white/80">Absent</p>
+            <p className="mt-1 text-2xl font-bold tabular-nums">{summary.absent}</p>
+          </div>
+          <div className="rounded-xl bg-[#B8860B] px-4 py-3 text-white shadow-xs">
+            <p className="text-[11px] font-bold tracking-wider uppercase text-white/80">Attendance rate</p>
+            <p className="mt-1 text-2xl font-bold tabular-nums">{summary.rate}%</p>
+          </div>
+        </div>
+      )}
+
       <Panel
         title={mode === "daily" ? "Date-wise attendance" : "Monthly student-wise attendance"}
         action={
           rows.length > 0 && (
             <div className="flex gap-2">
-              <Button type="button" variant="outline" size="sm" onClick={() => exportRows("excel")}>
+              <Button
+                type="button"
+                size="sm"
+                className="border-0 bg-[#1B6B4F] font-semibold text-white hover:bg-[#15553f]"
+                onClick={() => exportRows("excel")}
+              >
                 Excel
               </Button>
-              <Button type="button" variant="outline" size="sm" onClick={() => exportRows("pdf")}>
+              <Button
+                type="button"
+                size="sm"
+                className="border-0 bg-[#057878] font-semibold text-white hover:bg-[#046060]"
+                onClick={() => exportRows("pdf")}
+              >
                 Print / PDF
               </Button>
             </div>
@@ -302,36 +366,56 @@ export function AttendanceReportsPage({ token, data, session }) {
         ) : !rows.length ? (
           <DataState>No attendance records match these filters.</DataState>
         ) : mode === "daily" ? (
-          <WorkspaceTable caption="Daily attendance report" columns={dailyHeaders.map((label) => ({ label }))}>
+          <WorkspaceTable caption="Daily attendance report" columns={dailyColumns}>
             {rows.map((row) => (
               <tr key={row.registerId}>
-                <td className="font-semibold">{row.className}</td>
-                <td>{row.sectionName}</td>
-                <td>{row.attendanceDate}</td>
-                <td className="text-right tabular-nums">{row.presentRatio}</td>
-                <td className="text-right tabular-nums">{row.absentRatio}</td>
-                <td className="text-right tabular-nums">{row.totalCount}</td>
+                <td className="font-semibold text-[#057878]">{row.className}</td>
+                <td>
+                  <span className="inline-flex rounded-full bg-[#e4f2f2] px-2.5 py-0.5 text-xs font-semibold text-[#057878]">
+                    {row.sectionName}
+                  </span>
+                </td>
+                <td className="tabular-nums text-muted-foreground">{row.attendanceDate}</td>
+                <td className="text-right tabular-nums">
+                  <span className="inline-flex min-w-8 justify-center rounded-full bg-[#1B6B4F]/12 px-2.5 py-0.5 text-xs font-bold text-[#1B6B4F]">
+                    {row.presentRatio}
+                  </span>
+                </td>
+                <td className="text-right tabular-nums">
+                  <span className="inline-flex min-w-8 justify-center rounded-full bg-[#B0435F]/12 px-2.5 py-0.5 text-xs font-bold text-[#B0435F]">
+                    {row.absentRatio}
+                  </span>
+                </td>
+                <td className="text-right font-bold tabular-nums text-[#142020]">{row.totalCount}</td>
               </tr>
             ))}
           </WorkspaceTable>
         ) : (
-          <WorkspaceTable caption="Monthly attendance report" columns={monthlyHeaders.map((label) => ({ label }))}>
+          <WorkspaceTable caption="Monthly attendance report" columns={monthlyColumns}>
             {rows.map((student) => (
               <tr key={student.studentId}>
                 <td>
                   <button
                     type="button"
-                    className="font-semibold text-primary underline-offset-2 hover:underline"
+                    className="font-semibold text-[#057878] underline-offset-2 hover:underline"
                     onClick={() => setSelectedStudentId(student.studentId)}
                   >
                     {student.displayName}
                   </button>
                 </td>
-                <td>{student.admissionNumber}</td>
-                <td>{student.rollNumber ?? "—"}</td>
-                <td className="text-right tabular-nums">{student.presentRatio}</td>
-                <td className="text-right tabular-nums">{student.absentRatio}</td>
-                <td className="text-right tabular-nums">{student.totalDays}</td>
+                <td className="tabular-nums text-muted-foreground">{student.admissionNumber}</td>
+                <td className="tabular-nums">{student.rollNumber ?? "—"}</td>
+                <td className="text-right tabular-nums">
+                  <span className="inline-flex min-w-8 justify-center rounded-full bg-[#1B6B4F]/12 px-2.5 py-0.5 text-xs font-bold text-[#1B6B4F]">
+                    {student.presentRatio}
+                  </span>
+                </td>
+                <td className="text-right tabular-nums">
+                  <span className="inline-flex min-w-8 justify-center rounded-full bg-[#B0435F]/12 px-2.5 py-0.5 text-xs font-bold text-[#B0435F]">
+                    {student.absentRatio}
+                  </span>
+                </td>
+                <td className="text-right font-bold tabular-nums text-[#142020]">{student.totalDays}</td>
               </tr>
             ))}
           </WorkspaceTable>

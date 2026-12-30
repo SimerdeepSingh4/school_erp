@@ -59,7 +59,7 @@
 :root {
   color-scheme: light;
   --brand-blue: #069494;
-  --brand-coral: #FF8243;
+  --brand-coral: #B8860B;
   --brand-yellow: #FCE883;
   --brand-green: #069494;
   --brand-pink: #FFC0CB;
@@ -75,33 +75,33 @@
   --muted-foreground: #4c5e5e;
   --border: #d5e0e0;
   --input: #9cb2b2;
-  --primary: #069494;
+  --primary: #057878;
   --primary-foreground: #ffffff;
-  --primary-hover: #FF8243;
+  --primary-hover: #046060;
   --secondary: #ffffff;
-  --secondary-foreground: #069494;
-  --accent: #fff6d1;
-  --accent-foreground: #142020;
-  --ring: #069494;
-  --rail: #069494;
+  --secondary-foreground: #057878;
+  --accent: #e4f2f2;
+  --accent-foreground: #044e4e;
+  --ring: #057878;
+  --rail: #057878;
   --rail-foreground: #ffffff;
-  --rail-active: #FCE883;
-  --lime: #FCE883;
-  --warm: #fff8db;
-  --success: #069494;
+  --rail-active: #B8860B;
+  --lime: #B8860B;
+  --warm: #f3f7f7;
+  --success: #057878;
   --success-surface: #e3f4f4;
   --warning: #8f4700;
-  --warning-surface: #fce883;
+  --warning-surface: #fff4d6;
   --destructive: #8f2d3e;
-  --error-surface: #ffc0cb;
-  --info: #069494;
+  --error-surface: #fcebef;
+  --info: #057878;
   --info-surface: #e3f4f4;
   --disabled: #949ab8;
   --disabled-surface: #f1f3fa;
   --radius: 0.625rem;
   --radius-shell: 1.125rem;
   --shadow-overlay: 0 14px 36px rgba(20, 21, 51, 0.14);
-  --font-ui: "Source Sans 3", system-ui, sans-serif;
+  --font-ui: Georgia, serif;
 }
 
 @layer base {
@@ -118,7 +118,9 @@
   }
 
   button,
-  input {
+  input,
+  select,
+  textarea {
     font: inherit;
   }
 }
