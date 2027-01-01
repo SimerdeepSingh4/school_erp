@@ -11,7 +11,11 @@ import {
 } from "@/api/admin.api.js";
 import { PageHeader } from "@/components/layout/PageHeader.jsx";
 import { Button } from "@/components/ui/button.jsx";
-import { DataState, Panel, WorkspaceTable } from "@/components/ui/workspace.jsx";
+import { DataState, Panel, StatusPill, WorkspaceTable } from "@/components/ui/workspace.jsx";
+
+const formFieldCls =
+  "h-10 w-full min-w-0 rounded-lg border border-[#b9cfcf] bg-white px-3 text-sm font-medium text-[#142020] transition-colors focus:border-[#057878] focus:ring-2 focus:ring-[#057878]/15 focus:outline-none";
+const formLabelCls = "grid min-w-0 gap-1.5 text-xs font-bold tracking-wide text-[#057878] uppercase";
 
 export function AttendanceAccountLinksPage({ token, canManageRecovery = false }) {
   const [data, setData] = useState({ accounts: [], students: [], links: [], studentAccounts: [], schoolAccounts: [] });
@@ -24,6 +28,8 @@ export function AttendanceAccountLinksPage({ token, canManageRecovery = false })
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [attempt, setAttempt] = useState(0);
+  const [rolesPage, setRolesPage] = useState(1);
+  const rolesPageSize = 10;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -86,108 +92,207 @@ export function AttendanceAccountLinksPage({ token, canManageRecovery = false })
 
   const parentLinks = data.links.map((link) => (
     <tr key={link.id}>
-      <td>{link.accountName}<span className="block text-xs text-muted-foreground">{link.accountEmail}</span></td>
-      <td>{link.studentName}</td><td>{link.relationship}</td>
-      <td>{link.isVerified ? "Verified" : "Pending"}</td>
-      <td>{link.isVerified && <Button size="sm" variant="outline" disabled={busy} onClick={() => perform(
-        () => saveAttendanceAccountLink(token, { accountId: link.accountId, studentId: link.studentId, relationship: link.relationship, verified: false }),
-        "Parent link revoked.", link.id,
-      )}>Revoke</Button>}</td>
+      <td>
+        <span className="font-bold text-[#057878]">{link.accountName}</span>
+        <span className="block text-xs text-muted-foreground">{link.accountEmail}</span>
+      </td>
+      <td className="font-semibold text-[#142020]">{link.studentName}</td>
+      <td>
+        <span className="inline-flex rounded-full bg-[#e4f2f2] px-2.5 py-0.5 text-xs font-bold text-[#057878]">
+          {link.relationship}
+        </span>
+      </td>
+      <td>
+        <StatusPill tone={link.isVerified ? "success" : "warning"}>
+          {link.isVerified ? "Verified" : "Pending"}
+        </StatusPill>
+      </td>
+      <td>
+        {link.isVerified && (
+          <Button
+            size="sm"
+            className="rounded-full border-0 bg-[#B0435F] px-3 font-bold text-white hover:bg-[#8F2D3E]"
+            disabled={busy}
+            onClick={() => perform(
+              () => saveAttendanceAccountLink(token, { accountId: link.accountId, studentId: link.studentId, relationship: link.relationship, verified: false }),
+              "Parent link revoked.", link.id,
+            )}
+          >
+            Revoke
+          </Button>
+        )}
+      </td>
     </tr>
   ));
 
   const studentLinks = data.studentAccounts.filter((account) => account.studentId).map((account) => (
     <tr key={account.id}>
-      <td>{account.name}<span className="block text-xs text-muted-foreground">{account.email}</span></td>
-      <td>{account.studentName}</td>
-      <td><Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => perform(
-        () => unlinkStudentAttendanceAccount(token, account.id, account.studentId),
-        "Student account unlinked.", account.id,
-      )}>Unlink</Button></td>
+      <td>
+        <span className="font-bold text-[#057878]">{account.name}</span>
+        <span className="block text-xs text-muted-foreground">{account.email}</span>
+      </td>
+      <td className="font-semibold text-[#142020]">{account.studentName}</td>
+      <td>
+        <Button
+          type="button"
+          size="sm"
+          className="rounded-full border-0 bg-[#B0435F] px-3 font-bold text-white hover:bg-[#8F2D3E]"
+          disabled={busy}
+          onClick={() => perform(
+            () => unlinkStudentAttendanceAccount(token, account.id, account.studentId),
+            "Student account unlinked.", account.id,
+          )}
+        >
+          Unlink
+        </Button>
+      </td>
     </tr>
   ));
 
   return <div className="space-y-4">
     <PageHeader title="Parent attendance access" context="Verified account links" />
     {error && <DataState kind="error" onRetry={() => setAttempt((value) => value + 1)}>{error}</DataState>}
-    {message && <DataState>{message}</DataState>}
+    {message && (
+      <p role="status" className="rounded-xl border border-[#1B6B4F]/30 bg-[#e6f5ef] px-4 py-2.5 text-sm font-semibold text-[#14533C]">
+        {message}
+      </p>
+    )}
     <Panel title="Link a parent account to a student" description="Only verified links grant attendance access.">
-      <form onSubmit={saveParentLink} className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4">
-        <label className="grid min-w-0 gap-1 text-sm">Parent account
-          <select required value={accountId} onChange={(event) => setAccountId(event.target.value)} className="h-11 w-full min-w-0 rounded-md border bg-background px-3">
+      <form onSubmit={saveParentLink} className="grid gap-3.5 border-t-2 border-[#B8860B] bg-[#f8fbfb] p-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.8fr)_auto]">
+        <label className={formLabelCls}>Parent account
+          <select required value={accountId} onChange={(event) => setAccountId(event.target.value)} className={formFieldCls}>
             <option value="">Select account</option>{data.accounts.map((account) => <option key={account.id} value={account.id}>{account.name} · {account.email}</option>)}
           </select>
         </label>
-        <label className="grid min-w-0 gap-1 text-sm">Student
-          <select required value={studentId} onChange={(event) => setStudentId(event.target.value)} className="h-11 w-full min-w-0 rounded-md border bg-background px-3">
+        <label className={formLabelCls}>Student
+          <select required value={studentId} onChange={(event) => setStudentId(event.target.value)} className={formFieldCls}>
             <option value="">Select student</option>{data.students.map((student) => <option key={student.id} value={student.id}>{student.name} · {student.admissionNumber}</option>)}
           </select>
         </label>
-        <label className="grid min-w-0 gap-1 text-sm">Relationship
-          <input required maxLength={80} value={relationship} onChange={(event) => setRelationship(event.target.value)} className="h-11 w-full min-w-0 rounded-md border bg-background px-3" />
+        <label className={formLabelCls}>Relationship
+          <input required maxLength={80} value={relationship} onChange={(event) => setRelationship(event.target.value)} className={formFieldCls} />
         </label>
-        <div className="flex items-end"><Button type="submit" disabled={busy || !accountId || !studentId}>{busy ? "Saving…" : "Verify link"}</Button></div>
+        <div className="flex items-end">
+          <Button
+            type="submit"
+            disabled={busy || !accountId || !studentId}
+            className="h-10 w-full rounded-lg border-0 bg-[#057878] px-5 font-bold whitespace-nowrap text-white shadow-xs hover:bg-[#B8860B] disabled:opacity-50 lg:w-auto"
+          >
+            {busy ? "Saving…" : "Verify link"}
+          </Button>
+        </div>
       </form>
     </Panel>
     <Panel title="Link student portal accounts" description="Unlink an existing record before assigning a different student.">
-      <form onSubmit={saveStudentLink} className="grid gap-3 p-4 sm:grid-cols-3">
-        <label className="grid min-w-0 gap-1 text-sm">Student account
-          <select name="studentAccount" required className="h-11 w-full min-w-0 rounded-md border bg-background px-3"><option value="">Select account</option>{data.studentAccounts.map((account) => <option key={account.id} value={account.id}>{account.name} · {account.email}{account.studentId ? ` (linked: ${account.studentName})` : ""}</option>)}</select>
+      <form onSubmit={saveStudentLink} className="grid gap-3.5 border-t-2 border-[#B8860B] bg-[#f8fbfb] p-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
+        <label className={formLabelCls}>Student account
+          <select name="studentAccount" required className={formFieldCls}><option value="">Select account</option>{data.studentAccounts.map((account) => <option key={account.id} value={account.id}>{account.name} · {account.email}{account.studentId ? ` (linked: ${account.studentName})` : ""}</option>)}</select>
         </label>
-        <label className="grid min-w-0 gap-1 text-sm">Student record
-          <select name="linkedStudent" required className="h-11 w-full min-w-0 rounded-md border bg-background px-3"><option value="">Select student</option>{data.students.map((student) => <option key={student.id} value={student.id}>{student.name} · {student.admissionNumber}</option>)}</select>
+        <label className={formLabelCls}>Student record
+          <select name="linkedStudent" required className={formFieldCls}><option value="">Select student</option>{data.students.map((student) => <option key={student.id} value={student.id}>{student.name} · {student.admissionNumber}</option>)}</select>
         </label>
-        <div className="flex items-end"><Button type="submit" disabled={busy}>{busy ? "Saving…" : "Verify student link"}</Button></div>
+        <div className="flex items-end">
+          <Button
+            type="submit"
+            disabled={busy}
+            className="h-10 w-full rounded-lg border-0 bg-[#057878] px-5 font-bold whitespace-nowrap text-white shadow-xs hover:bg-[#B8860B] disabled:opacity-50 lg:w-auto"
+          >
+            {busy ? "Saving…" : "Verify student link"}
+          </Button>
+        </div>
       </form>
     </Panel>
     <Panel title="Manage Parent and Student roles" description="Grant roles to existing school accounts before linking them.">
-      <ul className="divide-y divide-[#eef3f3] px-4">
-        {data.schoolAccounts.map((account) => (
-          <li key={account.id} className="flex flex-col gap-2.5 py-3.5 sm:flex-row sm:items-center sm:justify-between">
-            <div className="min-w-0">
-              <p className="font-bold text-[#057878]">{account.name}</p>
-              <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                <span>{account.email}</span>
-                {account.roles.length ? (
-                  account.roles.map((r) => (
-                    <span key={r} className="rounded-full bg-[#e4f2f2] px-2 py-0.5 text-[11px] font-bold capitalize text-[#057878]">
-                      {r}
-                    </span>
-                  ))
-                ) : (
-                  <span className="rounded-full bg-muted px-2 py-0.5 text-[11px]">No roles</span>
-                )}
-              </div>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {["parent", "student"].map((role) => {
-                const hasRole = account.roles.includes(role);
-                return (
+      {(() => {
+        const totalRoles = data.schoolAccounts.length;
+        const totalRolePages = Math.max(1, Math.ceil(totalRoles / rolesPageSize));
+        const currentRolePage = Math.min(rolesPage, totalRolePages);
+        const startIdx = (currentRolePage - 1) * rolesPageSize;
+        const visibleAccounts = data.schoolAccounts.slice(startIdx, startIdx + rolesPageSize);
+        return (
+          <>
+            <ul className="divide-y divide-[#eef3f3] px-4">
+              {visibleAccounts.map((account) => (
+                <li key={account.id} className="flex flex-col gap-2.5 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="min-w-0">
+                    <p className="font-bold text-[#057878]">{account.name}</p>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                      <span>{account.email}</span>
+                      {account.roles.length ? (
+                        account.roles.map((r) => (
+                          <span key={r} className="rounded-full bg-[#e4f2f2] px-2 py-0.5 text-[11px] font-bold capitalize text-[#057878]">
+                            {r}
+                          </span>
+                        ))
+                      ) : (
+                        <span className="rounded-full bg-muted px-2 py-0.5 text-[11px]">No roles</span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {["parent", "student"].map((role) => {
+                      const hasRole = account.roles.includes(role);
+                      return (
+                        <Button
+                          key={role}
+                          type="button"
+                          size="sm"
+                          disabled={busy || busyId === account.id}
+                          onClick={() => changeRole(account, role)}
+                          className={
+                            hasRole
+                              ? "rounded-full border-0 bg-[#B0435F] px-3.5 font-bold text-white shadow-xs hover:bg-[#91324B]"
+                              : role === "parent"
+                                ? "rounded-full border-0 bg-[#057878] px-3.5 font-bold text-white shadow-xs hover:bg-[#046060]"
+                                : "rounded-full border-0 bg-[#B8860B] px-3.5 font-bold text-white shadow-xs hover:bg-[#9B7006]"
+                          }
+                        >
+                          {hasRole ? `Remove ${role}` : `Grant ${role}`}
+                        </Button>
+                      );
+                    })}
+                  </div>
+                </li>
+              ))}
+            </ul>
+            {totalRoles > rolesPageSize && (
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-[#f8fbfb] px-4 py-2.5 text-xs">
+                <span className="text-muted-foreground tabular-nums">
+                  Showing <strong className="text-foreground">{startIdx + 1}–{Math.min(startIdx + rolesPageSize, totalRoles)}</strong> of <strong className="text-foreground">{totalRoles}</strong>
+                </span>
+                <div className="flex items-center gap-1.5">
                   <Button
-                    key={role}
                     type="button"
-                    size="sm"
-                    disabled={busy || busyId === account.id}
-                    onClick={() => changeRole(account, role)}
-                    className={
-                      hasRole
-                        ? "rounded-full border-0 bg-[#B0435F] px-3.5 font-bold text-white shadow-xs hover:bg-[#91324B]"
-                        : role === "parent"
-                          ? "rounded-full border-0 bg-[#057878] px-3.5 font-bold text-white shadow-xs hover:bg-[#046060]"
-                          : "rounded-full border-0 bg-[#B8860B] px-3.5 font-bold text-white shadow-xs hover:bg-[#9B7006]"
-                    }
+                    size="xs"
+                    variant="outline"
+                    disabled={currentRolePage <= 1}
+                    onClick={() => setRolesPage((p) => Math.max(1, p - 1))}
+                    className="rounded-full border-[#d5e0e0] bg-white px-2.5 font-semibold text-[#142020] hover:bg-[#e4f2f2] disabled:opacity-45"
                   >
-                    {hasRole ? `Remove ${role}` : `Grant ${role}`}
+                    Prev
                   </Button>
-                );
-              })}
-            </div>
-          </li>
-        ))}
-      </ul>
+                  <span className="rounded-full bg-[#057878] px-3 py-1 text-xs font-bold text-white tabular-nums">
+                    {currentRolePage} / {totalRolePages}
+                  </span>
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="outline"
+                    disabled={currentRolePage >= totalRolePages}
+                    onClick={() => setRolesPage((p) => Math.min(totalRolePages, p + 1))}
+                    className="rounded-full border-[#d5e0e0] bg-white px-2.5 font-semibold text-[#142020] hover:bg-[#e4f2f2] disabled:opacity-45"
+                  >
+                    Next
+                  </Button>
+                </div>
+              </div>
+            )}
+          </>
+        );
+      })()}
     </Panel>
-    <Panel title="Existing Parent links"><div className="overflow-x-auto"><WorkspaceTable columns={[{ label: "Parent" }, { label: "Student" }, { label: "Relationship" }, { label: "Status" }, { label: "Action" }]}>{parentLinks}</WorkspaceTable></div></Panel>
-    <Panel title="Student account links"><div className="overflow-x-auto"><WorkspaceTable columns={[{ label: "Student account" }, { label: "Student record" }, { label: "Action" }]}>{studentLinks}</WorkspaceTable></div></Panel>
+    <Panel title="Existing Parent links"><div className="overflow-x-auto"><WorkspaceTable pageSize={10} columns={[{ label: "Parent" }, { label: "Student" }, { label: "Relationship" }, { label: "Status" }, { label: "Action" }]}>{parentLinks}</WorkspaceTable></div></Panel>
+    <Panel title="Student account links"><div className="overflow-x-auto"><WorkspaceTable pageSize={10} columns={[{ label: "Student account" }, { label: "Student record" }, { label: "Action" }]}>{studentLinks}</WorkspaceTable></div></Panel>
     {!!recoveryAttempts.length && <Panel title="Account provisioning recovery" description="Passwords are never stored; retry links a known school account identity to its school account.">
       <ul className="divide-y divide-border px-4">{recoveryAttempts.map((record) => <li key={record.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
         <div><p className="font-semibold">{record.fullName} · {record.email}</p><p className="text-xs text-muted-foreground">{record.role} · {record.status} · {record.createdAt}</p></div>

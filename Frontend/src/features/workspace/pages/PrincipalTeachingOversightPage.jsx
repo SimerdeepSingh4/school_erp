@@ -65,26 +65,26 @@ export function PrincipalTeachingOversightPage({ token }) {
 
       {error && <DataState kind="error">{error}</DataState>}
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-xl border border-border bg-card p-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Homework & assignments</p>
-          <p className="mt-1 text-2xl font-bold tabular-nums">{summary.homework + summary.assignments}</p>
-          <p className="text-xs text-muted-foreground">{summary.homework} homework · {summary.assignments} assignments</p>
+      <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="rounded-2xl bg-[#057878] p-4 text-white shadow-xs">
+          <p className="text-[11px] font-bold tracking-wider text-white/85 uppercase">Homework &amp; assignments</p>
+          <p className="mt-1 text-2xl font-extrabold tabular-nums">{summary.homework + summary.assignments}</p>
+          <p className="mt-0.5 text-xs text-white/80">{summary.homework} homework · {summary.assignments} assignments</p>
         </div>
-        <div className="rounded-xl border border-border bg-card p-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Academic notices</p>
-          <p className="mt-1 text-2xl font-bold tabular-nums">{summary.notices}</p>
-          <p className="text-xs text-muted-foreground">Class & subject notices</p>
+        <div className="rounded-2xl bg-[#B8860B] p-4 text-white shadow-xs">
+          <p className="text-[11px] font-bold tracking-wider text-white/85 uppercase">Academic notices</p>
+          <p className="mt-1 text-2xl font-extrabold tabular-nums">{summary.notices}</p>
+          <p className="mt-0.5 text-xs text-white/80">Class &amp; subject notices</p>
         </div>
-        <div className="rounded-xl border border-border bg-card p-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Published vs drafts</p>
-          <p className="mt-1 text-2xl font-bold tabular-nums">{summary.published} / {summary.drafts}</p>
-          <p className="text-xs text-muted-foreground">Across all academic content</p>
+        <div className="rounded-2xl bg-[#1B6B4F] p-4 text-white shadow-xs">
+          <p className="text-[11px] font-bold tracking-wider text-white/85 uppercase">Published vs drafts</p>
+          <p className="mt-1 text-2xl font-extrabold tabular-nums">{summary.published} / {summary.drafts}</p>
+          <p className="mt-0.5 text-xs text-white/80">Across all academic content</p>
         </div>
-        <div className="rounded-xl border border-border bg-card p-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Lesson plans</p>
-          <p className="mt-1 text-2xl font-bold tabular-nums">{summary.lessonPlans}</p>
-          <p className="text-xs text-muted-foreground">Submitted across sections</p>
+        <div className="rounded-2xl bg-[#1E4D6B] p-4 text-white shadow-xs">
+          <p className="text-[11px] font-bold tracking-wider text-white/85 uppercase">Lesson plans</p>
+          <p className="mt-1 text-2xl font-extrabold tabular-nums">{summary.lessonPlans}</p>
+          <p className="mt-0.5 text-xs text-white/80">Submitted across sections</p>
         </div>
       </div>
 
@@ -99,15 +99,15 @@ export function PrincipalTeachingOversightPage({ token }) {
         onSelect={setTab}
       />
 
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-[#d5e0e0] border-t-[3px] border-t-[#B8860B] bg-[#f8fbfb] p-3.5 shadow-2xs">
         <label className="relative min-w-60 flex-1">
-          <Search size={15} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+          <Search size={15} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[#057878]" aria-hidden="true" />
           <input
             type="search"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             placeholder="Search by title, teacher, class, or subject…"
-            className="h-10 w-full rounded-md border border-input bg-card pr-3 pl-9 text-sm"
+            className="h-10 w-full rounded-lg border border-[#b9cfcf] bg-white pr-3 pl-9 text-sm text-[#142020] focus:border-[#057878] focus:ring-2 focus:ring-[#057878]/15 focus:outline-none"
           />
         </label>
         {tab !== "lessons" && (
@@ -115,7 +115,7 @@ export function PrincipalTeachingOversightPage({ token }) {
             aria-label="Filter by status"
             value={statusFilter}
             onChange={(event) => setStatusFilter(event.target.value)}
-            className="h-10 rounded-md border border-input bg-card px-3 text-sm"
+            className="h-10 rounded-lg border border-[#b9cfcf] bg-white px-3 text-sm font-semibold text-[#142020] focus:border-[#057878] focus:outline-none"
           >
             <option value="all">All statuses</option>
             <option value="published">Published only</option>

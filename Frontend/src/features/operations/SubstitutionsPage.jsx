@@ -110,24 +110,33 @@ export function SubstitutionsPage({ token, session, staff = [] }) {
       <Panel
         title="Active substitutions"
         action={
-          <Button type="button" size="sm" disabled={!sessionId} onClick={() => setShowForm((v) => !v)}>
-            <Plus size={14} /> {showForm ? "Close" : "Assign substitute"}
+          <Button
+            type="button"
+            size="sm"
+            disabled={!sessionId}
+            onClick={() => setShowForm((v) => !v)}
+            className={showForm
+              ? "rounded-full border-0 bg-[#B0435F] px-4 font-bold text-white hover:bg-[#8F2D3E]"
+              : "rounded-full border-0 bg-[#057878] px-4 font-bold text-white shadow-xs hover:bg-[#B8860B]"}
+          >
+            <Plus size={14} className={showForm ? "rotate-45 transition-transform" : "transition-transform"} />{" "}
+            {showForm ? "Close" : "Assign substitute"}
           </Button>
         }
       >
         {showForm && (
-          <form onSubmit={handleAssign} className="grid gap-3 border-b border-border bg-muted/20 p-4 sm:grid-cols-3">
-            <label className="grid gap-1 text-sm font-semibold">
+          <form onSubmit={handleAssign} className="grid gap-3.5 border-b-2 border-[#B8860B] bg-[#f8fbfb] p-4 sm:grid-cols-3">
+            <label className="grid gap-1.5 text-xs font-bold tracking-wide text-[#057878] uppercase">
               Date *
               <input
                 type="date"
                 required
                 value={substitutionDate}
                 onChange={(e) => setSubstitutionDate(e.target.value)}
-                className="h-10 rounded-md border bg-background px-2 font-normal"
+                className="h-10 rounded-lg border border-[#b9cfcf] bg-white px-3 text-sm font-medium normal-case text-[#142020] focus:border-[#057878] focus:ring-2 focus:ring-[#057878]/15 focus:outline-none"
               />
             </label>
-            <label className="grid gap-1 text-sm font-semibold">
+            <label className="grid gap-1.5 text-xs font-bold tracking-wide text-[#057878] uppercase">
               Timetable period *
               <select
                 required

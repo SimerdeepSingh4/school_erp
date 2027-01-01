@@ -547,7 +547,7 @@ export function AppShell({ schoolName, user, token, items, group, title, searchE
             <div className="ml-auto md:ml-0"><AccountMenu user={user} onSignOut={onSignOut} /></div>
           </div>
         </header>
-        <main id="workspace-content" tabIndex={-1} className="mx-auto max-w-[100rem] px-4 py-5 focus:outline-none lg:px-6">
+        <main id="workspace-content" tabIndex={-1} className="mx-auto max-w-[100rem] px-4 py-5 focus:outline-none md:pb-20 lg:px-6">
           {children}
         </main>
       </div>
@@ -560,10 +560,10 @@ export function AppShell({ schoolName, user, token, items, group, title, searchE
 function FloatingSchoolAssistant({ token }) {
   const [open, setOpen] = useState(false);
   return (
-    <div className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-4 z-40 flex flex-col items-end gap-2 md:bottom-5 md:right-5">
+    <div className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-3 z-40 flex flex-col items-end gap-2 md:bottom-3 md:right-3">
       {open && (
-        <section aria-label="School Assistant chat" className="flex h-[min(460px,calc(100dvh-8rem))] w-[min(350px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-[#d5e0e0] bg-white shadow-2xl">
-          <header className="flex items-center justify-between border-b-2 border-[#FCE883] bg-[#069494] px-3.5 py-2 text-white">
+        <section aria-label="School Assistant chat" className="flex h-[min(460px,calc(100dvh-6.5rem))] w-[min(350px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-[#d5e0e0] bg-white shadow-2xl">
+          <header className="flex items-center justify-between border-b-2 border-[#B8860B] bg-[#057878] px-3.5 py-2 text-white">
             <div>
               <h2 className="text-sm font-extrabold leading-tight">School Assistant</h2>
               <p className="text-[11px] text-white/85">Ask about your school</p>
@@ -575,9 +575,15 @@ function FloatingSchoolAssistant({ token }) {
           </div>
         </section>
       )}
-      <button type="button" aria-label={open ? "School Assistant is open" : "Open School Assistant"} aria-expanded={open} onClick={() => setOpen((value) => !value)} className="flex min-h-11 items-center gap-2 rounded-full border-2 border-white bg-[#069494] px-3.5 text-xs font-bold text-white shadow-lg transition-colors hover:bg-[#087f7f] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#069494]">
-        {open ? <X size={16} /> : <Bot size={17} />}
-        <span>{open ? "Close" : "School Assistant"}</span>
+      <button
+        type="button"
+        title={open ? "Close School Assistant" : "School Assistant"}
+        aria-label={open ? "Close School Assistant" : "Open School Assistant"}
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
+        className="flex size-11 items-center justify-center rounded-full border-2 border-[#FCE883] bg-[#057878] text-white shadow-lg transition-transform hover:scale-105 hover:bg-[#046060] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#057878]"
+      >
+        {open ? <X size={18} /> : <Bot size={20} />}
       </button>
     </div>
   );
