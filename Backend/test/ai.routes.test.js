@@ -139,6 +139,13 @@ test("normalizeAIProviderError handles missing key, billing/credits, invalid key
   const timeout = normalizeAIProviderError({ name: "APIConnectionTimeoutError", message: "Request timed out" });
   assert.equal(timeout.statusCode, 504);
   assert.equal(timeout.code, "AI_TIMEOUT");
+
+  const unsupported = normalizeAIProviderError({ status: 400, code: "model_not_found" });
+  assert.equal(unsupported.code, "AI_UNSUPPORTED_MODEL");
+
+  for (const error of [missing, billing, invalidKey, rateLimit, timeout, unsupported]) {
+    assert.doesNotMatch(error.message, /gemini|openai|model|provider/i);
+  }
 });
 
 test("mock provider override works for automated tests without exposing secrets", async () => {
