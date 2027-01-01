@@ -237,38 +237,61 @@ function StudentDetails({ student, token, options, changed, revision, permission
   const canIssueCertificate = isRegistrar && !limits.includes("students.certificates");
   return (
     <div className="space-y-4">
-      <div className="border-b border-border pb-4">
+      <div className="rounded-2xl border-b-4 border-[#B8860B] bg-[#057878] p-4 text-white shadow-xs">
         <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Selected student</p>
-            <h2 className="mt-1 break-words text-lg font-bold">{student.name}</h2>
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="grid size-11 shrink-0 place-items-center rounded-full bg-[#FCE883] text-sm font-extrabold text-[#142020]">
+              {student.name?.split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase() || "ST"}
+            </span>
+            <div className="min-w-0">
+              <p className="text-[10.5px] font-bold tracking-wider text-[#FCE883] uppercase">Selected student</p>
+              <h2 className="mt-0.5 truncate text-base font-bold text-white" title={student.name}>{student.name}</h2>
+            </div>
           </div>
-          <StatusPill tone={student.status === "active" ? "success" : "muted"}>
+          <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${student.status === "active" ? "bg-[#FCE883] text-[#142020]" : "bg-[#B0435F] text-white"}`}>
+            <span className={`size-1.5 rounded-full ${student.status === "active" ? "bg-[#057878]" : "bg-white"}`} />
             {student.status === "active" ? "Active" : "Inactive"}
-          </StatusPill>
+          </span>
         </div>
-        <dl className="mt-3 grid grid-cols-2 gap-3 text-sm">
-          <div><dt className="text-xs text-muted-foreground">Enrollment no.</dt><dd className="font-semibold tabular-nums">{student.admissionNumber}</dd></div>
-          <div><dt className="text-xs text-muted-foreground">Roll no. (in class)</dt><dd className="font-semibold tabular-nums">{student.rollNumber || "—"}</dd></div>
-          <div className="col-span-2"><dt className="text-xs text-muted-foreground">Placement</dt><dd className="font-semibold">{student.session} · {student.class} {student.section}</dd></div>
-        </dl>
-        {isReadOnly && (
-          <p className="mt-3 rounded-md bg-info-surface px-3 py-2 text-xs font-semibold text-info">
-            Read-only access. Student details and records cannot be changed from this account.
-          </p>
-        )}
       </div>
+
+      <dl className="grid grid-cols-[minmax(0,1.65fr)_minmax(0,0.65fr)] gap-2.5 rounded-2xl border border-[#d5e0e0] bg-white p-3.5 text-sm shadow-xs">
+        <div className="rounded-xl border border-[#d5e0e0] bg-[#f4f9f9] px-3 py-2">
+          <dt className="text-[10.5px] font-bold tracking-wide text-[#057878] uppercase">Enrollment no.</dt>
+          <dd className="mt-0.5 text-[13px] font-bold whitespace-nowrap tabular-nums text-[#142020]">{student.admissionNumber}</dd>
+        </div>
+        <div className="rounded-xl border border-[#d5e0e0] bg-[#f4f9f9] px-3 py-2">
+          <dt className="text-[10.5px] font-bold tracking-wide text-[#8F6800] uppercase">Roll no.</dt>
+          <dd className="mt-0.5 text-[13px] font-bold tabular-nums text-[#142020]">{student.rollNumber || "—"}</dd>
+        </div>
+        <div className="col-span-2 rounded-xl border border-[#d5e0e0] bg-[#f4f9f9] px-3 py-2">
+          <dt className="text-[10.5px] font-bold tracking-wide text-[#1E4D6B] uppercase">Placement</dt>
+          <dd className="mt-0.5 font-bold text-[#142020]">{student.session} · {student.class} {student.section}</dd>
+        </div>
+      </dl>
+
+      {isReadOnly && (
+        <p className="rounded-xl border border-[#1E4D6B]/25 bg-[#e8f0f6] px-3 py-2 text-xs font-semibold text-[#1E4D6B]">
+          Read-only access. Student details and records cannot be changed from this account.
+        </p>
+      )}
       {(records.error || history.error) && <DataState kind="error">{records.error || history.error}</DataState>}
-      <section>
-        <h3 className="mb-2 text-sm font-bold">Placement history</h3>
+      <section className="overflow-hidden rounded-2xl border border-[#d5e0e0] bg-white shadow-xs">
+        <h3 className="border-b-2 border-[#B8860B] bg-[#057878] px-3.5 py-2 text-[11px] font-bold tracking-wider text-white uppercase">
+          Placement history
+        </h3>
         {!history.data && !history.error ? <DataState kind="loading">Loading placement history…</DataState> : history.data?.placements?.length ? (
-          <div className="divide-y divide-border rounded-lg border border-border bg-card">
-            {history.data.placements.map((p, index) => (
-              <div key={p.placementId ?? p.id ?? `${p.startsOn ?? ""}-${p.class ?? ""}-${p.section ?? ""}-${index}`} className="px-3 py-2.5 text-xs">
-                <p className="font-semibold">{p.class} {p.section}</p>
-                <p className="mt-0.5 text-muted-foreground">{p.startsOn} – {p.endsBefore || "Open"} · {p.reason || p.endReason || "Placement"}</p>
-              </div>
-            ))}
+          <div className="divide-y divide-[#eef3f3]">
+            {history.data.placements.map((p, index) => {
+              const rawReason = String(p.reason || p.endReason || "Placement");
+              const prettyReason = rawReason.replaceAll("_", " ").replace(/^\w/, (c) => c.toUpperCase());
+              return (
+                <div key={p.placementId ?? p.id ?? `${p.startsOn ?? ""}-${p.class ?? ""}-${p.section ?? ""}-${index}`} className="px-3.5 py-2.5 text-xs">
+                  <p className="font-bold text-[#057878]">{[p.class, p.section].filter(Boolean).join(" ") || "Current placement"}</p>
+                  <p className="mt-0.5 text-[#4c5e5e]">{p.startsOn} – {p.endsBefore || "Open"} · <span className="font-semibold text-[#8F6800]">{prettyReason}</span></p>
+                </div>
+              );
+            })}
           </div>
         ) : history.data && <DataState>No placement history.</DataState>}
       </section>
@@ -466,25 +489,31 @@ export function StudentsPage({ token, onChanged, permissions = [], limits = [], 
   return (
     <main className="management space-y-5">
       <PageHeader title="Student directory" />
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Panel className="border-l-4 border-l-primary">
-          <div className="flex items-center gap-3 p-4">
-            <span className="grid size-10 place-items-center rounded-lg bg-accent text-accent-foreground"><UsersRound size={18} /></span>
-            <div><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Students</p><p className="mt-0.5 text-2xl font-bold tabular-nums">{rows.length}</p><p className="text-xs text-muted-foreground">matching directory records</p></div>
+      <div className="grid gap-3.5 sm:grid-cols-3">
+        <div className="flex items-center gap-3.5 rounded-2xl bg-[#057878] p-4 text-white shadow-xs">
+          <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-white/20 text-white"><UsersRound size={20} /></span>
+          <div className="min-w-0">
+            <p className="text-[11px] font-bold tracking-wider text-white/85 uppercase">Students</p>
+            <p className="mt-0.5 text-2xl leading-tight font-extrabold tabular-nums">{rows.length}</p>
+            <p className="text-xs text-white/80">matching directory records</p>
           </div>
-        </Panel>
-        <Panel>
-          <div className="flex items-center gap-3 p-4">
-            <span className="grid size-10 place-items-center rounded-lg bg-success-surface text-success"><GraduationCap size={18} /></span>
-            <div><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Active</p><p className="mt-0.5 text-2xl font-bold tabular-nums">{activeCount}</p><p className="text-xs text-muted-foreground">current placements</p></div>
+        </div>
+        <div className="flex items-center gap-3.5 rounded-2xl bg-[#1B6B4F] p-4 text-white shadow-xs">
+          <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-white/20 text-white"><GraduationCap size={20} /></span>
+          <div className="min-w-0">
+            <p className="text-[11px] font-bold tracking-wider text-white/85 uppercase">Active</p>
+            <p className="mt-0.5 text-2xl leading-tight font-extrabold tabular-nums">{activeCount}</p>
+            <p className="text-xs text-white/80">current placements</p>
           </div>
-        </Panel>
-        <Panel>
-          <div className="flex items-center gap-3 p-4">
-            <span className="grid size-10 place-items-center rounded-lg bg-info-surface text-info"><FileCheck2 size={18} /></span>
-            <div><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Selection</p><p className="mt-0.5 text-2xl font-bold">{student ? "1" : "0"}</p><p className="text-xs text-muted-foreground">record preview open</p></div>
+        </div>
+        <div className="flex items-center gap-3.5 rounded-2xl bg-[#B8860B] p-4 text-white shadow-xs">
+          <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-white/20 text-white"><FileCheck2 size={20} /></span>
+          <div className="min-w-0">
+            <p className="text-[11px] font-bold tracking-wider text-white/85 uppercase">Selection</p>
+            <p className="mt-0.5 text-2xl leading-tight font-extrabold tabular-nums">{student ? "1" : "0"}</p>
+            <p className="text-xs text-white/80">record preview open</p>
           </div>
-        </Panel>
+        </div>
       </div>
       {(list.error || options.error) && <DataState kind="error">{list.error || options.error}</DataState>}
       <WorkspaceColumns
@@ -510,7 +539,7 @@ export function StudentsPage({ token, onChanged, permissions = [], limits = [], 
           title="Student roster"
           description={list.data ? `Showing ${rows.length} matching student${rows.length === 1 ? "" : "s"}` : "Loading student records"}
         >
-          <div className="space-y-3 border-b border-border p-3">
+          <div className="space-y-3 border-b border-[#d5e0e0] bg-[#f8fbfb] p-3.5">
             <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Student archive status">
               {[
                 { id: "all", label: `All (${allRows.length})` },
@@ -527,10 +556,10 @@ export function StudentsPage({ token, onChanged, permissions = [], limits = [], 
                     setStatusTab(tabItem.id);
                     setId("");
                   }}
-                  className={`rounded-md border px-2.5 py-1 text-xs font-semibold transition-colors ${
+                  className={`rounded-full px-3 py-1 text-xs font-bold transition-colors ${
                     statusTab === tabItem.id
-                      ? "border-primary bg-primary text-primary-foreground"
-                      : "border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground"
+                      ? "bg-[#057878] text-white shadow-2xs"
+                      : "border border-[#d5e0e0] bg-white text-[#4c5e5e] hover:bg-[#e4f2f2] hover:text-[#057878]"
                   }`}
                 >
                   {tabItem.label}
@@ -538,7 +567,7 @@ export function StudentsPage({ token, onChanged, permissions = [], limits = [], 
               ))}
             </div>
             <label className="workspace-search min-w-44" htmlFor="student-directory-search">
-              <Search size={16} aria-hidden="true" className="shrink-0 text-muted-foreground" />
+              <Search size={16} aria-hidden="true" className="shrink-0 text-[#057878]" />
               <input
                 id="student-directory-search"
                 type="search"
@@ -546,7 +575,7 @@ export function StudentsPage({ token, onChanged, permissions = [], limits = [], 
                 placeholder="Name or admission number"
                 value={term}
                 onChange={(event) => search(event.target.value)}
-                className="h-11 min-w-0 w-full outline-none md:h-9"
+                className="h-full min-w-0 w-full bg-transparent text-sm outline-none"
               />
             </label>
           </div>

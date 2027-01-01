@@ -100,25 +100,31 @@ export function Management({ token, user, data, session, refresh }) {
         </Panel>
       ) : (
         <>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <Panel className="border-l-4 border-l-primary">
-              <div className="flex items-center gap-3 p-4">
-                <span className="grid size-10 place-items-center rounded-lg bg-accent text-accent-foreground"><ClipboardCheck size={18} /></span>
-                <div><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Registers</p><p className="mt-0.5 text-2xl font-bold tabular-nums">{pendingRegisters}</p><p className="text-xs text-muted-foreground">pending of {registerRows.length} sections</p></div>
+          <div className="grid gap-3.5 sm:grid-cols-3">
+            <div className="flex items-center gap-3.5 rounded-2xl bg-[#057878] p-4 text-white shadow-xs">
+              <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-white/20 text-white"><ClipboardCheck size={20} /></span>
+              <div className="min-w-0">
+                <p className="text-[11px] font-bold tracking-wider text-white/85 uppercase">Registers</p>
+                <p className="mt-0.5 text-2xl leading-tight font-extrabold tabular-nums">{pendingRegisters}</p>
+                <p className="text-xs text-white/80">pending of {registerRows.length} sections</p>
               </div>
-            </Panel>
-            <Panel>
-              <div className="flex items-center gap-3 p-4">
-                <span className="grid size-10 place-items-center rounded-lg bg-info-surface text-info"><UsersRound size={18} /></span>
-                <div><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Attendance</p><p className="mt-0.5 text-2xl font-bold tabular-nums">{registerTotals.present}</p><p className="text-xs text-muted-foreground">{registerTotals.absent} absent · {registerTotals.unmarked} unmarked</p></div>
+            </div>
+            <div className="flex items-center gap-3.5 rounded-2xl bg-[#1E4D6B] p-4 text-white shadow-xs">
+              <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-white/20 text-white"><UsersRound size={20} /></span>
+              <div className="min-w-0">
+                <p className="text-[11px] font-bold tracking-wider text-white/85 uppercase">Attendance</p>
+                <p className="mt-0.5 text-2xl leading-tight font-extrabold tabular-nums">{registerTotals.present}</p>
+                <p className="text-xs text-white/80">{registerTotals.absent} absent · {registerTotals.unmarked} unmarked</p>
               </div>
-            </Panel>
-            <Panel>
-              <div className="flex items-center gap-3 p-4">
-                <span className="grid size-10 place-items-center rounded-lg bg-success-surface text-success"><ShieldCheck size={18} /></span>
-                <div><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Assignments</p><p className="mt-0.5 text-2xl font-bold tabular-nums">{activeAssignments}</p><p className="text-xs text-muted-foreground">active teacher assignments</p></div>
+            </div>
+            <div className="flex items-center gap-3.5 rounded-2xl bg-[#1B6B4F] p-4 text-white shadow-xs">
+              <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-white/20 text-white"><ShieldCheck size={20} /></span>
+              <div className="min-w-0">
+                <p className="text-[11px] font-bold tracking-wider text-white/85 uppercase">Assignments</p>
+                <p className="mt-0.5 text-2xl leading-tight font-extrabold tabular-nums">{activeAssignments}</p>
+                <p className="text-xs text-white/80">active teacher assignments</p>
               </div>
-            </Panel>
+            </div>
           </div>
 
           <WorkspaceColumns

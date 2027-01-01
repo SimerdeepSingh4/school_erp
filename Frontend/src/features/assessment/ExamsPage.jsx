@@ -516,44 +516,50 @@ function Published({ token, role, session }) {
         <DataState>No date sheets published yet.</DataState>
       ) : (
         <>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <div className="flex items-center justify-between rounded-xl border border-rail bg-rail p-4 text-rail-foreground">
+          <div className="grid gap-3.5 sm:grid-cols-3">
+            <div className="flex items-center justify-between rounded-2xl bg-[#057878] p-4 text-white shadow-xs">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wide text-lime">
+                <p className="text-[11px] font-bold tracking-wider text-white/85 uppercase">
                   {isTeacher ? "Invigilation duties" : "Scheduled papers"}
                 </p>
-                <strong className="mt-1 block text-3xl font-bold tabular-nums">
+                <strong className="mt-1 block text-2xl font-extrabold tabular-nums">
                   {isTeacher ? totalDuties : totalPapers}
                 </strong>
-                <p className="text-xs text-rail-foreground/80">
+                <p className="text-xs text-white/80">
                   {exams.length} published {exams.length === 1 ? "exam" : "exams"}
                 </p>
               </div>
-              <ShieldCheck size={22} className="text-lime" aria-hidden="true" />
+              <span className="grid size-11 place-items-center rounded-xl bg-white/20 text-white">
+                <ShieldCheck size={20} aria-hidden="true" />
+              </span>
             </div>
 
-            <div className="flex items-center justify-between rounded-xl border border-border bg-card p-4">
+            <div className="flex items-center justify-between rounded-2xl bg-[#1B6B4F] p-4 text-white shadow-xs">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                <p className="text-[11px] font-bold tracking-wider text-white/85 uppercase">
                   {isTeacher ? "Total papers" : "Exam days"}
                 </p>
-                <strong className="mt-1 block text-3xl font-bold tabular-nums">{totalPapers}</strong>
-                <p className="text-xs text-muted-foreground">
+                <strong className="mt-1 block text-2xl font-extrabold tabular-nums">{totalPapers}</strong>
+                <p className="text-xs text-white/80">
                   {isTeacher ? `${totalPapers - totalDuties} class paper(s) · ${totalDuties} duty` : "Across published schedules"}
                 </p>
               </div>
-              <CalendarDays size={22} className="text-primary" aria-hidden="true" />
+              <span className="grid size-11 place-items-center rounded-xl bg-white/20 text-white">
+                <CalendarDays size={20} aria-hidden="true" />
+              </span>
             </div>
 
-            <div className="flex items-center justify-between rounded-xl border border-border bg-warm p-4">
+            <div className="flex items-center justify-between rounded-2xl bg-[#B8860B] p-4 text-white shadow-xs">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Next upcoming</p>
-                <strong className="mt-1 block text-2xl font-bold tabular-nums">{nextDateFormatted}</strong>
-                <p className="text-xs font-medium text-primary">
+                <p className="text-[11px] font-bold tracking-wider text-white/85 uppercase">Next upcoming</p>
+                <strong className="mt-1 block text-2xl font-extrabold tabular-nums">{nextDateFormatted}</strong>
+                <p className="text-xs font-medium text-white/85">
                   {nextDate ? daysUntilLabel(nextDate, todayIso) : "No upcoming dates"}
                 </p>
               </div>
-              <CalendarClock size={22} className="text-primary" aria-hidden="true" />
+              <span className="grid size-11 place-items-center rounded-xl bg-white/20 text-white">
+                <CalendarClock size={20} aria-hidden="true" />
+              </span>
             </div>
           </div>
 
@@ -694,50 +700,94 @@ function PrincipalExams({ token, session, data, school }) {
         exams.isPending || library.isPending ? <DataState kind="loading">Loading exams…</DataState> :
           <>
             {tab === "Exams" && <>
-              <div className="grid gap-3 sm:grid-cols-3">
-                {[[ClipboardList,"Exams",list.length],[CalendarDays,"Published date sheets",list.filter(e => e.publishedSheet).length],
-                  [LayoutTemplate,"Reusable templates",templates.length]].map(([Icon, label, count], i) =>
-                  <div key={label} className={`flex items-center justify-between rounded-xl border p-4 ${i === 0 ? "bg-rail text-rail-foreground" : i === 1 ? "bg-card" : "bg-warm"}`}>
-                    <div><p className="font-semibold">{label}</p><strong className="text-3xl tabular-nums">{count}</strong></div>
-                    <Icon className={i === 0 ? "text-lime" : "text-primary"} />
-                  </div>)}
+              <div className="grid gap-3.5 sm:grid-cols-3">
+                {[
+                  [ClipboardList, "Exams", list.length, "bg-[#057878]", "Active session exams"],
+                  [CalendarDays, "Published date sheets", list.filter(e => e.publishedSheet).length, "bg-[#1B6B4F]", "Visible to teachers & students"],
+                  [LayoutTemplate, "Reusable templates", templates.length, "bg-[#1E4D6B]", "Ready to schedule"],
+                ].map(([Icon, label, count, bg, sub]) => (
+                  <div key={label} className={`flex items-center justify-between gap-3 rounded-2xl p-4 text-white shadow-xs ${bg}`}>
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-bold tracking-wider text-white/85 uppercase">{label}</p>
+                      <strong className="mt-1 block text-2xl font-extrabold tabular-nums">{count}</strong>
+                      <p className="text-xs text-white/80">{sub}</p>
+                    </div>
+                    <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-white/20 text-white">
+                      <Icon size={20} aria-hidden="true" />
+                    </span>
+                  </div>
+                ))}
               </div>
-              <Panel title="Plan the school year" description="Half-Yearly and Annual · 50% each · Automatic subject splits"
-                action={<Button variant="outline" onClick={() => open({ kind: "twoTerms" })}>Set up two terms</Button>} />
-              <Panel title="Start from a template" action={<Button variant="ghost" onClick={() => open({ kind: "template" })}><Plus /> New template</Button>}>
-                {templates.length ? <div className="flex flex-wrap gap-2 p-4">{templates.map(t => <Button variant="outline" key={t._id}
-                  onClick={() => open({ kind: "exam", template: t })}>{t.config.name}</Button>)}</div> :
-                  <DataState>Save the classes, marking rules and exam options once, then reuse them each session.</DataState>}
+              <Panel
+                title="Plan the school year"
+                description="Half-Yearly and Annual · 50% each · Automatic subject splits"
+                action={
+                  <Button
+                    className="rounded-full border-0 bg-[#B8860B] px-4 font-bold text-white shadow-xs hover:bg-[#996f08]"
+                    onClick={() => open({ kind: "twoTerms" })}
+                  >
+                    Set up two terms
+                  </Button>
+                }
+              />
+              <Panel
+                title="Start from a template"
+                action={
+                  <Button
+                    className="rounded-full border-0 bg-[#057878] px-4 font-bold text-white shadow-xs hover:bg-[#046060]"
+                    onClick={() => open({ kind: "template" })}
+                  >
+                    <Plus size={15} /> New template
+                  </Button>
+                }
+              >
+                {templates.length ? (
+                  <div className="flex flex-wrap gap-2.5 bg-[#f8fbfb] p-4">
+                    {templates.map(t => (
+                      <button
+                        type="button"
+                        key={t._id}
+                        onClick={() => open({ kind: "exam", template: t })}
+                        className="inline-flex items-center gap-2 rounded-full border border-[#b9cfcf] bg-white px-4 py-2 text-xs font-bold text-[#057878] shadow-2xs transition-colors hover:border-[#057878] hover:bg-[#057878] hover:text-white"
+                      >
+                        <LayoutTemplate size={14} aria-hidden="true" />
+                        {t.config.name}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <DataState>Save the classes, marking rules and exam options once, then reuse them each session.</DataState>
+                )}
               </Panel>
             </>}
             {tab === "History" && <label className="flex items-center gap-2">Academic session<select className="rounded-lg border p-2" value={source} onChange={e => setPast(e.target.value)}>
               {data.sessions.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>}
             {["Exams", "History"].includes(tab) && <Panel title={tab === "History" ? "Exam history" : "Session exams"}>
               {!list.length && <DataState>No exams in this session.</DataState>}
-              <div className="divide-y">{list.map(exam => {
+              <div className="divide-y divide-[#eef3f3]">{list.map(exam => {
                 const dates = exam.publishedSheet?.map(r => r.date).sort() ?? [];
                 const stage = !dates.length ? (exam.status === "released" ? "Completed" : "Unscheduled") :
                   dates.at(-1) < data.today ? "Completed" : dates[0] > data.today ? "Scheduled" : "Ongoing";
-                return <article key={exam.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
+                return <article key={exam.id} className="flex flex-wrap items-center justify-between gap-3 p-4 transition-colors hover:bg-[#f4f9f9]">
                   <div>
-                    <div className="flex flex-wrap items-center gap-2"><h3 className="text-base font-bold">{exam.title}</h3>
+                    <div className="flex flex-wrap items-center gap-2"><h3 className="text-base font-bold text-[#057878]">{exam.title}</h3>
                       <StatusPill tone={dates.length ? "success" : "muted"}>{stage}</StatusPill>
                       {exam.seatingPublished && <StatusPill tone="success">Seating published</StatusPill>}
                       {exam.sheet && JSON.stringify(exam.sheet) !== JSON.stringify(exam.publishedSheet) && <StatusPill tone="warning">Schedule draft</StatusPill>}
                     </div>
-                    <p className="mt-1 text-muted-foreground">{exam.tasks.length} {exam.tasks.length === 1 ? "paper" : "papers"} · Result date {exam.resultDate ?? "unset"} · Marks entry {exam.isWindowOpen !== false && exam.status !== "released" ? "open" : "closed"}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">{exam.tasks.length} {exam.tasks.length === 1 ? "paper" : "papers"} · Result date {exam.resultDate ?? "unset"} · Marks entry {exam.isWindowOpen !== false && exam.status !== "released" ? "open" : "closed"}</p>
                   </div>
                   <div className="flex flex-wrap gap-2">
                     {tab === "History" ? <Button variant="outline" onClick={() => open({ kind: "exam", prior: exam })}>Copy to {session.name}</Button> : <>
-                      {exam.plan?.schedule && <Button variant="outline" onClick={() => open({ kind: "sheet", exam })}>Date sheet</Button>}
-                      <Button variant="outline" onClick={() => open({ kind: "seating", exam })}>Seating plan</Button>
-                      {exam.status !== "released" && <Button variant="outline" disabled={busy} onClick={() => run(() =>
+                      {exam.plan?.schedule && <Button size="sm" className="rounded-full border-0 bg-[#057878] px-3.5 font-semibold text-white hover:bg-[#046060]" onClick={() => open({ kind: "sheet", exam })}>Date sheet</Button>}
+                      <Button size="sm" className="rounded-full border-0 bg-[#1E4D6B] px-3.5 font-semibold text-white hover:bg-[#163a52]" onClick={() => open({ kind: "seating", exam })}>Seating plan</Button>
+                      {exam.status !== "released" && <Button size="sm" className="rounded-full border-0 bg-[#B8860B] px-3.5 font-semibold text-white hover:bg-[#996f08]" disabled={busy} onClick={() => run(() =>
                         toggleAdminResultWindow(token, exam.id, exam.isWindowOpen === false), "Marks entry updated.")}>
                         {exam.isWindowOpen === false ? "Open" : "Close"} marks entry</Button>}
                     </>}
-                    {exam.publishedSheet && <Button variant="ghost" onClick={() => open({ kind: "print", exam, cards: false })}>Print schedule</Button>}
+                    {exam.publishedSheet && <Button size="sm" variant="outline" className="rounded-full border-[#b9cfcf] font-semibold text-[#057878] hover:bg-[#e4f2f2]" onClick={() => open({ kind: "print", exam, cards: false })}>Print schedule</Button>}
                     {exam.plan?.cards && (!exam.plan.schedule || exam.publishedSheet) &&
-                      <Button variant="ghost" onClick={() => open({ kind: "print", exam, cards: true })}>Admit cards</Button>}
+                      <Button size="sm" variant="outline" className="rounded-full border-[#b9cfcf] font-semibold text-[#8F6800] hover:bg-[#fff6dc]" onClick={() => open({ kind: "print", exam, cards: true })}>Admit cards</Button>}
                   </div>
                 </article>;
               })}</div>
