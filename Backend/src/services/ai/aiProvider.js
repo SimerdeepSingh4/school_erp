@@ -94,7 +94,7 @@ function createChatModel({ provider, model, maxTokens, temperature, responseForm
   if (provider === "gemini") {
     const apiKey = String(config.GEMINI_API_KEY ?? "").trim();
     if (!apiKey) {
-      throw new AppError(503, "AI_KEY_MISSING", "Gemini API key is not configured on the server. Add GEMINI_API_KEY in Backend/.env.");
+      throw new AppError(503, "AI_KEY_MISSING", "Response generation is not configured. Please contact your administrator.");
     }
     return new ChatGoogleGenerativeAI({
       apiKey,
@@ -108,7 +108,7 @@ function createChatModel({ provider, model, maxTokens, temperature, responseForm
 
   const apiKey = String(config.OPENAI_API_KEY ?? "").trim();
   if (!apiKey) {
-    throw new AppError(503, "AI_KEY_MISSING", "OpenAI API key is not configured on the server. Add OPENAI_API_KEY in Backend/.env.");
+    throw new AppError(503, "AI_KEY_MISSING", "Response generation is not configured. Please contact your administrator.");
   }
   return new ChatOpenAI({
     apiKey,
@@ -133,37 +133,13 @@ function buildMockCompletion(lcMessages, responseFormat) {
 
   if (responseFormat?.type === "json_object") {
     return JSON.stringify({
-      mock: true,
-      summary: "Sample offline AI JSON response",
-      prompt: shortPrompt,
-      items: [],
+      fields: {},
+      confidence: 0,
+      uncertainFields: ["manual_review_required"],
     });
   }
 
-  return [
-    "# Sample AI Response (Offline Preview Mode)",
-    "",
-    "> **Note:** Live AI is disconnected (`AI_PROVIDER=mock`), so no API quota was used.",
-    "",
-    "## Request Summary",
-    `- **Prompt:** ${shortPrompt}`,
-    "- **Mode:** Offline mock preview",
-    "",
-    "## Key Points",
-    "1. **Clear structure:** Headings, **bold**, *italic*, and lists render properly in Markdown preview.",
-    "2. **Editable:** Click **Edit Markdown** to modify any part of this draft before copying or downloading as `.md`.",
-    "3. **Sample table:**",
-    "",
-    "| Section | Time | Notes |",
-    "| --- | --- | --- |",
-    "| Introduction | 5 min | Warm-up and learning objective |",
-    "| Core Concept | 20 min | Guided explanation with examples |",
-    "| Practice / Q&A | 10 min | Quick check for understanding |",
-    "",
-    "```text",
-    "Tip: Set AI_PROVIDER=gemini (or openai) in Backend/.env to reconnect live AI.",
-    "```",
-  ].join("\n");
+  return `I’ve noted your request: ${shortPrompt}. Please include any relevant dates, class, subject, or record details for a more specific response.`;
 }
 
 /**
@@ -254,6 +230,6 @@ export async function generateCompletion({
       ms: Date.now() - startedAt,
       message: err?.message || "Unknown error",
     });
-    throw normalizeAIProviderError(err, provider);
+    throw normalizeAIProviderError(err);
   }
 }

@@ -272,9 +272,6 @@ export function AIIntelligencePage({ token, roles = [], defaultTab = "dashboard"
                 <h1 className="text-2xl font-extrabold tracking-tight text-white sm:text-3xl">
                   AI Intelligence
                 </h1>
-                <span className="rounded-full bg-[#FCE883] px-2.5 py-0.5 text-[11px] font-bold text-[#142020]">
-                  {status.provider === "openai" ? "OpenAI" : "Gemini"} · {status.model || "gemini-3.5-flash-lite"}
-                </span>
               </div>
               <p className="mt-1 text-sm font-medium text-white/85">
                 Leverage the power of AI for smarter school management
@@ -308,7 +305,7 @@ export function AIIntelligencePage({ token, roles = [], defaultTab = "dashboard"
 
       {!status.providerConfigured && dashQuery.isSuccess && (
         <div className="rounded-2xl border border-[#FCD34D] bg-[#FFFBEB] p-3.5 text-xs text-[#92400E]">
-          <strong>AI API Key Not Configured:</strong> Add <code>GEMINI_API_KEY</code> (or <code>OPENAI_API_KEY</code>) in <code>Backend/.env</code> and restart the backend server to generate live AI responses. Analytics, Early Warning scans, Conversation History, Usage, and Settings remain operational.
+          Response generation is unavailable right now. Please contact your administrator.
         </div>
       )}
 
@@ -330,11 +327,11 @@ export function AIIntelligencePage({ token, roles = [], defaultTab = "dashboard"
                     <BarChart3 size={22} aria-hidden="true" />
                   </span>
                   <div className="min-w-0">
-                    <p className="text-xs font-semibold text-white/85">AI Status</p>
+                    <p className="text-xs font-semibold text-white/85">Assistant Status</p>
                     <p className="mt-0.5 flex items-center gap-1.5 text-base font-extrabold text-white">
                       <span className={`size-2 rounded-full ${status.aiEnabled && status.providerConfigured ? "bg-[#FCE883]" : "bg-white/60"}`} />
                       <span>
-                        {!status.aiEnabled ? "Disabled" : status.providerConfigured ? "Configured" : "Key Missing"}
+                        {!status.aiEnabled ? "Disabled" : status.providerConfigured ? "Available" : "Unavailable"}
                       </span>
                     </p>
                   </div>
@@ -479,7 +476,7 @@ export function AIIntelligencePage({ token, roles = [], defaultTab = "dashboard"
                                 {formatFeatureLabel(log.feature || log.assistantType)}
                               </td>
                               <td className="px-4 py-3 text-[#475569]">
-                                {log.model ? `${log.model}` : "AI request"}
+                                {ok ? "Response" : "Request"}
                                 {log.totalTokens ? ` · ${log.totalTokens} tokens` : ""}
                               </td>
                               <td className="px-5 py-3 text-right">
@@ -1119,12 +1116,11 @@ export function AIIntelligencePage({ token, roles = [], defaultTab = "dashboard"
               ))}
             </div>
             <Panel title="Recent AI Usage Logs">
-              <WorkspaceTable caption="Usage logs" columns={[{ label: "Time" }, { label: "Assistant" }, { label: "Model" }, { label: "Tokens" }, { label: "Status" }]} empty="No usage logged yet.">
+              <WorkspaceTable caption="Usage logs" columns={[{ label: "Time" }, { label: "Assistant" }, { label: "Tokens" }, { label: "Status" }]} empty="No usage logged yet.">
                 {(usageQuery.data?.logs ?? []).map((l) => (
                   <tr key={l.id}>
                     <td className="text-xs">{new Date(l.createdAt).toLocaleString()}</td>
                     <td className="text-xs capitalize">{l.assistantType}</td>
-                    <td className="text-xs">{l.model || "—"}</td>
                     <td className="text-xs tabular-nums">{l.totalTokens}</td>
                     <td><StatusPill tone={l.status === "success" ? "success" : "error"}>{l.status} {l.errorCode || ""}</StatusPill></td>
                   </tr>

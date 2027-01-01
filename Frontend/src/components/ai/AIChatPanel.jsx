@@ -154,7 +154,7 @@ export function AIChatPanel({
                 }`}
               >
                 <div className={`mb-1 flex items-center justify-between text-[11px] font-bold uppercase ${m.role === "user" ? "text-[#FCE883]" : "text-[#B8860B]"}`}>
-                  <span>{m.role === "user" ? "You" : "AI Assistant"}</span>
+                  <span>{m.role === "user" ? "You" : "Assistant"}</span>
                   {m.role === "assistant" && (
                     <div className="flex items-center gap-1.5 text-[#4c5e5e]">
                       <button
@@ -180,7 +180,7 @@ export function AIChatPanel({
                 )}
               </div>
             ))}
-            {busy && <DataState kind="loading">Generating AI response…</DataState>}
+            {busy && <DataState kind="loading">Preparing response…</DataState>}
           </div>
 
           {error && (
