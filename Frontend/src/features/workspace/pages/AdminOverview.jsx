@@ -47,7 +47,7 @@ const quickDestinations = [
 function KpiCard({ title, value, status, footer, prominent, variant = "orange", progress, onAction, actionLabel }) {
   const palette = {
     orange: {
-      card: "border-[#246B5B] bg-[#246B5B] text-white",
+      card: "border-[#057878] bg-[#057878] text-white",
       title: "text-white/90",
       badge: "bg-white/20 text-white",
       track: "bg-white/25",
@@ -56,7 +56,7 @@ function KpiCard({ title, value, status, footer, prominent, variant = "orange", 
       link: "text-white",
     },
     green: {
-      card: "border-[#173D35] bg-[#173D35] text-white",
+      card: "border-[#1B6B4F] bg-[#1B6B4F] text-white",
       title: "text-white/90",
       badge: "bg-white/20 text-white",
       track: "bg-white/25",
@@ -65,7 +65,7 @@ function KpiCard({ title, value, status, footer, prominent, variant = "orange", 
       link: "text-white",
     },
     yellow: {
-      card: "border-[#74500B] bg-[#74500B] text-white",
+      card: "border-[#B8860B] bg-[#B8860B] text-white",
       title: "text-white/90",
       badge: "bg-white/20 text-white",
       track: "bg-white/25",
@@ -74,7 +74,7 @@ function KpiCard({ title, value, status, footer, prominent, variant = "orange", 
       link: "text-white",
     },
     pink: {
-      card: "border-[#285F75] bg-[#285F75] text-white",
+      card: "border-[#087f7f] bg-[#087f7f] text-white",
       title: "text-white/90",
       badge: "bg-white/20 text-white",
       track: "bg-white/25",
@@ -88,7 +88,7 @@ function KpiCard({ title, value, status, footer, prominent, variant = "orange", 
     <section
       className={cn(
         "flex min-h-32 min-w-0 flex-col rounded-xl border p-4 shadow-xs transition-transform duration-150 hover:-translate-y-0.5",
-        prominent ? "border-[#173D35] bg-[#173D35] text-white" : s.card,
+        prominent ? "border-[#1B6B4F] bg-[#1B6B4F] text-white" : s.card,
       )}
     >
       <div className="flex items-start justify-between gap-2">
@@ -123,7 +123,7 @@ function KpiCard({ title, value, status, footer, prominent, variant = "orange", 
             onClick={onAction}
             className={cn(
               "inline-flex shrink-0 items-center gap-1 font-bold hover:underline focus-visible:outline-2 focus-visible:outline-ring",
-              prominent ? "text-[#DCE7AF]" : s.link,
+              prominent ? "text-[#FCE883]" : s.link,
             )}
           >
             {actionLabel} <ArrowRight size={13} aria-hidden="true" />
@@ -555,11 +555,11 @@ export function AdminOverview({ token, data, schoolName, session, operations, on
 
   const reservedStatusCards = (
     <div className="grid gap-3 sm:grid-cols-2">
-      <div className="flex items-center justify-between gap-3 rounded-xl border border-[#246B5B]/35 bg-[#246B5B]/10 px-4 py-3.5 text-sm shadow-xs">
+      <div className="flex items-center justify-between gap-3 rounded-xl border border-[#057878]/35 bg-[#057878]/10 px-4 py-3.5 text-sm shadow-xs">
         <div className="flex items-center gap-3 min-w-0">
-          <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#246B5B] text-white"><Landmark size={16} aria-hidden="true" /></span>
+          <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#057878] text-white"><Landmark size={16} aria-hidden="true" /></span>
           <div className="min-w-0">
-            <p className="font-bold text-[#246B5B]">Session fee collections</p>
+            <p className="font-bold text-[#057878]">Session fee collections</p>
             <p className="text-xs text-[#192722]/80 tabular-nums">
               {!session ? "No session selected" : fees.isError ? "Collections unavailable" : !fees.data ? "Loading collections…"
                 : currency.format(fees.data.collected / 100) + " collected · " + currency.format(fees.data.outstanding / 100) + " outstanding"}
@@ -567,12 +567,12 @@ export function AdminOverview({ token, data, schoolName, session, operations, on
           </div>
         </div>
         {canNavigate("finance") && (
-          <Button size="sm" className="border-0 bg-[#246B5B] font-bold text-white hover:bg-[#74500B]" onClick={() => onNavigate({ page: "finance" })}>Finance</Button>
+          <Button size="sm" className="border-0 bg-[#057878] font-bold text-white hover:bg-[#B8860B]" onClick={() => onNavigate({ page: "finance" })}>Finance</Button>
         )}
       </div>
-      <div className="flex items-center justify-between gap-3 rounded-xl border border-[#74500B]/35 bg-[#74500B]/10 px-4 py-3.5 text-sm shadow-xs">
+      <div className="flex items-center justify-between gap-3 rounded-xl border border-[#B8860B]/35 bg-[#B8860B]/10 px-4 py-3.5 text-sm shadow-xs">
         <div className="flex items-center gap-3 min-w-0">
-          <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#74500B] text-white"><UserCheck size={16} aria-hidden="true" /></span>
+          <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#B8860B] text-white"><UserCheck size={16} aria-hidden="true" /></span>
           <div className="min-w-0">
             <p className="font-bold text-[#192722]">Student attendance today</p>
             <p className="text-xs text-[#192722]/80">{report.error|| (report.data?report.data.sections.reduce((n,s)=>n+s.present,0)+" present · "+report.data.sections.reduce((n,s)=>n+s.unmarked,0)+" unmarked":"Awaiting register data")}</p>
@@ -654,24 +654,24 @@ export function AdminOverview({ token, data, schoolName, session, operations, on
               {visibleQuickDestinations.map((item, idx) => {
                 const Icon = item.icon;
                 const chipPalette = [
-                  "bg-[#246B5B] text-white",
-                  "bg-[#DCE7AF] text-[#192722]",
-                  "bg-[#74500B] text-white",
+                  "bg-[#057878] text-white",
+                  "bg-[#FCE883] text-[#192722]",
+                  "bg-[#B8860B] text-white",
                   "bg-[#F1EFE6] text-[#192722]",
-                  "bg-[#246B5B] text-white",
+                  "bg-[#057878] text-white",
                 ];
                 return (
                   <button
                     key={item.id}
                     type="button"
                     onClick={() => onNavigate(item.destination)}
-                    className="flex items-center gap-3 rounded-xl border border-[#E0E4DE] bg-card p-3 text-left shadow-xs transition-all duration-150 hover:-translate-y-0.5 hover:border-[#246B5B] hover:bg-[#F1EFE6] focus-visible:outline-2 focus-visible:outline-ring"
+                    className="flex items-center gap-3 rounded-xl border border-[#E0E4DE] bg-card p-3 text-left shadow-xs transition-all duration-150 hover:-translate-y-0.5 hover:border-[#057878] hover:bg-[#F1EFE6] focus-visible:outline-2 focus-visible:outline-ring"
                   >
                     <span className={cn("grid size-9 shrink-0 place-items-center rounded-xl shadow-xs", chipPalette[idx % chipPalette.length])}>
                       <Icon size={17} aria-hidden="true" />
                     </span>
                     <span className="min-w-0">
-                      <span className="block truncate text-sm font-bold text-[#246B5B]">{item.label}</span>
+                      <span className="block truncate text-sm font-bold text-[#057878]">{item.label}</span>
                       <span className="block truncate text-xs text-muted-foreground">{item.description}</span>
                     </span>
                   </button>

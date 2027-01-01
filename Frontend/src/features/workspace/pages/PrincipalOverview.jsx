@@ -41,15 +41,15 @@ function triggerDownload(blob, filename) {
 function KpiCard({ title, value, subtitle, icon: Icon, variant = "teal", onClick }) {
   const palette = {
     teal: {
-      card: "bg-[#173D35] text-white shadow-xs",
-      pillText: "text-[#173D35]",
+      card: "bg-[#057878] text-white shadow-xs",
+      pillText: "text-[#057878]",
       iconWrap: "bg-white/20 text-white",
       titleText: "text-white/90",
       valText: "text-white",
       subText: "text-white/90",
     },
     yellow: {
-      card: "bg-[#74500B] text-white shadow-xs",
+      card: "bg-[#B8860B] text-white shadow-xs",
       pillText: "text-[#8F6800]",
       iconWrap: "bg-white/20 text-white",
       titleText: "text-white/90",
@@ -57,24 +57,24 @@ function KpiCard({ title, value, subtitle, icon: Icon, variant = "teal", onClick
       subText: "text-white/90",
     },
     orange: {
-      card: "bg-[#246B5B] text-white shadow-xs",
-      pillText: "text-[#246B5B]",
+      card: "bg-[#057878] text-white shadow-xs",
+      pillText: "text-[#057878]",
       iconWrap: "bg-white/20 text-white",
       titleText: "text-white/90",
       valText: "text-white",
       subText: "text-white/90",
     },
     navy: {
-      card: "bg-[#1E4D6B] text-white shadow-xs",
-      pillText: "text-[#1E4D6B]",
+      card: "bg-[#087f7f] text-white shadow-xs",
+      pillText: "text-[#087f7f]",
       iconWrap: "bg-white/20 text-white",
       titleText: "text-white/90",
       valText: "text-white",
       subText: "text-white/90",
     },
     rust: {
-      card: "bg-[#285F75] text-white shadow-xs",
-      pillText: "text-[#285F75]",
+      card: "bg-[#1E4D6B] text-white shadow-xs",
+      pillText: "text-[#1E4D6B]",
       iconWrap: "bg-white/20 text-white",
       titleText: "text-white/90",
       valText: "text-white",
@@ -208,7 +208,7 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
 
   return (
     <div className="space-y-5">
-      <section className="rounded-xl border border-[#E0E4DE] border-b-4 border-b-[#173D35] bg-white px-5 py-5 text-[#192722] shadow-[0_4px_14px_rgba(5,120,120,0.08)] sm:px-6">
+      <section className="rounded-xl border border-[#E0E4DE] border-b-4 border-b-[#057878] bg-white px-5 py-5 text-[#192722] shadow-[0_4px_14px_rgba(5,120,120,0.08)] sm:px-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex min-w-0 items-center gap-4">
             <div className="hidden h-20 w-24 shrink-0 place-items-center overflow-hidden rounded-xl border border-[#E0E4DE] bg-[#f4f7f7] p-1.5 shadow-2xs sm:grid">
@@ -219,10 +219,10 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
               />
             </div>
             <div className="min-w-0">
-              <p className="inline-flex items-center gap-2 rounded-full bg-[#173D35] px-3 py-1 text-xs font-bold text-white">
+              <p className="inline-flex items-center gap-2 rounded-full bg-[#057878] px-3 py-1 text-xs font-bold text-white">
                 {schoolName}{data.session?.name ? ` · ${data.session.name}` : ""} · {data.date}
               </p>
-              <h1 className="mt-1.5 text-2xl font-bold tracking-tight text-[#173D35] sm:text-3xl">
+              <h1 className="mt-1.5 text-2xl font-bold tracking-tight text-[#057878] sm:text-3xl">
                 Welcome back, {user?.fullName || "Principal"}
               </h1>
               <p className="mt-0.5 text-sm text-[#4c5e5e]">
@@ -234,7 +234,7 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
             <Button
               type="button"
               size="sm"
-              className="rounded-full border-0 bg-[#173D35] px-4 font-bold text-white shadow-xs hover:bg-[#046060]"
+              className="rounded-full border-0 bg-[#057878] px-4 font-bold text-white shadow-xs hover:bg-[#046060]"
               disabled={Boolean(exporting)}
               onClick={() => handleExport("csv")}
             >
@@ -244,7 +244,7 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
             <Button
               type="button"
               size="sm"
-              className="rounded-full border-0 bg-[#74500B] px-4 font-bold text-white shadow-xs hover:bg-[#9B7006]"
+              className="rounded-full border-0 bg-[#B8860B] px-4 font-bold text-white shadow-xs hover:bg-[#8F6800]"
               disabled={Boolean(exporting)}
               onClick={() => handleExport("pdf")}
             >
@@ -254,7 +254,7 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
             <Button
               type="button"
               size="sm"
-              className="rounded-full border border-[#173D35]/30 bg-[#e4f2f2] px-4 font-bold text-[#173D35] hover:bg-[#d0e8e8]"
+              className="rounded-full border border-[#057878]/30 bg-[#e4f2f2] px-4 font-bold text-[#057878] hover:bg-[#d0e8e8]"
               onClick={() => {
                 setLoading(true);
                 setAttempt((n) => n + 1);
@@ -322,29 +322,29 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
 
       <section className="rounded-xl border border-[#E0E4DE] bg-white p-5 shadow-xs">
         <div className="mb-4 flex items-center justify-between gap-2 overflow-hidden rounded-xl">
-          <div className="flex flex-1 items-center gap-2.5 bg-[#173D35] px-4 py-2.5 text-white">
-            <Zap size={16} className="fill-[#DCE7AF] text-[#DCE7AF]" aria-hidden="true" />
+          <div className="flex flex-1 items-center gap-2.5 bg-[#057878] px-4 py-2.5 text-white">
+            <Zap size={16} className="fill-[#FCE883] text-[#FCE883]" aria-hidden="true" />
             <h2 className="text-sm font-bold tracking-wide uppercase">Quick Actions</h2>
           </div>
-          <div className="hidden bg-[#74500B] px-4 py-2.5 text-xs font-bold tracking-wide uppercase text-white sm:block">
+          <div className="hidden bg-[#B8860B] px-4 py-2.5 text-xs font-bold tracking-wide uppercase text-white sm:block">
             Principal Services
           </div>
         </div>
         <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-4 lg:grid-cols-7">
           {[
-            { label: "Teaching oversight", icon: ClipboardCheck, page: "teaching-oversight", top: "border-t-[#246B5B]", badge: "bg-[#246B5B] text-white" },
-            { label: `Review leaves (${data.pendingLeaves.count})`, icon: CalendarOff, page: "leaves", top: "border-t-[#DCE7AF]", badge: "bg-[#DCE7AF] text-[#192722]" },
-            { label: `Admissions (${data.pendingAdmissions.count})`, icon: GraduationCap, page: "admin-admissions", top: "border-t-[#74500B]", badge: "bg-[#74500B] text-white" },
-            { label: "Staff attendance", icon: UserCheck, page: "teacher-attendance", top: "border-t-[#F1EFE6]", badge: "bg-[#F1EFE6] text-[#192722]" },
-            { label: "Substitutions", icon: CalendarCheck, page: "substitutions", top: "border-t-[#246B5B]", badge: "bg-[#246B5B] text-white" },
-            { label: "Fee defaulters", icon: Landmark, page: "finance/dues", top: "border-t-[#DCE7AF]", badge: "bg-[#DCE7AF] text-[#192722]" },
-            { label: "Results & marks", icon: BookOpen, page: "results", top: "border-t-[#74500B]", badge: "bg-[#74500B] text-white" },
+            { label: "Teaching oversight", icon: ClipboardCheck, page: "teaching-oversight", top: "border-t-[#057878]", badge: "bg-[#057878] text-white" },
+            { label: `Review leaves (${data.pendingLeaves.count})`, icon: CalendarOff, page: "leaves", top: "border-t-[#FCE883]", badge: "bg-[#FCE883] text-[#192722]" },
+            { label: `Admissions (${data.pendingAdmissions.count})`, icon: GraduationCap, page: "admin-admissions", top: "border-t-[#B8860B]", badge: "bg-[#B8860B] text-white" },
+            { label: "Staff attendance", icon: UserCheck, page: "teacher-attendance", top: "border-t-[#fff9e8]", badge: "bg-[#fff9e8] text-[#192722]" },
+            { label: "Substitutions", icon: CalendarCheck, page: "substitutions", top: "border-t-[#057878]", badge: "bg-[#057878] text-white" },
+            { label: "Fee defaulters", icon: Landmark, page: "finance/dues", top: "border-t-[#FCE883]", badge: "bg-[#FCE883] text-[#192722]" },
+            { label: "Results & marks", icon: BookOpen, page: "results", top: "border-t-[#B8860B]", badge: "bg-[#B8860B] text-white" },
           ].map(({ label, icon: TileIcon, page, top, badge }) => (
             <button
               key={page}
               type="button"
               onClick={() => onNavigate({ page })}
-              className={`group flex flex-col items-center justify-center gap-2.5 rounded-xl border border-[#E0E4DE] border-t-3 ${top} bg-white px-3 py-4 text-center shadow-2xs transition-all duration-150 hover:-translate-y-0.5 hover:bg-[#F1EFE6]`}
+              className={`group flex flex-col items-center justify-center gap-2.5 rounded-xl border border-[#E0E4DE] border-t-3 ${top} bg-white px-3 py-4 text-center shadow-2xs transition-all duration-150 hover:-translate-y-0.5 hover:bg-[#fff9e8]`}
             >
               <span className={`grid size-11 place-items-center rounded-xl ${badge}`}>
                 <TileIcon size={22} aria-hidden="true" />
@@ -367,7 +367,7 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
             <Button
               type="button"
               size="sm"
-              className="rounded-full border-0 bg-[#246B5B] px-3.5 font-bold text-white hover:bg-[#74500B]"
+              className="rounded-full border-0 bg-[#057878] px-3.5 font-bold text-white hover:bg-[#B8860B]"
               onClick={() => onNavigate({ page: "admin-attendance" })}
             >
               Open register
@@ -387,10 +387,10 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
                       setUnmarkedPage(1);
                     }}
                     placeholder="Filter class or section…"
-                    className="h-8 w-full rounded-full border border-[#9cb2b2] bg-white pr-3 pl-8 text-xs text-[#192722] placeholder:text-[#6b7f7f] focus:border-[#246B5B] focus:outline-none"
+                    className="h-8 w-full rounded-full border border-[#9cb2b2] bg-white pr-3 pl-8 text-xs text-[#192722] placeholder:text-[#6b7f7f] focus:border-[#057878] focus:outline-none"
                   />
                 </div>
-                <span className="inline-flex items-center rounded-full bg-[#F1EFE6] px-3 py-1 text-xs font-bold text-[#192722] tabular-nums">
+                <span className="inline-flex items-center rounded-full bg-[#fff9e8] px-3 py-1 text-xs font-bold text-[#192722] tabular-nums">
                   {filteredUnmarked.length} pending
                 </span>
               </div>
@@ -402,11 +402,11 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
                   empty="No matching unmarked sections."
                 >
                   {pagedUnmarked.map((sec) => (
-                    <tr key={sec.sectionId} className="hover:bg-[#F1EFE6]">
+                    <tr key={sec.sectionId} className="hover:bg-[#fff9e8]">
                       <td className="font-semibold text-[#192722]">
                         {sec.className} · {sec.sectionName}
                       </td>
-                      <td className="text-right font-semibold tabular-nums text-[#246B5B]">
+                      <td className="text-right font-semibold tabular-nums text-[#057878]">
                         {sec.enrolledCount}
                       </td>
                       <td>
@@ -427,20 +427,20 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
                   <Button
                     type="button"
                     size="xs"
-                    className="rounded-full border border-[#E0E4DE] bg-white px-2.5 text-[#192722] hover:bg-[#DCE7AF]/45 disabled:opacity-45"
+                    className="rounded-full border border-[#E0E4DE] bg-white px-2.5 text-[#192722] hover:bg-[#FCE883]/45 disabled:opacity-45"
                     disabled={currentUnmarkedPage <= 1}
                     onClick={() => setUnmarkedPage((p) => Math.max(1, p - 1))}
                   >
                     <ChevronLeft size={14} aria-hidden="true" />
                     Prev
                   </Button>
-                  <span className="rounded-full bg-[#246B5B] px-3 py-1 text-xs font-bold text-white tabular-nums">
+                  <span className="rounded-full bg-[#057878] px-3 py-1 text-xs font-bold text-white tabular-nums">
                     {currentUnmarkedPage} / {unmarkedTotalPages}
                   </span>
                   <Button
                     type="button"
                     size="xs"
-                    className="rounded-full border border-[#E0E4DE] bg-white px-2.5 text-[#192722] hover:bg-[#DCE7AF]/45 disabled:opacity-45"
+                    className="rounded-full border border-[#E0E4DE] bg-white px-2.5 text-[#192722] hover:bg-[#FCE883]/45 disabled:opacity-45"
                     disabled={currentUnmarkedPage >= unmarkedTotalPages}
                     onClick={() => setUnmarkedPage((p) => Math.min(unmarkedTotalPages, p + 1))}
                   >
@@ -466,7 +466,7 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
             <Button
               type="button"
               size="sm"
-              className="rounded-full border-0 bg-[#74500B] px-3.5 font-bold text-white hover:bg-[#F1EFE6]"
+              className="rounded-full border-0 bg-[#B8860B] px-3.5 font-bold text-white hover:bg-[#fff9e8]"
               onClick={() => onNavigate({ page: "substitutions" })}
             >
               Assign cover
@@ -482,8 +482,8 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
                   empty="No gaps."
                 >
                   {gaps.items.map((gap) => (
-                    <tr key={gap.entryId} className="hover:bg-[#F1EFE6]">
-                      <td className="whitespace-nowrap font-semibold tabular-nums text-[#74500B]">{gap.startsAt}–{gap.endsAt}</td>
+                    <tr key={gap.entryId} className="hover:bg-[#fff9e8]">
+                      <td className="whitespace-nowrap font-semibold tabular-nums text-[#B8860B]">{gap.startsAt}–{gap.endsAt}</td>
                       <td>
                         <span className="font-semibold text-[#192722]">{gap.className} {gap.sectionName}</span>
                         <span className="block text-xs text-[#4c5e5e]">{gap.subjectName}</span>
@@ -495,12 +495,12 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
               </div>
             </div>
           ) : (
-            <div className="m-4 flex items-center gap-3 rounded-xl border border-[#246B5B]/35 bg-[#246B5B]/10 p-4">
-              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#246B5B] text-white">
+            <div className="m-4 flex items-center gap-3 rounded-xl border border-[#057878]/35 bg-[#057878]/10 p-4">
+              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#057878] text-white">
                 <CalendarCheck size={18} aria-hidden="true" />
               </span>
               <div>
-                <p className="text-sm font-bold text-[#246B5B]">All classes covered</p>
+                <p className="text-sm font-bold text-[#057878]">All classes covered</p>
                 <p className="text-xs text-[#192722]/80">All scheduled periods for absent staff are covered today.</p>
               </div>
             </div>
@@ -516,7 +516,7 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
             <Button
               type="button"
               size="sm"
-              className="rounded-full border-0 bg-[#DCE7AF] px-3.5 font-bold text-[#192722] hover:bg-[#74500B] hover:text-white"
+              className="rounded-full border-0 bg-[#FCE883] px-3.5 font-bold text-[#192722] hover:bg-[#B8860B] hover:text-white"
               onClick={() => onNavigate({ page: "finance/dues" })}
             >
               All dues
@@ -525,28 +525,28 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
         >
           <div className="space-y-3 border-b border-[#E0E4DE] p-4">
             <div className="grid grid-cols-3 gap-2">
-              <div className="rounded-xl bg-[#246B5B] p-2.5 text-white">
+              <div className="rounded-xl bg-[#057878] p-2.5 text-white">
                 <p className="text-[11px] font-bold uppercase tracking-wide text-white/85">Collected</p>
                 <p className="mt-0.5 text-sm font-extrabold tabular-nums">{formatInr(fees.collectedPaise)}</p>
               </div>
-              <div className="rounded-xl bg-[#DCE7AF] p-2.5 text-[#192722]">
+              <div className="rounded-xl bg-[#FCE883] p-2.5 text-[#192722]">
                 <p className="text-[11px] font-bold uppercase tracking-wide text-[#192722]/80">Target</p>
                 <p className="mt-0.5 text-sm font-extrabold tabular-nums">{formatInr(fees.targetPaise)}</p>
               </div>
-              <div className="rounded-xl bg-[#F1EFE6] p-2.5 text-[#192722]">
+              <div className="rounded-xl bg-[#fff9e8] p-2.5 text-[#192722]">
                 <p className="text-[11px] font-bold uppercase tracking-wide text-white/85">Overdue</p>
                 <p className="mt-0.5 text-sm font-extrabold tabular-nums">{formatInr(fees.overduePaise)}</p>
               </div>
             </div>
             <div className="flex items-center justify-between text-xs font-semibold">
               <span className="text-[#4c5e5e]">Session collection progress</span>
-              <span className="rounded-full bg-[#DCE7AF] px-2.5 py-0.5 font-extrabold tabular-nums text-[#192722]">
+              <span className="rounded-full bg-[#FCE883] px-2.5 py-0.5 font-extrabold tabular-nums text-[#192722]">
                 {fees.collectionRate !== null ? `${fees.collectionRate}%` : "—"}
               </span>
             </div>
             <div className="h-3 w-full overflow-hidden rounded-full bg-[#eef3f3]">
               <div
-                className="h-full rounded-full bg-[#246B5B] transition-all"
+                className="h-full rounded-full bg-[#057878] transition-all"
                 style={{ width: `${Math.min(100, Math.max(0, fees.collectionRate ?? 0))}%` }}
               />
             </div>
@@ -560,12 +560,12 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
                   empty="No overdue fees."
                 >
                   {fees.topDefaulters.map((def) => (
-                    <tr key={def.studentId} className="hover:bg-[#F1EFE6]">
+                    <tr key={def.studentId} className="hover:bg-[#fff9e8]">
                       <td>
                         <span className="font-semibold text-[#192722]">{def.studentName}</span>
                         <span className="block text-xs text-[#4c5e5e]">{def.admissionNumber || def.studentId} · Oldest: {def.oldestDueDate}</span>
                       </td>
-                      <td className="text-right font-semibold tabular-nums text-[#246B5B]">{def.dueCount}</td>
+                      <td className="text-right font-semibold tabular-nums text-[#057878]">{def.dueCount}</td>
                       <td className="text-right font-bold tabular-nums text-[#8F2D3E]">{formatInr(def.overduePaise)}</td>
                     </tr>
                   ))}
@@ -584,7 +584,7 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
             <Button
               type="button"
               size="sm"
-              className="rounded-full border-0 bg-[#246B5B] px-3.5 font-bold text-white hover:bg-[#74500B]"
+              className="rounded-full border-0 bg-[#057878] px-3.5 font-bold text-white hover:bg-[#B8860B]"
               onClick={() => onNavigate({ page: "transport" })}
             >
               Open transport
@@ -592,14 +592,14 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
           }
         >
           <div className="space-y-3 p-4 text-sm">
-            <div className="flex items-start gap-3 rounded-xl border border-[#74500B]/35 bg-[#74500B]/10 p-3.5">
-              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#74500B] text-white">
+            <div className="flex items-start gap-3 rounded-xl border border-[#B8860B]/35 bg-[#B8860B]/10 p-3.5">
+              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#B8860B] text-white">
                 <Bus size={18} aria-hidden="true" />
               </span>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="font-bold text-[#192722]">Transport fleet alerts</p>
-                  <span className="rounded-full bg-[#F1EFE6] px-2.5 py-0.5 text-[11px] font-bold text-[#192722] tabular-nums">
+                  <span className="rounded-full bg-[#fff9e8] px-2.5 py-0.5 text-[11px] font-bold text-[#192722] tabular-nums">
                     {transport.expiredDocsCount} expired · {transport.expiringDocsCount} expiring ({transport.alertWindowDays || 30}d)
                   </span>
                 </div>
@@ -611,7 +611,7 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
                     {transport.expiredDocs.map((doc, idx) => (
                       <li
                         key={`${doc.vehicleId}-${doc.docName}-${idx}`}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-[#F1EFE6] bg-[#F1EFE6]/30 px-2.5 py-1 text-xs font-semibold text-[#192722]"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-[#fff9e8] bg-[#fff9e8]/30 px-2.5 py-1 text-xs font-semibold text-[#192722]"
                       >
                         <AlertTriangle size={12} aria-hidden="true" />
                         {doc.vehicleNumber}: {doc.docName} expired on {doc.expiryDate}
@@ -622,14 +622,14 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
               </div>
             </div>
 
-            <div className="flex items-start gap-3 rounded-xl border border-[#246B5B]/35 bg-[#246B5B]/10 p-3.5">
-              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#246B5B] text-white">
+            <div className="flex items-start gap-3 rounded-xl border border-[#057878]/35 bg-[#057878]/10 p-3.5">
+              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#057878] text-white">
                 <BookOpen size={18} aria-hidden="true" />
               </span>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="font-bold text-[#192722]">Library circulation</p>
-                  <span className="rounded-full bg-[#DCE7AF] px-2.5 py-0.5 text-[11px] font-bold text-[#192722] tabular-nums">
+                  <span className="rounded-full bg-[#FCE883] px-2.5 py-0.5 text-[11px] font-bold text-[#192722] tabular-nums">
                     {library.overdueCount} overdue · {library.dueSoonCount} due soon
                   </span>
                 </div>
@@ -659,7 +659,7 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
             <Button
               type="button"
               size="sm"
-              className="rounded-full border-0 bg-[#74500B] px-3.5 font-bold text-white hover:bg-[#F1EFE6]"
+              className="rounded-full border-0 bg-[#B8860B] px-3.5 font-bold text-white hover:bg-[#fff9e8]"
               onClick={() => onNavigate({ page: "leaves" })}
             >
               View all
@@ -669,7 +669,7 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
           {data.pendingLeaves.items.length ? (
             <ul className="divide-y divide-[#eef3f3]">
               {data.pendingLeaves.items.map((item) => (
-                <li key={item.id} className="flex items-start justify-between gap-3 px-4 py-3 text-sm hover:bg-[#F1EFE6]">
+                <li key={item.id} className="flex items-start justify-between gap-3 px-4 py-3 text-sm hover:bg-[#fff9e8]">
                   <div className="min-w-0">
                     <p className="flex items-center gap-2 font-semibold text-[#192722]">
                       {item.applicantName || item.studentName}
@@ -688,8 +688,8 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
               ))}
             </ul>
           ) : (
-            <div className="m-4 flex items-center gap-3 rounded-xl border border-[#DCE7AF] bg-[#F1EFE6] p-4">
-              <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#DCE7AF] text-[#192722]">
+            <div className="m-4 flex items-center gap-3 rounded-xl border border-[#FCE883] bg-[#fff9e8] p-4">
+              <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#FCE883] text-[#192722]">
                 <CalendarOff size={16} aria-hidden="true" />
               </span>
               <p className="text-sm font-semibold text-[#192722]">No pending leave requests right now.</p>
@@ -704,7 +704,7 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
             <Button
               type="button"
               size="sm"
-              className="rounded-full border-0 bg-[#246B5B] px-3.5 font-bold text-white hover:bg-[#74500B]"
+              className="rounded-full border-0 bg-[#057878] px-3.5 font-bold text-white hover:bg-[#B8860B]"
               onClick={() => onNavigate({ page: "admin-admissions" })}
             >
               View all
@@ -714,7 +714,7 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
           {data.pendingAdmissions.items.length ? (
             <ul className="divide-y divide-[#eef3f3]">
               {data.pendingAdmissions.items.map((app) => (
-                <li key={app.id} className="flex items-start justify-between gap-3 px-4 py-3 text-sm hover:bg-[#F1EFE6]">
+                <li key={app.id} className="flex items-start justify-between gap-3 px-4 py-3 text-sm hover:bg-[#fff9e8]">
                   <div className="min-w-0">
                     <p className="font-semibold text-[#192722]">{app.studentName}</p>
                     <p className="text-xs text-[#4c5e5e]">
@@ -728,11 +728,11 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
               ))}
             </ul>
           ) : (
-            <div className="m-4 flex items-center gap-3 rounded-xl border border-[#246B5B]/35 bg-[#246B5B]/10 p-4">
-              <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#246B5B] text-white">
+            <div className="m-4 flex items-center gap-3 rounded-xl border border-[#057878]/35 bg-[#057878]/10 p-4">
+              <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#057878] text-white">
                 <GraduationCap size={16} aria-hidden="true" />
               </span>
-              <p className="text-sm font-semibold text-[#246B5B]">No pending admission applications.</p>
+              <p className="text-sm font-semibold text-[#057878]">No pending admission applications.</p>
             </div>
           )}
         </Panel>
@@ -745,7 +745,7 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
           <Button
             type="button"
             size="sm"
-            className="rounded-full border-0 bg-[#DCE7AF] px-3.5 font-bold text-[#192722] hover:bg-[#74500B] hover:text-white"
+            className="rounded-full border-0 bg-[#FCE883] px-3.5 font-bold text-[#192722] hover:bg-[#B8860B] hover:text-white"
             onClick={() => onNavigate({ page: "exams" })}
           >
             Manage exams
@@ -768,10 +768,10 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
                 empty="No exams scheduled yet."
               >
                 {data.exams.items.map((exam) => (
-                  <tr key={exam.id} className="hover:bg-[#F1EFE6]">
+                  <tr key={exam.id} className="hover:bg-[#fff9e8]">
                     <td>
                       <span className="flex items-center gap-2 font-semibold text-[#192722]">
-                        <CalendarCheck size={15} className="text-[#246B5B]" aria-hidden="true" />
+                        <CalendarCheck size={15} className="text-[#057878]" aria-hidden="true" />
                         {exam.title}
                       </span>
                       <span className="block text-xs text-[#4c5e5e]">
@@ -784,8 +784,8 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
                       </StatusPill>
                     </td>
                     <td className="text-right tabular-nums text-[#192722]">{exam.stats?.appeared ?? 0}</td>
-                    <td className="text-right font-semibold tabular-nums text-[#246B5B]">{exam.stats?.passed ?? 0}</td>
-                    <td className="text-right font-bold tabular-nums text-[#74500B]">
+                    <td className="text-right font-semibold tabular-nums text-[#057878]">{exam.stats?.passed ?? 0}</td>
+                    <td className="text-right font-bold tabular-nums text-[#B8860B]">
                       {exam.stats?.passRate !== null && exam.stats?.passRate !== undefined ? `${exam.stats.passRate}%` : "—"}
                     </td>
                     <td className="text-right font-semibold tabular-nums text-[#192722]">

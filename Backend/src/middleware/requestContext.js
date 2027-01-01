@@ -92,6 +92,30 @@ export function errorHandler(err, req, res, _next) {
     });
   }
 
+  const unavailableCodes = new Set(["ENOTFOUND", "EREFUSED", "ETIMEDOUT", "ECONNREFUSED", "ECONNRESET"]);
+  const databaseUnavailable =
+    err?.name === "MongoServerSelectionError" ||
+    err?.name === "MongoNetworkError" ||
+    err?.name === "MongoNetworkTimeoutError" ||
+    unavailableCodes.has(err?.code) ||
+    unavailableCodes.has(err?.cause?.code);
+  if (databaseUnavailable) {
+    console.error("Database unavailable:", {
+      requestId,
+      method: req.method,
+      route: req.route?.path,
+      errorName: err?.name || "Error",
+      errorCode: err?.code || err?.cause?.code || null,
+    });
+    return res.status(503).json({
+      error: {
+        code: "DATABASE_UNAVAILABLE",
+        message: "The school database is temporarily unavailable. Please retry shortly.",
+        requestId,
+      },
+    });
+  }
+
   console.error("Unhandled request error:", {
     requestId,
     method: req.method,
