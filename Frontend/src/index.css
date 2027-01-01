@@ -58,20 +58,20 @@
 
 :root {
   color-scheme: light;
-  --brand-blue: #069494;
+  --brand-blue: #057878;
   --brand-coral: #B8860B;
   --brand-yellow: #FCE883;
-  --brand-green: #069494;
-  --brand-pink: #FFC0CB;
+  --brand-green: #1B6B4F;
+  --brand-pink: #1E4D6B;
   --brand-white: #ffffff;
 
-  --background: #f4f7f7;
+  --background: #f3f8f7;
   --card: #ffffff;
   --card-foreground: #142020;
   --popover: #ffffff;
   --popover-foreground: #142020;
   --foreground: #142020;
-  --muted: #eef3f3;
+  --muted: #f6f9f9;
   --muted-foreground: #4c5e5e;
   --border: #d5e0e0;
   --input: #9cb2b2;
@@ -86,22 +86,22 @@
   --rail: #057878;
   --rail-foreground: #ffffff;
   --rail-active: #B8860B;
-  --lime: #B8860B;
+  --lime: #FCE883;
   --warm: #f3f7f7;
-  --success: #057878;
-  --success-surface: #e3f4f4;
+  --success: #1B6B4F;
+  --success-surface: #e6f5ef;
   --warning: #8f4700;
   --warning-surface: #fff4d6;
   --destructive: #8f2d3e;
   --error-surface: #fcebef;
-  --info: #057878;
-  --info-surface: #e3f4f4;
+  --info: #1E4D6B;
+  --info-surface: #e8f0f6;
   --disabled: #949ab8;
   --disabled-surface: #f1f3fa;
   --radius: 0.625rem;
   --radius-shell: 1.125rem;
   --shadow-overlay: 0 14px 36px rgba(20, 21, 51, 0.14);
-  --font-ui: Georgia, serif;
+  --font-ui: "Source Sans 3", ui-sans-serif, system-ui, sans-serif;
 }
 
 @layer base {

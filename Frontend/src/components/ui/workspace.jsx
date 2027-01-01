@@ -14,27 +14,31 @@ const STATUS_TONES = {
 
 const KPI_TONES = {
   coral: {
-    card: "bg-[#53645B] text-white border-transparent shadow-xs",
-    pillText: "text-[#53645B]",
+    card: "bg-[#057878] text-white border-transparent",
+    pillText: "text-[#057878]",
   },
   indigo: {
-    card: "bg-[#057878] text-white border-transparent shadow-xs",
+    card: "bg-[#087f7f] text-white border-transparent",
     pillText: "text-[#057878]",
   },
   amber: {
-    card: "bg-[#B8860B] text-white border-transparent shadow-xs",
+    card: "bg-[#B8860B] text-white border-transparent",
     pillText: "text-[#8F6800]",
   },
   emerald: {
-    card: "bg-[#1B6B4F] text-white border-transparent shadow-xs",
+    card: "bg-[#1B6B4F] text-white border-transparent",
     pillText: "text-[#1B6B4F]",
   },
   navy: {
-    card: "bg-[#244B42] text-white border-transparent shadow-xs",
+    card: "bg-[#075757] text-white border-transparent",
     pillText: "text-[#244B42]",
   },
+  danger: {
+    card: "bg-destructive text-white border-transparent",
+    pillText: "text-destructive",
+  },
   soft: {
-    card: "bg-card text-foreground border-[#d5e0e0] border-t-[3px] border-t-[#B8860B] shadow-xs",
+    card: "bg-card text-foreground border-border border-t-[3px] border-t-[#B8860B]",
     pillText: "text-[#057878]",
   },
 };
@@ -48,7 +52,7 @@ export function KpiTile({ label, value, detail, icon: Icon, tone = "indigo", onC
       type={onClick ? "button" : undefined}
       onClick={onClick}
       className={cn(
-        "group relative flex min-h-28 w-full min-w-0 flex-col justify-between gap-2.5 overflow-hidden rounded-2xl border p-4 text-left transition-all duration-150",
+        "group relative flex min-h-28 w-full min-w-0 flex-col justify-between gap-2.5 overflow-hidden rounded-xl border p-4 text-left transition-all duration-150",
         onClick && "cursor-pointer hover:-translate-y-0.5 hover:brightness-[1.03] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
         s.card,
         className,

@@ -691,7 +691,7 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
   }
 
   return (
-    <AppShell schoolName={schoolName} user={user} token={token} items={sidebarItems} group={sidebarItems.some((item) => item.id === page) ? page : pages[page]?.group} title={pages[page]?.breadcrumb ?? pages[page]?.label ?? "Workspace"}
+    <AppShell schoolName={schoolName} user={user} token={token} items={sidebarItems} group={sidebarItems.some((item) => item.id === page) ? page : pages[page]?.group} currentPage={page} title={pages[page]?.breadcrumb ?? pages[page]?.label ?? "Workspace"}
       searchEntries={getSearchEntries(allowed, admin.data, teacher.data, { includeAdminRecords: !isAdmin })} sessions={isManager || isTeacher ? sessions : null}
       sessionId={session?.id ?? ""} onSessionChange={setRequestedSession} quickActions={quickActions} busy={setupBusy} onNavigate={navigate} onSignOut={onSignOut}>
       {content}

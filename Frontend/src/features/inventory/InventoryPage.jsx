@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, CheckCircle2, Download, QrCode, Search, Wrench } from "lucide-react";
+import { AlertTriangle, Boxes, Building2, CheckCircle2, ClipboardList, Download, IndianRupee, PackageCheck, PackageX, QrCode, Search, ShieldAlert, ShoppingCart, Wrench } from "lucide-react";
 import {
   approveDamageReport,
   approvePurchase,
@@ -41,7 +41,7 @@ import {
 } from "@/api/inventory.api.js";
 import { PageHeader } from "@/components/layout/PageHeader.jsx";
 import { Button } from "@/components/ui/button.jsx";
-import { DataState, Panel, StatusPill, WorkspaceTable } from "@/components/ui/workspace.jsx";
+import { DataState, KpiTile, Panel, StatusPill, WorkspaceTable } from "@/components/ui/workspace.jsx";
 
 function formatInr(amount) {
   return `₹${Number(amount ?? 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -294,7 +294,7 @@ export function InventoryPage({ token, permissions = [] }) {
         description="Track consumables, purchases, suppliers, stock movements, asset assignments, maintenance, and audits."
       />
 
-      <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Inventory sections">
+      <div className="sticky top-28 z-10 -mx-4 flex flex-wrap gap-1.5 border-b border-border bg-card px-4 py-2 md:top-[3.75rem] lg:-mx-6 lg:px-6" role="tablist" aria-label="Inventory sections">
         {allTabs.map((t) => (
           <button
             key={t.id}
@@ -320,21 +320,18 @@ export function InventoryPage({ token, permissions = [] }) {
           <div className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
               {[
-                { label: "Inventory Items", value: summary.totalItems ?? 0 },
-                { label: "Available Stock", value: summary.totalAvailableStock ?? 0 },
-                { label: "Total Stock Value", value: formatInr(summary.totalStockValue) },
-                { label: "Fixed Assets", value: summary.totalFixedAssets ?? 0 },
-                { label: "Low Stock Alerts", value: summary.lowStockCount ?? 0, cls: "text-warning" },
-                { label: "Out of Stock", value: summary.outOfStockCount ?? 0, cls: "text-destructive" },
-                { label: "Pending Purchases", value: summary.pendingPurchases ?? 0 },
-                { label: "Pending Requests", value: summary.pendingRequests ?? 0 },
-                { label: "Under Maintenance", value: summary.underMaintenance ?? 0 },
-                { label: "Damaged / Lost", value: summary.damagedOrLost ?? 0, cls: "text-destructive" },
-              ].map((c) => (
-                <div key={c.label} className="rounded-xl border border-border bg-card p-3.5">
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{c.label}</p>
-                  <p className={`mt-1 text-xl font-bold tabular-nums ${c.cls || ""}`}>{c.value}</p>
-                </div>
+                { label: "Inventory Items", value: summary.totalItems ?? 0, icon: Boxes, tone: "indigo" },
+                { label: "Available Stock", value: summary.totalAvailableStock ?? 0, icon: PackageCheck, tone: "emerald" },
+                { label: "Total Stock Value", value: formatInr(summary.totalStockValue), icon: IndianRupee, tone: "amber" },
+                { label: "Fixed Assets", value: summary.totalFixedAssets ?? 0, icon: Building2, tone: "indigo" },
+                { label: "Low Stock Alerts", value: summary.lowStockCount ?? 0, icon: AlertTriangle, tone: "amber" },
+                { label: "Out of Stock", value: summary.outOfStockCount ?? 0, icon: PackageX, tone: "danger" },
+                { label: "Pending Purchases", value: summary.pendingPurchases ?? 0, icon: ShoppingCart, tone: "amber" },
+                { label: "Pending Requests", value: summary.pendingRequests ?? 0, icon: ClipboardList, tone: "indigo" },
+                { label: "Under Maintenance", value: summary.underMaintenance ?? 0, icon: Wrench, tone: "navy" },
+                { label: "Damaged / Lost", value: summary.damagedOrLost ?? 0, icon: ShieldAlert, tone: "danger" },
+              ].map((card) => (
+                <KpiTile key={card.label} label={card.label} value={card.value} icon={card.icon} tone={card.tone} />
               ))}
             </div>
 

@@ -454,7 +454,7 @@ function SessionSelector({ sessions, sessionId, onSessionChange, disabled }) {
   );
 }
 
-export function AppShell({ schoolName, user, token, items, group, title, searchEntries, sessions, sessionId, onSessionChange, quickActions, busy, onNavigate, onSignOut, children }) {
+export function AppShell({ schoolName, user, token, items, group, currentPage, title, searchEntries, sessions, sessionId, onSessionChange, quickActions, busy, onNavigate, onSignOut, children }) {
   const [searchOpen, setSearchOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -487,7 +487,7 @@ export function AppShell({ schoolName, user, token, items, group, title, searchE
       <a href="#workspace-content" className="sr-only z-50 rounded bg-card p-3 focus:not-sr-only focus:fixed focus:top-2 focus:left-2">Skip to main content</a>
       <NavigationRail
         items={items}
-        current={group}
+        current={currentPage ?? group}
         schoolName={schoolName}
         user={user}
         collapsed={sidebarCollapsed}
@@ -500,7 +500,7 @@ export function AppShell({ schoolName, user, token, items, group, title, searchE
         open={mobileMenuOpen}
         onClose={() => setMobileMenuOpen(false)}
         items={items}
-        current={group}
+        current={currentPage ?? group}
         schoolName={schoolName}
         user={user}
         onNavigate={onNavigate}
