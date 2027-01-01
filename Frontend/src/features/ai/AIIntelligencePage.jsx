@@ -42,6 +42,7 @@ import {
   renameAIConversation,
   reviewEarlyWarning,
   reviewOCRTask,
+  saveAIProviderBillingReport,
   scanEarlyWarnings,
   updateAISettings,
 } from "@/api/ai.api.js";
@@ -187,6 +188,12 @@ export function AIIntelligencePage({ token, roles = [], defaultTab = "dashboard"
   const [renameText, setRenameText] = useState("");
   const [quickPrompt, setQuickPrompt] = useState("");
   const [pendingPrompt, setPendingPrompt] = useState("");
+  const spendCapInputRef = useRef(null);
+  const tokenCapInputRef = useRef(null);
+  const billingProviderRef = useRef(null);
+  const billingCostRef = useRef(null);
+  const billingReferenceRef = useRef(null);
+  const [billingMonth, setBillingMonth] = useState(() => new Date().toISOString().slice(0, 7));
 
   // Queries
   const dashQuery = useQuery({ queryKey: ["ai-dash", token], enabled: Boolean(token), queryFn: ({ signal }) => fetchAIDashboard(token, signal) });
@@ -195,7 +202,7 @@ export function AIIntelligencePage({ token, roles = [], defaultTab = "dashboard"
   const ewQuery = useQuery({ queryKey: ["ai-ew", token], enabled: Boolean(token && canEarlyWarning && tab === "early-warning"), queryFn: ({ signal }) => fetchEarlyWarnings(token, {}, signal) });
   const ocrQuery = useQuery({ queryKey: ["ai-ocr", token], enabled: Boolean(token && canOCR && tab === "ocr"), queryFn: ({ signal }) => fetchOCRTasks(token, signal) });
   const convQuery = useQuery({ queryKey: ["ai-history", token, convSearch], enabled: Boolean(token && tab === "history"), queryFn: ({ signal }) => fetchAIConversations(token, { q: convSearch }, signal) });
-  const usageQuery = useQuery({ queryKey: ["ai-usage", token], enabled: Boolean(token && isAdmin && tab === "usage"), queryFn: ({ signal }) => fetchAIUsage(token, {}, signal) });
+  const usageQuery = useQuery({ queryKey: ["ai-usage", token, billingMonth], enabled: Boolean(token && isAdmin && tab === "usage"), queryFn: ({ signal }) => fetchAIUsage(token, { monthKey: billingMonth }, signal) });
   const settingsQuery = useQuery({ queryKey: ["ai-settings", token], enabled: Boolean(token && isAdmin && tab === "settings"), queryFn: ({ signal }) => fetchAISettings(token, signal) });
 
   const tabs = useMemo(() => [
@@ -1102,12 +1109,14 @@ export function AIIntelligencePage({ token, roles = [], defaultTab = "dashboard"
       {tab === "usage" && (
         usageQuery.isPending ? <DataState kind="loading">Loading usage…</DataState> : (
           <div className="space-y-4">
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
               {[
                 { label: "Total Requests", value: usageQuery.data?.summary?.totalRequests ?? 0 },
                 { label: "Success / Failed", value: `${usageQuery.data?.summary?.successCount ?? 0} / ${usageQuery.data?.summary?.failedCount ?? 0}` },
                 { label: "Total Tokens", value: (usageQuery.data?.summary?.totalTokens ?? 0).toLocaleString() },
+                { label: "Cached Input Tokens", value: (usageQuery.data?.summary?.cachedInputTokens ?? 0).toLocaleString() },
                 { label: "Estimated Cost (USD)", value: `$${Number(usageQuery.data?.summary?.estimatedCostUsd ?? 0).toFixed(4)}` },
+                { label: "Unpriced Requests", value: usageQuery.data?.summary?.unpricedRequests ?? 0 },
               ].map((c) => (
                 <div key={c.label} className="rounded-xl border bg-card p-4">
                   <p className="text-[11px] font-semibold uppercase text-muted-foreground">{c.label}</p>
@@ -1115,13 +1124,74 @@ export function AIIntelligencePage({ token, roles = [], defaultTab = "dashboard"
                 </div>
               ))}
             </div>
+            {usageQuery.data?.monthlySpend?.capUsd !== null && usageQuery.data?.monthlySpend?.capUsd !== undefined && (
+              <div className={`rounded-xl border p-4 text-sm ${usageQuery.data.monthlySpend.alert ? "border-amber-300 bg-amber-50 text-amber-950" : "bg-card"}`}>
+                <strong>Monthly AI spend cap</strong>
+                <p className="mt-1">${Number(usageQuery.data.monthlySpend.spentUsd || 0).toFixed(4)} spent, ${Number(usageQuery.data.monthlySpend.reservedUsd || 0).toFixed(4)} reserved of ${Number(usageQuery.data.monthlySpend.capUsd).toFixed(2)} ({usageQuery.data.monthlySpend.percentUsed || 0}%).</p>
+                {usageQuery.data.monthlySpend.alert && <p className="mt-1 font-medium">Usage has reached 80% of the cap.</p>}
+              </div>
+            )}
+            <Panel title="Spend by AI feature">
+              <WorkspaceTable caption="AI spend by feature" columns={[{ label: "Feature" }, { label: "Requests" }, { label: "Input tokens" }, { label: "Cached input" }, { label: "Output tokens" }, { label: "Estimated cost (USD)" }, { label: "Unpriced" }]} empty="No feature usage logged yet.">
+                {(usageQuery.data?.byAssistant ?? []).map((item) => (
+                  <tr key={item.assistantType}>
+                    <td className="text-xs capitalize">{item.assistantType.replaceAll("_", " ")}</td>
+                    <td className="text-xs tabular-nums">{item.count}</td>
+                    <td className="text-xs tabular-nums">{Number(item.inputTokens || 0).toLocaleString()}</td>
+                    <td className="text-xs tabular-nums">{Number(item.cachedInputTokens || 0).toLocaleString()}</td>
+                    <td className="text-xs tabular-nums">{Number(item.outputTokens || 0).toLocaleString()}</td>
+                    <td className="text-xs tabular-nums">${Number(item.estimatedCostUsd || 0).toFixed(4)}</td>
+                    <td className="text-xs tabular-nums">{item.unpricedRequests || 0}</td>
+                  </tr>
+                ))}
+              </WorkspaceTable>
+            </Panel>
+            <Panel title="Provider billing reconciliation" description="Enter the billed USD total from the provider report to compare it with logged estimates for the selected month.">
+              <div className="space-y-3 p-4">
+                <label className="flex max-w-xs flex-col gap-1 text-xs font-medium">
+                  Report month
+                  <input type="month" value={billingMonth} onChange={(event) => setBillingMonth(event.target.value)} className="h-9 rounded-md border bg-background px-3 text-sm" />
+                </label>
+                <WorkspaceTable caption="Provider estimated and billed AI cost" columns={[{ label: "Provider" }, { label: "Estimated USD" }, { label: "Unpriced calls" }, { label: "Reported USD" }, { label: "Variance USD" }, { label: "Report reference" }]} empty="No provider costs for this month.">
+                  {(usageQuery.data?.billingComparison ?? []).map((item) => (
+                    <tr key={item.provider}>
+                      <td className="text-xs capitalize">{item.provider}</td>
+                      <td className="text-xs tabular-nums">${Number(item.estimatedCostUsd || 0).toFixed(4)}</td>
+                      <td className="text-xs tabular-nums">{item.unpricedRequests}</td>
+                      <td className="text-xs tabular-nums">{item.reportedCostUsd === null ? "Not entered" : `$${Number(item.reportedCostUsd).toFixed(4)}`}</td>
+                      <td className="text-xs tabular-nums">{item.varianceUsd === null ? "—" : `${item.varianceUsd >= 0 ? "+" : "−"}$${Math.abs(Number(item.varianceUsd)).toFixed(4)}`}</td>
+                      <td className="text-xs">{item.reportReference || "—"}</td>
+                    </tr>
+                  ))}
+                </WorkspaceTable>
+                <form
+                  className="flex flex-wrap items-end gap-2 border-t pt-3"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    const reportedCostUsd = Number(billingCostRef.current?.value);
+                    runAction(() => saveAIProviderBillingReport(token, {
+                      provider: billingProviderRef.current?.value,
+                      monthKey: billingMonth,
+                      reportedCostUsd,
+                      reportReference: billingReferenceRef.current?.value || "",
+                    }), "Provider billing report saved.");
+                  }}
+                >
+                  <label className="flex flex-col gap-1 text-xs font-medium">Provider<select ref={billingProviderRef} className="h-9 rounded-md border bg-background px-3 text-sm"><option value="gemini">Gemini</option><option value="openai">OpenAI</option></select></label>
+                  <label className="flex flex-col gap-1 text-xs font-medium">Billed USD<input ref={billingCostRef} required type="number" min="0" max="1000000" step="0.0001" className="h-9 w-32 rounded-md border bg-background px-3 text-sm" /></label>
+                  <label className="flex flex-col gap-1 text-xs font-medium">Invoice or report reference<input ref={billingReferenceRef} maxLength={160} className="h-9 w-56 rounded-md border bg-background px-3 text-sm" /></label>
+                  <Button type="submit" size="sm" variant="outline">Save billed total</Button>
+                </form>
+              </div>
+            </Panel>
             <Panel title="Recent AI Usage Logs">
-              <WorkspaceTable caption="Usage logs" columns={[{ label: "Time" }, { label: "Assistant" }, { label: "Tokens" }, { label: "Status" }]} empty="No usage logged yet.">
+              <WorkspaceTable caption="Usage logs" columns={[{ label: "Time" }, { label: "Assistant" }, { label: "Tokens" }, { label: "Cost" }, { label: "Status" }]} empty="No usage logged yet.">
                 {(usageQuery.data?.logs ?? []).map((l) => (
                   <tr key={l.id}>
                     <td className="text-xs">{new Date(l.createdAt).toLocaleString()}</td>
                     <td className="text-xs capitalize">{l.assistantType}</td>
                     <td className="text-xs tabular-nums">{l.totalTokens}</td>
+                    <td className="text-xs tabular-nums">{l.pricingStatus === "unpriced" ? "Unpriced" : l.pricingStatus === "not_billable" ? "$0" : `$${Number(l.estimatedCost || 0).toFixed(4)}`}</td>
                     <td><StatusPill tone={l.status === "success" ? "success" : "error"}>{l.status} {l.errorCode || ""}</StatusPill></td>
                   </tr>
                 ))}
@@ -1151,6 +1221,57 @@ export function AIIntelligencePage({ token, roles = [], defaultTab = "dashboard"
                 <span>Monthly Request Limit</span>
                 <strong>{settingsQuery.data?.settings?.monthlyRequestLimit ?? 1000}</strong>
               </div>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <label htmlFor="ai-monthly-spend-cap">Monthly Spend Cap (USD)</label>
+                <div className="flex items-center gap-2">
+                  <input
+                    id="ai-monthly-spend-cap"
+                    ref={spendCapInputRef}
+                    type="number"
+                    min="0"
+                    max="1000000"
+                    step="0.01"
+                    defaultValue={settingsQuery.data?.settings?.monthlySpendCapUsd ?? ""}
+                    placeholder="No cap"
+                    className="h-9 w-32 rounded-md border bg-background px-3"
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      const value = spendCapInputRef.current?.value ?? "";
+                      runAction(() => updateAISettings(token, { monthlySpendCapUsd: value === "" ? null : Number(value) }), "Monthly AI spend cap updated.");
+                    }}
+                  >Save</Button>
+                </div>
+              </div>
+              <p className="text-xs text-muted-foreground">Paid requests reserve an estimated cost before they start. Leave blank to disable the cap; usage alerts appear at 80%.</p>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <label htmlFor="ai-max-tokens">Maximum tokens per request</label>
+                <div className="flex items-center gap-2">
+                  <input
+                    id="ai-max-tokens"
+                    ref={tokenCapInputRef}
+                    type="number"
+                    min="100"
+                    max="8000"
+                    step="100"
+                    defaultValue={settingsQuery.data?.settings?.maxTokensPerRequest ?? 1500}
+                    className="h-9 w-32 rounded-md border bg-background px-3"
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      const value = Number(tokenCapInputRef.current?.value);
+                      runAction(() => updateAISettings(token, { maxTokensPerRequest: value }), "Maximum tokens per request updated.");
+                    }}
+                  >Save</Button>
+                </div>
+              </div>
+              <p className="text-xs text-muted-foreground">Short chats use smaller defaults. Lesson plans and papers can use larger defaults, always capped by this school setting.</p>
               <div className="flex items-center justify-between">
                 <span>Per-User Daily Limit</span>
                 <strong>{settingsQuery.data?.settings?.perUserDailyLimit ?? 50}</strong>

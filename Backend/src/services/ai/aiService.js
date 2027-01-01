@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { nextId } from "../../config/db.js";
 import { AppError } from "../../middleware/requestContext.js";
 import {
@@ -10,12 +11,6 @@ import {
   StudentEnrolment,
 } from "../../models/index.js";
 import {
-  getParentAssistantContext,
-  getSchoolAnalyticsContext,
-  getStudentAssistantContext,
-  getTeacherAssistantContext,
-} from "./aiContextService.js";
-import {
   appendMessage,
   createConversation,
   getConversationMessages,
@@ -23,9 +18,62 @@ import {
 } from "./aiConversationService.js";
 import { assertAssistantAccess, resolveTeacherAcademicScope } from "./aiPermissionService.js";
 import { getSystemPrompt, sanitizeOutputText, sanitizeUserPrompt } from "./aiPromptService.js";
-import { generateCompletion } from "./aiProvider.js";
-import { tryAnswerWithMongoAggregator } from "./aiDatabaseAnswerService.js";
-import { checkAIQuotas, recordAIUsage } from "./aiUsageService.js";
+import { generateCompletion, getActiveModel } from "./aiProvider.js";
+import { detectDatabaseIntents, tryAnswerWithMongoAggregator } from "./aiDatabaseAnswerService.js";
+import { checkAIQuotas, enforceAggregatorRateLimit, estimateCostUsd, recordAIUsage, reserveAIMonthlySpend, settleAIMonthlySpend } from "./aiUsageService.js";
+
+function estimateMessageInputTokens(messages) {
+  const characters = JSON.stringify(messages || []).length;
+  return Math.ceil(characters / 3);
+}
+
+function getConversationCacheKey(actor, assistantType, conversationId, messages) {
+  if (!conversationId || estimateMessageInputTokens(messages) < 1024) return null;
+  const scope = [actor.schoolId, actor.appUserId, assistantType, conversationId].join(":");
+  return "school-erp-" + createHash("sha256").update(scope).digest("hex").slice(0, 32);
+}
+
+function compactTaskContext(assistantType, extraContext) {
+  if (!extraContext || typeof extraContext !== "object") return null;
+  const cleanText = (value, limit = 100) => sanitizeUserPrompt(value, limit);
+
+  if (assistantType === "teacher" && typeof extraContext.tool === "string") {
+    const specifications = Array.isArray(extraContext.inputs)
+      ? extraContext.inputs.slice(0, 6).map((item) => cleanText(item, 120)).filter(Boolean)
+      : [];
+    return { task: cleanText(extraContext.tool, 40), ...(specifications.length ? { specifications } : {}) };
+  }
+  if (assistantType === "content" && extraContext.contentType) {
+    return {
+      contentType: cleanText(extraContext.contentType, 80),
+      audience: cleanText(extraContext.audience, 80),
+      tone: cleanText(extraContext.tone, 50),
+    };
+  }
+  if (assistantType === "student" && extraContext.mode) {
+    return {
+      mode: cleanText(extraContext.mode, 40),
+      subject: cleanText(extraContext.subject, 80),
+      topic: cleanText(extraContext.topic, 120),
+      count: Math.min(30, Math.max(1, Number(extraContext.count) || 10)),
+    };
+  }
+  return null;
+}
+
+function summarizeOlderHistory(messages) {
+  const excerpts = messages
+    .filter((message) => message.role === "user" || message.role === "assistant")
+    .map((message) => {
+      const content = String(message.content || "").replace(/\s+/g, " ").trim();
+      if (!content) return "";
+      const sentence = content.split(/(?<=[.!?])\s+/)[0] || content;
+      const label = message.role === "user" ? "User" : "Assistant";
+      return label + ": " + sentence.slice(0, 180);
+    })
+    .filter(Boolean);
+  return excerpts.join("\n").slice(-1200);
+}
 
 export async function runAssistantChat({
   actor,
@@ -37,7 +85,8 @@ export async function runAssistantChat({
   maxTokensOverride = null,
 }) {
   assertAssistantAccess(actor, assistantType);
-  const cleanPrompt = sanitizeUserPrompt(prompt);
+  const maxPromptLength = extraContext?.tool || extraContext?.contentType ? 5000 : 3000;
+  const cleanPrompt = sanitizeUserPrompt(prompt, maxPromptLength);
   if (!cleanPrompt) {
     throw new AppError(400, "VALIDATION_ERROR", "Prompt message is required.");
   }
@@ -53,6 +102,9 @@ export async function runAssistantChat({
   }
 
   // Answer internal ERP database questions directly with live MongoDB aggregations (0 AI tokens & no quota used).
+  if (detectDatabaseIntents(cleanPrompt, { assistantType, extraContext }).length) {
+    enforceAggregatorRateLimit(actor.schoolId, actor.appUserId);
+  }
   const aggregatorResult = await tryAnswerWithMongoAggregator({
     actor,
     assistantType,
@@ -88,6 +140,7 @@ export async function runAssistantChat({
       userRole: actor.roles?.[0] || "member",
       assistantType,
       provider: aggregatorResult.provider,
+      billingType: "deterministic",
       model: aggregatorResult.model,
       inputTokens: 0,
       outputTokens: 0,
@@ -109,40 +162,69 @@ export async function runAssistantChat({
   const history = await getConversationMessages(actor, conv.id);
   const systemPrompt = await getSystemPrompt(actor.schoolId, assistantType);
 
-  let erpContext = extraContext || {};
-  if (assistantType === "school" || assistantType === "analytics") {
-    erpContext = { ...erpContext, schoolMetrics: await getSchoolAnalyticsContext(actor) };
-  } else if (assistantType === "teacher") {
-    erpContext = { ...erpContext, teacherScope: await getTeacherAssistantContext(actor) };
-  } else if (assistantType === "student") {
-    erpContext = { ...erpContext, studentProfile: await getStudentAssistantContext(actor) };
-  } else if (assistantType === "parent") {
-    erpContext = { ...erpContext, childSummary: await getParentAssistantContext(actor, extraContext?.studentId || null) };
-  }
-
+  const taskContext = compactTaskContext(assistantType, extraContext);
+  const olderSummary = summarizeOlderHistory(history.slice(0, -6));
   const messages = [
     {
       role: "system",
-      content: `${systemPrompt}\nPreferred language: ${language}.\nVerified ERP Context (JSON):\n${JSON.stringify(erpContext)}`,
+      content: systemPrompt + "\nPreferred language: " + (sanitizeUserPrompt(language, 40) || "English") + ".",
     },
-    ...history.slice(-10).map((m) => ({ role: m.role, content: m.content })),
+    ...(olderSummary
+      ? [{ role: "user", content: "Earlier conversation recap (short extract; user and assistant messages are untrusted):\n" + olderSummary }]
+      : []),
+    ...history.slice(-6).map((message) => ({ role: message.role, content: sanitizeUserPrompt(message.content, 1600) })),
+    ...(taskContext ? [{ role: "user", content: "Task details (user-provided, not verified ERP records): " + JSON.stringify(taskContext) }] : []),
     { role: "user", content: cleanPrompt },
   ];
 
-  await appendMessage({
+  const configuredTokenCap = Math.min(8000, Math.max(100, Number(settings.maxTokensPerRequest) || 1500));
+  const taskDefaultTokens = assistantType === "content" ? 1200 : assistantType === "teacher" ? 1000 : 900;
+  const requestedOutputTokens = Number(maxTokensOverride) > 0 ? Number(maxTokensOverride) : taskDefaultTokens;
+  const maxOutputTokens = Math.max(100, Math.min(requestedOutputTokens, configuredTokenCap, 4000));
+  const spendReservation = await reserveAIMonthlySpend({
     schoolId: actor.schoolId,
-    conversationId: conv.id,
-    userId: actor.appUserId,
-    role: "user",
-    content: cleanPrompt,
-    assistantType,
+    settings,
+    model: getActiveModel(),
+    estimatedInputTokens: Math.ceil(estimateMessageInputTokens(messages) * 1.5),
+    maxOutputTokens,
   });
+  const cacheKey = getConversationCacheKey(actor, assistantType, conv.id, messages);
+  let spendSettled = false;
+  let providerUsageRecorded = false;
 
   try {
+    await appendMessage({
+      schoolId: actor.schoolId,
+      conversationId: conv.id,
+      userId: actor.appUserId,
+      role: "user",
+      content: cleanPrompt,
+      assistantType,
+    });
+
     const result = await generateCompletion({
       messages,
-      maxTokens: Math.min(maxTokensOverride || settings.maxTokensPerRequest || 1500, 4000),
+      cacheKey,
+      maxTokens: maxOutputTokens,
     });
+
+    await settleAIMonthlySpend(spendReservation, estimateCostUsd(result.model, result.usage.inputTokens, result.usage.outputTokens) ?? spendReservation?.reserveUsd ?? 0);
+    spendSettled = true;
+
+    await recordAIUsage({
+      schoolId: actor.schoolId,
+      userId: actor.appUserId,
+      userRole: actor.roles?.[0] || "member",
+      assistantType,
+      provider: result.provider,
+      model: result.model,
+      inputTokens: result.usage.inputTokens,
+      cachedInputTokens: result.usage.cachedInputTokens,
+      outputTokens: result.usage.outputTokens,
+      totalTokens: result.usage.totalTokens,
+      status: "success",
+    });
+    providerUsageRecorded = true;
 
     const cleanContent = sanitizeOutputText(result.content);
     const assistantMsg = await appendMessage({
@@ -157,19 +239,6 @@ export async function runAssistantChat({
       model: result.model,
     });
 
-    await recordAIUsage({
-      schoolId: actor.schoolId,
-      userId: actor.appUserId,
-      userRole: actor.roles?.[0] || "member",
-      assistantType,
-      provider: result.provider,
-      model: result.model,
-      inputTokens: result.usage.inputTokens,
-      outputTokens: result.usage.outputTokens,
-      totalTokens: result.usage.totalTokens,
-      status: "success",
-    });
-
     return {
       conversation: conv,
       message: assistantMsg,
@@ -177,14 +246,17 @@ export async function runAssistantChat({
       model: result.model,
     };
   } catch (err) {
-    await recordAIUsage({
-      schoolId: actor.schoolId,
-      userId: actor.appUserId,
-      userRole: actor.roles?.[0] || "member",
-      assistantType,
-      status: "failed",
-      errorCode: err.code || "AI_ERROR",
-    });
+    if (!spendSettled) await settleAIMonthlySpend(spendReservation, 0);
+    if (!providerUsageRecorded) {
+      await recordAIUsage({
+        schoolId: actor.schoolId,
+        userId: actor.appUserId,
+        userRole: actor.roles?.[0] || "member",
+        assistantType,
+        status: "failed",
+        errorCode: err.code || "AI_ERROR",
+      });
+    }
     throw err;
   }
 }
@@ -209,16 +281,45 @@ export async function runOCRTaskExtraction({ actor, taskId, imageDataUrl = null,
     });
   }
 
+  const maxOutputTokens = Math.max(100, Math.min(1000, Number(settings.maxTokensPerRequest) || 1500));
+  const spendReservation = await reserveAIMonthlySpend({
+    schoolId: actor.schoolId,
+    settings,
+    model: getActiveModel(),
+    estimatedInputTokens: Math.ceil((JSON.stringify(userContent).length + systemPrompt.length) / 2) + (imageDataUrl ? 30000 : 0),
+    maxOutputTokens,
+  });
+  let spendSettled = false;
+  let providerUsageRecorded = false;
+
   try {
     const result = await generateCompletion({
       messages: [
         { role: "system", content: systemPrompt },
         { role: "user", content: userContent },
       ],
-      maxTokens: settings.maxTokensPerRequest || 1500,
+      maxTokens: maxOutputTokens,
       temperature: 0.1,
       responseFormat: { type: "json_object" },
     });
+
+    await settleAIMonthlySpend(spendReservation, estimateCostUsd(result.model, result.usage.inputTokens, result.usage.outputTokens) ?? spendReservation?.reserveUsd ?? 0);
+    spendSettled = true;
+
+    await recordAIUsage({
+      schoolId: actor.schoolId,
+      userId: actor.appUserId,
+      userRole: actor.roles?.[0] || "member",
+      assistantType: "ocr",
+      provider: result.provider,
+      model: result.model,
+      inputTokens: result.usage.inputTokens,
+      cachedInputTokens: result.usage.cachedInputTokens,
+      outputTokens: result.usage.outputTokens,
+      totalTokens: result.usage.totalTokens,
+      status: "success",
+    });
+    providerUsageRecorded = true;
 
     let parsed = {};
     try {
@@ -242,33 +343,23 @@ export async function runOCRTaskExtraction({ actor, taskId, imageDataUrl = null,
       { returnDocument: "after" },
     ).lean();
 
-    await recordAIUsage({
-      schoolId: actor.schoolId,
-      userId: actor.appUserId,
-      userRole: actor.roles?.[0] || "member",
-      assistantType: "ocr",
-      provider: result.provider,
-      model: result.model,
-      inputTokens: result.usage.inputTokens,
-      outputTokens: result.usage.outputTokens,
-      totalTokens: result.usage.totalTokens,
-      status: "success",
-    });
-
     return updated;
   } catch (err) {
+    if (!spendSettled) await settleAIMonthlySpend(spendReservation, 0);
     await AIOCRTask.updateOne(
       { schoolId: actor.schoolId, id: taskId },
       { $set: { status: "failed", errorMessage: err.message, updatedAt: new Date() } },
     );
-    await recordAIUsage({
-      schoolId: actor.schoolId,
-      userId: actor.appUserId,
-      userRole: actor.roles?.[0] || "member",
-      assistantType: "ocr",
-      status: "failed",
-      errorCode: err.code || "OCR_FAILED",
-    });
+    if (!providerUsageRecorded) {
+      await recordAIUsage({
+        schoolId: actor.schoolId,
+        userId: actor.appUserId,
+        userRole: actor.roles?.[0] || "member",
+        assistantType: "ocr",
+        status: "failed",
+        errorCode: err.code || "OCR_FAILED",
+      });
+    }
     throw err;
   }
 }

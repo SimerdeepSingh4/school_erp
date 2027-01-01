@@ -9,10 +9,20 @@ export const templates = {
 };
 export const delegable = ["configure", "assign", "collect", "clear", "concession", "refund", "cancel"];
 
-export function capabilities(roles, extra = {}) {
-  return [...new Set(roles.flatMap(role => templates[role]
+const permissionCapabilities = {
+  "fees.configure": ["configure"],
+  "fees.assign": ["assign"],
+  "fees.collect": ["collect"],
+  "fees.clear": ["clear"],
+  "fees.refund": ["refund"],
+};
+
+export function capabilities(roles, extra = {}, permissions = []) {
+  const grantedByRole = roles.flatMap(role => templates[role]
     ? [...templates[role], ...(extra[role] ?? []).filter(key => delegable.includes(key))]
-    : []))];
+    : []);
+  const grantedByPermission = permissions.flatMap(permission => permissionCapabilities[permission] ?? []);
+  return [...new Set([...grantedByRole, ...grantedByPermission])];
 }
 
 export function requireCapability(keys, key) {
@@ -22,12 +32,12 @@ export function requireCapability(keys, key) {
 export async function policy(actor, session) {
   const db = await connectMongo();
   const settings = await db.collection("fee_permissions").findOne({ _id: actor.schoolId }, { session });
-  return capabilities(actor.roles, settings?.extra);
+  return capabilities(actor.roles, settings?.extra, actor.permissions);
 }
 
 export function permit(key) {
   return async (req, res, next) => {
-    const defaults = capabilities(req.actor.roles);
+    const defaults = capabilities(req.actor.roles, {}, req.actor.permissions);
     if (!defaults.includes(key)) requireCapability(await policy(req.actor), key);
     next();
   };
@@ -37,10 +47,10 @@ export function permit(key) {
 // lock causes MongoDB to retry the transaction against the new state.
 export async function guard(schoolId, sessionId, session, actor, key) {
   const db = await connectMongo();
-  if (actor && !capabilities(actor.roles).includes(key)) {
+  if (actor && !capabilities(actor.roles, {}, actor.permissions).includes(key)) {
     const settings = await db.collection("fee_permissions").findOneAndUpdate(
       { _id: schoolId }, { $inc: { revision: 1 } }, { session, returnDocument: "after" });
-    requireCapability(capabilities(actor.roles, settings?.extra), key);
+    requireCapability(capabilities(actor.roles, settings?.extra, actor.permissions), key);
   }
   if (!sessionId) return;
   const academic = await AcademicSession.findOne({ schoolId, id: sessionId }, "status", { session }).lean();

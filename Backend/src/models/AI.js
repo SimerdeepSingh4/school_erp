@@ -35,6 +35,7 @@ const aiMessageSchema = new mongoose.Schema(
       inputTokens: { type: Number, default: 0 },
       outputTokens: { type: Number, default: 0 },
       totalTokens: { type: Number, default: 0 },
+      cachedInputTokens: { type: Number, default: 0 },
     },
     provider: { type: String, default: "openai" },
     model: { type: String, default: "" },
@@ -56,11 +57,14 @@ const aiUsageLogSchema = new mongoose.Schema(
     userRole: { type: String, required: true },
     assistantType: { type: String, required: true },
     provider: { type: String, default: "openai" },
+    billingType: { type: String, enum: ["provider", "deterministic"], default: "provider" },
     model: { type: String, default: "" },
     inputTokens: { type: Number, default: 0 },
+    cachedInputTokens: { type: Number, default: 0 },
     outputTokens: { type: Number, default: 0 },
     totalTokens: { type: Number, default: 0 },
-    estimatedCost: { type: Number, default: 0 },
+    estimatedCost: { type: Number, default: null },
+    pricingStatus: { type: String, enum: ["priced", "unpriced", "not_billable"], default: "priced" },
     status: { type: String, enum: ["success", "failed"], required: true },
     errorCode: { type: String, default: null },
     createdAt: { type: Date, required: true, default: () => new Date() },
@@ -70,6 +74,8 @@ const aiUsageLogSchema = new mongoose.Schema(
 aiUsageLogSchema.index({ schoolId: 1, createdAt: -1 });
 aiUsageLogSchema.index({ schoolId: 1, userId: 1, createdAt: -1 });
 aiUsageLogSchema.index({ schoolId: 1, assistantType: 1, status: 1 });
+aiUsageLogSchema.index({ schoolId: 1, billingType: 1, status: 1, createdAt: -1 });
+aiUsageLogSchema.index({ schoolId: 1, userId: 1, billingType: 1, status: 1, createdAt: -1 });
 
 export const AIUsageLog = mongoose.models.AIUsageLog || mongoose.model("AIUsageLog", aiUsageLogSchema);
 
@@ -82,6 +88,7 @@ const aiSettingsSchema = new mongoose.Schema(
       default: ["school", "teacher", "student", "parent", "content", "ocr", "early_warning", "analytics"],
     },
     monthlyRequestLimit: { type: Number, default: 1000, min: 1 },
+    monthlySpendCapUsd: { type: Number, default: null, min: 0 },
     perUserDailyLimit: { type: Number, default: 50, min: 1 },
     maxTokensPerRequest: { type: Number, default: 1500, min: 100, max: 8000 },
     allowedRoles: {
@@ -96,6 +103,37 @@ const aiSettingsSchema = new mongoose.Schema(
 );
 
 export const AISettings = mongoose.models.AISettings || mongoose.model("AISettings", aiSettingsSchema);
+
+const aiUsageBudgetSchema = new mongoose.Schema(
+  {
+    schoolId: { type: String, required: true },
+    monthKey: { type: String, required: true },
+    spentUsd: { type: Number, default: 0, min: 0 },
+    reservedUsd: { type: Number, default: 0, min: 0 },
+    updatedAt: { type: Date, required: true, default: () => new Date() },
+  },
+  { collection: "ai_usage_budgets", versionKey: false },
+);
+aiUsageBudgetSchema.index({ schoolId: 1, monthKey: 1 }, { unique: true });
+
+export const AIUsageBudget = mongoose.models.AIUsageBudget || mongoose.model("AIUsageBudget", aiUsageBudgetSchema);
+
+const aiProviderBillingReportSchema = new mongoose.Schema(
+  {
+    schoolId: { type: String, required: true },
+    provider: { type: String, enum: ["openai", "gemini"], required: true },
+    monthKey: { type: String, required: true, match: /^\d{4}-\d{2}$/ },
+    reportedCostUsd: { type: Number, required: true, min: 0 },
+    reportReference: { type: String, default: "", maxlength: 160 },
+    notes: { type: String, default: "", maxlength: 1000 },
+    enteredBy: { type: String, required: true },
+    updatedAt: { type: Date, required: true, default: () => new Date() },
+  },
+  { collection: "ai_provider_billing_reports", versionKey: false },
+);
+aiProviderBillingReportSchema.index({ schoolId: 1, provider: 1, monthKey: 1 }, { unique: true });
+
+export const AIProviderBillingReport = mongoose.models.AIProviderBillingReport || mongoose.model("AIProviderBillingReport", aiProviderBillingReportSchema);
 
 const aiPromptTemplateSchema = new mongoose.Schema(
   {

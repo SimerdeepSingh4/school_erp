@@ -3,6 +3,10 @@ import {
   fetchStudentPublications,
   fetchTeacherPublicationHistory,
   fetchTeacherPublications,
+  fetchTeacherRubricTemplates,
+  createTeacherRubricTemplate,
+  updateTeacherRubricTemplate,
+  deleteTeacherRubricTemplate,
   publishTeacherPublication,
   saveTeacherPublicationDraft,
   unpublishTeacherPublication,
@@ -36,8 +40,11 @@ export function AcademicPublicationsPage({ token, teacher, session, assignments 
   const [historyId, setHistoryId] = useState("");
   const [detailId, setDetailId] = useState("");
   const [submissionBusy, setSubmissionBusy] = useState("");
+  const [rubricTemplates, setRubricTemplates] = useState([]);
+  const [rubricTemplateId, setRubricTemplateId] = useState("");
+  const [rubricTemplateName, setRubricTemplateName] = useState("");
   const [filter, setFilter] = useState("");
-  const [form, setForm] = useState({ type: contentType || "assignment", audienceType: "section", academicSessionId: session?.id ?? "", classId: "", sectionId: "", subjectId: "", title: "", body: "", publicationDate: schoolToday(), dueDate: "", maxMarks: 10, attachment: null });
+  const [form, setForm] = useState({ type: contentType || "assignment", audienceType: "section", academicSessionId: session?.id ?? "", classId: "", sectionId: "", subjectId: "", title: "", body: "", publicationDate: schoolToday(), dueDate: "", maxMarks: 10, rubric: [], attachment: null });
 
   const options = useMemo(() => assignments.filter((item) => item.isActive && item.academicSessionId === (form.academicSessionId || session?.id)).map((item) => ({
     ...item,
@@ -69,6 +76,15 @@ export function AcademicPublicationsPage({ token, teacher, session, assignments 
     });
     return () => controller.abort();
   }, [token, teacher, filter, contentType, requestKey]);
+
+  useEffect(() => {
+    if (!teacher) return undefined;
+    const controller = new AbortController();
+    fetchTeacherRubricTemplates(token, controller.signal)
+      .then((result) => { if (!controller.signal.aborted) setRubricTemplates(result.items || []); })
+      .catch((failure) => { if (!controller.signal.aborted) setError(failure.message || "Rubric templates could not be loaded."); });
+    return () => controller.abort();
+  }, [token, teacher]);
 
   useEffect(() => {
     if (teacher) return undefined;
@@ -112,11 +128,17 @@ export function AcademicPublicationsPage({ token, teacher, session, assignments 
       setError("Enter a title and instructions or notice before saving the draft.");
       return;
     }
+    const rubricTotal = (form.rubric || []).reduce((sum, criterion) => sum + Number(criterion.maxMarks || 0), 0);
+    if (form.rubric?.length && rubricTotal !== Number(form.maxMarks)) {
+      setError(`Rubric criteria total ${rubricTotal} marks, but the assignment is worth ${form.maxMarks}.`);
+      return;
+    }
     setBusy(true); setError(""); setMessage("");
     try {
       await saveTeacherPublicationDraft(token, { ...form, dueDate: form.dueDate || null }, selectedId || undefined);
       setMessage("Draft saved."); setSelectedId(""); setHistoryId("");
-      setForm((current) => ({ ...current, title: "", body: "", dueDate: "", attachment: null }));
+      setForm((current) => ({ ...current, title: "", body: "", dueDate: "", rubric: [], attachment: null }));
+      setRubricTemplateId(""); setRubricTemplateName("");
       setAttempt((value) => value + 1);
     } catch (failure) { setError(failure.message || "Draft could not be saved."); }
     finally { setBusy(false); }
@@ -183,7 +205,45 @@ export function AcademicPublicationsPage({ token, teacher, session, assignments 
 
   function edit(item) {
     setSelectedId(item.id);
-    setForm({ type: item.type, audienceType: item.audienceType, academicSessionId: item.academicSessionId, classId: item.classId, sectionId: item.sectionId || "", subjectId: item.subjectId || "", title: item.title, body: item.body, publicationDate: item.publicationDate, dueDate: item.dueDate || "", maxMarks: item.maxMarks ?? 10, attachment: item.attachment || null });
+    setForm({ type: item.type, audienceType: item.audienceType, academicSessionId: item.academicSessionId, classId: item.classId, sectionId: item.sectionId || "", subjectId: item.subjectId || "", title: item.title, body: item.body, publicationDate: item.publicationDate, dueDate: item.dueDate || "", maxMarks: item.maxMarks ?? 10, rubric: item.rubric || [], attachment: item.attachment || null });
+    setRubricTemplateId(""); setRubricTemplateName("");
+  }
+
+  function applyRubricTemplate(id) {
+    const template = rubricTemplates.find((item) => item.id === id);
+    setRubricTemplateId(id);
+    setRubricTemplateName(template?.name || "");
+    if (template) setForm((current) => ({ ...current, rubric: template.criteria.map((criterion) => ({ ...criterion })), maxMarks: template.maxMarks }));
+  }
+
+  async function saveRubricTemplate() {
+    const criteria = form.rubric || [];
+    const maxMarks = criteria.reduce((sum, criterion) => sum + Number(criterion.maxMarks || 0), 0);
+    if (!rubricTemplateName.trim() || !criteria.length || criteria.some((criterion) => !criterion.title.trim() || Number(criterion.maxMarks) < 1)) {
+      setError("Enter a template name and complete every rubric criterion before saving."); return;
+    }
+    setBusy(true); setError(""); setMessage("");
+    try {
+      const payload = { name: rubricTemplateName.trim(), criteria, maxMarks };
+      const result = rubricTemplateId
+        ? await updateTeacherRubricTemplate(token, rubricTemplateId, payload)
+        : await createTeacherRubricTemplate(token, payload);
+      const template = result.item;
+      setRubricTemplates((current) => [template, ...current.filter((item) => item.id !== template.id)]);
+      setRubricTemplateId(template.id); setMessage("Rubric template saved.");
+    } catch (failure) { setError(failure.message || "Rubric template could not be saved."); }
+    finally { setBusy(false); }
+  }
+
+  async function removeRubricTemplate() {
+    if (!rubricTemplateId) return;
+    setBusy(true); setError("");
+    try {
+      await deleteTeacherRubricTemplate(token, rubricTemplateId);
+      setRubricTemplates((current) => current.filter((item) => item.id !== rubricTemplateId));
+      setRubricTemplateId(""); setRubricTemplateName(""); setMessage("Rubric template deleted.");
+    } catch (failure) { setError(failure.message || "Rubric template could not be deleted."); }
+    finally { setBusy(false); }
   }
 
   const targetKey = form.audienceType === "subject"
@@ -206,10 +266,33 @@ export function AcademicPublicationsPage({ token, teacher, session, assignments 
         <label className="grid gap-1 text-sm font-medium">Target<select required value={targetKey} onChange={(event) => selectTarget(event.target.value)} className="h-11 rounded-md border border-input bg-background px-3"><option value="">Choose assigned audience</option>{availableTargets.map((item) => <option key={item.key} value={item.key}>{item.className}{form.audienceType !== "class" ? ` · ${item.sectionName}` : ""}{form.audienceType === "subject" ? ` · ${item.subjectName}` : ""}</option>)}</select></label>
         <label className="grid gap-1 text-sm font-medium">Publication date<input required type="date" value={form.publicationDate} onChange={(event) => setForm({ ...form, publicationDate: event.target.value })} className="h-11 rounded-md border border-input bg-background px-3" /></label>
         {(form.type === "assignment" || form.type === "homework") && <><label className="grid gap-1 text-sm font-medium">Due date<input type="date" min={form.publicationDate} value={form.dueDate} onChange={(event) => setForm({ ...form, dueDate: event.target.value })} className="h-11 rounded-md border border-input bg-background px-3" /></label><label className="grid gap-1 text-sm font-medium">Maximum marks<input required type="number" min="1" max="100000" step="1" value={form.maxMarks} onChange={(event) => setForm({ ...form, maxMarks: event.target.value === "" ? "" : Number(event.target.value) })} className="h-11 rounded-md border border-input bg-background px-3" /></label></>}
+        {(form.type === "assignment" || form.type === "homework") && <section className="grid gap-3 rounded-xl border border-border bg-muted/30 p-3 md:col-span-2" aria-labelledby="assignment-rubric-heading">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div><h3 id="assignment-rubric-heading" className="font-semibold">Grading rubric <span className="font-normal text-muted-foreground">(optional)</span></h3><p className="text-xs text-muted-foreground">Criterion points must add up to the assignment maximum. Students see criterion feedback after grading.</p></div>
+            <div className="flex flex-wrap items-end gap-2">
+              <label className="grid gap-1 text-xs font-medium">Reuse template<select value={rubricTemplateId} onChange={(event) => applyRubricTemplate(event.target.value)} className="h-9 min-w-44 rounded-md border border-input bg-background px-2"><option value="">Choose a template</option>{rubricTemplates.map((template) => <option key={template.id} value={template.id}>{template.name} ({template.maxMarks} marks)</option>)}</select></label>
+              <Button type="button" size="sm" variant="outline" disabled={busy || form.rubric.length >= 20} onClick={() => setForm((current) => ({ ...current, rubric: [...(current.rubric || []), { id: `criterion-${Date.now()}-${current.rubric.length}`, title: "", description: "", maxMarks: 1 }] }))}>Add criterion</Button>
+            </div>
+          </div>
+          {!!form.rubric?.length && <div className="grid gap-2">{form.rubric.map((criterion, index) => <div key={criterion.id || index} className="grid gap-2 rounded-lg border border-border bg-card p-3 sm:grid-cols-[minmax(0,1fr)_7rem_auto]">
+            <div className="grid gap-2 sm:grid-cols-2">
+              <label className="grid gap-1 text-xs font-medium">Criterion<input maxLength={100} value={criterion.title} onChange={(event) => setForm((current) => ({ ...current, rubric: current.rubric.map((row, rowIndex) => rowIndex === index ? { ...row, title: event.target.value } : row) }))} className="h-9 rounded-md border border-input bg-background px-2 text-sm" /></label>
+              <label className="grid gap-1 text-xs font-medium">What earns these marks?<input maxLength={300} value={criterion.description || ""} onChange={(event) => setForm((current) => ({ ...current, rubric: current.rubric.map((row, rowIndex) => rowIndex === index ? { ...row, description: event.target.value } : row) }))} className="h-9 rounded-md border border-input bg-background px-2 text-sm" /></label>
+            </div>
+            <label className="grid gap-1 text-xs font-medium">Max marks<input type="number" min="1" max="100000" step="1" value={criterion.maxMarks} onChange={(event) => setForm((current) => ({ ...current, rubric: current.rubric.map((row, rowIndex) => rowIndex === index ? { ...row, maxMarks: event.target.value === "" ? "" : Number(event.target.value) } : row) }))} className="h-9 rounded-md border border-input bg-background px-2 text-sm" /></label>
+            <Button type="button" size="sm" variant="outline" aria-label={`Remove criterion ${index + 1}`} onClick={() => setForm((current) => ({ ...current, rubric: current.rubric.filter((_, rowIndex) => rowIndex !== index) }))}>Remove</Button>
+          </div>)}
+          <div className="flex flex-wrap items-end gap-2 border-t border-border pt-3">
+            <label className="grid gap-1 text-xs font-medium">Template name<input maxLength={80} value={rubricTemplateName} onChange={(event) => setRubricTemplateName(event.target.value)} placeholder="e.g. Written response" className="h-9 min-w-48 rounded-md border border-input bg-background px-2 text-sm" /></label>
+            <Button type="button" size="sm" variant="outline" disabled={busy || !form.rubric.length} onClick={saveRubricTemplate}>{rubricTemplateId ? "Update template" : "Save as template"}</Button>
+            {rubricTemplateId && <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={removeRubricTemplate}>Delete template</Button>}
+            <span className={`ml-auto text-sm font-semibold tabular-nums ${form.rubric.reduce((sum, criterion) => sum + Number(criterion.maxMarks || 0), 0) === Number(form.maxMarks) ? "text-success" : "text-warning"}`}>Rubric total: {form.rubric.reduce((sum, criterion) => sum + Number(criterion.maxMarks || 0), 0)} / {form.maxMarks || 0}</span>
+          </div></div>}
+        </section>}
         <label className="grid gap-1 text-sm font-medium md:col-span-2">Title<input required maxLength={160} value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} className="h-11 rounded-md border border-input bg-background px-3" /></label>
         <label className="grid gap-1 text-sm font-medium md:col-span-2">Instructions or notice<textarea required maxLength={10000} rows={5} value={form.body} onChange={(event) => setForm({ ...form, body: event.target.value })} className="rounded-md border border-input bg-background p-3" /></label>
         <div className="grid gap-1 text-sm font-medium md:col-span-2"><span>Attachment (optional)</span><input type="file" accept="application/pdf,image/jpeg,image/png,image/webp" onChange={uploadAttachment} disabled={attachmentBusy || busy} className="h-11 rounded-md border border-input bg-background px-3 py-2" />{attachmentBusy && <span className="text-xs text-muted-foreground">Uploading attachment…</span>}{form.attachment && <span className="text-xs text-muted-foreground">Attached: {form.attachment.fileName}</span>}</div>
-        <div className="flex flex-wrap gap-2 md:col-span-2"><Button type="submit" disabled={busy || attachmentBusy || !form.publicationDate}>{busy ? "Saving…" : "Save draft"}</Button>{selectedId && <Button type="button" variant="outline" disabled={busy || attachmentBusy} onClick={() => { setSelectedId(""); setForm({ ...form, title: "", body: "", dueDate: "", attachment: null }); }}>Cancel edit</Button>}</div>
+        <div className="flex flex-wrap gap-2 md:col-span-2"><Button type="submit" disabled={busy || attachmentBusy || !form.publicationDate}>{busy ? "Saving…" : "Save draft"}</Button>{selectedId && <Button type="button" variant="outline" disabled={busy || attachmentBusy} onClick={() => { setSelectedId(""); setRubricTemplateId(""); setRubricTemplateName(""); setForm({ ...form, title: "", body: "", dueDate: "", rubric: [], attachment: null }); }}>Cancel edit</Button>}</div>
       </form>
     </Panel>}
     {!teacher && !contentType && <div className="flex justify-end"><label className="grid gap-1 text-sm">Show<select value={filter} onChange={(event) => setFilter(event.target.value)} className="h-11 rounded-md border border-input bg-background px-3"><option value="">All published content</option><option value="assignment">Assignments</option><option value="notice">Academic notices</option></select></label></div>}

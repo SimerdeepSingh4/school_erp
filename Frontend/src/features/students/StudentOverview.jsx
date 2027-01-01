@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowUpRight, Bell, BookOpen, CalendarDays, CalendarOff, ClipboardList, GraduationCap, RefreshCw } from "lucide-react";
+import { ArrowUpRight, Bell, BookOpen, CalendarDays, CalendarOff, ClipboardList, RefreshCw } from "lucide-react";
 import { apiRequest } from "@/api/client.js";
 import { fetchStudentTimetable } from "@/api/timetable.api.js";
 import { fetchStudentPublications } from "@/api/academics.api.js";
@@ -101,6 +101,46 @@ function Updates({ query, today, open, notices = false }) {
   </Panel>;
 }
 
+function LatestReleasedResult({ query, open }) {
+  const result = query.data?.results?.[0];
+  const marks = result?.marks ?? [];
+  const totalObtained = marks.reduce((sum, mark) => sum + (mark.isAbsent ? 0 : Number(mark.marksObtained ?? 0)), 0);
+  const totalMaximum = marks.reduce((sum, mark) => sum + Number(mark.maximumMarks ?? 100), 0);
+  const grades = marks.filter((mark) => mark.grade).slice(0, 3);
+
+  return <Panel title="Latest released result" action={open("results", "View all results")}>
+    {query.isError ? (
+      <DataState kind="error" onRetry={() => query.refetch()}>Couldn’t load your latest result.</DataState>
+    ) : query.isPending ? (
+      <DataState kind="loading">Loading your latest result…</DataState>
+    ) : !result ? (
+      <DataState>No released results yet.</DataState>
+    ) : (
+      <div className="space-y-2 px-5 py-3">
+        <div>
+          <p className="font-semibold">{result.title || result.name || "Examination result"}</p>
+          <p className="text-xs text-muted-foreground">
+            {[result.sessionName, result.resultDate && displayDate(result.resultDate)].filter(Boolean).join(" · ")}
+          </p>
+        </div>
+        {totalMaximum > 0 ? (
+          <p className="text-sm font-semibold tabular-nums">
+            {((totalObtained / totalMaximum) * 100).toFixed(1)}%
+            <span className="ml-2 text-xs font-normal text-muted-foreground">{totalObtained} / {totalMaximum}</span>
+          </p>
+        ) : grades.length > 0 ? (
+          <div className="flex flex-wrap gap-1.5" aria-label="Latest subject grades">
+            {grades.map((mark) => <StatusPill key={mark.id} tone="info">{mark.subjectName}: {mark.grade}</StatusPill>)}
+            {marks.filter((mark) => mark.grade).length > grades.length && (
+              <span className="self-center text-xs text-muted-foreground">and {marks.filter((mark) => mark.grade).length - grades.length} more</span>
+            )}
+          </div>
+        ) : <p className="text-xs text-muted-foreground">Released</p>}
+      </div>
+    )}
+  </Panel>;
+}
+
 export function StudentOverview({ token, user, dashboard, onRefresh, onNavigate }) {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
@@ -120,6 +160,10 @@ export function StudentOverview({ token, user, dashboard, onRefresh, onNavigate 
   const publications = useQuery({
     ...options, queryKey: ["student-updates", token, today],
     queryFn: ({ signal }) => fetchStudentPublications(token, undefined, signal),
+  });
+  const results = useQuery({
+    ...options, queryKey: ["student-latest-released-result", token],
+    queryFn: ({ signal }) => apiRequest("/api/v1/student/results", { token, signal }),
   });
   const records = dashboard ?? (profile.isSuccess ? profile.data : null);
   const student = records?.student ?? user;
@@ -142,12 +186,16 @@ export function StudentOverview({ token, user, dashboard, onRefresh, onNavigate 
         <h1 className="text-[1.75rem]/8 font-bold tracking-tight">Hello, {student.fullName}</h1>
         {context.length > 0 && <p className="mt-1 text-muted-foreground">{context.join(" · ")}</p>}
       </div>
-      <Button variant="outline" disabled={profile.isFetching || schedule.isFetching || publications.isFetching}
-        onClick={onRefresh ?? (() => { profile.refetch(); schedule.refetch(); publications.refetch(); })}>
+      <Button variant="outline" disabled={profile.isFetching || schedule.isFetching || publications.isFetching || results.isFetching}
+        onClick={() => {
+          if (onRefresh) onRefresh();
+          else { profile.refetch(); schedule.refetch(); publications.refetch(); }
+          results.refetch();
+        }}>
         <RefreshCw size={15} aria-hidden="true" /> Refresh
       </Button>
     </header>
-    <div className={dashboard ? "grid gap-3 sm:grid-cols-2 lg:grid-cols-[1.45fr_1fr_1fr_1fr]" : "grid gap-3 lg:grid-cols-[1.25fr_1fr_0.85fr]"}>
+    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1.45fr_1fr_1fr]">
       <section className="rounded-xl bg-rail p-5 text-rail-foreground">
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-base font-bold">Recent attendance</h2>
@@ -169,10 +217,9 @@ export function StudentOverview({ token, user, dashboard, onRefresh, onNavigate 
       {[
         { page: "academic-content", label: "Homework & notices", detail: "All class posts and assignments", icon: BookOpen },
         ...(dashboard ? [{ page: "materials", label: "Study materials", detail: "Syllabi and lesson notes", icon: BookOpen }] : []),
-        { page: "results", label: "Results", detail: "Released marks and reports", icon: GraduationCap },
       ].map(({ page, label, detail, icon: Icon }) =>
         <button type="button" key={page} onClick={() => onNavigate({ page })}
-          className={`flex items-center gap-3 rounded-xl border border-border p-4 text-left hover:border-primary focus-visible:outline-2 focus-visible:outline-ring lg:flex-col lg:items-start lg:justify-center ${page === "results" ? "bg-warm" : "bg-muted"}`}>
+          className="flex items-center gap-3 rounded-xl border border-border bg-muted p-4 text-left hover:border-primary focus-visible:outline-2 focus-visible:outline-ring lg:flex-col lg:items-start lg:justify-center">
           <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-card text-primary"><Icon size={20} aria-hidden="true" /></span>
           <span className="w-full"><span className="flex items-center justify-between gap-2 text-base font-bold">{label}<ArrowUpRight size={16} aria-hidden="true" /></span>
             <span className="text-muted-foreground">{detail}</span></span>
@@ -183,6 +230,7 @@ export function StudentOverview({ token, user, dashboard, onRefresh, onNavigate 
       <div className="grid min-w-0 gap-4">
         <Updates query={publications} today={today} open={open} />
         <Updates query={publications} today={today} open={open} notices />
+        <LatestReleasedResult query={results} open={open} />
       </div>
     </div>
   </div>;

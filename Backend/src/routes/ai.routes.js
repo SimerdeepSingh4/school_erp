@@ -25,6 +25,7 @@ import {
   reviewEarlyWarning,
   reviewOCRTask,
   scanEarlyWarningsHandler,
+  saveAIProviderBillingReport,
   schoolAssistantChat,
   studentTutorChat,
   submitMessageFeedback,
@@ -104,6 +105,7 @@ export function createMongoAIRouter({ requireAuth }) {
   router.get("/usage/summary", adminOnly, getAIUsageSummary);
   router.get("/usage/by-assistant", adminOnly, getAIUsageSummary);
   router.get("/usage/by-user", adminOnly, getAIUsageSummary);
+  router.put("/usage/billing-report", adminOnly, saveAIProviderBillingReport);
   router.get("/settings", adminOnly, getAISettingsHandler);
   router.patch("/settings", adminOnly, updateAISettingsHandler);
 

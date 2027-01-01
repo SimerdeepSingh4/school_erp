@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { listStudentReleasedResults } from "../controllers/assessment.controller.js";
+import { getStudentProgress, listStudentReleasedResults } from "../controllers/assessment.controller.js";
 import { getStudentDashboard, getStudentMe } from "../controllers/attendance.controller.js";
 import { listStudentLessonMaterials } from "../controllers/timetable.controller.js";
 import { createStudentRazorpayOrder, getStudentFeeReceipt, getStudentFeeSummary, updateStudentGatewayOrderStatus, verifyStudentRazorpayPayment } from "../controllers/fees.controller.js";
@@ -74,6 +74,7 @@ export function createMongoStudentDashboardRouter({ identityAuth }) {
   router.post("/fees/payments/status", updateStudentGatewayOrderStatus);
   router.get("/fees/receipts/:id", getStudentFeeReceipt);
   router.get("/results", listStudentReleasedResults);
+  router.get("/progress", getStudentProgress);
   router.get("/materials", listStudentLessonMaterials);
   router.get("/services", getStudentServices);
   router.get("/leaves", listStudentLeaves);

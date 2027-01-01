@@ -34,6 +34,7 @@ const SECTION_META = {
 };
 const money = (paise) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" }).format((Number(paise) || 0) / 100);
 const moneyWhole = (paise) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format((Number(paise) || 0) / 100);
+const moneyRupees = (rupees) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(Number(rupees) || 0);
 const today = () => new Date().toISOString().slice(0, 10);
 const STUDENT_PAGE_SIZE = 25;
 
@@ -212,6 +213,7 @@ export function FeesPage({ token, workspaceSessionId, section = "dashboard", onN
   }, [token, sessionId, from, to, classId, sectionId, reportFeeHeadId, reportMethod, reportCollectorId, tab, refresh]);
 
   const selectedStudent = students.find((s) => s.id === studentId) || (preselectedStudent?.id === studentId ? preselectedStudent : null);
+  const selectedScholarships = useMemo(() => (data?.scholarships || []).filter((award) => award.studentId === studentId), [data, studentId]);
   const studentObligations = useMemo(() => (data?.obligations || []).filter((o) => o.studentId === studentId), [data, studentId]);
   const pendingStudentObligations = useMemo(() => studentObligations.filter((o) => o.status === "pending"), [studentObligations]);
   const activeSelectedIds = useMemo(() => {
@@ -599,6 +601,17 @@ export function FeesPage({ token, workspaceSessionId, section = "dashboard", onN
                         </div>
                       ))}
                     </div>
+                    <section className="border-b p-4" aria-label={`Scholarships for ${selectedStudent.fullName}`}>
+                      <h3 className="font-semibold">Scholarships</h3>
+                      {selectedScholarships.length ? <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                        {selectedScholarships.map((award) => <article key={award.id} className="rounded-md border bg-muted/20 p-3 text-sm">
+                          <div className="flex flex-wrap items-start justify-between gap-2"><div><p className="font-medium">{award.tierName}</p><p className="text-xs capitalize text-muted-foreground">{award.tierType?.replaceAll("_", " ") || "Scholarship"}</p></div><StatusPill tone={award.status === "renewed" ? "success" : "muted"}>{award.status === "renewed" ? "Renewed" : award.status === "active" ? "Active" : award.status}</StatusPill></div>
+                          <p className="mt-2">Annual award: <strong>{moneyRupees(award.annualAwardAmount)}</strong> · Discount: {award.discountType === "percentage" ? `${award.discountValue}%` : moneyRupees(award.discountValue)}</p>
+                          <p className="text-xs text-muted-foreground">Valid {award.validFrom} to {award.validTo}{award.sponsorName ? ` · Sponsor: ${award.sponsorName}` : ""}</p>
+                        </article>)}
+                      </div> : <p className="mt-2 text-sm text-muted-foreground">No scholarship awards are recorded for this student in the selected session.</p>}
+                      <p className="mt-2 text-xs text-muted-foreground">Scholarship awards are tracked separately from fee installments.</p>
+                    </section>
                     <StudentFeeActions key={studentId} data={data} student={selectedStudent} dues={pendingStudentObligations} token={token} act={act} busy={busy} />
                     <StudentLedgerTable obligations={studentObligations} />
                   </>

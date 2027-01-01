@@ -150,6 +150,7 @@ function buildMockCompletion(lcMessages, responseFormat) {
 export async function generateCompletion({
   messages,
   model,
+  cacheKey = null,
   maxTokens = 1500,
   temperature = 0.4,
   responseFormat = null,
@@ -162,6 +163,7 @@ export async function generateCompletion({
     return customProviderOverride.generateCompletion({
       messages: lcMessages,
       model: targetModel,
+      cacheKey,
       maxTokens,
       temperature,
       responseFormat,
@@ -191,6 +193,7 @@ export async function generateCompletion({
 
     const response = await chatModel.invoke(lcMessages, {
       signal: AbortSignal.timeout(config.AI_REQUEST_TIMEOUT_MS),
+      ...(provider === "openai" && cacheKey ? { promptCacheKey: cacheKey } : {}),
     });
 
     const finishReason =
@@ -213,13 +216,20 @@ export async function generateCompletion({
     const inputTokens = Number(response?.usage_metadata?.input_tokens ?? 0);
     const outputTokens = Number(response?.usage_metadata?.output_tokens ?? 0);
     const totalTokens = Number(response?.usage_metadata?.total_tokens ?? inputTokens + outputTokens);
+    const cachedInputTokens = Number(
+      response?.usage_metadata?.input_token_details?.cache_read ??
+      response?.usage_metadata?.input_token_details?.cached_content_token_count ??
+      response?.response_metadata?.usage?.prompt_tokens_details?.cached_tokens ??
+      response?.response_metadata?.tokenUsage?.promptTokensDetails?.cachedTokens ??
+      0,
+    );
 
     return {
       provider,
       model: response?.response_metadata?.model || targetModel,
       content,
       finishReason,
-      usage: { inputTokens, outputTokens, totalTokens },
+      usage: { inputTokens, outputTokens, totalTokens, cachedInputTokens },
     };
   } catch (err) {
     console.warn("LangChain AI error:", {

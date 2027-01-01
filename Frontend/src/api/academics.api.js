@@ -56,6 +56,22 @@ export function fetchTeacherPublicationDetail(token, publicationId, signal) {
   return apiRequest(`/api/v1/academics/teacher/publications/${encodeURIComponent(publicationId)}/detail`, { token, signal });
 }
 
+export function fetchTeacherRubricTemplates(token, signal) {
+  return apiRequest("/api/v1/academics/teacher/rubric-templates", { token, signal });
+}
+
+export function createTeacherRubricTemplate(token, payload) {
+  return apiRequest("/api/v1/academics/teacher/rubric-templates", { token, method: "POST", body: JSON.stringify(payload) });
+}
+
+export function updateTeacherRubricTemplate(token, templateId, payload) {
+  return apiRequest(`/api/v1/academics/teacher/rubric-templates/${encodeURIComponent(templateId)}`, { token, method: "PUT", body: JSON.stringify(payload) });
+}
+
+export function deleteTeacherRubricTemplate(token, templateId) {
+  return apiRequest(`/api/v1/academics/teacher/rubric-templates/${encodeURIComponent(templateId)}`, { token, method: "DELETE" });
+}
+
 export function gradeTeacherPublicationSubmission(token, publicationId, submissionId, payload) {
   return apiRequest(`/api/v1/academics/teacher/publications/${encodeURIComponent(publicationId)}/submissions/${encodeURIComponent(submissionId)}`, { token, method: "PATCH", body: JSON.stringify(payload) });
 }

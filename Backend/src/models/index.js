@@ -92,6 +92,8 @@ export {
   AIConversation,
   AIMessage,
   AIUsageLog,
+  AIUsageBudget,
+  AIProviderBillingReport,
   AISettings,
   AIPromptTemplate,
   AIEarlyWarning,

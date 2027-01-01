@@ -62,6 +62,7 @@ const config = {
   AI_ENABLED: String(process.env.AI_ENABLED ?? "true").toLowerCase() !== "false",
   AI_MONTHLY_LIMIT: Math.max(1, Number(process.env.AI_MONTHLY_LIMIT || 1000)),
   AI_MAX_REQUESTS_PER_MINUTE: Math.max(1, Number(process.env.AI_MAX_REQUESTS_PER_MINUTE || 10)),
+  AI_AGGREGATOR_MAX_REQUESTS_PER_MINUTE: Math.max(1, Number(process.env.AI_AGGREGATOR_MAX_REQUESTS_PER_MINUTE || 60)),
   AI_REQUEST_TIMEOUT_MS: Math.max(5000, Number(process.env.AI_REQUEST_TIMEOUT_MS || 60000)),
 };
 

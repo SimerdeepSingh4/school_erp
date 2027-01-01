@@ -4,6 +4,7 @@ import {
   FeePayment,
   LeaveRequest,
   NotificationRead,
+  ScholarshipAward,
   SchoolAnnouncement,
   StudentAccess,
 } from "../models/index.js";
@@ -218,7 +219,7 @@ export async function getParentFees(req, res) {
 
       const { student, session, cls, section } = context;
 
-      const [obligations, payments] = await Promise.all([
+      const [obligations, payments, scholarships] = await Promise.all([
         FeeObligation.find({
           schoolId: link.schoolId,
           studentId: student.id,
@@ -232,6 +233,14 @@ export async function getParentFees(req, res) {
           status: { $in: ["confirmed", "pending-clearance"] },
         })
           .sort({ createdAt: -1 })
+          .lean(),
+        ScholarshipAward.find({
+          schoolId: link.schoolId,
+          studentId: student.id,
+          sessionId: { $in: [session?.id || "", ""] },
+          status: { $in: ["active", "renewed"] },
+        })
+          .sort({ validTo: 1, createdAt: -1 })
           .lean(),
       ]);
 
@@ -252,6 +261,18 @@ export async function getParentFees(req, res) {
         className: cls?.name ?? null,
         sectionName: section?.name ?? null,
         sessionName: session?.name ?? null,
+        scholarships: scholarships.map((award) => ({
+          id: award.id,
+          tierName: award.tierName,
+          tierType: award.tierType,
+          discountType: award.discountType,
+          discountValue: award.discountValue,
+          annualAwardAmount: award.annualAwardAmount,
+          sponsorName: award.sponsorName,
+          status: award.status,
+          validFrom: award.validFrom,
+          validTo: award.validTo,
+        })),
         pendingTotal,
         paidTotal,
         obligations: obligations.map((ob) => ({

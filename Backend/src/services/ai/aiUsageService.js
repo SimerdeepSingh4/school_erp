@@ -1,7 +1,7 @@
 import config from "../../config/config.js";
 import { nextId } from "../../config/db.js";
 import { AppError } from "../../middleware/requestContext.js";
-import { AISettings, AIUsageLog } from "../../models/index.js";
+import { AISettings, AIUsageBudget, AIUsageLog } from "../../models/index.js";
 
 // Server-side configurable pricing per 1,000,000 tokens (USD)
 export const MODEL_PRICING_PER_MILLION = {
@@ -17,11 +17,73 @@ export const MODEL_PRICING_PER_MILLION = {
 };
 
 const minuteWindowMap = new Map();
+const aggregatorMinuteWindowMap = new Map();
 
 export function estimateCostUsd(model, inputTokens = 0, outputTokens = 0) {
-  const rates = MODEL_PRICING_PER_MILLION[model] || MODEL_PRICING_PER_MILLION["gpt-4o-mini"];
+  const rates = MODEL_PRICING_PER_MILLION[model];
+  if (!rates) return null;
   const cost = (Number(inputTokens) / 1_000_000) * rates.input + (Number(outputTokens) / 1_000_000) * rates.output;
   return Math.round(cost * 1_000_000) / 1_000_000;
+}
+
+function currentMonthKey(date = new Date()) {
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+
+export async function reserveAIMonthlySpend({ schoolId, settings, model, estimatedInputTokens, maxOutputTokens }) {
+  const capUsd = Number(settings.monthlySpendCapUsd);
+  if (settings.monthlySpendCapUsd === null || settings.monthlySpendCapUsd === undefined) return null;
+  if (!Number.isFinite(capUsd) || capUsd < 0) return null;
+  if (model === "mock-preview") return null;
+
+  const rates = MODEL_PRICING_PER_MILLION[model];
+  if (!rates) {
+    throw new AppError(503, "AI_MODEL_UNPRICED", "AI requests are paused because this model has no configured cost rate.");
+  }
+
+  const monthKey = currentMonthKey();
+  const monthStart = new Date(`${monthKey}-01T00:00:00.000Z`);
+  const spendRows = await AIUsageLog.aggregate([
+    { $match: { schoolId, status: "success", createdAt: { $gte: monthStart } } },
+    { $group: { _id: null, total: { $sum: "$estimatedCost" } } },
+  ]);
+  const loggedSpend = Number(spendRows[0]?.total || 0);
+  try {
+    await AIUsageBudget.updateOne(
+      { schoolId, monthKey },
+      { $setOnInsert: { schoolId, monthKey, spentUsd: loggedSpend, reservedUsd: 0, updatedAt: new Date() } },
+      { upsert: true },
+    );
+  } catch (err) {
+    if (err?.code !== 11000) throw err;
+  }
+
+  const reserveUsd = Math.max(0.000001, (Math.max(0, estimatedInputTokens) * rates.input + Math.max(0, maxOutputTokens) * rates.output) / 1_000_000);
+  const updated = await AIUsageBudget.findOneAndUpdate(
+    {
+      schoolId,
+      monthKey,
+      $expr: { $lte: [{ $add: ["$spentUsd", "$reservedUsd", reserveUsd] }, capUsd] },
+    },
+    { $inc: { reservedUsd: reserveUsd }, $set: { updatedAt: new Date() } },
+    { returnDocument: "after" },
+  ).lean();
+  if (!updated) {
+    throw new AppError(429, "AI_SPEND_CAP_REACHED", "The school’s monthly AI spend cap has been reached or the remaining budget is reserved by other requests.");
+  }
+  return { schoolId, monthKey, reserveUsd };
+}
+
+export async function settleAIMonthlySpend(reservation, actualCostUsd = 0) {
+  if (!reservation) return;
+  const actual = Math.max(0, Number(actualCostUsd) || 0);
+  await AIUsageBudget.updateOne(
+    { schoolId: reservation.schoolId, monthKey: reservation.monthKey },
+    {
+      $inc: { reservedUsd: -reservation.reserveUsd, spentUsd: actual },
+      $set: { updatedAt: new Date() },
+    },
+  );
 }
 
 export function enforceUserRateLimit(schoolId, userId) {
@@ -34,6 +96,17 @@ export function enforceUserRateLimit(schoolId, userId) {
   }
   timestamps.push(now);
   minuteWindowMap.set(key, timestamps);
+}
+
+export function enforceAggregatorRateLimit(schoolId, userId) {
+  const key = `${schoolId}:${userId}`;
+  const now = Date.now();
+  const timestamps = (aggregatorMinuteWindowMap.get(key) || []).filter((t) => t > now - 60_000);
+  if (timestamps.length >= config.AI_AGGREGATOR_MAX_REQUESTS_PER_MINUTE) {
+    throw new AppError(429, "AI_DATABASE_RATE_LIMIT", `Too many school-data queries. Limit is ${config.AI_AGGREGATOR_MAX_REQUESTS_PER_MINUTE} per minute.`);
+  }
+  timestamps.push(now);
+  aggregatorMinuteWindowMap.set(key, timestamps);
 }
 
 export async function getOrCreateAISettings(schoolId) {
@@ -79,8 +152,8 @@ export async function checkAIQuotas(actor, assistantType) {
   const dayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
 
   const [monthlyCount, userDailyCount] = await Promise.all([
-    AIUsageLog.countDocuments({ schoolId: actor.schoolId, status: "success", createdAt: { $gte: monthStart } }),
-    AIUsageLog.countDocuments({ schoolId: actor.schoolId, userId: actor.appUserId, status: "success", createdAt: { $gte: dayStart } }),
+    AIUsageLog.countDocuments({ schoolId: actor.schoolId, status: "success", $or: [{ billingType: "provider" }, { billingType: { $exists: false } }], createdAt: { $gte: monthStart } }),
+    AIUsageLog.countDocuments({ schoolId: actor.schoolId, userId: actor.appUserId, status: "success", $or: [{ billingType: "provider" }, { billingType: { $exists: false } }], createdAt: { $gte: dayStart } }),
   ]);
 
   if (monthlyCount >= (settings.monthlyRequestLimit || config.AI_MONTHLY_LIMIT)) {
@@ -99,15 +172,21 @@ export async function recordAIUsage({
   userRole,
   assistantType,
   provider = "openai",
+  billingType = "provider",
   model = "",
   inputTokens = 0,
+  cachedInputTokens = 0,
   outputTokens = 0,
   totalTokens = 0,
   status = "success",
   errorCode = null,
 }) {
   const id = await nextId("ai_usage_logs");
-  const estimatedCost = status === "success" ? estimateCostUsd(model, inputTokens, outputTokens) : 0;
+  const notBillable = billingType === "deterministic" || provider === "mock" || model === "mock-preview";
+  const estimatedCost = notBillable || status !== "success"
+    ? 0
+    : estimateCostUsd(model, inputTokens, outputTokens);
+  const pricingStatus = notBillable ? "not_billable" : estimatedCost === null ? "unpriced" : "priced";
   await AIUsageLog.create([{
     id,
     schoolId,
@@ -115,11 +194,14 @@ export async function recordAIUsage({
     userRole,
     assistantType,
     provider,
+    billingType,
     model,
     inputTokens,
+    cachedInputTokens,
     outputTokens,
     totalTokens: totalTokens || inputTokens + outputTokens,
     estimatedCost,
+    pricingStatus,
     status,
     errorCode,
     createdAt: new Date(),

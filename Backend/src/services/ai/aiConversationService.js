@@ -73,9 +73,10 @@ export async function getConversationMessages(actor, conversationId) {
     conversationId,
     userId: actor.appUserId,
   })
-    .sort({ createdAt: 1 })
+    .sort({ createdAt: -1 })
     .limit(200)
-    .lean();
+    .lean()
+    .then((messages) => messages.reverse());
 }
 
 export async function appendMessage({

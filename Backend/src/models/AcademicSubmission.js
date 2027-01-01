@@ -1,5 +1,14 @@
 import mongoose from "mongoose";
 
+const rubricScoreSchema = new mongoose.Schema(
+  {
+    criterionId: { type: String, required: true },
+    marks: { type: Number, required: true },
+    feedback: { type: String, default: "" },
+  },
+  { _id: false },
+);
+
 const academicSubmissionSchema = new mongoose.Schema(
   {
     id: { type: String, required: true, unique: true },
@@ -15,6 +24,7 @@ const academicSubmissionSchema = new mongoose.Schema(
     submittedAt: { type: Date, required: true },
     marks: { type: Number, default: null },
     feedback: { type: String, default: "" },
+    rubricScores: { type: [rubricScoreSchema], default: [] },
     gradedAt: { type: Date, default: null },
     gradedBy: { type: String, default: null },
   },

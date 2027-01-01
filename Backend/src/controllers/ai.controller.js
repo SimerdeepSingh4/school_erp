@@ -9,6 +9,8 @@ import {
   AIOCRTask,
   AISettings,
   AIUsageLog,
+  AIUsageBudget,
+  AIProviderBillingReport,
   AuditEvent,
   School,
 } from "../models/index.js";
@@ -68,9 +70,17 @@ export async function getAIDashboard(req, res) {
       : Promise.resolve(0),
   ]);
 
-  const monthLogs = await AIUsageLog.find({ schoolId, status: "success", createdAt: { $gte: monthStart } })
-    .select("totalTokens estimatedCost")
-    .lean();
+  const monthUsageRows = await AIUsageLog.aggregate([
+    { $match: { schoolId, status: "success", createdAt: { $gte: monthStart } } },
+    { $group: {
+      _id: null,
+      totalTokens: { $sum: { $ifNull: ["$totalTokens", 0] } },
+      cachedInputTokens: { $sum: { $ifNull: ["$cachedInputTokens", 0] } },
+      estimatedCostUsd: { $sum: { $ifNull: ["$estimatedCost", 0] } },
+      unpricedRequests: { $sum: { $cond: [{ $eq: ["$pricingStatus", "unpriced"] }, 1, 0] } },
+    } },
+  ]);
+  const monthUsage = monthUsageRows[0] || { totalTokens: 0, cachedInputTokens: 0, estimatedCostUsd: 0, unpricedRequests: 0 };
 
   return res.set("Cache-Control", "no-store").json({
     status: {
@@ -85,8 +95,10 @@ export async function getAIDashboard(req, res) {
     metrics: {
       todayRequests,
       monthlyRequests,
-      monthlyTokens: monthLogs.reduce((s, l) => s + Number(l.totalTokens || 0), 0),
-      estimatedMonthlyCostUsd: Math.round(monthLogs.reduce((s, l) => s + Number(l.estimatedCost || 0), 0) * 10000) / 10000,
+      monthlyTokens: Number(monthUsage.totalTokens || 0),
+      monthlyCachedInputTokens: Number(monthUsage.cachedInputTokens || 0),
+      estimatedMonthlyCostUsd: Math.round(Number(monthUsage.estimatedCostUsd || 0) * 10000) / 10000,
+      unpricedMonthlyRequests: Number(monthUsage.unpricedRequests || 0),
       openWarnings,
     },
     recentConversations,
@@ -258,8 +270,17 @@ export async function teacherToolGenerate(req, res, toolName) {
     prompt,
     conversationId: b.conversationId || null,
     language: b.language || "English",
-    extraContext: { tool: toolName, inputs: commonDetails },
-    maxTokensOverride: 2500,
+    extraContext: { tool: toolName, inputs: b.prompt ? commonDetails : [] },
+    maxTokensOverride: ({
+      lesson_plan: 2500,
+      question_paper: 2500,
+      mcq: 2200,
+      notes: 2000,
+      worksheet: 1800,
+      rubric: 1600,
+      class_insights: 1400,
+      homework: 1200,
+    })[toolName] || 1200,
   });
   return res.json(result);
 }
@@ -341,7 +362,7 @@ export async function generateSchoolContent(req, res) {
     prompt,
     conversationId: b.conversationId || null,
     language: b.language || "English",
-    extraContext: { contentType: b.contentType, audience: b.audience, tone: b.tone },
+    extraContext: b.prompt ? { contentType: b.contentType, audience: b.audience, tone: b.tone } : null,
   });
   return res.json(result);
 }
@@ -535,44 +556,140 @@ export async function getAIUsageSummary(req, res) {
   if (req.query?.status) filter.status = String(req.query.status).trim();
   if (req.query?.userId) filter.userId = String(req.query.userId).trim();
 
-  const logs = await AIUsageLog.find(filter).sort({ createdAt: -1 }).limit(500).lean();
-  const byAssistant = {};
-  const byUser = {};
-  const byModel = {};
-  let totalInputTokens = 0;
-  let totalOutputTokens = 0;
-  let totalCostUsd = 0;
-  let successCount = 0;
-  let failedCount = 0;
-
-  for (const l of logs) {
-    if (l.status === "success") successCount += 1;
-    else failedCount += 1;
-    totalInputTokens += Number(l.inputTokens || 0);
-    totalOutputTokens += Number(l.outputTokens || 0);
-    totalCostUsd += Number(l.estimatedCost || 0);
-
-    byAssistant[l.assistantType] = (byAssistant[l.assistantType] || 0) + 1;
-    byUser[l.userId] = (byUser[l.userId] || 0) + 1;
-    if (l.model) byModel[l.model] = (byModel[l.model] || 0) + 1;
-  }
+  const logs = await AIUsageLog.find(filter).sort({ createdAt: -1 }).limit(100).lean();
+  const now = new Date();
+  const currentMonthKey = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
+  const requestedMonthKey = String(req.query?.monthKey || currentMonthKey).trim();
+  const monthMatch = /^(\d{4})-(\d{2})$/.exec(requestedMonthKey);
+  const reportMonthKey = monthMatch && Number(monthMatch[2]) >= 1 && Number(monthMatch[2]) <= 12 ? requestedMonthKey : currentMonthKey;
+  const [reportYear, reportMonth] = reportMonthKey.split("-").map(Number);
+  const monthStart = new Date(Date.UTC(reportYear, reportMonth - 1, 1));
+  const nextMonthStart = new Date(Date.UTC(reportYear, reportMonth, 1));
+  const currentMonthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+  const nextCurrentMonthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
+  const [settings, budget] = await Promise.all([
+    getOrCreateAISettings(schoolId),
+    AIUsageBudget.findOne({ schoolId, monthKey: currentMonthKey }).lean(),
+  ]);
+  const [summaryRows, byAssistant, byUser, byModel, monthlyProviderRows, billingReports] = await Promise.all([
+    AIUsageLog.aggregate([
+      { $match: filter },
+      { $group: {
+        _id: null,
+        totalRequests: { $sum: 1 },
+        successCount: { $sum: { $cond: [{ $eq: ["$status", "success"] }, 1, 0] } },
+        failedCount: { $sum: { $cond: [{ $eq: ["$status", "failed"] }, 1, 0] } },
+        totalInputTokens: { $sum: { $ifNull: ["$inputTokens", 0] } },
+        cachedInputTokens: { $sum: { $ifNull: ["$cachedInputTokens", 0] } },
+        totalOutputTokens: { $sum: { $ifNull: ["$outputTokens", 0] } },
+        estimatedCostUsd: { $sum: { $ifNull: ["$estimatedCost", 0] } },
+        unpricedRequests: { $sum: { $cond: [{ $and: [{ $eq: ["$status", "success"] }, { $eq: ["$pricingStatus", "unpriced"] }] }, 1, 0] } },
+      } },
+    ]),
+    AIUsageLog.aggregate([
+      { $match: filter },
+      { $group: {
+        _id: "$assistantType", count: { $sum: 1 },
+        inputTokens: { $sum: { $ifNull: ["$inputTokens", 0] } },
+        cachedInputTokens: { $sum: { $ifNull: ["$cachedInputTokens", 0] } },
+        outputTokens: { $sum: { $ifNull: ["$outputTokens", 0] } },
+        estimatedCostUsd: { $sum: { $ifNull: ["$estimatedCost", 0] } },
+        unpricedRequests: { $sum: { $cond: [{ $eq: ["$pricingStatus", "unpriced"] }, 1, 0] } },
+      } },
+      { $project: { _id: 0, assistantType: "$_id", count: 1, inputTokens: 1, cachedInputTokens: 1, outputTokens: 1, estimatedCostUsd: 1, unpricedRequests: 1 } },
+      { $sort: { assistantType: 1 } },
+    ]),
+    AIUsageLog.aggregate([{ $match: filter }, { $group: { _id: "$userId", count: { $sum: 1 } } }, { $sort: { _id: 1 } }]),
+    AIUsageLog.aggregate([{ $match: { ...filter, model: { $nin: [null, ""] } } }, { $group: { _id: "$model", count: { $sum: 1 } } }, { $sort: { _id: 1 } }]),
+    AIUsageLog.aggregate([
+      { $match: { schoolId, billingType: { $ne: "deterministic" }, status: "success", createdAt: { $gte: monthStart, $lt: nextMonthStart } } },
+      { $group: {
+        _id: "$provider",
+        estimatedCostUsd: { $sum: { $ifNull: ["$estimatedCost", 0] } },
+        unpricedRequests: { $sum: { $cond: [{ $eq: ["$pricingStatus", "unpriced"] }, 1, 0] } },
+      } },
+    ]),
+    AIProviderBillingReport.find({ schoolId, monthKey: reportMonthKey }).lean(),
+  ]);
+  const currentMonthProviderRows = reportMonthKey === currentMonthKey ? monthlyProviderRows : await AIUsageLog.aggregate([
+    { $match: { schoolId, billingType: { $ne: "deterministic" }, status: "success", createdAt: { $gte: currentMonthStart, $lt: nextCurrentMonthStart } } },
+    { $group: { _id: "$provider", estimatedCostUsd: { $sum: { $ifNull: ["$estimatedCost", 0] } } } },
+  ]);
+  const summary = summaryRows[0] || {
+    totalRequests: 0, successCount: 0, failedCount: 0, totalInputTokens: 0,
+    cachedInputTokens: 0, totalOutputTokens: 0, estimatedCostUsd: 0, unpricedRequests: 0,
+  };
+  const monthlyEstimateByProvider = Object.fromEntries(monthlyProviderRows.map((row) => [row._id, row]));
+  const reportByProvider = Object.fromEntries(billingReports.map((report) => [report.provider, report]));
+  const billingComparison = ["openai", "gemini"].map((provider) => {
+    const estimate = monthlyEstimateByProvider[provider] || {};
+    const report = reportByProvider[provider] || null;
+    const estimatedCostUsd = Number(estimate.estimatedCostUsd || 0);
+    const reportedCostUsd = report ? Number(report.reportedCostUsd) : null;
+    return {
+      provider,
+      monthKey: reportMonthKey,
+      estimatedCostUsd,
+      unpricedRequests: Number(estimate.unpricedRequests || 0),
+      reportedCostUsd,
+      varianceUsd: report ? Math.round((reportedCostUsd - estimatedCostUsd) * 10000) / 10000 : null,
+      reportReference: report?.reportReference || "",
+      notes: report?.notes || "",
+      updatedAt: report?.updatedAt || null,
+    };
+  });
+  const monthlyEstimatedCostUsd = currentMonthProviderRows.reduce((sum, row) => sum + Number(row.estimatedCostUsd || 0), 0);
 
   return res.set("Cache-Control", "no-store").json({
     summary: {
-      totalRequests: logs.length,
-      successCount,
-      failedCount,
-      totalInputTokens,
-      totalOutputTokens,
-      totalTokens: totalInputTokens + totalOutputTokens,
-      estimatedCostUsd: Math.round(totalCostUsd * 10000) / 10000,
+      totalRequests: Number(summary.totalRequests || 0),
+      successCount: Number(summary.successCount || 0),
+      failedCount: Number(summary.failedCount || 0),
+      totalInputTokens: Number(summary.totalInputTokens || 0),
+      cachedInputTokens: Number(summary.cachedInputTokens || 0),
+      totalOutputTokens: Number(summary.totalOutputTokens || 0),
+      totalTokens: Number(summary.totalInputTokens || 0) + Number(summary.totalOutputTokens || 0),
+      estimatedCostUsd: Math.round(Number(summary.estimatedCostUsd || 0) * 10000) / 10000,
+      unpricedRequests: Number(summary.unpricedRequests || 0),
     },
-    byAssistant: Object.entries(byAssistant).map(([assistantType, count]) => ({ assistantType, count })),
-    byUser: Object.entries(byUser).map(([userId, count]) => ({ userId, count })),
-    byModel: Object.entries(byModel).map(([model, count]) => ({ model, count })),
+    monthlySpend: {
+      capUsd: settings.monthlySpendCapUsd ?? null,
+      spentUsd: Number(budget?.spentUsd ?? monthlyEstimatedCostUsd),
+      reservedUsd: Number(budget?.reservedUsd || 0),
+      percentUsed: settings.monthlySpendCapUsd > 0
+        ? Math.min(100, Math.round(((Number(budget?.spentUsd ?? monthlyEstimatedCostUsd) + Number(budget?.reservedUsd || 0)) / settings.monthlySpendCapUsd) * 100))
+        : null,
+      alert: settings.monthlySpendCapUsd > 0 && ((Number(budget?.spentUsd ?? monthlyEstimatedCostUsd) + Number(budget?.reservedUsd || 0)) / settings.monthlySpendCapUsd) >= 0.8,
+    },
+    byAssistant: byAssistant.map((item) => ({ ...item, estimatedCostUsd: Math.round(Number(item.estimatedCostUsd || 0) * 10000) / 10000 })),
+    byUser: byUser.map((item) => ({ userId: item._id, count: item.count })),
+    byModel: byModel.map((item) => ({ model: item._id, count: item.count })),
+    billingComparison,
     pricingTable: MODEL_PRICING_PER_MILLION,
-    logs: logs.slice(0, 100),
+    logs,
   });
+}
+
+export async function saveAIProviderBillingReport(req, res) {
+  const provider = String(req.body?.provider || "").trim().toLowerCase();
+  const monthKey = String(req.body?.monthKey || "").trim();
+  const reportedCostUsd = Number(req.body?.reportedCostUsd);
+  const reportReference = String(req.body?.reportReference || "").trim().slice(0, 160);
+  const notes = String(req.body?.notes || "").trim().slice(0, 1000);
+  const [, , month] = /^(\d{4})-(\d{2})$/.exec(monthKey) || [];
+  if (!["openai", "gemini"].includes(provider) || !month || Number(month) < 1 || Number(month) > 12) {
+    throw new AppError(400, "VALIDATION_ERROR", "Choose OpenAI or Gemini and a valid month in YYYY-MM format.");
+  }
+  if (!Number.isFinite(reportedCostUsd) || reportedCostUsd < 0 || reportedCostUsd > 1000000) {
+    throw new AppError(400, "VALIDATION_ERROR", "Reported provider cost must be between $0 and $1,000,000.");
+  }
+  const report = await AIProviderBillingReport.findOneAndUpdate(
+    { schoolId: req.actor.schoolId, provider, monthKey },
+    { $set: { reportedCostUsd, reportReference, notes, enteredBy: req.actor.appUserId, updatedAt: new Date() } },
+    { upsert: true, returnDocument: "after", runValidators: true },
+  ).lean();
+  await logAIAudit(req.actor, "ai.provider_billing_reconciled", "ai_provider_billing_report", `${provider}:${monthKey}`, { reportedCostUsd, reportReference });
+  return res.json({ report });
 }
 
 export async function getAISettingsHandler(req, res) {
@@ -594,8 +711,21 @@ export async function updateAISettingsHandler(req, res) {
   if (Array.isArray(b.enabledAssistants)) updates.enabledAssistants = b.enabledAssistants;
   if (Array.isArray(b.allowedRoles)) updates.allowedRoles = b.allowedRoles;
   if (b.monthlyRequestLimit !== undefined) updates.monthlyRequestLimit = Math.max(1, Number(b.monthlyRequestLimit) || 1000);
+  if (b.monthlySpendCapUsd !== undefined) {
+    const cap = b.monthlySpendCapUsd === null || b.monthlySpendCapUsd === "" ? null : Number(b.monthlySpendCapUsd);
+    if (cap !== null && (!Number.isFinite(cap) || cap < 0 || cap > 1000000)) {
+      throw new AppError(400, "VALIDATION_ERROR", "Monthly AI spend cap must be between $0 and $1,000,000, or null to disable it.");
+    }
+    updates.monthlySpendCapUsd = cap;
+  }
+  if (b.maxTokensPerRequest !== undefined) {
+    const tokenCap = Number(b.maxTokensPerRequest);
+    if (!Number.isInteger(tokenCap) || tokenCap < 100 || tokenCap > 8000) {
+      throw new AppError(400, "VALIDATION_ERROR", "Maximum tokens per AI request must be an integer from 100 to 8,000.");
+    }
+    updates.maxTokensPerRequest = tokenCap;
+  }
   if (b.perUserDailyLimit !== undefined) updates.perUserDailyLimit = Math.max(1, Number(b.perUserDailyLimit) || 50);
-  if (b.maxTokensPerRequest !== undefined) updates.maxTokensPerRequest = Math.min(8000, Math.max(100, Number(b.maxTokensPerRequest) || 1500));
   if (b.retentionDays !== undefined) updates.retentionDays = Math.min(3650, Math.max(7, Number(b.retentionDays) || 90));
 
   const settings = await AISettings.findOneAndUpdate(

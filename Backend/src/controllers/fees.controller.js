@@ -1,6 +1,6 @@
 import { connectMongo, nextId, withMongoTransaction } from "../config/db.js";
 import { AppError } from "../middleware/requestContext.js";
-import { AcademicSession, AppUser, FeeConcession, FeeGatewayEvent, FeeGatewayOrder, FeeHead, FeeObligation, FeePayment, FeePolicy, FeeStructure, FeeStructureGroup, School, SchoolClass, Section, Student, StudentEnrolment, StudentPlacement } from "../models/index.js";
+import { AcademicSession, AppUser, FeeConcession, FeeGatewayEvent, FeeGatewayOrder, FeeHead, FeeObligation, FeePayment, FeePolicy, FeeStructure, FeeStructureGroup, ScholarshipAward, School, SchoolClass, Section, Student, StudentEnrolment, StudentPlacement } from "../models/index.js";
 import config from "../config/config.js";
 import { resolvePortalStudentScope } from "../utils/portalScope.js";
 import { audit, guard, policy } from "./feePolicy.js";
@@ -91,12 +91,13 @@ export async function getFeeWorkspace(req, res) {
   const sessionId = String(req.query.sessionId || (sessions.find((s) => s.isCurrent) || sessions[0] || {}).id || "");
   const session = sessions.find((s) => s.id === sessionId);
   if (sessionId && !session) throw new AppError(404, "SESSION_NOT_FOUND", "Academic session not found.");
-  const [sections, feeRows, structureGroups, obligations, payments] = await Promise.all([
+  const [sections, feeRows, structureGroups, obligations, payments, scholarships] = await Promise.all([
     sessionId ? Section.find({ schoolId, academicSessionId: sessionId }).sort({ sortOrder: 1, name: 1 }).lean() : [],
     sessionId ? FeeStructure.find({ schoolId, sessionId }).sort({ classId: 1 }).lean() : [],
     sessionId ? FeeStructureGroup.find({ schoolId, sessionId }).sort({ classId: 1, name: 1 }).lean() : [],
     sessionId ? FeeObligation.find({ schoolId, sessionId, status: { $ne: "superseded" } }).sort({ dueDate: 1 }).lean() : [],
     sessionId ? FeePayment.find({ schoolId, sessionId }).sort({ createdAt: -1 }).limit(200).lean() : [],
+    sessionId ? ScholarshipAward.find({ schoolId, sessionId: { $in: [sessionId, ""] } }).sort({ validTo: 1, createdAt: -1 }).lean() : [],
   ]);
   const groupedStructureIds = new Set(structureGroups.flatMap((group) => group.structureIds || []));
   const groupedIds = new Set(structureGroups.map((group) => group.id));
@@ -131,13 +132,19 @@ export async function getFeeWorkspace(req, res) {
   const state = sessionId && await db.collection("fee_sessions").findOne({ schoolId, sessionId });
   const feePolicy = await FeePolicy.findOne({ schoolId }).lean();
   const locked = Boolean(state?.locked || session?.status === "closed");
-  res.json({ permissions: await policy(req.actor), locked, session, sessions, classes, sections, heads, structures, obligations: obligations.map((o) => ({ ...o, student: byStudent.get(o.studentId) || null })), payments: payments.map((p) => ({ ...p, student: byStudent.get(p.studentId) || null, collectorName: (users.find((u) => u.id === p.collectedBy) || {}).fullName || "" })), school, totals, policy: feePolicy || null, onlinePaymentsConfigured: Boolean(config.RAZORPAY_KEY_ID && config.RAZORPAY_KEY_SECRET), webhookConfigured: Boolean(config.RAZORPAY_WEBHOOK_SECRET), razorpayKeyId: config.RAZORPAY_KEY_ID });
+  res.json({ permissions: await policy(req.actor), locked, session, sessions, classes, sections, heads, structures, obligations: obligations.map((o) => ({ ...o, student: byStudent.get(o.studentId) || null })), payments: payments.map((p) => ({ ...p, student: byStudent.get(p.studentId) || null, collectorName: (users.find((u) => u.id === p.collectedBy) || {}).fullName || "" })), scholarships, school, totals, policy: feePolicy || null, onlinePaymentsConfigured: Boolean(config.RAZORPAY_KEY_ID && config.RAZORPAY_KEY_SECRET), webhookConfigured: Boolean(config.RAZORPAY_WEBHOOK_SECRET), razorpayKeyId: config.RAZORPAY_KEY_ID });
 }
 
 export async function getStudentFeeSummary(req, res) {
   const { access, placement } = await resolvePortalStudentScope(req);
   const obligations = await FeeObligation.find({ schoolId: access.schoolId, studentId: access.studentId, sessionId: placement.sessionId, status: { $ne: "superseded" } }).sort({ dueDate: 1, feeHeadName: 1 }).lean();
   const payments = obligations.length ? await FeePayment.find({ schoolId: access.schoolId, sessionId: placement.sessionId, studentId: access.studentId, obligationId: { $in: obligations.map((row) => row.id) }, status: { $in: ["confirmed", "pending-clearance", "bounced", "failed"] } }).sort({ createdAt: -1 }).lean() : [];
+  const scholarships = await ScholarshipAward.find({
+    schoolId: access.schoolId,
+    studentId: access.studentId,
+    sessionId: { $in: [placement.sessionId, ""] },
+    status: { $in: ["active", "renewed"] },
+  }).sort({ validTo: 1, createdAt: -1 }).lean();
   const [academicSession, studentClass, studentSection] = await Promise.all([
     AcademicSession.findOne({ schoolId: access.schoolId, id: placement.sessionId }, "id name").lean(),
     SchoolClass.findOne({ schoolId: access.schoolId, id: placement.classId }, "name").lean(),
@@ -149,7 +156,7 @@ export async function getStudentFeeSummary(req, res) {
   const pendingByObligation = new Map(payments.filter((payment) => payment.status === "pending-clearance").map((payment) => [payment.obligationId, payment.status]));
   const gatewayOrders = obligations.length ? await FeeGatewayOrder.find({ schoolId: access.schoolId, sessionId: placement.sessionId, studentId: access.studentId, obligationId: { $in: obligations.map((row) => row.id) } }).sort({ createdAt: -1 }).limit(30).lean() : [];
   const installments = obligations.map((obligation) => ({ ...obligation, paymentStatus: pendingByObligation.get(obligation.id) || null }));
-  res.set("Cache-Control", "no-store").json({ fees: { session: academicSession, className: studentClass?.name || "", sectionName: studentSection?.name || "", obligations: installments, payments, gatewayOrders, total, paid, pendingCheque, outstanding: total - paid, onlinePaymentsConfigured: Boolean(config.RAZORPAY_KEY_ID && config.RAZORPAY_KEY_SECRET), razorpayKeyId: config.RAZORPAY_KEY_ID } });
+  res.set("Cache-Control", "no-store").json({ fees: { session: academicSession, className: studentClass?.name || "", sectionName: studentSection?.name || "", obligations: installments, payments, scholarships, gatewayOrders, total, paid, pendingCheque, outstanding: total - paid, onlinePaymentsConfigured: Boolean(config.RAZORPAY_KEY_ID && config.RAZORPAY_KEY_SECRET), razorpayKeyId: config.RAZORPAY_KEY_ID } });
 }
 
 async function currentFeeStudent(req) {

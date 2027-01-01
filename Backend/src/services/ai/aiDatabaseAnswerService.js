@@ -13,6 +13,7 @@ import {
   LibraryCopy,
   LibraryLoan,
   SchoolAnnouncement,
+  School,
   SchoolClass,
   SchoolExpense,
   Section,
@@ -65,6 +66,10 @@ const GENERATIVE_INTENT_RE =
   /\b(explain|teach|lesson plan|question paper|mcq|multiple choice|worksheet|rubric|quiz|homework draft|draft|write a|compose|essay|story|poem|translate|summarize chapter|study plan|define|difference between|what is photosynthesis|how does|why does|solve|formula|theorem|example of)\b/i;
 
 const INTENT_RULES = [
+  {
+    key: "school_info",
+    re: /\b(school name|name of (?:the|our) school|which school|school code|academic session|current session|academic year)\b/i,
+  },
   {
     key: "overview",
     re: /\b(overview|summary|dashboard|kpi|snapshot|school status|how is the school|report|everything|all metrics|highlights)\b/i,
@@ -1221,7 +1226,7 @@ export async function tryAnswerWithMongoAggregator({
   } else {
     // School / Analytics (or Manager in Teacher tab)
     const allowedIntents = isAccountsOnly
-      ? intents.filter((k) => ["overview", "fees", "expenses", "students"].includes(k))
+      ? intents.filter((k) => ["overview", "fees", "expenses", "students", "school_info"].includes(k))
       : intents;
 
     if (!allowedIntents.length) {
@@ -1252,12 +1257,14 @@ export async function tryAnswerWithMongoAggregator({
       !isAccountsOnly && (wantOverview || allowedIntents.includes("transport")) ? aggregateTransport(schoolId) : null,
       !isAccountsOnly && allowedIntents.includes("library") ? aggregateLibrary(schoolId, today) : null,
       !isAccountsOnly && (wantOverview || allowedIntents.includes("exams")) ? aggregateExams(schoolId, sessionId) : null,
+      allowedIntents.includes("school_info") ? School.findOne({ id: schoolId }).select("name code").lean() : null,
     ]);
 
-    const [students, attendance, fees, expenses, admissions, leaves, staff, inventory, transport, library, exams] = results;
+    const [students, attendance, fees, expenses, admissions, leaves, staff, inventory, transport, library, exams, schoolInfo] = results;
 
     if (wantOverview) {
       const kpiRows = [
+        ...(schoolInfo ? [`| School | **${schoolInfo.name}** (${schoolInfo.code}) |`] : []),
         `| Active Enrolled Students | **${formatNumber(students?.activeCount ?? 0)}** |`,
         `| Fees Collected (${today.slice(0, 7)}) | **${formatInr(fees?.collectedMonthInr ?? 0)}** |`,
         `| Pending Fee Dues | **${formatInr(fees?.pendingInr ?? 0)}** (${formatNumber(fees?.defaulterStudents ?? 0)} students) |`,
@@ -1285,6 +1292,9 @@ export async function tryAnswerWithMongoAggregator({
         ].join("\n"),
       );
     } else {
+      if (schoolInfo) {
+        sections.push(`## School Information\n- **School:** ${schoolInfo.name}\n- **School code:** ${schoolInfo.code}\n- **Academic session:** ${sessionName}`);
+      }
       if (students) sections.push(formatStudentsSection(students, sessionName));
       if (attendance) sections.push(formatAttendanceSection(attendance));
       if (fees) sections.push(formatFeesSection(fees, sessionName));

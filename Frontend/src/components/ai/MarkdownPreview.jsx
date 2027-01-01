@@ -1,12 +1,19 @@
 function renderInline(text, keyPrefix) {
+  const source = String(text ?? "")
+    .replace(/&nbsp;|&#x0*a0;/gi, "\u00a0")
+    .replace(
+      /\*\*\*\s*([^*]+?)\*\*\s*\$\s*\\(?:longrightarrow|rightarrow|to)\s*\$\s*\*\*([^*]+?)\*\*\*/g,
+      "**$1** → **$2**",
+    )
+    .replace(/\$\s*\\(?:longrightarrow|rightarrow|to)\s*\$/g, "→");
   const parts = [];
   const pattern = /(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/g;
   let lastIndex = 0;
   let match;
   let idx = 0;
-  while ((match = pattern.exec(text)) !== null) {
+  while ((match = pattern.exec(source)) !== null) {
     if (match.index > lastIndex) {
-      parts.push(text.slice(lastIndex, match.index));
+      parts.push(source.slice(lastIndex, match.index));
     }
     const token = match[0];
     if (token.startsWith("**") && token.endsWith("**")) {
@@ -18,7 +25,7 @@ function renderInline(text, keyPrefix) {
     }
     lastIndex = pattern.lastIndex;
   }
-  if (lastIndex < text.length) parts.push(text.slice(lastIndex));
+  if (lastIndex < source.length) parts.push(source.slice(lastIndex));
   return parts;
 }
 

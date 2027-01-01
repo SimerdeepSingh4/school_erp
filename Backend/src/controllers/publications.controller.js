@@ -10,6 +10,7 @@ const TYPES = new Set(["assignment", "homework", "notice"]);
 const AUDIENCES = new Set(["class", "section", "subject"]);
 const ATTACHMENT_TYPES = new Set(["application/pdf", "image/jpeg", "image/png", "image/webp"]);
 const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+const MAX_RUBRIC_CRITERIA = 20;
 
 function positiveId(value, field) {
   const text = String(value ?? "");
@@ -30,6 +31,76 @@ function attachmentFromRequest(req) {
     throw new AppError(400, "INVALID_ATTACHMENT", "Upload a PDF, JPG, PNG, or WebP file no larger than 10 MB.");
   }
   return { fileName, contentType, bytes };
+}
+
+function validateRubric(input, maxMarks, { required = false } = {}) {
+  if (input === undefined || input === null) {
+    if (required) throw new AppError(400, "INVALID_RUBRIC", `A rubric must contain 1 to ${MAX_RUBRIC_CRITERIA} criteria.`);
+    return [];
+  }
+  if (!Array.isArray(input) || input.length > MAX_RUBRIC_CRITERIA || (required && input.length === 0)) {
+    throw new AppError(400, "INVALID_RUBRIC", `A rubric must contain 1 to ${MAX_RUBRIC_CRITERIA} criteria.`);
+  }
+  const criteria = input.map((item, index) => {
+    const title = typeof item?.title === "string" ? item.title.trim() : "";
+    const description = typeof item?.description === "string" ? item.description.trim() : "";
+    const points = Number(item?.maxMarks);
+    if (!title || title.length > 100 || description.length > 300 || !Number.isInteger(points) || points < 1 || points > 100000) {
+      throw new AppError(400, "INVALID_RUBRIC_CRITERION", `Criterion ${index + 1} needs a title, a valid description, and a whole-number point value.`);
+    }
+    const id = typeof item?.id === "string" && /^[a-zA-Z0-9_-]{1,80}$/.test(item.id) ? item.id : `criterion-${index + 1}`;
+    return { id, title, description, maxMarks: points };
+  });
+  if (new Set(criteria.map((item) => item.id)).size !== criteria.length) {
+    throw new AppError(400, "DUPLICATE_RUBRIC_CRITERION", "Each rubric criterion must have a unique identifier.");
+  }
+  if (criteria.length && criteria.reduce((sum, item) => sum + item.maxMarks, 0) !== maxMarks) {
+    throw new AppError(400, "RUBRIC_TOTAL_MISMATCH", "Rubric criterion points must add up to the assignment maximum marks.");
+  }
+  return criteria;
+}
+
+function validateRubricTemplatePayload(input) {
+  const name = typeof input?.name === "string" ? input.name.trim() : "";
+  if (!name || name.length > 80) throw new AppError(400, "INVALID_RUBRIC_TEMPLATE", "Template name must contain 1 to 80 characters.");
+  const criteria = validateRubric(input?.criteria, Number(input?.maxMarks), { required: true });
+  return { name, criteria, maxMarks: criteria.reduce((sum, item) => sum + item.maxMarks, 0) };
+}
+
+export async function listTeacherRubricTemplates(req, res) {
+  const db = await connectMongo();
+  const items = await db.collection("academic_rubric_templates")
+    .find({ schoolId: req.actor.schoolId, ownerId: req.actor.appUserId }, { projection: { _id: 0, schoolId: 0, ownerId: 0 } })
+    .sort({ updatedAt: -1, id: -1 }).limit(100).toArray();
+  res.json({ items });
+}
+
+export async function createTeacherRubricTemplate(req, res) {
+  const { schoolId, appUserId: ownerId } = req.actor;
+  const template = validateRubricTemplatePayload(req.body);
+  const item = { id: await nextId("academic_rubric_templates"), schoolId, ownerId, ...template, createdAt: new Date(), updatedAt: new Date() };
+  await (await connectMongo()).collection("academic_rubric_templates").insertOne(item);
+  res.status(201).json({ item: { id: item.id, name: item.name, criteria: item.criteria, maxMarks: item.maxMarks, createdAt: item.createdAt, updatedAt: item.updatedAt } });
+}
+
+export async function updateTeacherRubricTemplate(req, res) {
+  const { schoolId, appUserId: ownerId } = req.actor;
+  const id = positiveId(req.params.templateId, "templateId");
+  const template = validateRubricTemplatePayload(req.body);
+  const item = await (await connectMongo()).collection("academic_rubric_templates").findOneAndUpdate(
+    { schoolId, ownerId, id }, { $set: { ...template, updatedAt: new Date() } },
+    { returnDocument: "after", projection: { _id: 0, schoolId: 0, ownerId: 0 } },
+  );
+  if (!item) throw new AppError(404, "RUBRIC_TEMPLATE_NOT_FOUND", "Rubric template not found.");
+  res.json({ item });
+}
+
+export async function deleteTeacherRubricTemplate(req, res) {
+  const result = await (await connectMongo()).collection("academic_rubric_templates").deleteOne({
+    schoolId: req.actor.schoolId, ownerId: req.actor.appUserId, id: positiveId(req.params.templateId, "templateId"),
+  });
+  if (!result.deletedCount) throw new AppError(404, "RUBRIC_TEMPLATE_NOT_FOUND", "Rubric template not found.");
+  res.status(204).send();
 }
 
 async function assertPublicationAssignment({ schoolId, appUserId, academicSessionId, classId, sectionId, subjectId }) {
@@ -71,6 +142,10 @@ export function validateAcademicPublicationPayload(input) {
   } else {
     maxMarks = null;
   }
+  let rubric = [];
+  if (type === "assignment" || type === "homework") {
+    rubric = validateRubric(input?.rubric, maxMarks);
+  }
   if (fields.length) throw new AppError(400, "VALIDATION_ERROR", "Invalid academic publication details.", fields);
   let attachment = null;
   if (input?.attachment !== undefined && input?.attachment !== null) {
@@ -82,7 +157,7 @@ export function validateAcademicPublicationPayload(input) {
   }
   if (fields.length) throw new AppError(400, "VALIDATION_ERROR", "Invalid academic publication details.", fields);
   return {
-    type, audienceType, title, body, publicationDate, dueDate, maxMarks,
+    type, audienceType, title, body, publicationDate, dueDate, maxMarks, rubric,
     academicSessionId: positiveId(input.academicSessionId, "academicSessionId"),
     classId: positiveId(input.classId, "classId"),
     sectionId: audienceType === "class" ? null : positiveId(input.sectionId, "sectionId"),
@@ -133,6 +208,10 @@ export async function savePublication(req, res) {
     const publications = db.collection("academic_publications");
     const current = id && await publications.findOne({schoolId, ownerId, id, status: "draft"}, options);
     if (id && !current) throw new AppError(404, "DRAFT_NOT_FOUND", "Editable draft not found.");
+    if (current && payload && JSON.stringify(current.rubric || []) !== JSON.stringify(payload.rubric || [])) {
+      const submittedCount = await db.collection("academic_submissions").countDocuments({ schoolId, publicationId: id }, options);
+      if (submittedCount) throw new AppError(409, "RUBRIC_LOCKED", "The rubric cannot change after students have submitted work.");
+    }
     const data = payload || current;
     const {academicSessionId, classId, sectionId, subjectId} = data;
     const term = await db.collection("academic_sessions").findOne({schoolId, id: academicSessionId, status: {$ne: "closed"}}, options);
@@ -231,8 +310,9 @@ export async function studentPublications(req, res) {
   if (id && !items.length) throw new AppError(404, "PUBLICATION_NOT_FOUND", "Published academic content not found.");
   const submissions = access && items.length ? await AcademicSubmission.find({ schoolId: access.schoolId, publicationId: { $in: items.map((item) => item.id) }, studentId: access.studentId }).lean() : [];
   const submissionMap = new Map(submissions.map((submission) => [submission.publicationId, {
-    id: submission.id, fileName: submission.fileName, contentType: submission.contentType, sizeBytes: submission.sizeBytes,
+    submitted: true, id: submission.id, fileName: submission.fileName, contentType: submission.contentType, sizeBytes: submission.sizeBytes,
     submittedAt: submission.submittedAt, marks: submission.marks, feedback: submission.feedback, gradedAt: submission.gradedAt,
+    rubricScores: submission.gradedAt ? submission.rubricScores || [] : [],
   }]));
   res.json(id ? {item:publicPublication(items[0], submissionMap.get(items[0]?.id) || null)} : {items:items.map((item) => publicPublication(item, submissionMap.get(item.id) || null))});
 }
@@ -265,7 +345,7 @@ function submissionResponse(submission, student) {
     submitted: true, id: submission.id, studentId: submission.studentId, studentName: student?.fullName ?? "Student",
     admissionNumber: student?.admissionNumber ?? "", fileName: submission.fileName, contentType: submission.contentType,
     sizeBytes: submission.sizeBytes, submittedAt: submission.submittedAt, marks: submission.marks,
-    feedback: submission.feedback || "", gradedAt: submission.gradedAt,
+    feedback: submission.feedback || "", gradedAt: submission.gradedAt, rubricScores: submission.rubricScores || [],
   };
 }
 
@@ -340,11 +420,32 @@ export async function gradePublicationSubmission(req, res) {
   const publication = await teacherPublication(req);
   if (!publication.maxMarks || !["assignment", "homework"].includes(publication.type)) throw new AppError(400, "NOT_ASSIGNMENT", "Only assignments can be graded.");
   const submissionId = positiveId(req.params.submissionId, "submissionId");
-  const marks = Number(req.body?.marks);
-  if (!Number.isInteger(marks) || marks < 0 || marks > publication.maxMarks) throw new AppError(400, "INVALID_MARKS", `Marks must be a whole number from 0 to ${publication.maxMarks}.`);
+  let marks = Number(req.body?.marks);
+  let rubricScores = [];
+  if (Array.isArray(publication.rubric) && publication.rubric.length) {
+    if (!Array.isArray(req.body?.rubricScores) || req.body.rubricScores.length !== publication.rubric.length) {
+      throw new AppError(400, "INVALID_RUBRIC_SCORES", "Enter a score and feedback for every rubric criterion.");
+    }
+    const submittedById = new Map(req.body.rubricScores.map((score) => [String(score?.criterionId || ""), score]));
+    rubricScores = publication.rubric.map((criterion) => {
+      const score = submittedById.get(criterion.id);
+      const points = Number(score?.marks);
+      const criterionFeedback = typeof score?.feedback === "string" ? score.feedback.trim() : "";
+      if (!score || !Number.isInteger(points) || points < 0 || points > criterion.maxMarks || criterionFeedback.length > 1000) {
+        throw new AppError(400, "INVALID_RUBRIC_SCORE", `Enter a valid score from 0 to ${criterion.maxMarks} and feedback of at most 1000 characters for “${criterion.title}”.`);
+      }
+      return { criterionId: criterion.id, marks: points, feedback: criterionFeedback };
+    });
+    if (submittedById.size !== publication.rubric.length) throw new AppError(400, "INVALID_RUBRIC_SCORES", "Rubric scores contain an unknown or duplicate criterion.");
+    const rubricTotal = rubricScores.reduce((sum, score) => sum + score.marks, 0);
+    if (req.body?.marks !== undefined && Number(req.body.marks) !== rubricTotal) throw new AppError(400, "RUBRIC_TOTAL_MISMATCH", "Overall marks must equal the sum of criterion marks.");
+    marks = rubricTotal;
+  } else if (!Number.isInteger(marks) || marks < 0 || marks > publication.maxMarks) {
+    throw new AppError(400, "INVALID_MARKS", `Marks must be a whole number from 0 to ${publication.maxMarks}.`);
+  }
   const feedback = typeof req.body?.feedback === "string" ? req.body.feedback.trim() : "";
   if (feedback.length > 2000) throw new AppError(400, "INVALID_FEEDBACK", "Feedback must be 2000 characters or fewer.");
-  const updated = await AcademicSubmission.findOneAndUpdate({ schoolId: publication.schoolId, publicationId: publication.id, id: submissionId }, { $set: { marks, feedback, gradedAt: new Date(), gradedBy: req.actor.appUserId } }, { returnDocument: "after" }).lean();
+  const updated = await AcademicSubmission.findOneAndUpdate({ schoolId: publication.schoolId, publicationId: publication.id, id: submissionId }, { $set: { marks, feedback, rubricScores, gradedAt: new Date(), gradedBy: req.actor.appUserId } }, { returnDocument: "after" }).lean();
   if (!updated) throw new AppError(404, "SUBMISSION_NOT_FOUND", "Student submission not found.");
   const student = await Student.findOne({ schoolId: publication.schoolId, id: updated.studentId }).lean();
   res.json({ submission: submissionResponse(updated, student) });

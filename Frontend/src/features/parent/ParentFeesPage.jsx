@@ -18,6 +18,10 @@ function formatInr(paise) {
   }).format(rupees);
 }
 
+function formatRupees(rupees) {
+  return new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(Number(rupees) || 0);
+}
+
 function loadRazorpayScript() {
   return new Promise((resolve) => {
     if (globalThis.Razorpay) {
@@ -203,6 +207,17 @@ export function ParentFeesPage({ token, focusStudentId = null, onPaid }) {
                 title={`${child.fullName}${child.className ? ` · ${child.className}` : ""}${child.sectionName ? ` ${child.sectionName}` : ""}`}
                 description={`Adm ${child.admissionNumber} · Pending ${formatInr(child.pendingTotal)} · Paid ${formatInr(child.paidTotal)}`}
               >
+                {child.scholarships?.length > 0 && <section className="mb-4 rounded-lg border p-3" aria-label={`Scholarships for ${child.fullName}`}>
+                  <h3 className="font-semibold">Scholarships</h3>
+                  <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                    {child.scholarships.map((award) => <article key={award.id} className="rounded-md bg-muted/40 p-3 text-sm">
+                      <div className="flex flex-wrap items-start justify-between gap-2"><div><p className="font-medium">{award.tierName}</p><p className="text-xs capitalize text-muted-foreground">{award.tierType?.replaceAll("_", " ") || "Scholarship"}</p></div><StatusPill tone={award.status === "renewed" ? "success" : "muted"}>{award.status === "renewed" ? "Renewed" : "Active"}</StatusPill></div>
+                      <p className="mt-2">Annual award: <strong>{formatRupees(award.annualAwardAmount)}</strong> · Discount: {award.discountType === "percentage" ? `${award.discountValue}%` : formatRupees(award.discountValue)}</p>
+                      <p className="text-xs text-muted-foreground">Valid {award.validFrom} to {award.validTo}{award.sponsorName ? ` · Sponsor: ${award.sponsorName}` : ""}</p>
+                    </article>)}
+                  </div>
+                  <p className="mt-2 text-xs text-muted-foreground">Scholarship awards are shown separately from fee installments.</p>
+                </section>}
                 {unpaid.length > 0 ? (
                   <WorkspaceTable caption={`Pending fees for ${child.fullName}`}>
                     <thead>

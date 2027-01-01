@@ -734,12 +734,12 @@ export function DocumentDesignerPage({ token, workspaceSessionId, roles = [] }) 
               </Button>
             )}
             {canEdit && (
-              <Button type="button" variant="outline" size="sm" onClick={handleSave} disabled={saving}>
+              <Button type="button" variant="outline" size="sm" onClick={handleSave} disabled={saving} className="border-white bg-white text-[#192722] hover:border-white hover:bg-[#F6F7F3] hover:text-[#192722] dark:border-white dark:bg-white dark:text-[#192722] dark:hover:bg-[#F6F7F3]">
                 <Save size={15} /> {saving ? "Saving..." : "Save template"}
               </Button>
             )}
             {canApprove && (
-              <Button type="button" variant="outline" size="sm" onClick={handleApprove} disabled={approving}>
+              <Button type="button" variant="default" size="sm" onClick={handleApprove} disabled={approving} className="bg-[#173D35] text-white hover:bg-[#1B5347] dark:bg-[#173D35] dark:text-white dark:hover:bg-[#1B5347]">
                 <CheckCircle2 size={15} /> {approving ? "Approving..." : "Approve & Publish"}
               </Button>
             )}

@@ -15,6 +15,7 @@ import {
   Library,
   Printer,
   Sparkles,
+  TrendingUp,
   UserCircle2,
 } from "lucide-react";
 import { apiRequest } from "@/api/client.js";
@@ -36,6 +37,7 @@ import { StudentApplyLeavePage } from "@/features/leaves/StudentApplyLeavePage.j
 import { StudentProfileTab } from "./StudentProfileTab.jsx";
 import { StudentCalendarTab } from "./StudentCalendarTab.jsx";
 import { StudentNotificationsTab } from "./StudentNotificationsTab.jsx";
+import { StudentProgressPage } from "./StudentProgressPage.jsx";
 import { AppShell } from "@/components/layout/AppShell.jsx";
 import { Button } from "@/components/ui/button.jsx";
 import { DataState, Panel, StatusPill, WorkspaceTable } from "@/components/ui/workspace.jsx";
@@ -56,6 +58,7 @@ const STUDENT_TABS = [
   { id: "materials", label: "Study materials", icon: BookOpen },
   { id: "exams", label: "Exams", icon: CalendarDays },
   { id: "results", label: "Results & report card", icon: GraduationCap },
+  { id: "progress", label: "My progress", icon: TrendingUp },
   { id: "library", label: "Library & certificates", icon: Library },
   { id: "calendar", label: "School calendar", icon: CalendarDays },
   { id: "notifications", label: "Notifications", icon: Bell },
@@ -265,6 +268,7 @@ function StudentFeesTab({ token, student }) {
   if (error) return <DataState kind="error" onRetry={() => setAttempt((value) => value + 1)}>{error}</DataState>;
   if (!data) return <DataState kind="loading">Loading your fee records…</DataState>;
   const money = (paise) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" }).format((Number(paise) || 0) / 100);
+  const scholarshipMoney = (rupees) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(Number(rupees) || 0);
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
 
   async function startOnlinePayment(obligation) {
@@ -341,6 +345,15 @@ function StudentFeesTab({ token, student }) {
   return <div className="space-y-4">
     {paymentMessage && <p role="status" className="rounded-md border bg-muted/40 p-3 text-sm font-medium">{paymentMessage}</p>}
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">{[["Total fees", data.total], ["Paid", data.paid], ["Outstanding", data.outstanding], ["Overdue", overdue], ["Cheque pending clearance", data.pendingCheque || 0]].map(([label, value]) => <Panel key={label} title={label}><p className="p-4 text-xl font-bold tabular-nums">{money(value)}</p></Panel>)}</div>
+    {data.scholarships?.length > 0 && <Panel title="Your scholarships" description="Awards recorded for this academic session. Fee balances and installments are shown separately.">
+      <div className="grid gap-3 p-4 sm:grid-cols-2">
+        {data.scholarships.map((award) => <article key={award.id} className="rounded-lg border p-3">
+          <div className="flex flex-wrap items-start justify-between gap-2"><div><h3 className="font-semibold">{award.tierName}</h3><p className="text-sm text-muted-foreground capitalize">{award.tierType?.replaceAll("_", " ") || "Scholarship"}</p></div><StatusPill tone={award.status === "renewed" ? "success" : "muted"}>{award.status === "renewed" ? "Renewed" : "Active"}</StatusPill></div>
+          <dl className="mt-3 grid grid-cols-2 gap-2 text-sm"><div><dt className="text-muted-foreground">Annual award</dt><dd className="font-semibold tabular-nums">{scholarshipMoney(award.annualAwardAmount)}</dd></div><div><dt className="text-muted-foreground">Discount</dt><dd className="font-medium">{award.discountType === "percentage" ? `${award.discountValue}%` : scholarshipMoney(award.discountValue)}</dd></div><div><dt className="text-muted-foreground">Valid from</dt><dd>{award.validFrom}</dd></div><div><dt className="text-muted-foreground">Valid to</dt><dd>{award.validTo}</dd></div></dl>
+          {award.sponsorName && <p className="mt-2 text-xs text-muted-foreground">Sponsor: {award.sponsorName}</p>}
+        </article>)}
+      </div>
+    </Panel>}
     <Panel title="Fee head breakdown" description="Each fee component is shown separately; installments are collected as consolidated payments.">
       <WorkspaceTable caption="My fee head summary" columns={[{ label: "Fee head" }, { label: "Assigned", numeric: true }, { label: "Paid", numeric: true }, { label: "Outstanding", numeric: true }]} empty="No fee heads have been assigned to your account.">
         {[...assignedByHead.values()].map((row) => <tr key={row.name}><td className="font-medium">{row.name}</td><td className="text-right">{money(row.assigned)}</td><td className="text-right">{money(row.paid)}</td><td className="text-right">{money(row.assigned - row.paid)}</td></tr>)}
@@ -647,7 +660,7 @@ export default function StudentDashboard({
       id: "grp-student-exams",
       label: "Exams & Results",
       icon: GraduationCap,
-      children: ["exams", "results"].map(toChild).filter(Boolean),
+      children: ["exams", "results", "progress"].map(toChild).filter(Boolean),
     },
     {
       id: "grp-student-services",
@@ -694,6 +707,7 @@ export default function StudentDashboard({
         {activeTab === "materials" && <StudentMaterialsTab token={token} />}
         {activeTab === "exams" && <ExamsPage token={token} role="student" />}
         {activeTab === "results" && <StudentResultsTab token={token} student={data?.student} attendanceSummary={attendanceSummary} />}
+        {activeTab === "progress" && <StudentProgressPage token={token} onNavigate={handleNavigate} />}
         {activeTab === "library" && <StudentLibraryTab token={token} />}
         {activeTab === "calendar" && <StudentCalendarTab token={token} />}
         {activeTab === "notifications" && <StudentNotificationsTab token={token} onNavigate={handleNavigate} onNotificationsRead={onNotificationsRead} />}

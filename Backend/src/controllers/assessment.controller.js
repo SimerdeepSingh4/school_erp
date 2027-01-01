@@ -3,6 +3,7 @@ import { resolvePortalStudentScope } from "../utils/portalScope.js";
 import { ensure, scoreFor } from "../modules/exams/rules.js";
 import {
   AcademicSession,
+  AttendanceMark,
   AppUser,
   AuditEvent,
   ExamMark,
@@ -941,9 +942,7 @@ export async function getAdminResultMarksheet(req, res) {
   res.json({ result, sections: sectionGroups });
 }
 
-export async function listStudentReleasedResults(req, res) {
-  const { access } = await resolvePortalStudentScope(req);
-
+async function getReleasedResultsForStudent(access) {
   const releasedResults = await ExamResult.find({
     schoolId: access.schoolId,
     status: "released",
@@ -951,9 +950,7 @@ export async function listStudentReleasedResults(req, res) {
     .sort({ releasedAt: -1, id: -1 })
     .lean();
 
-  if (releasedResults.length === 0) {
-    return res.json({ results: [] });
-  }
+  if (releasedResults.length === 0) return [];
 
   const resultIds = releasedResults.map((r) => r.id);
   const [marks, resultSubjects, allSubjects, terms] = await Promise.all([
@@ -1004,8 +1001,7 @@ export async function listStudentReleasedResults(req, res) {
     marksByResult.set(m.resultId, arr);
   }
 
-  res.json({
-    results: releasedResults
+  return releasedResults
       .filter((r) => marksByResult.has(r.id))
       .map((r) => ({
         id: r.id, title: r.title, name: r.title, sessionId: r.sessionId, resultDate: r.resultDate,
@@ -1015,6 +1011,43 @@ export async function listStudentReleasedResults(req, res) {
         expectedPapers: resultSubjects.filter(task => task.resultId === r.id &&
           marksByResult.get(r.id).some(mark => mark.sectionId === task.sectionId)).length,
         marks: marksByResult.get(r.id) ?? [],
-      })),
+      }));
+}
+
+export async function listStudentReleasedResults(req, res) {
+  const { access } = await resolvePortalStudentScope(req);
+  res.set("Cache-Control", "no-store").json({ results: await getReleasedResultsForStudent(access) });
+}
+
+export async function getStudentProgress(req, res) {
+  const { access } = await resolvePortalStudentScope(req);
+  const [attendance, results] = await Promise.all([
+    AttendanceMark.aggregate([
+      { $match: { schoolId: access.schoolId, studentId: access.studentId } },
+      { $group: {
+        _id: { sessionId: "$sessionId", month: { $substrBytes: ["$schoolDate", 0, 7] } },
+        present: { $sum: { $cond: [{ $eq: ["$mark", "present"] }, 1, 0] } },
+        absent: { $sum: { $cond: [{ $eq: ["$mark", "absent"] }, 1, 0] } },
+        late: { $sum: { $cond: [{ $eq: ["$mark", "late"] }, 1, 0] } },
+        excused: { $sum: { $cond: [{ $eq: ["$mark", "excused"] }, 1, 0] } },
+      } },
+      { $sort: { "_id.month": 1, "_id.sessionId": 1 } },
+    ]),
+    getReleasedResultsForStudent(access),
+  ]);
+  const sessionIds = [...new Set(attendance.map((row) => row._id.sessionId))];
+  const sessions = sessionIds.length ? await AcademicSession.find({ schoolId: access.schoolId, id: { $in: sessionIds } }, "id name").lean() : [];
+  const sessionNameById = new Map(sessions.map((session) => [session.id, session.name]));
+  res.set("Cache-Control", "no-store").json({
+    attendance: attendance.map((row) => ({
+      sessionId: row._id.sessionId,
+      sessionName: sessionNameById.get(row._id.sessionId) ?? "",
+      month: row._id.month,
+      present: row.present,
+      absent: row.absent,
+      late: row.late,
+      excused: row.excused,
+    })),
+    results,
   });
 }

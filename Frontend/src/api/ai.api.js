@@ -109,8 +109,13 @@ export function fetchAIUsage(token, filters = {}, signal) {
   const params = new URLSearchParams();
   if (filters.assistantType) params.set("assistantType", filters.assistantType);
   if (filters.status) params.set("status", filters.status);
+  if (filters.monthKey) params.set("monthKey", filters.monthKey);
   const qs = params.toString();
   return apiRequest(`${root}/usage${qs ? `?${qs}` : ""}`, { token, signal });
+}
+
+export function saveAIProviderBillingReport(token, payload) {
+  return apiRequest(`${root}/usage/billing-report`, { method: "PUT", token, body: JSON.stringify(payload) });
 }
 
 export function fetchAISettings(token, signal) {

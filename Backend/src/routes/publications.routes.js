@@ -1,12 +1,16 @@
 ﻿import { Router } from "express";
 import express from "express";
 import { requireRole } from "../middleware/requireRole.js";
-import { deletePublication, downloadStudentPublicationAttachment, downloadStudentPublicationSubmission, downloadTeacherSubmission, gradePublicationSubmission, publicationHistory, savePublication, studentPublications, teacherPublicationDetail, teacherPublications, unpublishPublication, uploadPublicationAttachment, uploadStudentPublicationSubmission } from "../controllers/publications.controller.js";
+import { createTeacherRubricTemplate, deletePublication, deleteTeacherRubricTemplate, downloadStudentPublicationAttachment, downloadStudentPublicationSubmission, downloadTeacherSubmission, gradePublicationSubmission, listTeacherRubricTemplates, publicationHistory, savePublication, studentPublications, teacherPublicationDetail, teacherPublications, unpublishPublication, updateTeacherRubricTemplate, uploadPublicationAttachment, uploadStudentPublicationSubmission } from "../controllers/publications.controller.js";
 
 export function createPublicationsRouter({requireAuth, identityAuth}) {
   const router = Router();
   const teacher = [requireAuth, requireRole("teacher")];
   router.get("/teacher/publications", teacher, teacherPublications);
+  router.get("/teacher/rubric-templates", teacher, listTeacherRubricTemplates);
+  router.post("/teacher/rubric-templates", teacher, createTeacherRubricTemplate);
+  router.put("/teacher/rubric-templates/:templateId", teacher, updateTeacherRubricTemplate);
+  router.delete("/teacher/rubric-templates/:templateId", teacher, deleteTeacherRubricTemplate);
   router.post("/teacher/publications/attachments", teacher, express.raw({ type: ["application/pdf", "image/jpeg", "image/png", "image/webp"], limit: "10mb" }), uploadPublicationAttachment);
   router.post("/teacher/publications/drafts", teacher, savePublication);
   router.put("/teacher/publications/:id/draft", teacher, savePublication);
