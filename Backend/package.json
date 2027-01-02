@@ -5,7 +5,7 @@
   "main": "index.js",
   "scripts": {
     "start": "node server.js",
-    "dev": "node --watch server.js --dev-setup-delete",
+    "dev": "npx nodemon server.js",
     "seed:dev": "node src/db/seedDevUsers.js",
     "lint": "eslint .",
     "test": "node --test test/*.test.js"

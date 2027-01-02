@@ -51,6 +51,7 @@ export function ScholarshipsPage({ token, roles = [] }) {
   const [students, setStudents] = useState([]);
 
   const [tierForm, setTierForm] = useState(EMPTY_TIER);
+  const [awardBusy, setAwardBusy] = useState(false);
   const [awardForm, setAwardForm] = useState({
     tierId: "",
     studentId: "",
@@ -119,6 +120,7 @@ export function ScholarshipsPage({ token, roles = [] }) {
     e.preventDefault();
     setError("");
     setNotice("");
+    setAwardBusy(true);
     try {
       await createScholarshipAward(token, {
         ...awardForm,
@@ -129,6 +131,8 @@ export function ScholarshipsPage({ token, roles = [] }) {
       loadAll();
     } catch (err) {
       setError(err?.message || "Failed to award scholarship.");
+    } finally {
+      setAwardBusy(false);
     }
   };
 
@@ -148,6 +152,14 @@ export function ScholarshipsPage({ token, roles = [] }) {
   }
 
   const { kpis, tiers, awards } = summary;
+  const activeAwardCounts = new Map();
+  for (const award of awards) {
+    if (!["active", "renewed"].includes(award.status)) continue;
+    const key = `${award.studentId}:${award.tierId}:${award.sessionId || ""}`;
+    activeAwardCounts.set(key, (activeAwardCounts.get(key) || 0) + 1);
+  }
+  const duplicateAwardIds = new Set(awards.filter((award) => ["active", "renewed"].includes(award.status)
+    && activeAwardCounts.get(`${award.studentId}:${award.tierId}:${award.sessionId || ""}`) > 1).map((award) => award.id));
 
   return (
     <div className="space-y-4">
@@ -378,6 +390,7 @@ export function ScholarshipsPage({ token, roles = [] }) {
       {tab === "awards" && (
         <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_22rem] xl:items-start">
           <Panel title="Student Awards & Renewal Tracker">
+            {duplicateAwardIds.size > 0 && <p role="alert" className="m-4 rounded-lg border border-amber-500/40 bg-amber-50 px-3 py-2 text-sm text-amber-900">Some students have more than one active or renewed award for the same tier and session. Review the marked rows and suspend any accidental duplicate. New duplicate awards are now blocked.</p>}
             {awards.length ? (
               <WorkspaceTable>
                 <thead>
@@ -402,6 +415,7 @@ export function ScholarshipsPage({ token, roles = [] }) {
                       <td>
                         <p className="font-medium">{a.tierName}</p>
                         <p className="text-xs text-muted-foreground">{a.sponsorName || "School Fund"}</p>
+                        {duplicateAwardIds.has(a.id) && <p className="mt-1 text-xs font-semibold text-amber-800">Possible duplicate</p>}
                       </td>
                       <td className="font-bold tabular-nums">{inr(a.annualAwardAmount)}</td>
                       <td className="text-xs tabular-nums">
@@ -491,8 +505,8 @@ export function ScholarshipsPage({ token, roles = [] }) {
                   Notes
                   <textarea rows={2} value={awardForm.renewalNotes} onChange={(e) => setAwardForm({ ...awardForm, renewalNotes: e.target.value })} />
                 </label>
-                <Button type="submit" className="w-full">
-                  <Plus size={14} /> Grant award
+                <Button type="submit" className="w-full" disabled={awardBusy}>
+                  <Plus size={14} /> {awardBusy ? "Granting…" : "Grant award"}
                 </Button>
               </form>
             </Panel>

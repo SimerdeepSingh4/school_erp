@@ -224,6 +224,17 @@ export async function createScholarshipAward(req, res) {
   ]);
   if (!tier) throw new AppError(404, "TIER_NOT_FOUND", "Scholarship tier not found.");
   if (!student) throw new AppError(404, "STUDENT_NOT_FOUND", "Student not found.");
+  const sessionId = cleanStr(b.sessionId, 80) || placement?.sessionId || "";
+  const duplicateAward = await ScholarshipAward.exists({
+    schoolId,
+    studentId: student.id,
+    tierId: tier.id,
+    sessionId,
+    status: { $in: ["active", "renewed"] },
+  });
+  if (duplicateAward) {
+    throw new AppError(409, "SCHOLARSHIP_ALREADY_AWARDED", "This student already has an active or renewed award for this scholarship tier in the selected session. Review the existing award instead of granting it again.");
+  }
 
   const [klass, section] = placement
     ? await Promise.all([
@@ -251,7 +262,7 @@ export async function createScholarshipAward(req, res) {
   const award = await ScholarshipAward.create({
     id: randomUUID(),
     schoolId,
-    sessionId: cleanStr(b.sessionId, 80) || placement?.sessionId || "",
+    sessionId,
     tierId: tier.id,
     tierName: tier.name,
     tierType: tier.type,
@@ -284,6 +295,19 @@ export async function updateScholarshipAward(req, res) {
   if (b.status !== undefined) {
     if (!AWARD_STATUSES.includes(b.status)) {
       throw new AppError(400, "INVALID_STATUS", "Choose a valid scholarship status.");
+    }
+    if (["active", "renewed"].includes(b.status)) {
+      const duplicate = await ScholarshipAward.exists({
+        schoolId,
+        studentId: existing.studentId,
+        tierId: existing.tierId,
+        sessionId: existing.sessionId || "",
+        id: { $ne: existing.id },
+        status: { $in: ["active", "renewed"] },
+      });
+      if (duplicate) {
+        throw new AppError(409, "SCHOLARSHIP_ALREADY_AWARDED", "Another active or renewed award already exists for this student, tier, and session. Resolve the duplicate before renewing this award.");
+      }
     }
     updates.status = b.status;
     updates.lastReviewedAt = new Date();

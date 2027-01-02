@@ -274,6 +274,11 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
     "transport.driver.portal",
     "transport.conductor.portal",
   ) || hasRole("driver", "conductor");
+  const teacher = useSetupData(token, isTeacher, true);
+  const schoolToday = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Calcutta" }).format(new Date());
+  const hasClassTeacherAssignment = (teacher.data?.assignments ?? []).some((assignment) =>
+    assignment.isActive && !assignment.subjectId && (!assignment.startsOn || assignment.startsOn <= schoolToday)
+      && (!assignment.endsOn || assignment.endsOn >= schoolToday));
   const teacherOnlyPages = new Set([
     "teacher-dashboard",
     "teaching",
@@ -281,7 +286,6 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
     "attendance",
     "teacher-substitutions",
     "class-students",
-    "parent-communication",
     "my-salary-slips",
     "student-leaves",
   ]);
@@ -299,6 +303,10 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
   ]);
   const allowed = Object.entries(pages).filter(([id, page]) => {
     if (isAdmin && !ADMIN_SIDEBAR_PAGES.has(id)) return false;
+    if (id === "parent-communication") {
+      if (teacher.data) return hasClassTeacherAssignment;
+      return !teacher.error && isTeacher;
+    }
     if (portalOnlyPages.has(id)) {
       if (id === "parent-portal") return isParent;
       if (id === "student-overview") return isStudent;
@@ -387,8 +395,7 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
     }
   }, [defaultPage, isAllowedPath, routerNavigate]);
   const admin = useSetupData(token, isManager || isHr || isExamController || isAcademicCoordinator, false);
-  const teacher = useSetupData(token, isTeacher && (!isManager || page === "teacher-dashboard" || page === "teaching" || page === "attendance" || page === "timetable" || page === "academic-content" || page === "academic-notices" || page === "results" || page === "exams"), true);
-  const sessionData = page === "teacher-dashboard" || page === "teaching" || page === "attendance" || page === "academic-content" || page === "academic-notices" || (page === "timetable" && isTeacher && !isPrincipal) || (["results", "exams"].includes(page) && isTeacher && !isPrincipal) ? teacher.data : admin.data;
+  const sessionData = page === "teacher-dashboard" || page === "teaching" || page === "attendance" || page === "academic-content" || page === "academic-notices" || page === "parent-communication" || (page === "timetable" && isTeacher && !isPrincipal) || (["results", "exams"].includes(page) && isTeacher && !isPrincipal) ? teacher.data : admin.data;
   const sessions = sessionData?.sessions ?? [];
   const session = sessions.find(({ id }) => id === requestedSession) ?? sessions.find(({ isCurrent }) => isCurrent) ?? sessions[0];
 

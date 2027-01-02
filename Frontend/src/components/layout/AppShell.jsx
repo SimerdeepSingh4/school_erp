@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Menu } from "@base-ui/react/menu";
-import { Bot, ChevronDown, ChevronRight, LogOut, Menu as MenuIcon, PanelLeftClose, PanelLeftOpen, Plus, Search, X } from "lucide-react";
+import { Bot, ChevronDown, ChevronLeft, ChevronRight, LogOut, Menu as MenuIcon, Plus, Search, X } from "lucide-react";
 import { SchoolEmblem } from "@/components/common/SchoolBrandMark.jsx";
 import { cn } from "@/lib/utils.js";
 import { Button } from "@/components/ui/button.jsx";
@@ -26,7 +26,7 @@ function flattenNavItems(items) {
   return result;
 }
 
-function SidebarNavList({ items, current, collapsed = false, onNavigate, onAfterNavigate }) {
+function SidebarNavList({ items, current, collapsed = false, onExpandSidebar, onShowTooltip, onHideTooltip, onNavigate, onAfterNavigate }) {
   const [openGroups, setOpenGroups] = useState({});
 
   function toggleGroup(id, currentlyOpen) {
@@ -45,17 +45,21 @@ function SidebarNavList({ items, current, collapsed = false, onNavigate, onAfter
               key={id}
               type="button"
               aria-current={active ? "page" : undefined}
-              title={collapsed ? label : undefined}
+              onMouseEnter={(e) => collapsed && onShowTooltip?.(e.currentTarget, label)}
+              onFocus={(e) => collapsed && onShowTooltip?.(e.currentTarget, label)}
+              onMouseLeave={() => onHideTooltip?.()}
+              onBlur={() => onHideTooltip?.()}
               onClick={() => {
+                onHideTooltip?.();
                 onNavigate(destination);
                 onAfterNavigate?.();
               }}
               className={cn(
-                "group relative flex min-h-10 w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-sm font-medium transition-all duration-150 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary",
-                collapsed && "md:justify-center md:px-0",
+                "group relative flex min-h-11 w-full items-center rounded-xl border border-transparent text-left text-[0.875rem] font-medium whitespace-nowrap transition-[background-color,border-color,color,gap,padding] duration-150 ease-[cubic-bezier(0.2,0,0,1)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FCE883]",
+                collapsed ? "md:justify-center md:gap-0 md:p-[7px]" : "gap-[11px] px-[9px] py-[7px]",
                 active
-                  ? "bg-[#B8860B] font-bold text-white shadow-sm"
-                  : "text-white/90 hover:bg-black/16 hover:text-white",
+                  ? "border-[#FCE883]/35 bg-[#046060] font-semibold text-white shadow-inner"
+                  : "text-white/90 hover:bg-black/15 hover:text-white",
               )}
             >
               {active && !collapsed && (
@@ -63,99 +67,137 @@ function SidebarNavList({ items, current, collapsed = false, onNavigate, onAfter
               )}
               <span
                 className={cn(
-                  "grid size-7 shrink-0 place-items-center rounded-lg transition-colors",
-                  active ? "bg-white/20 text-white" : "bg-black/15 text-[#FCE883]/90 group-hover:bg-black/22 group-hover:text-[#FCE883]",
+                  "grid size-8 shrink-0 place-items-center rounded-[9px] transition-[background-color,color,box-shadow,transform] duration-150 ease-[cubic-bezier(0.2,0,0,1)] group-hover:-translate-y-0.5",
+                  active
+                    ? "bg-[#B8860B] text-white shadow-[0_5px_12px_-4px_rgba(184,134,11,0.7)]"
+                    : "bg-black/18 text-[#FCE883]/90 group-hover:bg-black/25 group-hover:text-[#FCE883]",
                 )}
               >
-                <Icon size={16} aria-hidden="true" />
+                <Icon size={17} aria-hidden="true" />
               </span>
-              <span className={cn("truncate", collapsed && "md:sr-only")}>{label}</span>
+              <span
+                className={cn(
+                  "flex-1 truncate transition-opacity duration-150",
+                  collapsed ? "md:pointer-events-none md:w-0 md:flex-none md:overflow-hidden md:opacity-0" : "opacity-100",
+                )}
+              >
+                {label}
+              </span>
             </button>
           );
         }
 
         const isGroupActive = children.some((child) => child.id === current);
         const isOpen = (openGroups[id] ?? isGroupActive) && !collapsed;
+        const menuId = `nav-submenu-${id}`;
 
         return (
-          <div key={id} className="space-y-1">
+          <div key={id}>
             <button
               type="button"
               aria-expanded={isOpen}
-              title={collapsed ? label : undefined}
+              aria-controls={menuId}
+              onMouseEnter={(e) => collapsed && onShowTooltip?.(e.currentTarget, label)}
+              onFocus={(e) => collapsed && onShowTooltip?.(e.currentTarget, label)}
+              onMouseLeave={() => onHideTooltip?.()}
+              onBlur={() => onHideTooltip?.()}
               onClick={() => {
                 if (collapsed) {
-                  onNavigate(children[0].destination);
-                  onAfterNavigate?.();
+                  onHideTooltip?.();
+                  onExpandSidebar?.();
+                  setOpenGroups((prev) => ({ ...prev, [id]: true }));
                 } else {
                   toggleGroup(id, isOpen);
                 }
               }}
               className={cn(
-                "group relative flex min-h-10 w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-sm font-semibold transition-all duration-150 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary",
-                collapsed ? "md:justify-center md:px-0" : "justify-between",
-                isGroupActive || isOpen
-                  ? "bg-[#046060] text-white shadow-inner"
-                  : "text-white/90 hover:bg-black/16 hover:text-white",
+                "group relative flex min-h-11 w-full items-center rounded-xl border border-transparent text-left text-[0.875rem] font-medium whitespace-nowrap transition-[background-color,border-color,color,gap,padding] duration-150 ease-[cubic-bezier(0.2,0,0,1)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FCE883]",
+                collapsed ? "md:justify-center md:gap-0 md:p-[7px]" : "gap-[11px] px-[9px] py-[7px]",
+                isGroupActive
+                  ? "border-[#FCE883]/35 bg-[#046060] font-semibold text-white shadow-inner"
+                  : isOpen
+                    ? "bg-black/14 font-semibold text-white"
+                    : "text-white/90 hover:bg-black/15 hover:text-white",
               )}
             >
-              <span className="flex min-w-0 items-center gap-2.5">
-                <span
-                  className={cn(
-                    "grid size-7 shrink-0 place-items-center rounded-lg transition-colors",
-                    isGroupActive || isOpen
-                      ? "bg-[#B8860B] text-white shadow-2xs"
-                      : "bg-black/15 text-[#FCE883]/90 group-hover:bg-black/22 group-hover:text-[#FCE883]",
-                  )}
-                >
-                  <Icon size={16} aria-hidden="true" />
-                </span>
-                <span className={cn("truncate", collapsed && "md:sr-only")}>{label}</span>
+              <span
+                className={cn(
+                  "grid size-8 shrink-0 place-items-center rounded-[9px] transition-[background-color,color,box-shadow,transform] duration-150 ease-[cubic-bezier(0.2,0,0,1)] group-hover:-translate-y-0.5",
+                  isGroupActive || isOpen
+                    ? "bg-[#B8860B] text-white shadow-[0_5px_12px_-4px_rgba(184,134,11,0.7)]"
+                    : "bg-black/18 text-[#FCE883]/90 group-hover:bg-black/25 group-hover:text-[#FCE883]",
+                )}
+              >
+                <Icon size={17} aria-hidden="true" />
               </span>
-              {!collapsed && (
-                <ChevronDown
-                  size={15}
-                  aria-hidden="true"
-                  className={cn(
-                    "shrink-0 text-[#FCE883]/80 transition-transform duration-200",
-                    isOpen && "rotate-180 text-[#FCE883]",
-                  )}
-                />
-              )}
+              <span
+                className={cn(
+                  "flex-1 truncate transition-opacity duration-150",
+                  collapsed ? "md:pointer-events-none md:w-0 md:flex-none md:overflow-hidden md:opacity-0" : "opacity-100",
+                )}
+              >
+                {label}
+              </span>
+              <ChevronDown
+                size={15}
+                aria-hidden="true"
+                className={cn(
+                  "shrink-0 text-[#FCE883]/80 transition-[transform,opacity] duration-[220ms] ease-[cubic-bezier(0.2,0,0,1)]",
+                  isOpen && "rotate-180 text-[#FCE883]",
+                  collapsed ? "md:pointer-events-none md:w-0 md:overflow-hidden md:opacity-0" : "opacity-100",
+                )}
+              />
             </button>
 
-            {isOpen && (
-              <div className="ml-3 space-y-0.5 rounded-xl border border-[#FCE883]/20 bg-[#045c5c]/65 p-1.5">
+            <div
+              id={menuId}
+              className={cn(
+                "grid transition-[grid-template-rows] duration-[240ms] ease-[cubic-bezier(0.2,0,0,1)]",
+                isOpen ? "grid-rows-[1fr]" : "grid-rows-[0fr]",
+                collapsed && "md:hidden",
+              )}
+            >
+              <ul
+                className={cn(
+                  "ml-6 flex flex-col gap-0.5 overflow-hidden border-l-[1.5px] border-white/20 pl-3.5 transition-[margin,padding] duration-[240ms] ease-[cubic-bezier(0.2,0,0,1)]",
+                  isOpen ? "mt-1.5 pt-0.5 pb-1" : "mt-0 py-0",
+                )}
+              >
                 {children.map((child) => {
                   const childActive = current === child.id;
                   return (
-                    <button
-                      key={child.id}
-                      type="button"
-                      aria-current={childActive ? "page" : undefined}
-                      onClick={() => {
-                        onNavigate(child.destination);
-                        onAfterNavigate?.();
-                      }}
-                      className={cn(
-                        "relative flex min-h-8.5 w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-[0.8125rem] transition-colors",
-                        childActive
-                          ? "bg-[#B8860B] font-bold text-white shadow-2xs"
-                          : "font-medium text-white/90 hover:bg-white/12 hover:text-white",
-                      )}
-                    >
-                      {childActive && (
+                    <li key={child.id}>
+                      <button
+                        type="button"
+                        aria-current={childActive ? "page" : undefined}
+                        tabIndex={isOpen ? 0 : -1}
+                        onClick={() => {
+                          onNavigate(child.destination);
+                          onAfterNavigate?.();
+                        }}
+                        className={cn(
+                          "group/sub flex min-h-9 w-full items-center gap-2.5 rounded-[9px] px-2.5 py-1.5 text-left text-[0.835rem] whitespace-nowrap transition-[background-color,color] duration-150 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#FCE883]",
+                          childActive
+                            ? "bg-[#B8860B] font-semibold text-white shadow-2xs"
+                            : "font-medium text-white/85 hover:bg-white/12 hover:text-white",
+                        )}
+                      >
                         <span
                           aria-hidden="true"
-                          className="size-2 shrink-0 rounded-full bg-[#FCE883]"
+                          className={cn(
+                            "size-1.5 shrink-0 rounded-full bg-[#FCE883] transition-[transform,opacity,box-shadow] duration-150",
+                            childActive
+                              ? "scale-125 opacity-100 shadow-[0_0_0_3px_rgba(252,232,131,0.28)]"
+                              : "opacity-55 group-hover/sub:scale-120 group-hover/sub:opacity-100",
+                          )}
                         />
-                      )}
-                      <span className="truncate">{child.label}</span>
-                    </button>
+                        <span className="truncate">{child.label}</span>
+                      </button>
+                    </li>
                   );
                 })}
-              </div>
-            )}
+              </ul>
+            </div>
           </div>
         );
       })}
@@ -164,45 +206,87 @@ function SidebarNavList({ items, current, collapsed = false, onNavigate, onAfter
 }
 
 function MobileDrawer({ open, onClose, items, current, schoolName, user, onNavigate, onSignOut }) {
-  if (!open) return null;
   const initials = user?.fullName?.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "S";
   const primaryRole = user?.roles?.[0] ? (roleNames[user.roles[0]] ?? user.roles[0]) : "Member";
 
+  useEffect(() => {
+    if (!open) return undefined;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    function handleKeyDown(event) {
+      if (event.key === "Escape") onClose();
+    }
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [open, onClose]);
+
   return (
-    <div className="fixed inset-0 z-50 flex md:hidden" role="dialog" aria-modal="true" aria-label="Navigation menu">
-      <div className="fixed inset-0 bg-black/50" onClick={onClose} aria-hidden="true" />
-      <aside className="relative z-10 flex h-full w-72 max-w-[85vw] flex-col justify-between bg-rail p-3 text-rail-foreground shadow-xl">
+    <div
+      className={cn(
+        "fixed inset-0 z-50 flex md:hidden",
+        open ? "pointer-events-auto" : "pointer-events-none",
+      )}
+      role="dialog"
+      aria-modal={open ? "true" : undefined}
+      aria-hidden={!open}
+      aria-label="Navigation menu"
+    >
+      <div
+        className={cn(
+          "fixed inset-0 bg-black/45 backdrop-blur-[2px] transition-opacity duration-200",
+          open ? "opacity-100" : "opacity-0",
+        )}
+        onClick={onClose}
+        aria-hidden="true"
+      />
+      <aside
+        className={cn(
+          "relative z-10 flex h-full w-[280px] max-w-[85vw] flex-col justify-between overflow-hidden bg-rail text-rail-foreground shadow-[0_8px_24px_-6px_rgba(15,23,42,0.35)] transition-transform duration-[250ms] ease-[cubic-bezier(0.2,0,0,1)]",
+          open ? "translate-x-0" : "-translate-x-full",
+        )}
+      >
         <div className="flex min-h-0 flex-1 flex-col">
-          <div className="mb-3 flex items-center justify-between border-b border-white/10 pb-3">
-            <span className="flex min-w-0 items-center gap-2.5">
-              <SchoolEmblem className="shrink-0" />
-              <span className="truncate text-sm font-bold text-rail-foreground">{schoolName}</span>
+          <div className="flex items-center justify-between gap-2.5 border-b border-white/12 px-4 pt-5 pb-4">
+            <span className="flex min-w-0 items-center gap-[11px]">
+              <SchoolEmblem className="size-[38px] shrink-0 rounded-xl shadow-[0_6px_14px_-4px_rgba(0,0,0,0.35)]" />
+              <span className="flex min-w-0 flex-col">
+                <span className="truncate text-[1rem] font-extrabold leading-tight tracking-tight text-rail-foreground">{schoolName}</span>
+                <span className="truncate text-[0.72rem] font-medium text-rail-foreground/70">Campus Workspace</span>
+              </span>
             </span>
             <button
               type="button"
               onClick={onClose}
               aria-label="Close navigation menu"
-              className="flex size-8 items-center justify-center rounded-lg text-rail-foreground/80 hover:bg-rail-active hover:text-rail-foreground"
+              className="flex size-9 shrink-0 items-center justify-center rounded-[10px] border border-white/15 bg-black/15 text-rail-foreground/85 transition-colors hover:bg-rail-active hover:text-white focus-visible:outline-2 focus-visible:outline-[#FCE883]"
             >
-              <X size={18} />
+              <X size={16} />
             </button>
           </div>
-          <div className="flex-1 space-y-1 overflow-y-auto pr-1">
+          <div className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
             <SidebarNavList items={items} current={current} onNavigate={onNavigate} onAfterNavigate={onClose} />
           </div>
         </div>
         {user && (
-          <div className="mt-3 flex items-center justify-between gap-2 border-t border-white/10 pt-3">
-            <div className="flex min-w-0 items-center gap-2.5">
-              <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">{initials}</span>
-              <div className="min-w-0">
-                <p className="truncate text-xs font-semibold text-rail-foreground">{user.fullName}</p>
-                <p className="truncate text-[0.6875rem] capitalize text-rail-foreground/65">{primaryRole}</p>
+          <div className="border-t border-white/12 p-3">
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-[#FCE883]/25 bg-[#046060] px-3 py-2.5 shadow-inner">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <span className="relative flex size-8 shrink-0 items-center justify-center rounded-full bg-[#B8860B] text-xs font-bold text-white shadow-2xs">
+                  {initials}
+                  <span aria-hidden="true" className="absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full bg-emerald-400 ring-2 ring-[#046060]" />
+                </span>
+                <div className="min-w-0">
+                  <p className="truncate text-[0.78rem] font-semibold leading-tight text-rail-foreground">{user.fullName}</p>
+                  <p className="truncate text-[0.7rem] capitalize text-rail-foreground/70">{primaryRole}</p>
+                </div>
               </div>
+              <button type="button" onClick={onSignOut} aria-label="Sign out" className="flex size-8 shrink-0 items-center justify-center rounded-lg text-rail-foreground/80 transition-colors hover:bg-rail-active hover:text-white">
+                <LogOut size={15} />
+              </button>
             </div>
-            <button type="button" onClick={onSignOut} aria-label="Sign out" className="flex size-8 shrink-0 items-center justify-center rounded-lg text-rail-foreground/80 hover:bg-rail-active">
-              <LogOut size={15} />
-            </button>
           </div>
         )}
       </aside>
@@ -210,118 +294,201 @@ function MobileDrawer({ open, onClose, items, current, schoolName, user, onNavig
   );
 }
 
-function NavigationRail({ items, current, schoolName, user, collapsed, onToggleCollapse, onOpenMobileMenu, onNavigate, onSignOut }) {
+function NavigationRail({ items, current, schoolName, user, collapsed, onToggleCollapse, onExpandSidebar, onOpenMobileMenu, onNavigate, onSignOut }) {
   const initials = user?.fullName?.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "S";
   const primaryRole = user?.roles?.[0] ? (roleNames[user.roles[0]] ?? user.roles[0]) : "Member";
   const flatItems = flattenNavItems(items);
   const mobileBarItems = flatItems.slice(0, 4);
+  const scrollRef = useRef(null);
+  const [tooltip, setTooltip] = useState({ visible: false, text: "", left: 0, top: 0 });
+
+  const hideTooltip = useCallback(() => {
+    setTooltip((prev) => (prev.visible ? { ...prev, visible: false } : prev));
+  }, []);
+
+  const showTooltip = useCallback((el, text) => {
+    if (!collapsed || !el) return;
+    const rect = el.getBoundingClientRect();
+    setTooltip({
+      visible: true,
+      text,
+      left: rect.right + 12,
+      top: rect.top + rect.height / 2,
+    });
+  }, [collapsed]);
+
+  useEffect(() => {
+    window.addEventListener("resize", hideTooltip);
+    return () => window.removeEventListener("resize", hideTooltip);
+  }, [hideTooltip]);
 
   return (
-    <nav
-      aria-label="Main navigation"
-      className={cn(
-        "fixed inset-x-0 bottom-0 z-30 flex items-center gap-1 border-t border-rail-active bg-rail px-2 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] text-rail-foreground transition-[width] duration-200 md:sticky md:top-2 md:flex md:h-[calc(100dvh-1rem)] md:flex-col md:justify-between md:self-start md:overflow-x-hidden md:rounded-(--radius-shell) md:border md:border-[#045c5c] md:p-2 md:shadow-[0_8px_24px_rgba(5,120,120,0.22)]",
-        collapsed ? "md:w-[68px]" : "md:w-60",
-      )}
-    >
-      <div className="flex w-full min-w-0 items-center gap-1 md:min-h-0 md:flex-1 md:flex-col md:items-stretch md:gap-2">
-        <div
-          className={cn(
-            "mb-1 hidden items-center rounded-xl border border-[#FCE883]/25 bg-[#046060] py-2 shadow-inner md:flex",
-            collapsed ? "justify-center px-1" : "justify-between gap-2 px-2.5",
-          )}
+    <>
+      <nav
+        aria-label="Main navigation"
+        className={cn(
+          "fixed inset-x-0 bottom-0 z-30 flex items-center gap-1 border-t border-rail-active bg-rail px-2 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] text-rail-foreground transition-[width] duration-[240ms] ease-[cubic-bezier(0.2,0,0,1)] md:sticky md:top-2 md:flex md:h-[calc(100dvh-1rem)] md:flex-col md:justify-between md:self-start md:rounded-(--radius-shell) md:border md:border-[#045c5c] md:p-0 md:shadow-[0_8px_24px_rgba(5,120,120,0.22)]",
+          collapsed ? "md:w-[78px]" : "md:w-[268px]",
+        )}
+      >
+        {/* Floating edge collapse toggle button (desktop) */}
+        <button
+          type="button"
+          onClick={() => {
+            hideTooltip();
+            onToggleCollapse();
+          }}
+          aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          aria-expanded={!collapsed}
+          title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          className="absolute top-[26px] -right-[13px] z-20 hidden size-[26px] items-center justify-center rounded-full border border-[#FCE883]/45 bg-[#046060] text-[#FCE883] shadow-[0_2px_6px_rgba(15,23,42,0.18)] transition-[transform,background-color,border-color,color] duration-[240ms] ease-[cubic-bezier(0.2,0,0,1)] hover:scale-105 hover:border-[#FCE883] hover:bg-[#B8860B] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FCE883] md:inline-flex"
         >
-          <span className="flex min-w-0 items-center gap-2.5" title={schoolName}>
-            <SchoolEmblem className="shrink-0" />
-            {!collapsed && (
-              <span className="truncate text-sm font-bold tracking-tight text-rail-foreground">
-                {schoolName}
-              </span>
-            )}
-          </span>
-          <button
-            type="button"
-            onClick={onToggleCollapse}
-            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-            title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          <ChevronLeft
+            size={14}
+            strokeWidth={2.2}
+            aria-hidden="true"
+            className={cn("transition-transform duration-[240ms] ease-[cubic-bezier(0.2,0,0,1)]", collapsed && "rotate-180")}
+          />
+        </button>
+
+        <div className="flex w-full min-w-0 items-center gap-1 md:min-h-0 md:flex-1 md:flex-col md:items-stretch">
+          {/* Desktop Brand Header */}
+          <div
             className={cn(
-              "hidden size-7 shrink-0 items-center justify-center rounded-lg text-rail-foreground/70 transition-colors hover:bg-rail-active hover:text-rail-foreground focus-visible:outline-2 focus-visible:outline-lime md:inline-flex",
-              collapsed && "mt-1",
+              "hidden items-center border-b border-white/12 pt-5 pb-4 transition-[padding] duration-[240ms] ease-[cubic-bezier(0.2,0,0,1)] md:flex",
+              collapsed ? "justify-center px-3" : "justify-between gap-2.5 px-4",
             )}
           >
-            {collapsed ? <PanelLeftOpen size={15} /> : <PanelLeftClose size={15} />}
-          </button>
-        </div>
-
-        <div className="flex w-full items-center gap-1 md:hidden">
-          {mobileBarItems.map(({ id, label, icon: Icon, destination }) => {
-            const active = current === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                aria-current={active ? "page" : undefined}
-                onClick={() => onNavigate(destination)}
+            <div
+              className={cn(
+                "flex min-w-0 items-center overflow-hidden transition-[gap] duration-[240ms] ease-[cubic-bezier(0.2,0,0,1)]",
+                collapsed ? "justify-center gap-0" : "gap-[11px]",
+              )}
+              onMouseEnter={(e) => collapsed && showTooltip(e.currentTarget, schoolName)}
+              onMouseLeave={hideTooltip}
+            >
+              <SchoolEmblem className="size-[38px] shrink-0 rounded-xl shadow-[0_6px_14px_-4px_rgba(0,0,0,0.35)]" />
+              <div
                 className={cn(
-                  "flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[0.6875rem]/4 font-medium transition-colors",
-                  active ? "bg-rail-active font-bold text-white" : "text-white/85 hover:bg-white/15 hover:text-white",
+                  "flex min-w-0 flex-col whitespace-nowrap transition-opacity duration-150",
+                  collapsed ? "pointer-events-none w-0 overflow-hidden opacity-0" : "opacity-100",
                 )}
               >
-                <Icon size={18} aria-hidden="true" className={cn("shrink-0", active ? "text-white" : "text-white/80")} />
-                <span className="max-w-full truncate">{label}</span>
-              </button>
-            );
-          })}
-          {flatItems.length > 4 && (
-            <button
-              type="button"
-              onClick={onOpenMobileMenu}
-              aria-label="More navigation items"
-              className="flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[0.6875rem]/4 font-medium text-rail-foreground/80 hover:bg-rail-active/70"
-            >
-              <MenuIcon size={18} aria-hidden="true" />
-              <span className="truncate">Menu</span>
-            </button>
-          )}
-        </div>
-
-        <div className="hidden w-full md:flex md:flex-col md:items-stretch md:gap-1 md:overflow-y-auto">
-          <SidebarNavList items={items} current={current} collapsed={collapsed} onNavigate={onNavigate} />
-        </div>
-      </div>
-
-      {user && (
-        <div
-          className={cn(
-            "hidden rounded-xl border border-[#FCE883]/25 bg-[#046060] p-2 shadow-inner md:flex md:items-center",
-            collapsed ? "md:flex-col md:gap-2" : "md:justify-between md:gap-2",
-          )}
-        >
-          <div className="flex min-w-0 items-center gap-2.5">
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[#B8860B] text-xs font-bold text-white shadow-2xs">
-              {initials}
-            </span>
-            {!collapsed && (
-              <div className="min-w-0">
-                <p className="truncate text-xs font-semibold text-rail-foreground">{user.fullName}</p>
-                <p className="truncate text-[0.6875rem] capitalize text-rail-foreground/65">
-                  {primaryRole}
-                </p>
+                <span className="truncate text-[1.02rem] font-extrabold leading-tight tracking-tight text-rail-foreground">
+                  {schoolName}
+                </span>
+                <span className="truncate text-[0.72rem] font-medium text-rail-foreground/70">
+                  Campus Workspace
+                </span>
               </div>
+            </div>
+          </div>
+
+          {/* Mobile Bottom Bar */}
+          <div className="flex w-full items-center gap-1 md:hidden">
+            {mobileBarItems.map(({ id, label, icon: Icon, destination }) => {
+              const active = current === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  aria-current={active ? "page" : undefined}
+                  onClick={() => onNavigate(destination)}
+                  className={cn(
+                    "flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[0.6875rem]/4 font-medium transition-colors",
+                    active ? "bg-rail-active font-bold text-white" : "text-white/85 hover:bg-white/15 hover:text-white",
+                  )}
+                >
+                  <Icon size={18} aria-hidden="true" className={cn("shrink-0", active ? "text-white" : "text-white/80")} />
+                  <span className="max-w-full truncate">{label}</span>
+                </button>
+              );
+            })}
+            {flatItems.length > 4 && (
+              <button
+                type="button"
+                onClick={onOpenMobileMenu}
+                aria-label="More navigation items"
+                className="flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[0.6875rem]/4 font-medium text-rail-foreground/80 hover:bg-rail-active/70"
+              >
+                <MenuIcon size={18} aria-hidden="true" />
+                <span className="truncate">Menu</span>
+              </button>
             )}
           </div>
-          <button
-            type="button"
-            onClick={onSignOut}
-            aria-label="Sign out"
-            title="Sign out"
-            className="flex size-8 shrink-0 items-center justify-center rounded-lg text-rail-foreground/70 transition-colors hover:bg-rail-active hover:text-rail-foreground focus-visible:outline-2 focus-visible:outline-lime"
+
+          {/* Desktop Scrollable Nav */}
+          <div
+            ref={scrollRef}
+            onScroll={hideTooltip}
+            className="hidden w-full flex-1 flex-col items-stretch gap-1 overflow-x-hidden overflow-y-auto px-3 py-4 md:flex"
           >
-            <LogOut size={15} aria-hidden="true" />
-          </button>
+            <SidebarNavList
+              items={items}
+              current={current}
+              collapsed={collapsed}
+              onExpandSidebar={onExpandSidebar}
+              onShowTooltip={showTooltip}
+              onHideTooltip={hideTooltip}
+              onNavigate={onNavigate}
+            />
+          </div>
         </div>
-      )}
-    </nav>
+
+        {/* Desktop User Footer Card */}
+        {user && (
+          <div className="hidden border-t border-white/12 p-3 md:block">
+            <div
+              onMouseEnter={(e) => collapsed && showTooltip(e.currentTarget, `${user.fullName} · ${primaryRole}`)}
+              onMouseLeave={hideTooltip}
+              className={cn(
+                "flex items-center overflow-hidden rounded-xl border border-[#FCE883]/25 bg-[#046060] whitespace-nowrap shadow-inner transition-[padding,gap] duration-[240ms] ease-[cubic-bezier(0.2,0,0,1)]",
+                collapsed ? "flex-col justify-center gap-2 px-0 py-2.5" : "justify-between gap-2.5 px-3 py-2.5",
+              )}
+            >
+              <div className={cn("flex min-w-0 items-center", collapsed ? "justify-center gap-0" : "gap-2.5")}>
+                <span className="relative flex size-8 shrink-0 items-center justify-center rounded-full bg-[#B8860B] text-xs font-bold text-white shadow-2xs">
+                  {initials}
+                  <span aria-hidden="true" className="absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full bg-emerald-400 shadow-[0_0_0_3px_rgba(52,211,153,0.22)] ring-1 ring-[#046060]" />
+                </span>
+                <div
+                  className={cn(
+                    "flex min-w-0 flex-col transition-opacity duration-150",
+                    collapsed ? "pointer-events-none w-0 overflow-hidden opacity-0" : "opacity-100",
+                  )}
+                >
+                  <p className="truncate text-[0.78rem] font-semibold leading-tight text-rail-foreground">{user.fullName}</p>
+                  <p className="truncate text-[0.7rem] capitalize text-rail-foreground/70">
+                    {primaryRole}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={onSignOut}
+                aria-label="Sign out"
+                title="Sign out"
+                className="flex size-8 shrink-0 items-center justify-center rounded-lg text-rail-foreground/75 transition-colors hover:bg-rail-active hover:text-white focus-visible:outline-2 focus-visible:outline-[#FCE883]"
+              >
+                <LogOut size={15} aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        )}
+      </nav>
+
+      {/* Floating Tooltip for Collapsed State */}
+      <div
+        role="tooltip"
+        style={{ left: tooltip.left, top: tooltip.top }}
+        className={cn(
+          "pointer-events-none fixed z-[100] hidden -translate-y-1/2 rounded-lg bg-[#0f172a] px-[11px] py-[6px] text-[0.78rem] font-medium whitespace-nowrap text-white shadow-[0_8px_24px_-6px_rgba(15,23,42,0.28)] transition-[opacity,transform] duration-150 ease-[cubic-bezier(0.2,0,0,1)] md:block",
+          tooltip.visible && collapsed ? "translate-x-0 opacity-100" : "-translate-x-1 opacity-0",
+        )}
+      >
+        {tooltip.text}
+      </div>
+    </>
   );
 }
 
@@ -480,8 +647,8 @@ export function AppShell({ schoolName, user, token, items, group, currentPage, t
   return (
     <div
       className={cn(
-        "grid min-h-dvh bg-background md:gap-2 md:p-2",
-        sidebarCollapsed ? "md:grid-cols-[68px_minmax(0,1fr)]" : "md:grid-cols-[240px_minmax(0,1fr)]",
+        "grid min-h-dvh bg-background md:gap-2 md:p-2 md:transition-[grid-template-columns] md:duration-[240ms] md:ease-[cubic-bezier(0.2,0,0,1)]",
+        sidebarCollapsed ? "md:grid-cols-[78px_minmax(0,1fr)]" : "md:grid-cols-[268px_minmax(0,1fr)]",
       )}
     >
       <a href="#workspace-content" className="sr-only z-50 rounded bg-card p-3 focus:not-sr-only focus:fixed focus:top-2 focus:left-2">Skip to main content</a>
@@ -492,6 +659,7 @@ export function AppShell({ schoolName, user, token, items, group, currentPage, t
         user={user}
         collapsed={sidebarCollapsed}
         onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
+        onExpandSidebar={() => setSidebarCollapsed(false)}
         onOpenMobileMenu={() => setMobileMenuOpen(true)}
         onNavigate={onNavigate}
         onSignOut={onSignOut}
