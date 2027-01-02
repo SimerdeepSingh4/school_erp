@@ -43,6 +43,15 @@ const KPI_TONES = {
   },
 };
 
+const PANEL_ACCENTS = {
+  blue: "border-t-4 border-t-[#1769E8]",
+  purple: "border-t-4 border-t-[#873BE8]",
+  emerald: "border-t-4 border-t-[#08A66C]",
+  orange: "border-t-4 border-t-[#F08A16]",
+  red: "border-t-4 border-t-[#E5484D]",
+  navy: "border-t-4 border-t-[#0B1F49]",
+};
+
 export function KpiTile({ label, value, detail, icon: Icon, tone = "indigo", onClick, actionLabel = "View Details →", className }) {
   const s = KPI_TONES[tone] ?? KPI_TONES.indigo;
   const isLight = tone === "soft";
@@ -52,12 +61,19 @@ export function KpiTile({ label, value, detail, icon: Icon, tone = "indigo", onC
       type={onClick ? "button" : undefined}
       onClick={onClick}
       className={cn(
-        "group relative flex min-h-28 w-full min-w-0 flex-col justify-between gap-2.5 overflow-hidden rounded-xl border p-4 text-left transition-all duration-150",
+        "group relative flex min-h-28 w-full min-w-0 flex-col justify-between gap-2.5 overflow-hidden rounded-2xl border p-4 text-left transition-all duration-150",
         onClick && "cursor-pointer hover:-translate-y-0.5 hover:brightness-[1.03] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
         s.card,
         className,
       )}
     >
+      {Icon && !isLight && (
+        <Icon
+          size={64}
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-2 -bottom-2 text-white/15"
+        />
+      )}
       <div className="relative z-10 flex w-full items-start gap-2.5">
         {Icon && (
           <span
@@ -73,7 +89,7 @@ export function KpiTile({ label, value, detail, icon: Icon, tone = "indigo", onC
           <span className={cn("block truncate text-[10.5px] font-bold uppercase tracking-wider", isLight ? "opacity-75" : "text-white/90")}>
             {label}
           </span>
-          <span className="mt-1 block truncate text-xl leading-tight font-extrabold tabular-nums xl:text-2xl">
+          <span className="mt-1 block truncate text-[1.6rem] leading-tight font-extrabold tabular-nums">
             {value}
           </span>
         </div>
@@ -110,11 +126,12 @@ export function StatusPill({ tone = "muted", children, className }) {
   );
 }
 
-export function Panel({ title, description, action, children, className }) {
+export function Panel({ title, description, action, accent, children, className }) {
   return (
     <section
       className={cn(
         "min-w-0 overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white shadow-[0_3px_14px_rgba(11,31,73,0.05)]",
+        accent ? PANEL_ACCENTS[accent] : "",
         className,
       )}
     >
@@ -279,7 +296,7 @@ export function WorkspaceTable({
               <ChevronLeft size={14} aria-hidden="true" />
               Prev
             </Button>
-            <span className="rounded-full bg-[#0B63F6] px-3 py-1 text-xs font-bold text-white tabular-nums">
+            <span className="rounded-full bg-[#1769E8] px-3 py-1 text-xs font-bold text-white tabular-nums">
               {currentPage} / {totalPages}
             </span>
             <Button

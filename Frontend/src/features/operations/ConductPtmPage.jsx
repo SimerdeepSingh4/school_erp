@@ -231,8 +231,9 @@ export function ConductPtmPage({ token, isPrincipal }) {
         </Panel>
       ) : (
         <Panel
+          accent="orange"
           title="Parent-teacher meeting (PTM) logs"
-          action={<Button type="button" size="sm" onClick={() => setShowForm((v) => !v)}><Plus size={14} /> {showForm ? "Close" : "Log PTM"}</Button>}
+          action={<Button type="button" size="sm" onClick={() => setShowForm((v) => !v)} className="bg-[#08A66C] hover:bg-[#068A59]"><Plus size={14} /> {showForm ? "Close" : "Log PTM"}</Button>}
         >
           {showForm && (
             <form onSubmit={handleAddPtm} className="grid gap-3 border-b border-border bg-muted/20 p-4 sm:grid-cols-2 lg:grid-cols-4">

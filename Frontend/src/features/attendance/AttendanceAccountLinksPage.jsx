@@ -296,9 +296,9 @@ export function AttendanceAccountLinksPage({ token, canManageRecovery = false })
         );
       })()}
     </Panel>
-    <Panel title="Existing Parent links"><div className="overflow-x-auto"><WorkspaceTable pageSize={10} columns={[{ label: "Parent" }, { label: "Student" }, { label: "Relationship" }, { label: "Status" }, { label: "Action" }]}>{parentLinks}</WorkspaceTable></div></Panel>
-    <Panel title="Student account links"><div className="overflow-x-auto"><WorkspaceTable pageSize={10} columns={[{ label: "Student account" }, { label: "Student record" }, { label: "Action" }]}>{studentLinks}</WorkspaceTable></div></Panel>
-    {!!recoveryAttempts.length && <Panel title="Account provisioning recovery" description="Passwords are never stored; retry links a known school account identity to its school account.">
+    <Panel accent="blue" title="Existing Parent links"><div className="overflow-x-auto"><WorkspaceTable pageSize={10} columns={[{ label: "Parent" }, { label: "Student" }, { label: "Relationship" }, { label: "Status" }, { label: "Action" }]}>{parentLinks}</WorkspaceTable></div></Panel>
+    <Panel accent="purple" title="Student account links"><div className="overflow-x-auto"><WorkspaceTable pageSize={10} columns={[{ label: "Student account" }, { label: "Student record" }, { label: "Action" }]}>{studentLinks}</WorkspaceTable></div></Panel>
+    {!!recoveryAttempts.length && <Panel accent="orange" title="Account provisioning recovery" description="Passwords are never stored; retry links a known school account identity to its school account.">
       <ul className="divide-y divide-border px-4">{recoveryAttempts.map((record) => <li key={record.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
         <div><p className="font-semibold">{record.fullName} · {record.email}</p><p className="text-xs text-muted-foreground">{record.role} · {record.status} · {record.createdAt}</p></div>
         {record.authUserId ? <Button type="button" size="sm" variant="outline" disabled={busy || busyId === record.id} onClick={() => perform(() => retryAuthProvisioningRecovery(token, record.id), "School account recovered.", record.id)}>Retry linking</Button> : <span className="text-xs text-muted-foreground">Manual school account reconciliation required</span>}

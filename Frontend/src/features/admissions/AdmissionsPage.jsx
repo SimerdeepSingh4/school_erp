@@ -17,6 +17,7 @@ import {
   updateAdmissionApplicationStatus,
 } from "@/api/admissions.api.js";
 import { ModuleNavigation } from "@/components/layout/ModuleNavigation.jsx";
+import { PageHeader } from "@/components/layout/PageHeader.jsx";
 import { Button } from "@/components/ui/button.jsx";
 import { buttonVariants } from "@/components/ui/button-variants.js";
 import { ModalDialog } from "@/components/ui/ModalDialog.jsx";
@@ -923,45 +924,40 @@ export function AdmissionsPage({ token, onEnrolled, isAdmin = false, permissions
 
   return (
     <div className="space-y-6">
-      {/* Compact Header Row: Title + Inline Subtitle | Public form + Record walk-in */}
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <h1 className="text-[1.65rem] font-extrabold leading-[1.15] tracking-tight text-foreground">
-            Admissions
-          </h1>
-          <p className="text-[0.85rem] font-medium tabular-nums text-muted-foreground">
-            {applications.length} total · {pendingCount} awaiting decision or enrolment
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          <a
-            href={`${import.meta.env.BASE_URL}admission`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={cn(
-              buttonVariants({ variant: "outline" }),
-              "h-[38px] gap-1.5 rounded-[10px] px-[15px] text-[0.84rem] font-semibold",
-            )}
-          >
-            <ExternalLink size={15} aria-hidden="true" />
-            Public form
-          </a>
-          {canIntake && (
-            <Button
-              type="button"
-              onClick={() => {
-                setWalkInError("");
-                setWalkInOpen(true);
-              }}
-              className="h-[38px] gap-1.5 rounded-[10px] bg-primary px-[15px] text-[0.84rem] font-semibold text-primary-foreground shadow-xs hover:bg-primary-hover"
+      <PageHeader
+        title="Admissions"
+        context={`${applications.length} total · ${pendingCount} awaiting decision or enrolment`}
+        description="Manage admissions, applications, and enrollment details."
+        actions={
+          <>
+            <a
+              href={`${import.meta.env.BASE_URL}admission`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={cn(
+                buttonVariants({ variant: "default" }),
+                "h-9.5 gap-1.5 rounded-full bg-[#1769E8] px-4 text-[0.84rem] font-bold text-white shadow-xs hover:bg-[#1255C2]",
+              )}
             >
-              <Plus size={16} aria-hidden="true" />
-              Record walk-in
-            </Button>
-          )}
-        </div>
-      </header>
+              <ExternalLink size={15} aria-hidden="true" />
+              Public form
+            </a>
+            {canIntake && (
+              <Button
+                type="button"
+                onClick={() => {
+                  setWalkInError("");
+                  setWalkInOpen(true);
+                }}
+                className="h-9.5 gap-1.5 rounded-full bg-[#08A66C] px-4 text-[0.84rem] font-bold text-white shadow-xs hover:bg-[#068A59]"
+              >
+                <Plus size={16} aria-hidden="true" />
+                Record walk-in
+              </Button>
+            )}
+          </>
+        }
+      />
 
       {isAdmin && onNavigate && (
         <ModuleNavigation
@@ -1069,31 +1065,31 @@ export function AdmissionsPage({ token, onEnrolled, isAdmin = false, permissions
           )}
 
           {/* Master-Detail Workspace Grid */}
-          <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(340px,410px)_minmax(0,1fr)]">
+          <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(290px,340px)_minmax(0,1fr)]">
             {/* LEFT PANE: Applications Queue */}
             <aside
               aria-label="Applications queue"
               className="flex min-h-0 max-h-[460px] flex-col overflow-hidden rounded-2xl border border-[#CBD5E1] border-t-4 border-t-[#1769E8] bg-white shadow-[0_3px_14px_rgba(11,31,73,0.06)] lg:sticky lg:top-[4.5rem] lg:max-h-[calc(100dvh-5.5rem)]"
             >
-              <div className="flex shrink-0 flex-col gap-3 border-b border-[#E2E8F0] bg-[#F8FAFC] px-5 pt-4 pb-4">
+              <div className="flex shrink-0 flex-col gap-2.5 border-b border-[#E2E8F0] bg-[#F8FAFC] px-4 pt-4 pb-3.5">
                 <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-[0.98rem] font-extrabold tracking-tight text-[#0B1F49]">
+                  <h2 className="text-[0.95rem] font-extrabold tracking-tight text-[#0B1F49]">
                     Applications queue
                   </h2>
-                  <span className="rounded-full bg-[#1769E8] px-2.5 py-0.5 text-[0.74rem] font-bold tabular-nums text-white shadow-2xs">
+                  <span className="shrink-0 rounded-full bg-[#1769E8] px-2.5 py-0.5 text-[0.72rem] font-bold tabular-nums text-white shadow-2xs">
                     {visible.length} of {applications.length}
                   </span>
                 </div>
 
                 <label className="relative flex w-full items-center">
-                  <Search size={15} aria-hidden="true" className="pointer-events-none absolute left-3 text-[#1769E8]" />
+                  <Search size={14} aria-hidden="true" className="pointer-events-none absolute left-3 text-[#64748B]" />
                   <input
                     type="search"
                     aria-label="Search applications"
                     placeholder="Reference, student, guardian, or phone"
                     value={query}
                     onChange={(event) => setQuery(event.target.value)}
-                    className="h-9.5 w-full rounded-full border border-[#CBD5E1] bg-white pr-3 pl-9 text-[0.81rem] font-medium text-[#15264B] outline-none transition-all placeholder:font-normal placeholder:text-[#94A3B8] hover:border-[#1769E8]/60 focus:border-[#1769E8] focus:ring-3 focus:ring-[#1769E8]/15"
+                    className="h-9 w-full rounded-xl border border-[#CBD5E1] bg-white pr-3 pl-8.5 text-[0.8rem] font-medium text-[#15264B] shadow-2xs outline-none transition-colors placeholder:font-normal placeholder:text-[#94A3B8] hover:border-[#94A3B8] focus:border-[#1769E8] focus:ring-3 focus:ring-[#1769E8]/15"
                   />
                 </label>
 
@@ -1103,7 +1099,7 @@ export function AdmissionsPage({ token, onEnrolled, isAdmin = false, permissions
                     aria-label="Filter by application status"
                     value={statusFilter}
                     onChange={(event) => setStatusFilter(event.target.value)}
-                    className="border-[#1769E8] bg-[#1769E8] text-white hover:border-[#1255C2] hover:bg-[#1255C2]"
+                    className="h-9 rounded-xl border-[#CBD5E1] bg-white text-[0.79rem] font-medium text-[#15264B] hover:border-[#1769E8]/60"
                   >
                     <option value="all">All statuses</option>
                     <option value="submitted">Submitted</option>
@@ -1122,7 +1118,7 @@ export function AdmissionsPage({ token, onEnrolled, isAdmin = false, permissions
                     aria-label="Application channel"
                     value={channel}
                     onChange={(e) => setChannel(e.target.value)}
-                    className="border-[#873BE8] bg-[#873BE8] text-white hover:border-[#6E27CA] hover:bg-[#6E27CA]"
+                    className="h-9 rounded-xl border-[#CBD5E1] bg-white text-[0.79rem] font-medium text-[#15264B] hover:border-[#873BE8]/60"
                   >
                     <option value="">All channels</option>
                     <option value="walk_in">Walk-in</option>
@@ -1134,7 +1130,7 @@ export function AdmissionsPage({ token, onEnrolled, isAdmin = false, permissions
                     aria-label="Intake session"
                     value={intake}
                     onChange={(e) => setIntake(e.target.value)}
-                    className="border-[#08A66C] bg-[#08A66C] text-white hover:border-[#068A59] hover:bg-[#068A59]"
+                    className="h-9 rounded-xl border-[#CBD5E1] bg-white text-[0.79rem] font-medium text-[#15264B] hover:border-[#08A66C]/60"
                   >
                     <option value="">All intakes</option>
                     {[...new Set(applications.map((a) => a.academicSession).filter(Boolean))].map((name) => (
@@ -1147,14 +1143,14 @@ export function AdmissionsPage({ token, onEnrolled, isAdmin = false, permissions
                     aria-pressed={missing}
                     onClick={() => setMissing((v) => !v)}
                     className={cn(
-                      "inline-flex h-9 items-center justify-center gap-1.5 rounded-full border px-3 text-[0.8rem] font-bold text-white shadow-xs transition-all",
+                      "inline-flex h-9 w-full min-w-0 items-center justify-center gap-1.5 rounded-xl border px-2.5 text-[0.79rem] font-semibold shadow-2xs transition-colors",
                       missing
-                        ? "border-[#0B1F49] bg-[#0B1F49]"
-                        : "border-[#F08A16] bg-[#F08A16] hover:border-[#D96D00] hover:bg-[#D96D00]",
+                        ? "border-[#F08A16] bg-[#F08A16] text-white"
+                        : "border-[#CBD5E1] bg-white text-[#C25E00] hover:border-[#F08A16]/70 hover:bg-[#FFF7ED]",
                     )}
                   >
-                    <AlertCircle size={13} aria-hidden="true" />
-                    Missing items
+                    <AlertCircle size={13} aria-hidden="true" className="shrink-0" />
+                    <span className="truncate">Missing items</span>
                   </button>
                 </div>
 
@@ -1169,7 +1165,7 @@ export function AdmissionsPage({ token, onEnrolled, isAdmin = false, permissions
                         setChannel("");
                         setIntake("");
                       }}
-                      className="rounded-md px-1.5 py-0.5 text-[0.75rem] font-semibold text-[#1769E8] hover:bg-[#EAF2FF]"
+                      className="rounded-md px-2 py-0.5 text-[0.74rem] font-semibold text-[#1769E8] hover:bg-[#EAF2FF]"
                     >
                       Reset filters
                     </button>
@@ -1177,7 +1173,7 @@ export function AdmissionsPage({ token, onEnrolled, isAdmin = false, permissions
                 )}
               </div>
 
-              <div className="flex flex-1 flex-col gap-3 overflow-y-auto p-3.5">
+              <div className="flex min-w-0 flex-1 flex-col gap-2.5 overflow-x-hidden overflow-y-auto p-3">
                 {loading ? (
                   <DataState kind="loading">Loading applications…</DataState>
                 ) : error ? (
@@ -1192,7 +1188,7 @@ export function AdmissionsPage({ token, onEnrolled, isAdmin = false, permissions
                     {error}
                   </DataState>
                 ) : !visible.length ? (
-                  <div className="flex flex-col items-center gap-2.5 px-5 py-10 text-center text-[0.83rem] text-[#64748B]">
+                  <div className="flex flex-col items-center gap-2.5 px-4 py-10 text-center text-[0.83rem] text-[#64748B]">
                     <Search size={24} className="text-[#CBD5E1]" aria-hidden="true" />
                     <p>
                       {applications.length
@@ -1229,48 +1225,50 @@ export function AdmissionsPage({ token, onEnrolled, isAdmin = false, permissions
                         disabled={Boolean(busyAction)}
                         onClick={() => openApplication(application)}
                         className={cn(
-                          "relative flex w-full flex-col gap-3 rounded-[14px] border px-4 py-3.5 text-left transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1769E8]",
+                          "relative flex w-full min-w-0 flex-col gap-2.5 overflow-hidden rounded-xl border px-3 py-3 text-left transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1769E8]",
                           isSelected
-                            ? "border-[#1769E8]/40 bg-[#EAF2FF]/65 shadow-[0_2px_10px_-4px_rgba(23,105,232,0.18)]"
-                            : "border-[#EEF2F6] bg-white hover:border-[#CBD5E1] hover:bg-[#F8FAFC]",
+                            ? "border-[#1769E8]/45 bg-[#EAF2FF]/65 shadow-[0_2px_10px_-4px_rgba(23,105,232,0.22)]"
+                            : "border-[#E2E8F0] bg-white hover:border-[#CBD5E1] hover:bg-[#F8FAFC]",
                         )}
                       >
                         {isSelected && (
                           <span
                             aria-hidden="true"
-                            className="absolute top-3 bottom-3 left-0 w-[3px] rounded-r bg-[#1769E8]"
+                            className="absolute top-2.5 bottom-2.5 left-0 w-[3px] rounded-r bg-[#1769E8]"
                           />
                         )}
-                        <div className="flex items-center justify-between gap-2.5">
-                          <div className="flex min-w-0 items-center gap-2.5">
+                        <div className="flex w-full min-w-0 items-center justify-between gap-2">
+                          <div className="flex min-w-0 flex-1 items-center gap-2">
                             <span
                               className={cn(
-                                "grid size-9 shrink-0 place-items-center rounded-full text-[0.78rem] font-extrabold text-white",
+                                "grid size-8 shrink-0 place-items-center rounded-full text-[0.74rem] font-extrabold text-white",
                                 isSelected ? "bg-[#1769E8]" : "bg-[#F08A16]",
                               )}
                             >
                               {rowInitials}
                             </span>
-                            <span className="truncate text-[0.9rem] font-bold text-[#15264B]">
+                            <span className="truncate text-[0.86rem] font-bold text-[#15264B]">
                               {application.studentName}
                             </span>
                           </div>
-                          <StatusBadge status={application.status} />
+                          <div className="shrink-0">
+                            <StatusBadge status={application.status} />
+                          </div>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-1.5 text-[0.74rem] tabular-nums text-[#64748B]">
+                        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[0.71rem] tabular-nums text-[#64748B]">
                           <span className="font-mono font-semibold text-[#15264B]">
                             {application.applicationReference}
                           </span>
                           <span>·</span>
-                          <span className="rounded-full border border-[#0B1F49]/25 bg-[#EEF4FF] px-2 py-0.5 text-[0.71rem] font-semibold text-[#0B1F49]">
+                          <span className="rounded-full border border-[#CBD5E1] bg-[#F8FAFC] px-2 py-0.5 text-[0.69rem] font-semibold text-[#0B1F49]">
                             {application.applyingClass}
                           </span>
                           <span>·</span>
                           <span>{formatShortDate(application.submittedAt)}</span>
                         </div>
 
-                        <div className="flex items-center justify-between gap-2 border-t border-dashed border-[#E2E8F0] pt-2 text-[0.75rem] text-[#64748B]">
+                        <div className="flex min-w-0 items-center justify-between gap-2 border-t border-dashed border-[#E2E8F0] pt-2 text-[0.73rem] text-[#64748B]">
                           <span className="truncate">
                             {application.guardianName} ·{" "}
                             <span className="tabular-nums">{application.guardianPhone}</span>

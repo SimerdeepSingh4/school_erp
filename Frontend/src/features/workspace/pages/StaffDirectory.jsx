@@ -72,54 +72,88 @@ function initialsFor(name) {
     .toUpperCase();
 }
 
-function KpiCard({ title, value, status, footer, prominent, progress, icon: Icon }) {
+const KPI_ACCENTS = {
+  blue: {
+    card: "bg-[#1769E8] text-white border-transparent shadow-[0_8px_20px_rgba(23,105,232,0.25)]",
+    iconBg: "bg-white/20 text-white",
+    pill: "bg-white text-[#1769E8]",
+    barFill: "bg-white",
+    barTrack: "bg-white/25",
+  },
+  purple: {
+    card: "bg-[#873BE8] text-white border-transparent shadow-[0_8px_20px_rgba(135,59,232,0.25)]",
+    iconBg: "bg-white/20 text-white",
+    pill: "bg-white text-[#873BE8]",
+    barFill: "bg-white",
+    barTrack: "bg-white/25",
+  },
+  emerald: {
+    card: "bg-[#08A66C] text-white border-transparent shadow-[0_8px_20px_rgba(8,166,108,0.25)]",
+    iconBg: "bg-white/20 text-white",
+    pill: "bg-white text-[#08A66C]",
+    barFill: "bg-white",
+    barTrack: "bg-white/25",
+  },
+  cyan: {
+    card: "bg-[#0891B2] text-white border-transparent shadow-[0_8px_20px_rgba(8,145,178,0.25)]",
+    iconBg: "bg-white/20 text-white",
+    pill: "bg-white text-[#0891B2]",
+    barFill: "bg-white",
+    barTrack: "bg-white/25",
+  },
+};
+
+function KpiCard({ title, value, status, footer, progress, icon: Icon, accent = "blue" }) {
+  const s = KPI_ACCENTS[accent] ?? KPI_ACCENTS.blue;
   return (
     <section
       className={cn(
-        "flex min-h-32 min-w-0 flex-col rounded-xl border p-4.5 shadow-[0_1px_2px_rgba(25,39,34,0.04)]",
-        prominent ? "border-rail bg-rail text-rail-foreground" : "border-border bg-card",
+        "group relative flex min-h-34 min-w-0 flex-col overflow-hidden rounded-2xl border p-4.5 transition-all duration-150 hover:-translate-y-0.5 hover:brightness-[1.04]",
+        s.card,
       )}
     >
-      <div className="flex items-start justify-between gap-2">
-        <h2
-          className={cn(
-            "text-xs font-semibold tracking-wide uppercase",
-            prominent ? "text-white/90" : "text-muted-foreground",
+      {Icon && (
+        <div className="pointer-events-none absolute -right-3 -bottom-3 opacity-16 transition-transform duration-200 group-hover:scale-105">
+          <Icon size={84} aria-hidden="true" />
+        </div>
+      )}
+      <div className="relative z-10 flex items-start justify-between gap-2.5">
+        <div className="flex min-w-0 items-start gap-3">
+          {Icon && (
+            <span className={cn("grid size-11 shrink-0 place-items-center rounded-xl", s.iconBg)}>
+              <Icon size={21} aria-hidden="true" />
+            </span>
           )}
-        >
-          {title}
-        </h2>
-        {Icon && (
-          <Icon
-            size={15}
-            aria-hidden="true"
-            className={prominent ? "text-white" : "text-[#1769E8]"}
-          />
-        )}
-      </div>
-      <div className="mt-2 flex items-baseline justify-between gap-2">
-        <p className="text-3xl/9 font-bold tracking-tight tabular-nums">{value}</p>
+          <div className="min-w-0">
+            <h2 className="truncate text-xs font-bold tracking-wide text-white/90 uppercase">
+              {title}
+            </h2>
+            <p className="mt-1 text-3xl/8 font-extrabold tracking-tight text-white tabular-nums">
+              {value}
+            </p>
+          </div>
+        </div>
         {status && (
-          <span className={cn("text-xs font-semibold", prominent ? "text-white" : "text-[#1769E8]")}>
+          <span className={cn("shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-bold whitespace-nowrap shadow-2xs", s.pill)}>
             {status}
           </span>
         )}
       </div>
       {progress && (
-        <div className="mt-2 space-y-1">
-          <div className={cn("h-1.5 w-full overflow-hidden rounded-full", prominent ? "bg-white/25" : "bg-muted")}>
+        <div className="relative z-10 mt-3 space-y-1">
+          <div className={cn("h-1.5 w-full overflow-hidden rounded-full", s.barTrack)}>
             <div
-              className={cn("h-full rounded-full transition-all", prominent ? "bg-white" : "bg-primary")}
+              className={cn("h-full rounded-full transition-all", s.barFill)}
               style={{ width: `${Math.min(100, Math.max(0, progress.percent))}%` }}
             />
           </div>
-          <p className={cn("text-xs tabular-nums", prominent ? "text-rail-foreground/85" : "text-muted-foreground")}>
+          <p className="text-[11px] font-medium text-white/85 tabular-nums">
             {progress.label}
           </p>
         </div>
       )}
       {footer && (
-        <p className={cn("mt-auto pt-2.5 text-xs", prominent ? "text-rail-foreground/90" : "text-muted-foreground")}>
+        <p className="relative z-10 mt-auto pt-2.5 text-xs font-medium text-white/90">
           {footer}
         </p>
       )}
@@ -251,24 +285,32 @@ function StaffPreview({ token, person, assignments, onNavigate, onUpdated }) {
 
   return (
     <div className="space-y-3.5">
-      <div className="rounded-2xl border border-[#E2E8F0] border-t-[3px] border-t-[#873BE8] bg-white p-4 shadow-[0_2px_10px_rgba(11,31,73,0.04)]">
-        <div className="flex items-start justify-between gap-2.5">
-          <div className="flex min-w-0 items-center gap-3">
-            <span className="grid size-11 shrink-0 place-items-center rounded-full bg-[#F3EBFE] text-sm font-extrabold text-[#873BE8]">
-              {initialsFor(person.name)}
-            </span>
-            <div className="min-w-0">
-              <h2 className="truncate text-base leading-tight font-extrabold text-[#0B1F49]" title={person.name}>{person.name}</h2>
-              <p className="mt-0.5 truncate text-xs text-[#64748B]" title={person.email}>{person.email}</p>
-            </div>
-          </div>
+      <div className="overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white shadow-[0_4px_16px_rgba(11,31,73,0.06)]">
+        <div className="flex items-center justify-between bg-[#1769E8] px-4 py-3 text-white">
+          <span className="text-xs font-bold tracking-wide uppercase">Staff Profile</span>
           <span className={cn(
-            "inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold",
-            active ? "bg-[#E6F7F0] text-[#08A66C]" : "bg-[#FDECEC] text-[#E5484D]",
+            "inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold shadow-2xs",
+            active ? "bg-[#08A66C] text-white" : "bg-[#E5484D] text-white",
           )}>
-            <span className={cn("size-1.5 rounded-full", active ? "bg-[#08A66C]" : "bg-[#E5484D]")} />
+            <span className="size-1.5 rounded-full bg-white" />
             {active ? "Active" : "Inactive"}
           </span>
+        </div>
+        <div className="flex flex-col items-center px-4 pt-5 pb-4 text-center">
+          <span className="grid size-16 shrink-0 place-items-center rounded-full border-4 border-[#EAF2FF] bg-[#0B1F49] text-lg font-extrabold text-white shadow-sm">
+            {initialsFor(person.name)}
+          </span>
+          <h2 className="mt-3 max-w-full truncate text-base leading-tight font-extrabold text-[#0B1F49]" title={person.name}>
+            {person.name}
+          </h2>
+          <p className="mt-0.5 max-w-full truncate text-xs font-medium text-[#64748B]" title={person.email}>
+            {person.email}
+          </p>
+          {(person.jobTitle || person.department) && (
+            <p className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-[#EAF2FF] px-3 py-0.5 text-[11px] font-bold text-[#1769E8]">
+              {[person.jobTitle, person.department].filter(Boolean).join(" · ")}
+            </p>
+          )}
         </div>
       </div>
 
@@ -531,9 +573,9 @@ export function StaffDirectory({
         />
       )}
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)]">
+      <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard
-          prominent
+          accent="blue"
           title="Total staff"
           value={staff.length}
           status={`${activeStaffCount} active`}
@@ -549,6 +591,7 @@ export function StaffDirectory({
           footer={unlinkedCount > 0 ? `${unlinkedCount} unlinked user accounts` : "All active accounts linked"}
         />
         <KpiCard
+          accent="purple"
           title="Teaching faculty"
           value={teachers.length}
           status={`${assignedTeacherCount} assigned`}
@@ -560,6 +603,7 @@ export function StaffDirectory({
           }
         />
         <KpiCard
+          accent="emerald"
           title="Departments"
           value={departments.size}
           icon={Building2}
@@ -569,14 +613,14 @@ export function StaffDirectory({
               : "Add job titles & departments in profile"
           }
         />
-        <section className="flex min-h-32 flex-col rounded-xl border border-border bg-warm p-4.5 shadow-[0_1px_2px_rgba(25,39,34,0.04)]">
-          <h2 className="text-xs font-semibold tracking-wide uppercase">Quick actions</h2>
+        <section className="flex min-h-32 flex-col rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#F08A16] bg-white p-4.5 shadow-[0_3px_14px_rgba(11,31,73,0.05)]">
+          <h2 className="text-xs font-bold tracking-wide text-[#0B1F49] uppercase">Quick actions</h2>
           <ul className="mt-2.5 space-y-1.5 text-sm">
             <li>
               <button
                 type="button"
                 onClick={() => setAddOpen(true)}
-                className="flex w-full items-center justify-between gap-2 rounded px-1.5 py-1 text-left font-medium hover:bg-card hover:text-primary focus-visible:outline-2 focus-visible:outline-ring"
+                className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1 text-left font-semibold text-[#15264B] transition-colors hover:bg-[#EAF2FF] hover:text-[#1769E8] focus-visible:outline-2 focus-visible:outline-ring"
               >
                 <span>Add new staff account</span>
                 <ArrowRight size={14} className="shrink-0 text-[#1769E8]" aria-hidden="true" />
@@ -586,20 +630,20 @@ export function StaffDirectory({
               <button
                 type="button"
                 onClick={() => onNavigate({ page: "setup", tab: "assignments" })}
-                className="flex w-full items-center justify-between gap-2 rounded px-1.5 py-1 text-left font-medium hover:bg-card hover:text-primary focus-visible:outline-2 focus-visible:outline-ring"
+                className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1 text-left font-semibold text-[#15264B] transition-colors hover:bg-[#E6F7F0] hover:text-[#08A66C] focus-visible:outline-2 focus-visible:outline-ring"
               >
                 <span>Assign teachers to sections</span>
-                <ArrowRight size={14} className="shrink-0 text-[#1769E8]" aria-hidden="true" />
+                <ArrowRight size={14} className="shrink-0 text-[#08A66C]" aria-hidden="true" />
               </button>
             </li>
             <li>
               <button
                 type="button"
                 onClick={() => onNavigate({ page: "users" })}
-                className="flex w-full items-center justify-between gap-2 rounded px-1.5 py-1 text-left font-medium hover:bg-card hover:text-primary focus-visible:outline-2 focus-visible:outline-ring"
+                className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1 text-left font-semibold text-[#15264B] transition-colors hover:bg-[#F3EBFE] hover:text-[#873BE8] focus-visible:outline-2 focus-visible:outline-ring"
               >
                 <span>Manage user roles & access</span>
-                <ArrowRight size={14} className="shrink-0 text-[#1769E8]" aria-hidden="true" />
+                <ArrowRight size={14} className="shrink-0 text-[#873BE8]" aria-hidden="true" />
               </button>
             </li>
           </ul>
@@ -649,19 +693,30 @@ export function StaffDirectory({
             </div>
 
             <div role="group" aria-label="Filter by staff role" className="flex flex-wrap gap-1.5">
-              {rolePills.map((pill) => {
+              {rolePills.map((pill, idx) => {
                 const pressed = roleFilter === pill.id;
+                const inactiveStyles = [
+                  "border-[#C9DFFE] bg-[#EAF2FF] text-[#1769E8] hover:bg-[#1769E8] hover:text-white",
+                  "border-[#DFC9FA] bg-[#F3EBFE] text-[#873BE8] hover:bg-[#873BE8] hover:text-white",
+                  "border-[#BCEAD6] bg-[#E6F7F0] text-[#08A66C] hover:bg-[#08A66C] hover:text-white",
+                  "border-[#F8DF9C] bg-[#FFF6E0] text-[#B45309] hover:bg-[#F08A16] hover:text-white",
+                  "border-[#CBD5E1] bg-[#F8FAFC] text-[#0B1F49] hover:bg-[#0B1F49] hover:text-white",
+                ];
                 return (
-                  <Button
+                  <button
                     key={pill.id}
                     type="button"
-                    size="xs"
-                    variant={pressed ? "default" : "outline"}
                     aria-pressed={pressed}
                     onClick={() => onFilter({ ...filters, role: pill.id })}
+                    className={cn(
+                      "inline-flex h-7 cursor-pointer items-center rounded-full border px-3 text-xs font-bold transition-all",
+                      pressed
+                        ? "border-[#1769E8] bg-[#1769E8] text-white shadow-2xs"
+                        : inactiveStyles[idx % inactiveStyles.length],
+                    )}
                   >
                     {pill.label} ({roleCounts[pill.id] ?? 0})
-                  </Button>
+                  </button>
                 );
               })}
             </div>

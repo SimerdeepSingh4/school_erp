@@ -311,16 +311,17 @@ export function SchoolCalendarPage({ token, session, canManage = false }) {
   return (
     <div className="space-y-4">
       <PageHeader
-        title="School calendar"
+        title="School Calendar"
         context={currentSession?.name}
+        description="Manage school holidays, examinations, PTMs, and important school events."
         actions={
           sessions.length > 1 && (
-            <label className="flex items-center gap-2 text-xs font-semibold">
+            <label className="flex items-center gap-2 rounded-full border border-[#C9DFFE] bg-white/95 px-3 py-1 text-xs font-bold text-[#0B1F49] shadow-2xs">
               Session
               <select
                 value={currentSession?.id || activeSessionId}
                 onChange={(e) => setPickedSessionId(e.target.value)}
-                className="h-9 rounded-md border bg-card px-2 text-sm font-normal"
+                className="h-7 cursor-pointer rounded-full bg-transparent px-1 text-xs font-bold text-[#1769E8] outline-none"
               >
                 {sessions.map((s) => (
                   <option key={s.id} value={s.id}>{s.name}</option>
@@ -363,10 +364,10 @@ export function SchoolCalendarPage({ token, session, canManage = false }) {
           headerActions={
             canManage && (
               <div className="flex flex-wrap gap-2">
-                <Button type="button" size="sm" variant="outline" onClick={() => setShowImport((v) => !v)}>
+                <Button type="button" size="sm" className="rounded-full bg-[#1769E8] px-3.5 text-white hover:bg-[#1255C2]" onClick={() => setShowImport((v) => !v)}>
                   <DownloadCloud size={14} /> Import holidays
                 </Button>
-                <Button type="button" size="sm" variant="outline" className="text-destructive hover:text-destructive" onClick={handleResetHolidays} disabled={busy}>
+                <Button type="button" size="sm" className="rounded-full bg-[#E5484D] px-3.5 text-white hover:bg-[#C8373C]" onClick={handleResetHolidays} disabled={busy}>
                   Reset holidays
                 </Button>
               </div>

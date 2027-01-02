@@ -6,7 +6,7 @@ const sizeStyles = {
   compact: "h-10 px-3 pr-8 text-[0.8125rem] font-medium md:h-9",
 };
 
-export function SelectField({ size = "default", wrapperClassName, className, children, ...props }) {
+export function SelectField({ size = "default", wrapperClassName, className, iconClassName, children, ...props }) {
   const isCompact = size === "compact";
   return (
     <div className={cn("group relative block min-w-0", wrapperClassName)}>
@@ -26,6 +26,7 @@ export function SelectField({ size = "default", wrapperClassName, className, chi
         className={cn(
           "pointer-events-none absolute top-1/2 -translate-y-1/2 text-[#64748B] transition-transform duration-150 group-focus-within:rotate-180 group-focus-within:text-[#1769E8]",
           isCompact ? "right-2.5" : "right-3",
+          iconClassName,
         )}
       />
     </div>

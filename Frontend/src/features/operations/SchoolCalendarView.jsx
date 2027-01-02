@@ -16,13 +16,13 @@ import { Button } from "@/components/ui/button.jsx";
 import { DataState, Panel, StatusPill } from "@/components/ui/workspace.jsx";
 
 const KINDS = [
-  { id: "holiday", label: "Holiday", tone: "warning", chip: "bg-amber-100 text-amber-900 border-amber-300" },
-  { id: "exam", label: "Exam", tone: "primary", chip: "bg-emerald-100 text-emerald-900 border-emerald-300" },
-  { id: "event", label: "Event", tone: "success", chip: "bg-sky-100 text-sky-900 border-sky-300" },
-  { id: "ptm", label: "PTM", tone: "primary", chip: "bg-violet-100 text-violet-900 border-violet-300" },
-  { id: "activity", label: "Activity", tone: "muted", chip: "bg-lime-100 text-lime-900 border-lime-300" },
-  { id: "notice", label: "Notice", tone: "warning", chip: "bg-orange-100 text-orange-900 border-orange-300" },
-  { id: "period", label: "Schedule", tone: "muted", chip: "bg-muted text-foreground border-border" },
+  { id: "holiday", label: "Holidays", singleLabel: "Holiday", tone: "success", dot: "#08A66C", chip: "bg-[#D1FAE5] text-[#065F46] border-[#6EE7B7]", activeBtn: "bg-[#08A66C] border-[#08A66C] text-white", inactiveBtn: "bg-[#E6F7F0] border-[#BCEAD6] text-[#065F46] hover:bg-[#D1FAE5]" },
+  { id: "exam", label: "Exams", singleLabel: "Exam", tone: "accent", dot: "#873BE8", chip: "bg-[#EDE9FE] text-[#5B21B6] border-[#C4B5FD]", activeBtn: "bg-[#873BE8] border-[#873BE8] text-white", inactiveBtn: "bg-[#F3EBFE] border-[#DFC9FA] text-[#5B21B6] hover:bg-[#EDE9FE]" },
+  { id: "ptm", label: "PTMs", singleLabel: "PTM", tone: "info", dot: "#1769E8", chip: "bg-[#DBEAFE] text-[#1E40AF] border-[#93C5FD]", activeBtn: "bg-[#1769E8] border-[#1769E8] text-white", inactiveBtn: "bg-[#EAF2FF] border-[#C9DFFE] text-[#1769E8] hover:bg-[#DBEAFE]" },
+  { id: "event", label: "School Events", singleLabel: "Event", tone: "warning", dot: "#F08A16", chip: "bg-[#FEF3C7] text-[#92400E] border-[#FCD34D]", activeBtn: "bg-[#F08A16] border-[#F08A16] text-white", inactiveBtn: "bg-[#FFF6E0] border-[#F8DF9C] text-[#92400E] hover:bg-[#FEF3C7]" },
+  { id: "activity", label: "Activities", singleLabel: "Activity", tone: "success", dot: "#08A66C", chip: "bg-[#D1FAE5] text-[#065F46] border-[#6EE7B7]", activeBtn: "bg-[#08A66C] border-[#08A66C] text-white", inactiveBtn: "bg-[#E6F7F0] border-[#BCEAD6] text-[#065F46] hover:bg-[#D1FAE5]" },
+  { id: "notice", label: "Notices", singleLabel: "Notice", tone: "error", dot: "#E5484D", chip: "bg-[#FEE2E2] text-[#991B1B] border-[#FCA5A5]", activeBtn: "bg-[#E5484D] border-[#E5484D] text-white", inactiveBtn: "bg-[#FDECEC] border-[#F8C6C8] text-[#991B1B] hover:bg-[#FEE2E2]" },
+  { id: "period", label: "Schedule", singleLabel: "Schedule", tone: "muted", dot: "#64748B", chip: "bg-[#F1F5F9] text-[#334155] border-[#CBD5E1]", activeBtn: "bg-[#0B1F49] border-[#0B1F49] text-white", inactiveBtn: "bg-[#F8FAFC] border-[#E2E8F0] text-[#475569]" },
 ];
 const KIND_MAP = Object.fromEntries(KINDS.map((k) => [k.id, k]));
 
@@ -284,32 +284,73 @@ export function SchoolCalendarView({
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-3">
-        <div className="flex items-center justify-between rounded-xl border border-rail bg-rail p-4 text-rail-foreground">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-lime">Holidays</p>
-            <strong className="mt-1 block text-3xl font-bold tabular-nums">{holidayCount}</strong>
-            <p className="text-xs text-rail-foreground/80">Scheduled breaks &amp; closures</p>
+      <div className="grid gap-4 sm:grid-cols-3">
+        <button
+          type="button"
+          onClick={() => setFilterKind("holiday")}
+          className="group relative flex items-center justify-between overflow-hidden rounded-2xl bg-[#1769E8] p-5 text-left text-white shadow-[0_8px_20px_rgba(23,105,232,0.22)] transition-transform duration-150 hover:-translate-y-0.5"
+        >
+          <div className="flex items-center gap-3.5">
+            <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-white/20">
+              <CalendarDays size={24} aria-hidden="true" />
+            </span>
+            <div>
+              <p className="text-xs font-semibold text-white/90">Total Holidays</p>
+              <strong className="mt-0.5 block text-3xl leading-none font-extrabold tabular-nums">{holidayCount}</strong>
+              <p className="mt-1 text-[11px] text-white/85">Scheduled breaks &amp; closures</p>
+            </div>
           </div>
-          <CalendarDays size={22} className="text-lime" aria-hidden="true" />
-        </div>
-        <div className="flex items-center justify-between rounded-xl border border-border bg-card p-4">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Exams &amp; PTMs</p>
-            <strong className="mt-1 block text-3xl font-bold tabular-nums">{examPtmCount}</strong>
-            <p className="text-xs text-muted-foreground">{events.length} total calendar entries</p>
+          <span className="grid size-8 shrink-0 place-items-center rounded-full bg-white/20 transition-transform group-hover:translate-x-0.5">
+            <ChevronRight size={17} aria-hidden="true" />
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setFilterKind("exam")}
+          className="group relative flex items-center justify-between overflow-hidden rounded-2xl bg-[#873BE8] p-5 text-left text-white shadow-[0_8px_20px_rgba(135,59,232,0.22)] transition-transform duration-150 hover:-translate-y-0.5"
+        >
+          <div className="flex items-center gap-3.5">
+            <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-white/20">
+              <CalendarClock size={24} aria-hidden="true" />
+            </span>
+            <div>
+              <p className="text-xs font-semibold text-white/90">Exams &amp; PTMs</p>
+              <strong className="mt-0.5 block text-3xl leading-none font-extrabold tabular-nums">{examPtmCount}</strong>
+              <p className="mt-1 text-[11px] text-white/85">{events.length} total calendar entries</p>
+            </div>
           </div>
-          <CalendarClock size={22} className="text-primary" aria-hidden="true" />
-        </div>
-        <div className="flex items-center justify-between rounded-xl border border-border bg-warm p-4">
-          <div className="min-w-0">
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{upcomingIsToday ? "Today" : "Next upcoming"}</p>
-            <p className="mt-1 truncate text-base font-bold">{upcomingNext ? upcomingNext.title : "None upcoming"}</p>
-            <p className="text-xs text-muted-foreground">
-              {upcomingNext ? (upcomingIsToday ? "Today" : formatDateLong(upcomingNext.eventDate)) : "No events scheduled ahead"}
-            </p>
+          <span className="grid size-8 shrink-0 place-items-center rounded-full bg-white/20 transition-transform group-hover:translate-x-0.5">
+            <ChevronRight size={17} aria-hidden="true" />
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            if (upcomingNext) {
+              setMonth(upcomingNext.eventDate.slice(0, 7));
+              setSelectedDate(upcomingIsToday ? today : upcomingNext.eventDate);
+            }
+          }}
+          className="group relative flex items-center justify-between overflow-hidden rounded-2xl bg-[#08A66C] p-5 text-left text-white shadow-[0_8px_20px_rgba(8,166,108,0.22)] transition-transform duration-150 hover:-translate-y-0.5"
+        >
+          <div className="flex min-w-0 items-center gap-3.5">
+            <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-white/20">
+              <Clock size={24} aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-white/90">{upcomingIsToday ? "Today's Event" : "Next Upcoming"}</p>
+              <p className="mt-0.5 truncate text-lg leading-tight font-extrabold">{upcomingNext ? upcomingNext.title : "None upcoming"}</p>
+              <p className="mt-1 text-[11px] text-white/85">
+                {upcomingNext ? (upcomingIsToday ? formatDateLong(today) : formatDateLong(upcomingNext.eventDate)) : "No events scheduled ahead"}
+              </p>
+            </div>
           </div>
-        </div>
+          <span className="grid size-8 shrink-0 place-items-center rounded-full bg-white/20 transition-transform group-hover:translate-x-0.5">
+            <ChevronRight size={17} aria-hidden="true" />
+          </span>
+        </button>
       </div>
 
       {canManage && formState && (
@@ -354,23 +395,34 @@ export function SchoolCalendarView({
           </div>
         }
       >
-        <div className="flex flex-wrap gap-1.5 border-b px-4 py-3">
-          <Button type="button" size="sm" variant={filterKind === "all" ? "default" : "outline"} onClick={() => setFilterKind("all")}>
+        <div className="flex flex-wrap gap-2 border-b border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3">
+          <button
+            type="button"
+            onClick={() => setFilterKind("all")}
+            className={`inline-flex h-8 cursor-pointer items-center rounded-full border px-3.5 text-xs font-bold transition-all ${
+              filterKind === "all"
+                ? "border-[#1769E8] bg-[#1769E8] text-white shadow-2xs"
+                : "border-[#C9DFFE] bg-[#EAF2FF] text-[#1769E8] hover:bg-[#DBEAFE]"
+            }`}
+          >
             All ({events.length})
-          </Button>
+          </button>
           {KINDS.filter((k) => k.id !== "period").map((k) => {
             const cnt = events.filter((e) => e.kind === k.id).length;
             if (!cnt && filterKind !== k.id) return null;
+            const active = filterKind === k.id;
             return (
-              <Button
+              <button
                 key={k.id}
                 type="button"
-                size="sm"
-                variant={filterKind === k.id ? "default" : "outline"}
                 onClick={() => setFilterKind(k.id)}
+                className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 text-xs font-bold transition-all ${
+                  active ? `${k.activeBtn} shadow-2xs` : k.inactiveBtn
+                }`}
               >
+                <span className="size-1.5 rounded-full" style={{ backgroundColor: active ? "#ffffff" : k.dot }} aria-hidden="true" />
                 {k.label} ({cnt})
-              </Button>
+              </button>
             );
           })}
         </div>
@@ -461,41 +513,54 @@ export function SchoolCalendarView({
               </div>
             </div>
 
-            <aside className="flex flex-col rounded-xl border border-border bg-muted/20 p-4">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
+            <aside className="flex flex-col rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#1769E8] bg-[#F8FAFC] p-4 shadow-2xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] pb-3">
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Selected date</p>
-                  <h3 className="text-sm font-bold">{formatDateLong(selectedDate)}</h3>
+                  <p className="text-[11px] font-bold tracking-wider text-[#1769E8] uppercase">Selected date</p>
+                  <h3 className="text-base font-extrabold text-[#0B1F49]">{formatDateLong(selectedDate)}</h3>
                 </div>
                 {canManage && (
                   <div className="flex flex-wrap justify-end gap-2">
                     <Button
                       type="button"
                       size="xs"
-                      variant={selectedHoliday ? "outline" : "default"}
+                      className={selectedHoliday
+                        ? "rounded-full bg-[#08A66C] px-3 text-white hover:bg-[#068A59]"
+                        : "rounded-full bg-[#1769E8] px-3 text-white hover:bg-[#1255C2]"}
                       disabled={busy}
                       onClick={() => onToggleHoliday?.(selectedDate, !selectedHoliday)}
                     >
-                      {selectedHoliday ? "Mark working day" : "Mark school holiday"}
+                      {selectedHoliday ? "Mark working day" : "Mark holiday"}
                     </Button>
-                    <Button type="button" size="xs" variant="outline" onClick={() => setFormState({ mode: "create", date: selectedDate })}>
-                      <Plus size={12} /> Add here
+                    <Button
+                      type="button"
+                      size="xs"
+                      className="rounded-full bg-[#873BE8] px-3 text-white hover:bg-[#6E27CA]"
+                      onClick={() => setFormState({ mode: "create", date: selectedDate })}
+                    >
+                      <Plus size={12} /> Add event
                     </Button>
                   </div>
                 )}
               </div>
 
               {!selectedDayEvents.length ? (
-                <p className="py-6 text-center text-sm text-muted-foreground">No events scheduled on this date.</p>
+                <div className="flex flex-1 flex-col items-center justify-center gap-2 py-10 text-center">
+                  <span className="grid size-12 place-items-center rounded-2xl bg-[#EAF2FF] text-[#1769E8]">
+                    <CalendarDays size={24} aria-hidden="true" />
+                  </span>
+                  <p className="text-sm font-bold text-[#0B1F49]">No events scheduled!</p>
+                  <p className="text-xs text-[#64748B]">Select another day or add a new event.</p>
+                </div>
               ) : (
-                <ul className="divide-y divide-border">
+                <ul className="mt-3 space-y-2.5">
                   {selectedDayEvents.map((ev) => {
                     const meta = KIND_MAP[ev.kind] || KIND_MAP.event;
                     return (
-                      <li key={ev.id} className="space-y-1.5 py-3 text-sm">
+                      <li key={ev.id} className="space-y-1.5 rounded-xl border border-[#E2E8F0] bg-white p-3 text-sm shadow-2xs">
                         <div className="flex flex-wrap items-start justify-between gap-2">
-                          <strong className="font-semibold">{ev.title}</strong>
-                          <StatusPill tone={meta.tone}>{meta.label}</StatusPill>
+                          <strong className="font-bold text-[#0B1F49]">{ev.title}</strong>
+                          <StatusPill tone={meta.tone}>{meta.singleLabel || meta.label}</StatusPill>
                         </div>
                         <p className="text-xs text-muted-foreground">
                           {formatDateRange(ev)}
@@ -518,18 +583,22 @@ export function SchoolCalendarView({
                                 <EyeOff size={12} /> Staff only
                               </span>
                             )}
-                            <Button type="button" size="xs" variant="ghost" onClick={() => setFormState({ mode: "edit", event: ev })}>
+                            <Button
+                              type="button"
+                              size="xs"
+                              className="rounded-full bg-[#1769E8] px-3 text-white hover:bg-[#1255C2]"
+                              onClick={() => setFormState({ mode: "edit", event: ev })}
+                            >
                               <Pencil size={12} /> Edit
                             </Button>
                             <Button
                               type="button"
                               size="xs"
-                              variant="ghost"
                               disabled={busy}
-                              className="text-destructive hover:text-destructive"
+                              className="rounded-full bg-[#E5484D] px-3 text-white hover:bg-[#C8373C]"
                               onClick={() => onDelete(ev.id)}
                             >
-                              <Trash2 size={12} /> Remove
+                              <Trash2 size={12} /> Delete
                             </Button>
                           </div>
                         )}

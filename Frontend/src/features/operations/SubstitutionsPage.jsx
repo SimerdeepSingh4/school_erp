@@ -108,17 +108,17 @@ export function SubstitutionsPage({ token, session, staff = [] }) {
       {notice && <p role="status" className="rounded-md bg-success-surface p-3 text-sm text-success">{notice}</p>}
 
       <Panel
+        accent="blue"
         title="Active substitutions"
         action={
           <Button
             type="button"
             size="sm"
-            className="rounded-full bg-[#08A66C] px-4 font-bold text-white shadow-xs hover:bg-[#068A59]"
             disabled={!sessionId}
             onClick={() => setShowForm((v) => !v)}
             className={showForm
-              ? "rounded-full border-0 bg-[#E5484D] px-4 font-bold text-white hover:bg-[#E5484D]"
-              : "rounded-full border-0 bg-[#1769E8] px-4 font-bold text-white shadow-xs hover:bg-[#F08A16]"}
+              ? "rounded-full border-0 bg-[#E5484D] px-4 font-bold text-white shadow-xs hover:bg-[#C9363B]"
+              : "rounded-full border-0 bg-[#08A66C] px-4 font-bold text-white shadow-xs hover:bg-[#068A59]"}
           >
             <Plus size={14} className={showForm ? "rotate-45 transition-transform" : "transition-transform"} />{" "}
             {showForm ? "Close" : "Assign substitute"}

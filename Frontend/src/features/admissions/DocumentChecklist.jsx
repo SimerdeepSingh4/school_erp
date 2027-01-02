@@ -34,21 +34,21 @@ function readBase64(file) {
 function DocStatusIcon({ status }) {
   if (status === "verified") {
     return (
-      <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center rounded-lg bg-[#e6f5ef] text-[#1B6B4F]">
-        <CheckCircle2 size={14} />
+      <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-xl bg-[#08A66C] text-white shadow-2xs">
+        <CheckCircle2 size={15} />
       </span>
     );
   }
   if (status === "rejected") {
     return (
-      <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center rounded-lg bg-[#fcebef] text-[#8f2d3e]">
-        <XCircle size={14} />
+      <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-xl bg-[#E5484D] text-white shadow-2xs">
+        <XCircle size={15} />
       </span>
     );
   }
   return (
-    <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center rounded-lg bg-[#fff4d6] text-[#8f4700]">
-      <Clock size={14} />
+    <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-xl bg-[#FFF1E2] text-[#D96D00]">
+      <Clock size={15} />
     </span>
   );
 }
@@ -155,30 +155,30 @@ export function DocumentChecklist({ token, applicationId, canReview }) {
   return (
     <section
       aria-labelledby="doc-checklist-heading"
-      className="overflow-hidden rounded-[18px] border border-[#d5e0e0] bg-white shadow-xs"
+      className="min-w-0 overflow-hidden rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#08A66C] bg-white shadow-[0_3px_14px_rgba(11,31,73,0.05)]"
     >
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e8efef] px-5 py-4">
-        <div className="flex items-center gap-2.5">
-          <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-[9px] bg-[#e4f2f2] text-[#057878]">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3.5 sm:px-5">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-xl bg-[#08A66C] text-white shadow-2xs">
             <FileCheck2 size={16} />
           </span>
           <h3
             id="doc-checklist-heading"
-            className="text-[0.93rem] font-bold tracking-tight text-[#142020]"
+            className="truncate text-[0.95rem] font-extrabold tracking-tight text-[#0B1F49]"
           >
             Document verification checklist
           </h3>
         </div>
-        <div className="flex items-center gap-3">
-          <span className="rounded-full border border-[#057878]/25 bg-[#e4f2f2] px-2.5 py-0.5 text-[0.74rem] font-bold whitespace-nowrap tabular-nums text-[#057878]">
+        <div className="flex shrink-0 items-center gap-2.5">
+          <span className="rounded-full bg-[#08A66C] px-2.5 py-0.5 text-[0.74rem] font-bold whitespace-nowrap tabular-nums text-white shadow-2xs">
             {verifiedCount}/{docs.length} verified
           </span>
           <div
             aria-label={`${pct}% verified`}
-            className="h-[7px] w-28 overflow-hidden rounded-full bg-[#eef3f3]"
+            className="hidden h-2 w-24 overflow-hidden rounded-full bg-[#E2E8F0] sm:block"
           >
             <div
-              className="h-full rounded-full bg-[#057878] transition-[width] duration-300"
+              className="h-full rounded-full bg-[#08A66C] transition-[width] duration-300"
               style={{ width: `${pct}%` }}
             />
           </div>
@@ -186,43 +186,43 @@ export function DocumentChecklist({ token, applicationId, canReview }) {
       </div>
 
       {error && (
-        <p role="alert" className="mx-[18px] mt-3 rounded-lg border border-[#B0435F]/40 bg-[#fcebef] px-3 py-2 text-xs font-medium text-[#8f2d3e]">
+        <p role="alert" className="mx-4 mt-3 rounded-xl border border-[#FCA5A5] bg-[#FDECEC] px-3 py-2 text-xs font-semibold text-[#E5484D]">
           {error}
         </p>
       )}
 
       {loading ? (
-        <p className="px-[18px] py-5 text-xs text-muted-foreground">Loading checklist…</p>
+        <p className="px-5 py-5 text-xs text-muted-foreground">Loading checklist…</p>
       ) : (
-        <ul className="divide-y divide-[#eef3f3]">
+        <ul className="divide-y divide-[#F1F5F9]">
           {docs.map((doc) => {
             const noteOpen = openNoteId === doc.id;
             return (
-              <li key={doc.id} className="transition-colors hover:bg-[#f9fcfc]">
-                <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
-                  <div className="flex min-w-[200px] flex-1 items-center gap-2.5">
+              <li key={doc.id} className="transition-colors hover:bg-[#F8FAFC]">
+                <div className="flex flex-wrap items-center justify-between gap-2.5 px-4 py-3 sm:px-5">
+                  <div className="flex min-w-0 flex-1 items-center gap-2.5">
                     <DocStatusIcon status={doc.status} />
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-[0.855rem] font-semibold text-[#142020]">
+                        <span className="truncate text-[0.855rem] font-bold text-[#15264B]">
                           {doc.name}
-                          {doc.required && <span className="ml-0.5 font-bold text-[#8f2d3e]">*</span>}
+                          {doc.required && <span className="ml-0.5 font-bold text-[#E5484D]">*</span>}
                         </span>
                         {doc.hasFile && (
                           <button
                             type="button"
                             disabled={busyId === doc.id}
                             onClick={() => handleDownload(doc)}
-                            className="inline-flex items-center gap-1 rounded-md border border-[#1E4D6B]/25 bg-[#e8f0f6] px-1.5 py-0.5 text-[0.71rem] font-medium text-[#1E4D6B] transition-colors hover:bg-[#dce8f2]"
+                            className="inline-flex items-center gap-1 rounded-full bg-[#EAF2FF] px-2 py-0.5 text-[0.71rem] font-semibold text-[#1769E8] transition-colors hover:bg-[#DBEAFE]"
                           >
                             <Paperclip size={11} />
-                            <span className="max-w-32 truncate">{doc.fileName}</span>
+                            <span className="max-w-28 truncate">{doc.fileName}</span>
                             <Download size={10} />
                           </button>
                         )}
                       </div>
                       {(doc.note || doc.verifiedByName) && (
-                        <p className="mt-0.5 text-[0.75rem] italic text-[#4c5e5e]">
+                        <p className="mt-0.5 truncate text-[0.75rem] italic text-[#64748B]">
                           {doc.note ? `Note: ${doc.note}` : ""}
                           {doc.note && doc.verifiedByName ? " · " : ""}
                           {doc.verifiedByName ? `Verified by ${doc.verifiedByName}` : ""}
@@ -231,17 +231,17 @@ export function DocumentChecklist({ token, applicationId, canReview }) {
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="flex shrink-0 flex-wrap items-center gap-1.5">
                     <StatusPill tone={toneForStatus(doc.status)}>
                       {doc.status.charAt(0).toUpperCase() + doc.status.slice(1)}
                     </StatusPill>
                     {canReview && (
-                      <div className="ml-1 inline-flex items-center gap-1">
+                      <div className="inline-flex flex-wrap items-center gap-1">
                         <label className={cn(
-                          "inline-flex h-[30px] cursor-pointer items-center gap-1 rounded-lg border px-2.5 text-[0.76rem] font-semibold transition-colors",
+                          "inline-flex h-7 cursor-pointer items-center gap-1 rounded-full px-2.5 text-[0.74rem] font-bold whitespace-nowrap transition-colors",
                           doc.hasFile
-                            ? "border-[#1E4D6B]/30 bg-[#e8f0f6] text-[#1E4D6B] hover:bg-[#dce8f2]"
-                            : "border-[#d5e0e0] bg-white text-[#4c5e5e] hover:border-[#057878]/40 hover:bg-[#e4f2f2] hover:text-[#057878]",
+                            ? "bg-[#EAF2FF] text-[#1769E8] hover:bg-[#1769E8] hover:text-white"
+                            : "border border-[#CBD5E1] bg-white text-[#15264B] hover:border-[#1769E8] hover:bg-[#EAF2FF] hover:text-[#1769E8]",
                         )}>
                           <Upload size={12} /> {doc.hasFile ? "Replace" : "Upload"}
                           <input
@@ -256,7 +256,7 @@ export function DocumentChecklist({ token, applicationId, canReview }) {
                           type="button"
                           disabled={busyId === doc.id}
                           onClick={() => save(doc.id, { status: "verified", note: notes[doc.id] ?? doc.note })}
-                          className="inline-flex h-[30px] items-center gap-1 rounded-lg border border-[#1B6B4F]/30 bg-[#e6f5ef] px-2.5 text-[0.76rem] font-semibold text-[#1B6B4F] transition-colors hover:bg-[#1B6B4F] hover:text-white disabled:opacity-50"
+                          className="inline-flex h-7 items-center rounded-full bg-[#08A66C] px-2.5 text-[0.74rem] font-bold text-white shadow-2xs transition-colors hover:bg-[#068A59] disabled:opacity-50"
                         >
                           Verify
                         </button>
@@ -267,7 +267,7 @@ export function DocumentChecklist({ token, applicationId, canReview }) {
                             save(doc.id, { status: "rejected", note: notes[doc.id] ?? doc.note });
                             setOpenNoteId(doc.id);
                           }}
-                          className="inline-flex h-[30px] items-center gap-1 rounded-lg border border-[#8f2d3e]/25 bg-[#fcebef] px-2.5 text-[0.76rem] font-semibold text-[#8f2d3e] transition-colors hover:bg-[#8f2d3e] hover:text-white disabled:opacity-50"
+                          className="inline-flex h-7 items-center rounded-full bg-[#E5484D] px-2.5 text-[0.74rem] font-bold text-white shadow-2xs transition-colors hover:bg-[#C8373C] disabled:opacity-50"
                         >
                           Reject
                         </button>
@@ -277,11 +277,11 @@ export function DocumentChecklist({ token, applicationId, canReview }) {
                           title="Add or edit note"
                           onClick={() => setOpenNoteId((cur) => (cur === doc.id ? null : doc.id))}
                           className={cn(
-                            "grid size-[30px] place-items-center rounded-lg border border-transparent text-[#4c5e5e] transition-colors hover:border-[#d5e0e0] hover:bg-[#eef3f3] hover:text-[#142020]",
-                            noteOpen && "border-[#d5e0e0] bg-[#eef3f3] text-[#057878]",
+                            "grid size-7 place-items-center rounded-full border border-[#E2E8F0] bg-white text-[#64748B] transition-colors hover:border-[#1769E8] hover:bg-[#EAF2FF] hover:text-[#1769E8]",
+                            noteOpen && "border-[#1769E8] bg-[#1769E8] text-white",
                           )}
                         >
-                          <PenLine size={13} />
+                          <PenLine size={12} />
                         </button>
                       </div>
                     )}
@@ -289,30 +289,30 @@ export function DocumentChecklist({ token, applicationId, canReview }) {
                 </div>
 
                 {canReview && noteOpen && (
-                  <div className="flex flex-wrap items-center gap-2 px-[18px] pb-3 sm:pl-14">
+                  <div className="flex flex-wrap items-center gap-2 px-4 pb-3 sm:px-5 sm:pl-14">
                     <input
                       type="text"
                       maxLength={500}
                       placeholder="Optional verification or rejection note..."
                       value={notes[doc.id] ?? doc.note ?? ""}
                       onChange={(e) => setNotes((prev) => ({ ...prev, [doc.id]: e.target.value }))}
-                      className="h-8 min-w-[200px] flex-1 rounded-lg border border-[#d5e0e0] bg-white px-2.5 text-xs outline-none focus:border-[#057878] focus:ring-2 focus:ring-[#057878]/15"
+                      className="h-8 min-w-[180px] flex-1 rounded-full border border-[#CBD5E1] bg-white px-3 text-xs outline-none focus:border-[#1769E8] focus:ring-2 focus:ring-[#1769E8]/15"
                     />
                     <Button
                       type="button"
-                      size="sm"
+                      size="xs"
                       disabled={busyId === doc.id}
                       onClick={() => save(doc.id, { status: doc.status, note: notes[doc.id] ?? doc.note ?? "" })}
-                      className="h-8 rounded-lg bg-[#057878] px-3 text-xs font-semibold text-white hover:bg-[#046060]"
+                      className="rounded-full bg-[#1769E8] px-3.5 text-white hover:bg-[#1255C2]"
                     >
                       Save note
                     </Button>
                     <Button
                       type="button"
-                      size="sm"
-                      variant="outline"
+                      size="xs"
+                      variant="secondary"
                       onClick={() => setOpenNoteId(null)}
-                      className="h-8 rounded-lg px-2.5 text-xs"
+                      className="rounded-full px-3"
                     >
                       Cancel
                     </Button>
@@ -325,20 +325,19 @@ export function DocumentChecklist({ token, applicationId, canReview }) {
       )}
 
       {canReview && (
-        <form onSubmit={handleAddCustom} className="flex items-center gap-3 border-t border-[#eef3f3] bg-[#f6f9f9] px-5 py-3.5">
+        <form onSubmit={handleAddCustom} className="flex items-center gap-2.5 border-t border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3 sm:px-5">
           <input
             type="text"
             value={newDocName}
             onChange={(e) => setNewDocName(e.target.value)}
             placeholder="Add extra required document..."
             aria-label="Add extra required document"
-            className="h-9 flex-1 rounded-[10px] border border-[#d5e0e0] bg-white px-3 text-[0.81rem] outline-none focus:border-[#057878] focus:ring-2 focus:ring-[#057878]/15"
+            className="h-9 min-w-0 flex-1 rounded-full border border-[#CBD5E1] bg-white px-3.5 text-[0.81rem] outline-none focus:border-[#1769E8] focus:ring-2 focus:ring-[#1769E8]/15"
           />
           <Button
             type="submit"
-            variant="outline"
             disabled={!newDocName.trim() || Boolean(busyId)}
-            className="h-9 rounded-[10px] px-4 text-[0.84rem] font-semibold"
+            className="h-9 rounded-full bg-[#1769E8] px-4 text-[0.82rem] font-bold text-white hover:bg-[#1255C2]"
           >
             Add
           </Button>

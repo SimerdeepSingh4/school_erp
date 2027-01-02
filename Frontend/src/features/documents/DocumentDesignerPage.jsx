@@ -722,33 +722,66 @@ export function DocumentDesignerPage({ token, workspaceSessionId, roles = [] }) 
     <div className="space-y-4">
       <PageHeader
         title="Document & ID Designer"
-        context="Upload custom Canva/Figma templates or use built-in layouts. Approve the ID card design to publish it live to every student's profile."
+        description="Upload custom Canva/Figma templates or use built-in layouts. Approve the ID card design to publish it live to every student's profile."
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <StatusPill tone={isApproved ? "success" : "warning"}>
-              {isApproved ? (docType === "id_card" ? "Approved · Live for Students" : "Approved") : "Draft"}
-            </StatusPill>
-            {canEdit && (
-              <Button type="button" size="sm" onClick={() => setStudioOpen(true)} className="bg-[#141533] text-white hover:bg-[#23254d]">
-                <Sparkles size={15} /> Open Canvas Studio
-              </Button>
-            )}
-            {canEdit && (
-              <Button type="button" variant="outline" size="sm" onClick={handleSave} disabled={saving} className="border-white bg-white text-[#15264B] hover:border-white hover:bg-[#F6F7F3] hover:text-[#15264B] dark:border-white dark:bg-white dark:text-[#15264B] dark:hover:bg-[#F6F7F3]">
-                <Save size={15} /> {saving ? "Saving..." : "Save template"}
-              </Button>
-            )}
-            {canApprove && (
-              <Button type="button" variant="default" size="sm" onClick={handleApprove} disabled={approving} className="bg-[#0B1F49] text-white hover:bg-[#1B5347] dark:bg-[#0B1F49] dark:text-white dark:hover:bg-[#1B5347]">
-                <CheckCircle2 size={15} /> {approving ? "Approving..." : "Approve & Publish"}
-              </Button>
-            )}
-            <Button type="button" size="sm" onClick={() => window.print()}>
-              <Printer size={15} /> Export PDF ({exportStudents.length})
-            </Button>
-          </div>
+          <StatusPill tone={isApproved ? "success" : "warning"}>
+            {isApproved ? (docType === "id_card" ? "Approved · Live for Students" : "Approved") : "Draft"}
+          </StatusPill>
         }
       />
+
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E2E8F0] bg-white px-4 py-3 shadow-[0_3px_14px_rgba(11,31,73,0.05)] sm:px-5">
+        <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-[#64748B]">
+          <StatusPill tone={isApproved ? "success" : "warning"}>
+            {isApproved ? (docType === "id_card" ? "Published Live" : "Approved") : "Draft"}
+          </StatusPill>
+          <span>Template workspace actions</span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {canEdit && (
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => setStudioOpen(true)}
+              className="rounded-full bg-[#873BE8] px-4 font-bold text-white shadow-xs hover:bg-[#6E27CA]"
+            >
+              <Sparkles size={15} /> Open Canvas Studio
+            </Button>
+          )}
+          {canEdit && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleSave}
+              disabled={saving}
+              className="rounded-full border-[#CBD5E1] bg-white px-4 font-bold text-[#0B1F49] hover:border-[#94A3B8] hover:bg-[#F8FAFC] hover:text-[#0B1F49]"
+            >
+              <Save size={15} /> {saving ? "Saving..." : "Save template"}
+            </Button>
+          )}
+          {canApprove && (
+            <Button
+              type="button"
+              size="sm"
+              onClick={handleApprove}
+              disabled={approving}
+              className="rounded-full bg-[#08A66C] px-4 font-bold text-white shadow-xs hover:bg-[#068A59]"
+            >
+              <CheckCircle2 size={15} /> {approving ? "Approving..." : "Approve & Publish"}
+            </Button>
+          )}
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => window.print()}
+            className="rounded-full bg-[#1769E8] px-4 font-bold text-white shadow-xs hover:bg-[#1255C2]"
+          >
+            <Printer size={15} /> Export PDF ({exportStudents.length})
+          </Button>
+        </div>
+      </div>
 
       {error && (
         <div className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-2.5 text-sm text-destructive">

@@ -1,6 +1,6 @@
 
 import { useEffect, useState } from "react";
-import { Download } from "lucide-react";
+import { CheckCircle2, Clock, Download, FileText, XCircle } from "lucide-react";
 import {
   downloadLeaveAttachment,
   fetchLeaveRequests,
@@ -9,8 +9,10 @@ import {
 } from "@/api/leaves.api.js";
 import { PageHeader } from "@/components/layout/PageHeader.jsx";
 import { Button } from "@/components/ui/button.jsx";
+import { SelectField } from "@/components/ui/SelectField.jsx";
 import {
   DataState,
+  KpiTile,
   Panel,
   StatusPill,
   WorkspaceTable,
@@ -223,8 +225,14 @@ export function LeaveRequestsPage({ token, isPrincipal, canReviewStaffLeaves = f
     );
   }
 
+  const allRequests = canReviewStaffLeaves ? [...leaves, ...teacherLeaves] : leaves;
+  const totalRequests = allRequests.length;
+  const approvedRequests = allRequests.filter((l) => l.status === "approved").length;
+  const rejectedRequests = allRequests.filter((l) => l.status === "rejected").length;
+  const totalPendingRequests = allRequests.filter((l) => l.status === "pending").length;
+
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <PageHeader
         title="Leave requests"
         context={
@@ -236,48 +244,90 @@ export function LeaveRequestsPage({ token, isPrincipal, canReviewStaffLeaves = f
         }
       />
 
-      <div className="flex flex-wrap items-end gap-3 rounded-xl border bg-card p-4">
-        <label className="grid gap-1 text-sm font-semibold">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <KpiTile
+          label="Total Requests"
+          value={totalRequests}
+          detail="In current view"
+          icon={FileText}
+          tone="coral"
+          onClick={() => setStatusFilter("all")}
+          actionLabel="View All →"
+        />
+        <KpiTile
+          label="Pending Review"
+          value={totalPendingRequests}
+          detail="Awaiting decision"
+          icon={Clock}
+          tone="amber"
+          onClick={() => setStatusFilter("pending")}
+          actionLabel="Review →"
+        />
+        <KpiTile
+          label="Approved"
+          value={approvedRequests}
+          detail="Granted leaves"
+          icon={CheckCircle2}
+          tone="emerald"
+          onClick={() => setStatusFilter("approved")}
+          actionLabel="Filter →"
+        />
+        <KpiTile
+          label="Rejected"
+          value={rejectedRequests}
+          detail="Declined requests"
+          icon={XCircle}
+          tone="danger"
+          onClick={() => setStatusFilter("rejected")}
+          actionLabel="Filter →"
+        />
+      </div>
+
+      <div className="flex flex-wrap items-end gap-3 rounded-2xl border border-[#E2E8F0] bg-white p-4 shadow-[0_3px_14px_rgba(11,31,73,0.05)]">
+        <label className="grid min-w-[160px] gap-1 text-xs font-bold tracking-wide text-[#0B1F49] uppercase">
           Status
-          <select
+          <SelectField
+            size="compact"
             value={statusFilter}
             onChange={(e) => {
               setStatusFilter(e.target.value);
             }}
-            className="h-10 rounded-md border bg-background px-2 font-normal"
+            className="h-9.5 normal-case"
           >
             <option value="all">All statuses</option>
             <option value="pending">Pending</option>
             <option value="approved">Approved</option>
             <option value="rejected">Rejected</option>
-          </select>
+          </SelectField>
         </label>
 
-        <label className="grid gap-1 text-sm font-semibold">
+        <label className="grid min-w-[160px] gap-1 text-xs font-bold tracking-wide text-[#0B1F49] uppercase">
           Class
-          <select
+          <SelectField
+            size="compact"
             value={classId}
             onChange={(e) => {
               setClassId(e.target.value);
               setSectionId("");
             }}
-            className="h-10 rounded-md border bg-background px-2 font-normal"
+            className="h-9.5 normal-case"
           >
             <option value="">All classes</option>
             {classes.map((cls) => (
               <option key={cls.id} value={cls.id}>{cls.name}</option>
             ))}
-          </select>
+          </SelectField>
         </label>
 
-        <label className="grid gap-1 text-sm font-semibold">
+        <label className="grid min-w-[160px] gap-1 text-xs font-bold tracking-wide text-[#0B1F49] uppercase">
           Section
-          <select
+          <SelectField
+            size="compact"
             value={sectionId}
             onChange={(e) => {
               setSectionId(e.target.value);
             }}
-            className="h-10 rounded-md border bg-background px-2 font-normal"
+            className="h-9.5 normal-case"
           >
             <option value="">All sections</option>
             {sections
@@ -285,12 +335,12 @@ export function LeaveRequestsPage({ token, isPrincipal, canReviewStaffLeaves = f
               .map((sec) => (
                 <option key={sec.id} value={sec.id}>{sec.name}</option>
               ))}
-          </select>
+          </SelectField>
         </label>
 
-        <div className="ml-auto text-sm text-muted-foreground">
+        <span className="ml-auto rounded-full bg-[#EAF2FF] px-3 py-1 text-xs font-bold text-[#1769E8] tabular-nums">
           {pendingCount} pending in view
-        </div>
+        </span>
       </div>
 
       {error && (
@@ -310,7 +360,7 @@ export function LeaveRequestsPage({ token, isPrincipal, canReviewStaffLeaves = f
         </p>
       )}
 
-      <Panel title="Student leave applications">
+      <Panel accent="blue" title="Student leave applications">
         {loading ? (
           <DataState kind="loading">Loading leave requests...</DataState>
         ) : (
@@ -385,7 +435,7 @@ export function LeaveRequestsPage({ token, isPrincipal, canReviewStaffLeaves = f
       </Panel>
 
       {canReviewStaffLeaves && (
-        <Panel title="Staff leave applications">
+        <Panel accent="purple" title="Staff leave applications">
           <div className="overflow-x-auto">
             <WorkspaceTable
               caption="Staff leave requests"
