@@ -159,15 +159,15 @@ function ApplicantDetails({
 
   return (
     <div className="space-y-4">
-      <div className="rounded-2xl border-b-4 border-[#B8860B] bg-[#057878] p-4 text-white shadow-xs">
+      <div className="rounded-2xl border-b-4 border-[#F08A16] bg-[#1769E8] p-4 text-white shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="inline-flex shrink-0 items-center rounded-full bg-white/18 px-2.5 py-0.5 text-[11px] font-bold tracking-wide uppercase whitespace-nowrap text-[#FCE883]">
+          <span className="inline-flex shrink-0 items-center rounded-full bg-white/18 px-2.5 py-0.5 text-[11px] font-bold tracking-wide uppercase whitespace-nowrap text-[#EAF2FF]">
             {application.applicationReference}
           </span>
           <StatusBadge status={application.status} />
         </div>
         <div className="mt-3 flex min-w-0 items-center gap-3">
-          <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-[#B8860B] text-sm font-extrabold text-white shadow-xs ring-2 ring-white/25">
+          <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-[#F08A16] text-sm font-extrabold text-white shadow-xs ring-2 ring-white/25">
             {initials}
           </span>
           <div className="min-w-0 flex-1">
@@ -187,122 +187,122 @@ function ApplicantDetails({
           className={cn(
             "rounded-xl border px-3.5 py-2.5 text-sm font-semibold",
             feedback.kind === "error"
-              ? "border-[#B0435F] bg-[#FCEBEF] text-[#8F2D3E]"
-              : "border-[#057878] bg-[#E4F2F2] text-[#057878]",
+              ? "border-[#E5484D] bg-[#FCEBEF] text-[#E5484D]"
+              : "border-[#1769E8] bg-[#EAF2FF] text-[#1769E8]",
           )}
         >
           {feedback.message}
         </p>
       )}
 
-      <div className="overflow-hidden rounded-2xl border border-[#d5e0e0] bg-white shadow-xs">
-        <div className="border-b-2 border-[#B8860B] bg-[#057878] px-4 py-2 text-[11px] font-bold tracking-wider uppercase text-white">
+      <div className="overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white shadow-xs">
+        <div className="border-b-2 border-[#F08A16] bg-[#1769E8] px-4 py-2 text-[11px] font-bold tracking-wider uppercase text-white">
           Student & academic details
         </div>
         <dl className="grid grid-cols-1 gap-2.5 p-3.5 text-sm sm:grid-cols-2">
-          <div className="rounded-xl border border-[#d5e0e0] bg-[#f4f7f7] px-3 py-2">
-            <dt className="text-[11px] font-bold uppercase tracking-wide text-[#057878]">Applying class</dt>
-            <dd className="mt-0.5 font-bold text-[#142020]">{application.applyingClass || "—"}</dd>
+          <div className="rounded-xl border border-[#E2E8F0] bg-[#f4f7f7] px-3 py-2">
+            <dt className="text-[11px] font-bold uppercase tracking-wide text-[#1769E8]">Applying class</dt>
+            <dd className="mt-0.5 font-bold text-[#15264B]">{application.applyingClass || "—"}</dd>
           </div>
-          <div className="rounded-xl border border-[#d5e0e0] bg-[#f4f7f7] px-3 py-2">
-            <dt className="text-[11px] font-bold uppercase tracking-wide text-[#8F6800]">Session text</dt>
-            <dd className="mt-0.5 font-bold text-[#142020]">{application.academicSession || "—"}</dd>
+          <div className="rounded-xl border border-[#E2E8F0] bg-[#f4f7f7] px-3 py-2">
+            <dt className="text-[11px] font-bold uppercase tracking-wide text-[#C97A00]">Session text</dt>
+            <dd className="mt-0.5 font-bold text-[#15264B]">{application.academicSession || "—"}</dd>
           </div>
-          <div className="rounded-xl border border-[#d5e0e0] bg-[#f4f7f7] px-3 py-2">
-            <dt className="text-[11px] font-bold uppercase tracking-wide text-[#8F2D3E]">Date of birth</dt>
-            <dd className="mt-0.5 font-bold tabular-nums text-[#142020]">{application.dateOfBirth || "—"}</dd>
+          <div className="rounded-xl border border-[#E2E8F0] bg-[#f4f7f7] px-3 py-2">
+            <dt className="text-[11px] font-bold uppercase tracking-wide text-[#E5484D]">Date of birth</dt>
+            <dd className="mt-0.5 font-bold tabular-nums text-[#15264B]">{application.dateOfBirth || "—"}</dd>
           </div>
-          <div className="rounded-xl border border-[#d5e0e0] bg-[#f4f7f7] px-3 py-2">
-            <dt className="text-[11px] font-bold uppercase tracking-wide text-[#1E4D6B]">Gender</dt>
-            <dd className="mt-0.5 font-bold text-[#142020]">{statusLabel(application.gender) || "—"}</dd>
+          <div className="rounded-xl border border-[#E2E8F0] bg-[#f4f7f7] px-3 py-2">
+            <dt className="text-[11px] font-bold uppercase tracking-wide text-[#0B1F49]">Gender</dt>
+            <dd className="mt-0.5 font-bold text-[#15264B]">{statusLabel(application.gender) || "—"}</dd>
           </div>
-          <div className="rounded-xl border border-[#d5e0e0] bg-[#f4f7f7] px-3 py-2 sm:col-span-2">
-            <dt className="text-[11px] font-bold uppercase tracking-wide text-[#8F6800]">Student contact</dt>
-            <dd className="mt-0.5 font-semibold text-[#142020]">
+          <div className="rounded-xl border border-[#E2E8F0] bg-[#f4f7f7] px-3 py-2 sm:col-span-2">
+            <dt className="text-[11px] font-bold uppercase tracking-wide text-[#C97A00]">Student contact</dt>
+            <dd className="mt-0.5 font-semibold text-[#15264B]">
               {[application.studentMobile, application.studentEmail].filter(Boolean).join(" · ") || "—"}
             </dd>
           </div>
         </dl>
       </div>
 
-      <div className="overflow-hidden rounded-2xl border border-[#d5e0e0] bg-white shadow-xs">
-        <div className="border-b-2 border-[#057878] bg-[#B8860B] px-4 py-2 text-[11px] font-bold tracking-wider uppercase text-white">
+      <div className="overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white shadow-xs">
+        <div className="border-b-2 border-[#1769E8] bg-[#F08A16] px-4 py-2 text-[11px] font-bold tracking-wider uppercase text-white">
           Parents, guardian & address
         </div>
-        <dl className="divide-y divide-[#eef3f3] px-4 py-1 text-sm">
+        <dl className="divide-y divide-[#F3F5FF] px-4 py-1 text-sm">
           <div className="grid grid-cols-[100px_minmax(0,1fr)] gap-2 py-2.5">
-            <dt className="text-xs font-bold text-[#4c5e5e]">Parents</dt>
-            <dd className="font-semibold text-[#142020]">{[
+            <dt className="text-xs font-bold text-[#64748B]">Parents</dt>
+            <dd className="font-semibold text-[#15264B]">{[
               application.fatherName && `Father: ${application.fatherName}${application.fatherPhone ? ` · ${application.fatherPhone}` : ""}`,
               application.motherName && `Mother: ${application.motherName}${application.motherPhone ? ` · ${application.motherPhone}` : ""}`,
             ].filter(Boolean).join("; ") || "—"}</dd>
           </div>
           <div className="grid grid-cols-[100px_minmax(0,1fr)] gap-2 py-2.5">
-            <dt className="text-xs font-bold text-[#4c5e5e]">Guardian</dt>
-            <dd className="font-bold text-[#142020] wrap-break-word">
+            <dt className="text-xs font-bold text-[#64748B]">Guardian</dt>
+            <dd className="font-bold text-[#15264B] wrap-break-word">
               {application.guardianName}{" "}
               {application.guardianRelationship ? (
-                <span className="ml-1 inline-flex rounded-full bg-[#B8860B]/15 px-2 py-0.5 text-[11px] font-bold text-[#8F6800]">
+                <span className="ml-1 inline-flex rounded-full bg-[#F08A16]/15 px-2 py-0.5 text-[11px] font-bold text-[#C97A00]">
                   {application.guardianRelationship}
                 </span>
               ) : null}
             </dd>
           </div>
           <div className="grid grid-cols-[100px_minmax(0,1fr)] gap-2 py-2.5">
-            <dt className="text-xs font-bold text-[#4c5e5e]">Phone</dt>
-            <dd className="font-bold tabular-nums text-[#057878]">{application.guardianPhone || "—"}</dd>
+            <dt className="text-xs font-bold text-[#64748B]">Phone</dt>
+            <dd className="font-bold tabular-nums text-[#1769E8]">{application.guardianPhone || "—"}</dd>
           </div>
           <div className="grid grid-cols-[100px_minmax(0,1fr)] gap-2 py-2.5">
-            <dt className="text-xs font-bold text-[#4c5e5e]">Email</dt>
-            <dd className="font-semibold break-all text-[#1E4D6B]">{application.guardianEmail || "—"}</dd>
+            <dt className="text-xs font-bold text-[#64748B]">Email</dt>
+            <dd className="font-semibold break-all text-[#0B1F49]">{application.guardianEmail || "—"}</dd>
           </div>
           <div className="grid grid-cols-[100px_minmax(0,1fr)] gap-2 py-2.5">
-            <dt className="text-xs font-bold text-[#4c5e5e]">Address</dt>
-            <dd className="font-medium text-[#142020] wrap-break-word">{application.address || "—"}</dd>
+            <dt className="text-xs font-bold text-[#64748B]">Address</dt>
+            <dd className="font-medium text-[#15264B] wrap-break-word">{application.address || "—"}</dd>
           </div>
           {application.permanentAddress && (
             <div className="grid grid-cols-[100px_minmax(0,1fr)] gap-2 py-2.5">
-              <dt className="text-xs font-bold text-[#4c5e5e]">Permanent</dt>
-              <dd className="font-medium text-[#142020] wrap-break-word">{application.permanentAddress}</dd>
+              <dt className="text-xs font-bold text-[#64748B]">Permanent</dt>
+              <dd className="font-medium text-[#15264B] wrap-break-word">{application.permanentAddress}</dd>
             </div>
           )}
           {application.previousSchool && (
             <div className="grid grid-cols-[100px_minmax(0,1fr)] gap-2 py-2.5">
-              <dt className="text-xs font-bold text-[#4c5e5e]">Prev. school</dt>
-              <dd className="font-medium text-[#142020] wrap-break-word">{application.previousSchool}</dd>
+              <dt className="text-xs font-bold text-[#64748B]">Prev. school</dt>
+              <dd className="font-medium text-[#15264B] wrap-break-word">{application.previousSchool}</dd>
             </div>
           )}
           {application.notes && (
             <div className="grid grid-cols-[100px_minmax(0,1fr)] gap-2 py-2.5">
-              <dt className="text-xs font-bold text-[#4c5e5e]">Notes</dt>
-              <dd className="font-medium text-[#142020] wrap-break-word">{application.notes}</dd>
+              <dt className="text-xs font-bold text-[#64748B]">Notes</dt>
+              <dd className="font-medium text-[#15264B] wrap-break-word">{application.notes}</dd>
             </div>
           )}
         </dl>
       </div>
 
       {isEnrolled && (
-        <div className="rounded-2xl border border-[#069494] bg-[#069494]/10 p-4 text-sm text-[#142020] shadow-xs">
+        <div className="rounded-2xl border border-[#1769E8] bg-[#1769E8]/10 p-4 text-sm text-[#15264B] shadow-xs">
           <div className="flex items-start gap-3">
-            <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#069494] text-white">
+            <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#1769E8] text-white">
               <CheckCircle2 size={18} aria-hidden="true" />
             </span>
             <div className="min-w-0 flex-1">
-              <p className="font-extrabold text-[#069494]">Applicant enrolled</p>
+              <p className="font-extrabold text-[#1769E8]">Applicant enrolled</p>
               {application.admissionNumber && (
-                <p className="mt-1 inline-flex rounded-full bg-[#FCE883] px-2.5 py-0.5 text-xs font-bold text-[#142020]">
+                <p className="mt-1 inline-flex rounded-full bg-[#EAF2FF] px-2.5 py-0.5 text-xs font-bold text-[#15264B]">
                   Admission No: {application.admissionNumber}
                 </p>
               )}
-              {placement && <p className="mt-1.5 text-xs font-semibold text-[#142020]">Enrolled in {placement}</p>}
-              <p className="mt-0.5 text-xs text-[#4c5e5e]">
+              {placement && <p className="mt-1.5 text-xs font-semibold text-[#15264B]">Enrolled in {placement}</p>}
+              <p className="mt-0.5 text-xs text-[#64748B]">
                 Student ID #{application.convertedStudentId} · Enrolment ID #{application.convertedEnrolmentId}
               </p>
               {onOpenStudent && application.convertedStudentId && (
                 <Button
                   type="button"
                   size="sm"
-                  className="mt-3 rounded-full border-0 bg-[#069494] px-4 font-bold text-white hover:bg-[#B8860B]"
+                  className="mt-3 rounded-full border-0 bg-[#1769E8] px-4 font-bold text-white hover:bg-[#F08A16]"
                   onClick={() => onOpenStudent({ id: application.convertedStudentId, admissionNumber: application.admissionNumber })}
                 >
                   Open student record
@@ -910,7 +910,7 @@ export function AdmissionsPage({ token, onEnrolled, isAdmin = false, permissions
         }
       >
         <Panel title="Applications queue">
-          <div className="space-y-2.5 border-b border-border bg-[#f8fbfb] p-3.5">
+          <div className="space-y-2.5 border-b border-border bg-[#F8FAFC] p-3.5">
             <div className="flex flex-wrap items-center gap-2">
               <label className="flex h-9 min-w-[200px] flex-1 items-center gap-2 rounded-lg border border-input bg-card px-3 focus-within:outline-2 focus-within:outline-ring">
                 <Search size={15} aria-hidden="true" className="shrink-0 text-muted-foreground" />
@@ -964,12 +964,12 @@ export function AdmissionsPage({ token, onEnrolled, isAdmin = false, permissions
                   <option key={name}>{name}</option>
                 ))}
               </select>
-              <label className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-lg border border-border bg-card px-3 text-xs font-semibold text-foreground hover:bg-[#e4f2f2]">
+              <label className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-lg border border-border bg-card px-3 text-xs font-semibold text-foreground hover:bg-[#EAF2FF]">
                 <input
                   type="checkbox"
                   checked={missing}
                   onChange={(e) => setMissing(e.target.checked)}
-                  className="size-3.5 accent-[#057878]"
+                  className="size-3.5 accent-[#1769E8]"
                 />
                 Missing items
               </label>

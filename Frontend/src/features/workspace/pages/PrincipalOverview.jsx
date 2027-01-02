@@ -417,11 +417,11 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#EBF4FF]/20 via-[#EBF4FF]/88 to-[#D9ECFF]/96"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#EBF4FF]/95 via-[#EBF4FF]/78 via-[48%] to-[#D9ECFF]/95"
         />
         <div className="relative z-10 flex flex-col justify-between gap-4 px-5 py-6 sm:flex-row sm:items-center sm:px-7">
-          <div className="max-w-xl sm:pl-[26%] lg:pl-[28%]">
-            <h1 className="text-2xl leading-tight font-extrabold tracking-tight text-[#08254F] sm:text-[1.75rem]">
+          <div className="min-w-0 flex-1">
+            <h1 className="text-xl leading-tight font-extrabold tracking-tight text-[#08254F] sm:text-2xl lg:text-[1.7rem] lg:whitespace-nowrap">
               Welcome back, {user?.fullName || "Principal"}!
             </h1>
             <p className="mt-1 text-sm font-medium text-[#2A466C]">
@@ -429,7 +429,7 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
               {data.session?.name ? ` · ${data.session.name}` : ""}
             </p>
           </div>
-          <div className="hidden items-center gap-3 text-right md:flex">
+          <div className="hidden shrink-0 items-center gap-3 text-right md:flex">
             <div>
               <p className="text-[0.9rem] leading-snug font-semibold text-[#08254F] italic">
                 “Education is the key

@@ -174,15 +174,15 @@ export function ParentFeesPage({ token, focusStudentId = null, onPaid }) {
       )}
 
       <div className="grid gap-3 md:grid-cols-3">
-        <div className="rounded-[10px] bg-[#173D35] p-5 text-[#E5EFE8]">
-          <p className="text-xs font-semibold uppercase tracking-wide text-[#DCE7AF]">Family total pending</p>
+        <div className="rounded-[10px] bg-[#0B1F49] p-5 text-[#E5EFE8]">
+          <p className="text-xs font-semibold uppercase tracking-wide text-[#EAF2FF]">Family total pending</p>
           <p className="mt-2 text-3xl font-bold tabular-nums">{formatInr(summary.totalPending)}</p>
         </div>
         <div className="rounded-[10px] border border-border bg-card p-5">
           <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Total paid</p>
           <p className="mt-2 text-3xl font-bold tabular-nums text-foreground">{formatInr(summary.totalPaid)}</p>
         </div>
-        <div className="rounded-[10px] border border-border bg-[#F1EFE6] p-5">
+        <div className="rounded-[10px] border border-border bg-[#F8FAFC] p-5">
           <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Children included</p>
           <p className="mt-2 text-3xl font-bold tabular-nums text-foreground">{summary.childCount}</p>
         </div>

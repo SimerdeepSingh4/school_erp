@@ -116,8 +116,8 @@ export function SubstitutionsPage({ token, session, staff = [] }) {
             disabled={!sessionId}
             onClick={() => setShowForm((v) => !v)}
             className={showForm
-              ? "rounded-full border-0 bg-[#B0435F] px-4 font-bold text-white hover:bg-[#8F2D3E]"
-              : "rounded-full border-0 bg-[#057878] px-4 font-bold text-white shadow-xs hover:bg-[#B8860B]"}
+              ? "rounded-full border-0 bg-[#E5484D] px-4 font-bold text-white hover:bg-[#E5484D]"
+              : "rounded-full border-0 bg-[#1769E8] px-4 font-bold text-white shadow-xs hover:bg-[#F08A16]"}
           >
             <Plus size={14} className={showForm ? "rotate-45 transition-transform" : "transition-transform"} />{" "}
             {showForm ? "Close" : "Assign substitute"}
@@ -125,18 +125,18 @@ export function SubstitutionsPage({ token, session, staff = [] }) {
         }
       >
         {showForm && (
-          <form onSubmit={handleAssign} className="grid gap-3.5 border-b-2 border-[#B8860B] bg-[#f8fbfb] p-4 sm:grid-cols-3">
-            <label className="grid gap-1.5 text-xs font-bold tracking-wide text-[#057878] uppercase">
+          <form onSubmit={handleAssign} className="grid gap-3.5 border-b-2 border-[#F08A16] bg-[#F8FAFC] p-4 sm:grid-cols-3">
+            <label className="grid gap-1.5 text-xs font-bold tracking-wide text-[#1769E8] uppercase">
               Date *
               <input
                 type="date"
                 required
                 value={substitutionDate}
                 onChange={(e) => setSubstitutionDate(e.target.value)}
-                className="h-10 rounded-lg border border-[#b9cfcf] bg-white px-3 text-sm font-medium normal-case text-[#142020] focus:border-[#057878] focus:ring-2 focus:ring-[#057878]/15 focus:outline-none"
+                className="h-10 rounded-lg border border-[#CBD5E1] bg-white px-3 text-sm font-medium normal-case text-[#15264B] focus:border-[#1769E8] focus:ring-2 focus:ring-[#1769E8]/15 focus:outline-none"
               />
             </label>
-            <label className="grid gap-1.5 text-xs font-bold tracking-wide text-[#057878] uppercase">
+            <label className="grid gap-1.5 text-xs font-bold tracking-wide text-[#1769E8] uppercase">
               Timetable period *
               <select
                 required

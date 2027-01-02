@@ -237,58 +237,58 @@ function StudentDetails({ student, token, options, changed, revision, permission
   const canIssueCertificate = isRegistrar && !limits.includes("students.certificates");
   return (
     <div className="space-y-4">
-      <div className="rounded-2xl border-b-4 border-[#B8860B] bg-[#057878] p-4 text-white shadow-xs">
+      <div className="rounded-2xl border-b-4 border-[#F08A16] bg-[#1769E8] p-4 text-white shadow-xs">
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
-            <span className="grid size-11 shrink-0 place-items-center rounded-full bg-[#FCE883] text-sm font-extrabold text-[#142020]">
+            <span className="grid size-11 shrink-0 place-items-center rounded-full bg-[#EAF2FF] text-sm font-extrabold text-[#15264B]">
               {student.name?.split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase() || "ST"}
             </span>
             <div className="min-w-0">
-              <p className="text-[10.5px] font-bold tracking-wider text-[#FCE883] uppercase">Selected student</p>
+              <p className="text-[10.5px] font-bold tracking-wider text-[#EAF2FF] uppercase">Selected student</p>
               <h2 className="mt-0.5 truncate text-base font-bold text-white" title={student.name}>{student.name}</h2>
             </div>
           </div>
-          <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${student.status === "active" ? "bg-[#FCE883] text-[#142020]" : "bg-[#B0435F] text-white"}`}>
-            <span className={`size-1.5 rounded-full ${student.status === "active" ? "bg-[#057878]" : "bg-white"}`} />
+          <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${student.status === "active" ? "bg-[#EAF2FF] text-[#15264B]" : "bg-[#E5484D] text-white"}`}>
+            <span className={`size-1.5 rounded-full ${student.status === "active" ? "bg-[#1769E8]" : "bg-white"}`} />
             {student.status === "active" ? "Active" : "Inactive"}
           </span>
         </div>
       </div>
 
-      <dl className="grid grid-cols-[minmax(0,1.65fr)_minmax(0,0.65fr)] gap-2.5 rounded-2xl border border-[#d5e0e0] bg-white p-3.5 text-sm shadow-xs">
-        <div className="rounded-xl border border-[#d5e0e0] bg-[#f4f9f9] px-3 py-2">
-          <dt className="text-[10.5px] font-bold tracking-wide text-[#057878] uppercase">Enrollment no.</dt>
-          <dd className="mt-0.5 text-[13px] font-bold whitespace-nowrap tabular-nums text-[#142020]">{student.admissionNumber}</dd>
+      <dl className="grid grid-cols-[minmax(0,1.65fr)_minmax(0,0.65fr)] gap-2.5 rounded-2xl border border-[#E2E8F0] bg-white p-3.5 text-sm shadow-xs">
+        <div className="rounded-xl border border-[#E2E8F0] bg-[#f4f9f9] px-3 py-2">
+          <dt className="text-[10.5px] font-bold tracking-wide text-[#1769E8] uppercase">Enrollment no.</dt>
+          <dd className="mt-0.5 text-[13px] font-bold whitespace-nowrap tabular-nums text-[#15264B]">{student.admissionNumber}</dd>
         </div>
-        <div className="rounded-xl border border-[#d5e0e0] bg-[#f4f9f9] px-3 py-2">
-          <dt className="text-[10.5px] font-bold tracking-wide text-[#8F6800] uppercase">Roll no.</dt>
-          <dd className="mt-0.5 text-[13px] font-bold tabular-nums text-[#142020]">{student.rollNumber || "—"}</dd>
+        <div className="rounded-xl border border-[#E2E8F0] bg-[#f4f9f9] px-3 py-2">
+          <dt className="text-[10.5px] font-bold tracking-wide text-[#C97A00] uppercase">Roll no.</dt>
+          <dd className="mt-0.5 text-[13px] font-bold tabular-nums text-[#15264B]">{student.rollNumber || "—"}</dd>
         </div>
-        <div className="col-span-2 rounded-xl border border-[#d5e0e0] bg-[#f4f9f9] px-3 py-2">
-          <dt className="text-[10.5px] font-bold tracking-wide text-[#1E4D6B] uppercase">Placement</dt>
-          <dd className="mt-0.5 font-bold text-[#142020]">{student.session} · {student.class} {student.section}</dd>
+        <div className="col-span-2 rounded-xl border border-[#E2E8F0] bg-[#f4f9f9] px-3 py-2">
+          <dt className="text-[10.5px] font-bold tracking-wide text-[#0B1F49] uppercase">Placement</dt>
+          <dd className="mt-0.5 font-bold text-[#15264B]">{student.session} · {student.class} {student.section}</dd>
         </div>
       </dl>
 
       {isReadOnly && (
-        <p className="rounded-xl border border-[#1E4D6B]/25 bg-[#e8f0f6] px-3 py-2 text-xs font-semibold text-[#1E4D6B]">
+        <p className="rounded-xl border border-[#0B1F49]/25 bg-[#e8f0f6] px-3 py-2 text-xs font-semibold text-[#0B1F49]">
           Read-only access. Student details and records cannot be changed from this account.
         </p>
       )}
       {(records.error || history.error) && <DataState kind="error">{records.error || history.error}</DataState>}
-      <section className="overflow-hidden rounded-2xl border border-[#d5e0e0] bg-white shadow-xs">
-        <h3 className="border-b-2 border-[#B8860B] bg-[#057878] px-3.5 py-2 text-[11px] font-bold tracking-wider text-white uppercase">
+      <section className="overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white shadow-xs">
+        <h3 className="border-b-2 border-[#F08A16] bg-[#1769E8] px-3.5 py-2 text-[11px] font-bold tracking-wider text-white uppercase">
           Placement history
         </h3>
         {!history.data && !history.error ? <DataState kind="loading">Loading placement history…</DataState> : history.data?.placements?.length ? (
-          <div className="divide-y divide-[#eef3f3]">
+          <div className="divide-y divide-[#F3F5FF]">
             {history.data.placements.map((p, index) => {
               const rawReason = String(p.reason || p.endReason || "Placement");
               const prettyReason = rawReason.replaceAll("_", " ").replace(/^\w/, (c) => c.toUpperCase());
               return (
                 <div key={p.placementId ?? p.id ?? `${p.startsOn ?? ""}-${p.class ?? ""}-${p.section ?? ""}-${index}`} className="px-3.5 py-2.5 text-xs">
-                  <p className="font-bold text-[#057878]">{[p.class, p.section].filter(Boolean).join(" ") || "Current placement"}</p>
-                  <p className="mt-0.5 text-[#4c5e5e]">{p.startsOn} – {p.endsBefore || "Open"} · <span className="font-semibold text-[#8F6800]">{prettyReason}</span></p>
+                  <p className="font-bold text-[#1769E8]">{[p.class, p.section].filter(Boolean).join(" ") || "Current placement"}</p>
+                  <p className="mt-0.5 text-[#64748B]">{p.startsOn} – {p.endsBefore || "Open"} · <span className="font-semibold text-[#C97A00]">{prettyReason}</span></p>
                 </div>
               );
             })}
@@ -490,7 +490,7 @@ export function StudentsPage({ token, onChanged, permissions = [], limits = [], 
     <main className="management space-y-5">
       <PageHeader title="Student directory" />
       <div className="grid gap-3.5 sm:grid-cols-3">
-        <div className="flex items-center gap-3.5 rounded-2xl bg-[#057878] p-4 text-white shadow-xs">
+        <div className="flex items-center gap-3.5 rounded-2xl bg-[#1769E8] p-4 text-white shadow-xs">
           <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-white/20 text-white"><UsersRound size={20} /></span>
           <div className="min-w-0">
             <p className="text-[11px] font-bold tracking-wider text-white/85 uppercase">Students</p>
@@ -498,7 +498,7 @@ export function StudentsPage({ token, onChanged, permissions = [], limits = [], 
             <p className="text-xs text-white/80">matching directory records</p>
           </div>
         </div>
-        <div className="flex items-center gap-3.5 rounded-2xl bg-[#1B6B4F] p-4 text-white shadow-xs">
+        <div className="flex items-center gap-3.5 rounded-2xl bg-[#08A66C] p-4 text-white shadow-xs">
           <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-white/20 text-white"><GraduationCap size={20} /></span>
           <div className="min-w-0">
             <p className="text-[11px] font-bold tracking-wider text-white/85 uppercase">Active</p>
@@ -506,7 +506,7 @@ export function StudentsPage({ token, onChanged, permissions = [], limits = [], 
             <p className="text-xs text-white/80">current placements</p>
           </div>
         </div>
-        <div className="flex items-center gap-3.5 rounded-2xl bg-[#B8860B] p-4 text-white shadow-xs">
+        <div className="flex items-center gap-3.5 rounded-2xl bg-[#F08A16] p-4 text-white shadow-xs">
           <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-white/20 text-white"><FileCheck2 size={20} /></span>
           <div className="min-w-0">
             <p className="text-[11px] font-bold tracking-wider text-white/85 uppercase">Selection</p>
@@ -539,7 +539,7 @@ export function StudentsPage({ token, onChanged, permissions = [], limits = [], 
           title="Student roster"
           description={list.data ? `Showing ${rows.length} matching student${rows.length === 1 ? "" : "s"}` : "Loading student records"}
         >
-          <div className="space-y-3 border-b border-[#d5e0e0] bg-[#f8fbfb] p-3.5">
+          <div className="space-y-3 border-b border-[#E2E8F0] bg-[#F8FAFC] p-3.5">
             <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Student archive status">
               {[
                 { id: "all", label: `All (${allRows.length})` },
@@ -558,8 +558,8 @@ export function StudentsPage({ token, onChanged, permissions = [], limits = [], 
                   }}
                   className={`rounded-full px-3 py-1 text-xs font-bold transition-colors ${
                     statusTab === tabItem.id
-                      ? "bg-[#057878] text-white shadow-2xs"
-                      : "border border-[#d5e0e0] bg-white text-[#4c5e5e] hover:bg-[#e4f2f2] hover:text-[#057878]"
+                      ? "bg-[#1769E8] text-white shadow-2xs"
+                      : "border border-[#E2E8F0] bg-white text-[#64748B] hover:bg-[#EAF2FF] hover:text-[#1769E8]"
                   }`}
                 >
                   {tabItem.label}
@@ -567,7 +567,7 @@ export function StudentsPage({ token, onChanged, permissions = [], limits = [], 
               ))}
             </div>
             <label className="workspace-search min-w-44" htmlFor="student-directory-search">
-              <Search size={16} aria-hidden="true" className="shrink-0 text-[#057878]" />
+              <Search size={16} aria-hidden="true" className="shrink-0 text-[#1769E8]" />
               <input
                 id="student-directory-search"
                 type="search"

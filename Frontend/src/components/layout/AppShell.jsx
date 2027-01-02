@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Menu } from "@base-ui/react/menu";
 import { Bot, ChevronDown, ChevronLeft, ChevronRight, LogOut, Menu as MenuIcon, Plus, Search, X } from "lucide-react";
 import { SchoolEmblem } from "@/components/common/SchoolBrandMark.jsx";
@@ -55,22 +55,22 @@ function SidebarNavList({ items, current, collapsed = false, onExpandSidebar, on
                 onAfterNavigate?.();
               }}
               className={cn(
-                "group relative flex min-h-11 w-full items-center rounded-xl border border-transparent text-left text-[0.875rem] font-medium whitespace-nowrap transition-[background-color,border-color,color,gap,padding] duration-150 ease-[cubic-bezier(0.2,0,0,1)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FCE883]",
+                "group relative flex min-h-11 w-full items-center rounded-xl border border-transparent text-left text-[0.875rem] font-medium whitespace-nowrap transition-[background-color,border-color,color,gap,padding] duration-150 ease-[cubic-bezier(0.2,0,0,1)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2687F5]",
                 collapsed ? "md:justify-center md:gap-0 md:p-[7px]" : "gap-[11px] px-[9px] py-[7px]",
                 active
-                  ? "border-[#FCE883]/35 bg-[#046060] font-semibold text-white shadow-inner"
+                  ? "border-[#2687F5]/35 bg-[#1769E8] font-semibold text-white shadow-[0_6px_16px_rgba(23,105,232,0.35)]"
                   : "text-white/90 hover:bg-black/15 hover:text-white",
               )}
             >
               {active && !collapsed && (
-                <span aria-hidden="true" className="absolute left-0 h-5 w-1 rounded-r-full bg-[#FCE883]" />
+                <span aria-hidden="true" className="absolute left-0 h-5 w-1 rounded-r-full bg-[#EAF2FF]" />
               )}
               <span
                 className={cn(
                   "grid size-8 shrink-0 place-items-center rounded-[9px] transition-[background-color,color,box-shadow,transform] duration-150 ease-[cubic-bezier(0.2,0,0,1)] group-hover:-translate-y-0.5",
                   active
-                    ? "bg-[#B8860B] text-white shadow-[0_5px_12px_-4px_rgba(184,134,11,0.7)]"
-                    : "bg-black/18 text-[#FCE883]/90 group-hover:bg-black/25 group-hover:text-[#FCE883]",
+                    ? "bg-white/20 text-white shadow-xs"
+                    : "bg-white/8 text-[#93C5FD] group-hover:bg-white/14 group-hover:text-white",
                 )}
               >
                 <Icon size={17} aria-hidden="true" />
@@ -111,10 +111,10 @@ function SidebarNavList({ items, current, collapsed = false, onExpandSidebar, on
                 }
               }}
               className={cn(
-                "group relative flex min-h-11 w-full items-center rounded-xl border border-transparent text-left text-[0.875rem] font-medium whitespace-nowrap transition-[background-color,border-color,color,gap,padding] duration-150 ease-[cubic-bezier(0.2,0,0,1)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FCE883]",
+                "group relative flex min-h-11 w-full items-center rounded-xl border border-transparent text-left text-[0.875rem] font-medium whitespace-nowrap transition-[background-color,border-color,color,gap,padding] duration-150 ease-[cubic-bezier(0.2,0,0,1)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2687F5]",
                 collapsed ? "md:justify-center md:gap-0 md:p-[7px]" : "gap-[11px] px-[9px] py-[7px]",
                 isGroupActive
-                  ? "border-[#FCE883]/35 bg-[#046060] font-semibold text-white shadow-inner"
+                  ? "border-white/12 bg-white/10 font-semibold text-white"
                   : isOpen
                     ? "bg-black/14 font-semibold text-white"
                     : "text-white/90 hover:bg-black/15 hover:text-white",
@@ -124,8 +124,8 @@ function SidebarNavList({ items, current, collapsed = false, onExpandSidebar, on
                 className={cn(
                   "grid size-8 shrink-0 place-items-center rounded-[9px] transition-[background-color,color,box-shadow,transform] duration-150 ease-[cubic-bezier(0.2,0,0,1)] group-hover:-translate-y-0.5",
                   isGroupActive || isOpen
-                    ? "bg-[#B8860B] text-white shadow-[0_5px_12px_-4px_rgba(184,134,11,0.7)]"
-                    : "bg-black/18 text-[#FCE883]/90 group-hover:bg-black/25 group-hover:text-[#FCE883]",
+                    ? "bg-white/20 text-white shadow-xs"
+                    : "bg-white/8 text-[#93C5FD] group-hover:bg-white/14 group-hover:text-white",
                 )}
               >
                 <Icon size={17} aria-hidden="true" />
@@ -142,8 +142,8 @@ function SidebarNavList({ items, current, collapsed = false, onExpandSidebar, on
                 size={15}
                 aria-hidden="true"
                 className={cn(
-                  "shrink-0 text-[#FCE883]/80 transition-[transform,opacity] duration-[220ms] ease-[cubic-bezier(0.2,0,0,1)]",
-                  isOpen && "rotate-180 text-[#FCE883]",
+                  "shrink-0 text-white/60 transition-[transform,opacity] duration-[220ms] ease-[cubic-bezier(0.2,0,0,1)]",
+                  isOpen && "rotate-180 text-[#93C5FD]",
                   collapsed ? "md:pointer-events-none md:w-0 md:overflow-hidden md:opacity-0" : "opacity-100",
                 )}
               />
@@ -176,16 +176,16 @@ function SidebarNavList({ items, current, collapsed = false, onExpandSidebar, on
                           onAfterNavigate?.();
                         }}
                         className={cn(
-                          "group/sub flex min-h-9 w-full items-center gap-2.5 rounded-[9px] px-2.5 py-1.5 text-left text-[0.835rem] whitespace-nowrap transition-[background-color,color] duration-150 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#FCE883]",
+                          "group/sub flex min-h-9 w-full items-center gap-2.5 rounded-[9px] px-2.5 py-1.5 text-left text-[0.835rem] whitespace-nowrap transition-[background-color,color] duration-150 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#2687F5]",
                           childActive
-                            ? "bg-[#B8860B] font-semibold text-white shadow-2xs"
+                            ? "bg-[#1769E8] font-semibold text-white shadow-2xs"
                             : "font-medium text-white/85 hover:bg-white/12 hover:text-white",
                         )}
                       >
                         <span
                           aria-hidden="true"
                           className={cn(
-                            "size-1.5 shrink-0 rounded-full bg-[#FCE883] transition-[transform,opacity,box-shadow] duration-150",
+                            "size-1.5 shrink-0 rounded-full bg-[#EAF2FF] transition-[transform,opacity,box-shadow] duration-150",
                             childActive
                               ? "scale-125 opacity-100 shadow-[0_0_0_3px_rgba(252,232,131,0.28)]"
                               : "opacity-55 group-hover/sub:scale-120 group-hover/sub:opacity-100",
@@ -261,7 +261,7 @@ function MobileDrawer({ open, onClose, items, current, schoolName, user, onNavig
               type="button"
               onClick={onClose}
               aria-label="Close navigation menu"
-              className="flex size-9 shrink-0 items-center justify-center rounded-[10px] border border-white/15 bg-black/15 text-rail-foreground/85 transition-colors hover:bg-rail-active hover:text-white focus-visible:outline-2 focus-visible:outline-[#FCE883]"
+              className="flex size-9 shrink-0 items-center justify-center rounded-[10px] border border-white/15 bg-white/8 text-white/85 transition-colors hover:bg-[#1769E8] hover:text-white focus-visible:outline-2 focus-visible:outline-[#2687F5]"
             >
               <X size={16} />
             </button>
@@ -272,11 +272,11 @@ function MobileDrawer({ open, onClose, items, current, schoolName, user, onNavig
         </div>
         {user && (
           <div className="border-t border-white/12 p-3">
-            <div className="flex items-center justify-between gap-2 rounded-xl border border-[#FCE883]/25 bg-[#046060] px-3 py-2.5 shadow-inner">
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-white/12 bg-white/8 px-3 py-2.5">
               <div className="flex min-w-0 items-center gap-2.5">
-                <span className="relative flex size-8 shrink-0 items-center justify-center rounded-full bg-[#B8860B] text-xs font-bold text-white shadow-2xs">
+                <span className="relative flex size-8 shrink-0 items-center justify-center rounded-full bg-[#1769E8] text-xs font-bold text-white shadow-2xs">
                   {initials}
-                  <span aria-hidden="true" className="absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full bg-emerald-400 ring-2 ring-[#046060]" />
+                  <span aria-hidden="true" className="absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full bg-[#08A66C] ring-2 ring-[#0B1F49]" />
                 </span>
                 <div className="min-w-0">
                   <p className="truncate text-[0.78rem] font-semibold leading-tight text-rail-foreground">{user.fullName}</p>
@@ -327,7 +327,7 @@ function NavigationRail({ items, current, schoolName, user, collapsed, onToggleC
       <nav
         aria-label="Main navigation"
         className={cn(
-          "fixed inset-x-0 bottom-0 z-30 flex items-center gap-1 border-t border-rail-active bg-rail px-2 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] text-rail-foreground transition-[width] duration-[240ms] ease-[cubic-bezier(0.2,0,0,1)] md:sticky md:top-2 md:flex md:h-[calc(100dvh-1rem)] md:flex-col md:justify-between md:self-start md:rounded-(--radius-shell) md:border md:border-[#045c5c] md:p-0 md:shadow-[0_8px_24px_rgba(5,120,120,0.22)]",
+          "fixed inset-x-0 bottom-0 z-30 flex items-center gap-1 border-t border-rail-active bg-rail px-2 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] text-rail-foreground transition-[width] duration-[240ms] ease-[cubic-bezier(0.2,0,0,1)] md:sticky md:top-2 md:flex md:h-[calc(100dvh-1rem)] md:flex-col md:justify-between md:self-start md:rounded-(--radius-shell) md:border md:border-[#071735] md:p-0 md:shadow-[0_8px_24px_rgba(11,31,73,0.22)]",
           collapsed ? "md:w-[78px]" : "md:w-[268px]",
         )}
       >
@@ -341,7 +341,7 @@ function NavigationRail({ items, current, schoolName, user, collapsed, onToggleC
           aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           aria-expanded={!collapsed}
           title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-          className="absolute top-[26px] -right-[13px] z-20 hidden size-[26px] items-center justify-center rounded-full border border-[#FCE883]/45 bg-[#046060] text-[#FCE883] shadow-[0_2px_6px_rgba(15,23,42,0.18)] transition-[transform,background-color,border-color,color] duration-[240ms] ease-[cubic-bezier(0.2,0,0,1)] hover:scale-105 hover:border-[#FCE883] hover:bg-[#B8860B] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FCE883] md:inline-flex"
+          className="absolute top-[26px] -right-[13px] z-20 hidden size-[26px] items-center justify-center rounded-full border border-[#2687F5]/45 bg-[#0B1F49] text-[#EAF2FF] shadow-[0_2px_6px_rgba(11,31,73,0.22)] transition-[transform,background-color,border-color,color] duration-[240ms] ease-[cubic-bezier(0.2,0,0,1)] hover:scale-105 hover:border-[#1769E8] hover:bg-[#1769E8] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2687F5] md:inline-flex"
         >
           <ChevronLeft
             size={14}
@@ -442,14 +442,14 @@ function NavigationRail({ items, current, schoolName, user, collapsed, onToggleC
               onMouseEnter={(e) => collapsed && showTooltip(e.currentTarget, `${user.fullName} · ${primaryRole}`)}
               onMouseLeave={hideTooltip}
               className={cn(
-                "flex items-center overflow-hidden rounded-xl border border-[#FCE883]/25 bg-[#046060] whitespace-nowrap shadow-inner transition-[padding,gap] duration-[240ms] ease-[cubic-bezier(0.2,0,0,1)]",
+                "flex items-center overflow-hidden rounded-xl border border-white/12 bg-white/8 whitespace-nowrap transition-[padding,gap] duration-[240ms] ease-[cubic-bezier(0.2,0,0,1)]",
                 collapsed ? "flex-col justify-center gap-2 px-0 py-2.5" : "justify-between gap-2.5 px-3 py-2.5",
               )}
             >
               <div className={cn("flex min-w-0 items-center", collapsed ? "justify-center gap-0" : "gap-2.5")}>
-                <span className="relative flex size-8 shrink-0 items-center justify-center rounded-full bg-[#B8860B] text-xs font-bold text-white shadow-2xs">
+                <span className="relative flex size-8 shrink-0 items-center justify-center rounded-full bg-[#1769E8] text-xs font-bold text-white shadow-2xs">
                   {initials}
-                  <span aria-hidden="true" className="absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full bg-emerald-400 shadow-[0_0_0_3px_rgba(52,211,153,0.22)] ring-1 ring-[#046060]" />
+                  <span aria-hidden="true" className="absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full bg-[#08A66C] shadow-[0_0_0_3px_rgba(8,166,108,0.22)] ring-1 ring-[#0B1F49]" />
                 </span>
                 <div
                   className={cn(
@@ -468,7 +468,7 @@ function NavigationRail({ items, current, schoolName, user, collapsed, onToggleC
                 onClick={onSignOut}
                 aria-label="Sign out"
                 title="Sign out"
-                className="flex size-8 shrink-0 items-center justify-center rounded-lg text-rail-foreground/75 transition-colors hover:bg-rail-active hover:text-white focus-visible:outline-2 focus-visible:outline-[#FCE883]"
+                className="flex size-8 shrink-0 items-center justify-center rounded-lg text-white/75 transition-colors hover:bg-[#1769E8] hover:text-white focus-visible:outline-2 focus-visible:outline-[#2687F5]"
               >
                 <LogOut size={15} aria-hidden="true" />
               </button>
@@ -674,8 +674,8 @@ export function AppShell({ schoolName, user, token, items, group, currentPage, t
         onNavigate={onNavigate}
         onSignOut={onSignOut}
       />
-      <div className="min-w-0 bg-card pb-[calc(3.75rem+env(safe-area-inset-bottom))] md:rounded-(--radius-shell) md:border md:border-border md:pb-0">
-        <header className="sticky top-0 z-20 flex min-h-13 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border bg-card px-4 py-2 md:top-2 md:rounded-t-(--radius-shell) lg:px-5">
+      <div className="min-w-0 bg-[#F6F8FC] pb-[calc(3.75rem+env(safe-area-inset-bottom))] md:rounded-(--radius-shell) md:border md:border-border md:pb-0">
+        <header className="sticky top-0 z-20 flex min-h-13 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border bg-white px-4 py-2 md:top-2 md:rounded-t-(--radius-shell) lg:px-5">
           <nav aria-label="Breadcrumb" className="flex min-w-0 flex-1 items-center gap-1.5 text-sm md:gap-2">
             <button
               type="button"
@@ -730,8 +730,8 @@ function FloatingSchoolAssistant({ token }) {
   return (
     <div className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-3 z-40 flex flex-col items-end gap-2 md:bottom-3 md:right-3">
       {open && (
-        <section aria-label="School Assistant chat" className="flex h-[min(460px,calc(100dvh-6.5rem))] w-[min(350px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-[#d5e0e0] bg-white shadow-2xl">
-          <header className="flex items-center justify-between border-b-2 border-[#B8860B] bg-[#057878] px-3.5 py-2 text-white">
+        <section aria-label="School Assistant chat" className="flex h-[min(460px,calc(100dvh-6.5rem))] w-[min(350px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white shadow-2xl">
+          <header className="flex items-center justify-between border-b border-white/10 bg-[#0B1F49] px-3.5 py-2 text-white">
             <div>
               <h2 className="text-sm font-extrabold leading-tight">School Assistant</h2>
               <p className="text-[11px] text-white/85">Ask about your school</p>
@@ -749,7 +749,7 @@ function FloatingSchoolAssistant({ token }) {
         aria-label={open ? "Close School Assistant" : "Open School Assistant"}
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
-        className="flex size-11 items-center justify-center rounded-full border-2 border-[#FCE883] bg-[#057878] text-white shadow-lg transition-transform hover:scale-105 hover:bg-[#046060] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#057878]"
+        className="flex size-11 items-center justify-center rounded-full bg-[#1769E8] text-white shadow-lg transition-transform hover:scale-105 hover:bg-[#1255C2] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1769E8]"
       >
         {open ? <X size={18} /> : <Bot size={20} />}
       </button>

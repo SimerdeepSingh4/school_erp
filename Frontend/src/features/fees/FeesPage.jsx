@@ -41,37 +41,37 @@ const STUDENT_PAGE_SIZE = 25;
 function ReceiptCopy({ copyLabel, receipt }) {
   const { payment, obligation, school, student, session, batchItems } = receipt;
   return (
-    <div className={`space-y-3 p-4 text-sm print:space-y-1.5 print:p-2 print:text-xs ${copyLabel === "Parent Copy" ? "print-break border-t-2 border-dashed border-[#087f7f]/40" : ""}`}>
-      <div className="flex items-start justify-between gap-4 rounded-t-lg border-b-2 border-[#B8860B] bg-[#087f7f] px-4 py-3 text-white print:px-3 print:py-2">
+    <div className={`space-y-3 p-4 text-sm print:space-y-1.5 print:p-2 print:text-xs ${copyLabel === "Parent Copy" ? "print-break border-t-2 border-dashed border-[#1769E8]/40" : ""}`}>
+      <div className="flex items-start justify-between gap-4 rounded-t-lg border-b-2 border-[#F08A16] bg-[#1769E8] px-4 py-3 text-white print:px-3 print:py-2">
         <div>
-          <span className="inline-block rounded-full bg-[#FCE883] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#142020]">{copyLabel}</span>
+          <span className="inline-block rounded-full bg-[#EAF2FF] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#15264B]">{copyLabel}</span>
           <h2 className="mt-1 text-lg font-bold leading-tight text-white print:text-base">{school?.name || "School"}</h2>
           {school?.code && <p className="text-xs text-white/80 print:text-[0.6875rem]">{school.code}</p>}
         </div>
         <div className="text-right">
-          <p className="font-bold tabular-nums text-[#FCE883]">{payment.receiptNumber}</p>
+          <p className="font-bold tabular-nums text-[#EAF2FF]">{payment.receiptNumber}</p>
           <p className="text-xs text-white/85 print:text-[0.6875rem]">Date: {payment.paymentDate}</p>
         </div>
       </div>
-      <div className="grid grid-cols-2 gap-x-6 gap-y-1.5 rounded-lg border border-[#d5e0e0] border-l-4 border-l-[#B8860B] bg-[#f4f9f9] px-3.5 py-2.5 leading-snug">
-        <p><b className="text-[#087f7f]">Student:</b> {student?.fullName} ({student?.admissionNumber})</p>
-        <p><b className="text-[#087f7f]">Class / section:</b> {receipt.className || "—"} / {receipt.sectionName || "—"}</p>
-        <p><b className="text-[#087f7f]">Session:</b> {session?.name || "—"}</p>
-        <p><b className="text-[#087f7f]">Method:</b> {String(payment.method || "").replace("-", " ").toUpperCase()} · <b className="text-[#087f7f]">Status:</b> {payment.status}</p>
+      <div className="grid grid-cols-2 gap-x-6 gap-y-1.5 rounded-lg border border-[#E2E8F0] border-l-4 border-l-[#F08A16] bg-[#f4f9f9] px-3.5 py-2.5 leading-snug">
+        <p><b className="text-[#1769E8]">Student:</b> {student?.fullName} ({student?.admissionNumber})</p>
+        <p><b className="text-[#1769E8]">Class / section:</b> {receipt.className || "—"} / {receipt.sectionName || "—"}</p>
+        <p><b className="text-[#1769E8]">Session:</b> {session?.name || "—"}</p>
+        <p><b className="text-[#1769E8]">Method:</b> {String(payment.method || "").replace("-", " ").toUpperCase()} · <b className="text-[#1769E8]">Status:</b> {payment.status}</p>
       </div>
       {batchItems?.length ? (
         <table className="mt-1.5 w-full border-collapse text-xs">
           <thead>
-            <tr className="border-b-2 border-[#B8860B] bg-[#087f7f] text-left text-white">
+            <tr className="border-b-2 border-[#08A66C] bg-[#0B1F49] text-left text-white">
               <th className="px-3 py-2">Installment / Fee Head</th>
               <th className="px-3 py-2 text-right">Amount</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#d5e0e0]">
+          <tbody className="divide-y divide-[#E2E8F0]">
             {batchItems.map((item) => (
               <tr key={item.id}>
                 <td className="px-3 py-1.5">
-                  <span className="font-semibold text-[#142020]">{item.installmentName}</span>
+                  <span className="font-semibold text-[#15264B]">{item.installmentName}</span>
                   {item.feeHeadName ? ` · ${item.feeHeadName}` : ""}
                 </td>
                 <td className="px-3 py-1.5 text-right font-semibold tabular-nums">{money(item.amount)}</td>
@@ -103,7 +103,7 @@ function ReceiptCopy({ copyLabel, receipt }) {
       {payment.reference && <p className="text-xs"><b>Reference:</b> {payment.reference} {payment.bankName ? `· ${payment.bankName}` : ""}</p>}
       <div className="flex flex-wrap items-end justify-between gap-2 pt-3 text-xs text-muted-foreground print:pt-2 print:text-[0.6875rem]">
         <p><b>Collected by:</b> {receipt.collectorName} · <b>Remaining dues:</b> {money(receipt.remainingDues)}</p>
-        <p className="font-semibold text-[#087f7f]">Authorized signature: ____________________</p>
+        <p className="font-semibold text-[#1769E8]">Authorized signature: ____________________</p>
       </div>
     </div>
   );
@@ -369,12 +369,12 @@ export function FeesPage({ token, workspaceSessionId, section = "dashboard", onN
       <PageHeader title={meta.title} context={meta.context} />
       {data?.locked && <p role="status" className="rounded-md border p-3 text-sm">Financial session locked. You can still view reports and print confirmed receipts.</p>}
       {(!workspaceSessionId || tab !== "controls") && (
-        <div className="flex flex-wrap items-end gap-3 rounded-xl border border-[#d5e0e0] border-t-[3px] border-t-[#B8860B] bg-[#f8fbfb] p-4 shadow-xs">
+        <div className="flex flex-wrap items-end gap-3 rounded-xl border border-[#E2E8F0] border-t-[3px] border-t-[#F08A16] bg-[#F8FAFC] p-4 shadow-xs">
           {!workspaceSessionId && (
-            <label className="grid gap-1.5 text-xs font-bold uppercase tracking-wide text-[#087f7f]">
+            <label className="grid gap-1.5 text-xs font-bold uppercase tracking-wide text-[#1769E8]">
               Academic session
               <select
-                className="h-10 min-w-48 rounded-lg border border-[#b9cfcf] bg-white px-3 text-sm font-semibold normal-case text-[#142020] focus:border-[#087f7f] focus:outline-none"
+                className="h-10 min-w-48 rounded-lg border border-[#CBD5E1] bg-white px-3 text-sm font-semibold normal-case text-[#15264B] focus:border-[#1769E8] focus:outline-none"
                 value={sessionId}
                 onChange={(e) => {
                   setData(null); setReports(null); setError(""); setMessage("");
@@ -389,16 +389,16 @@ export function FeesPage({ token, workspaceSessionId, section = "dashboard", onN
           )}
           {tab !== "controls" && (
             <>
-              <label className="grid gap-1.5 text-xs font-bold uppercase tracking-wide text-[#087f7f]">
+              <label className="grid gap-1.5 text-xs font-bold uppercase tracking-wide text-[#1769E8]">
                 Class
-                <select className="h-10 min-w-40 rounded-lg border border-[#b9cfcf] bg-white px-3 text-sm font-semibold normal-case text-[#142020] focus:border-[#087f7f] focus:outline-none" value={classId} onChange={(e) => { setClassId(e.target.value); setSectionId(""); setStudentId(""); setStudentPage(1); setError(""); }}>
+                <select className="h-10 min-w-40 rounded-lg border border-[#CBD5E1] bg-white px-3 text-sm font-semibold normal-case text-[#15264B] focus:border-[#1769E8] focus:outline-none" value={classId} onChange={(e) => { setClassId(e.target.value); setSectionId(""); setStudentId(""); setStudentPage(1); setError(""); }}>
                   <option value="">All classes</option>
                   {data?.classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                 </select>
               </label>
-              <label className="grid gap-1.5 text-xs font-bold uppercase tracking-wide text-[#087f7f]">
+              <label className="grid gap-1.5 text-xs font-bold uppercase tracking-wide text-[#1769E8]">
                 Section
-                <select className="h-10 min-w-40 rounded-lg border border-[#b9cfcf] bg-white px-3 text-sm font-semibold normal-case text-[#142020] focus:border-[#087f7f] focus:outline-none" value={sectionId} onChange={(e) => { setSectionId(e.target.value); setStudentId(""); setStudentPage(1); setError(""); }}>
+                <select className="h-10 min-w-40 rounded-lg border border-[#CBD5E1] bg-white px-3 text-sm font-semibold normal-case text-[#15264B] focus:border-[#1769E8] focus:outline-none" value={sectionId} onChange={(e) => { setSectionId(e.target.value); setStudentId(""); setStudentPage(1); setError(""); }}>
                   <option value="">All sections</option>
                   {data?.sections.filter((s) => !classId || s.classId === classId).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
                 </select>
@@ -406,9 +406,9 @@ export function FeesPage({ token, workspaceSessionId, section = "dashboard", onN
             </>
           )}
           {showStudents && (
-            <label className="grid min-w-52 flex-1 gap-1.5 text-xs font-bold uppercase tracking-wide text-[#087f7f]">
+            <label className="grid min-w-52 flex-1 gap-1.5 text-xs font-bold uppercase tracking-wide text-[#1769E8]">
               Find student
-              <input className="h-10 w-full rounded-lg border border-[#b9cfcf] bg-white px-3 text-sm font-normal normal-case text-[#142020] focus:border-[#087f7f] focus:outline-none" value={search} onChange={(e) => { setSearch(e.target.value); setStudentPage(1); setStudentId(""); setError(""); }} placeholder="Name or admission no." />
+              <input className="h-10 w-full rounded-lg border border-[#CBD5E1] bg-white px-3 text-sm font-normal normal-case text-[#15264B] focus:border-[#1769E8] focus:outline-none" value={search} onChange={(e) => { setSearch(e.target.value); setStudentPage(1); setStudentId(""); setError(""); }} placeholder="Name or admission no." />
             </label>
           )}
         </div>
@@ -454,19 +454,19 @@ export function FeesPage({ token, workspaceSessionId, section = "dashboard", onN
 
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
                 {[
-                  { label: "Today's collection", value: moneyWhole(data.totals.today), icon: IndianRupee, cls: "border-[#B8860B]/35 bg-[#fff6dc] text-[#8F6800]" },
-                  { label: "Online collected", value: moneyWhole(data.totals.onlineCollected || 0), icon: CreditCard, cls: "border-[#087f7f]/30 bg-[#e4f2f2] text-[#087f7f]" },
-                  { label: "Offline collected", value: moneyWhole(data.totals.offlineCollected || 0), icon: Wallet, cls: "border-[#075757]/30 bg-[#e8f0f6] text-[#075757]" },
-                  { label: "Pending cheques", value: `${moneyWhole(data.totals.pendingCheque)} (${data.totals.pendingChequeCount || 0})`, icon: Clock, cls: "border-[#087f7f]/35 bg-[#fef0e9] text-[#A6400F]" },
-                  { label: "Fully paid students", value: data.totals.paidStudents || 0, icon: CheckCircle2, cls: "border-[#1B6B4F]/30 bg-[#e6f5ef] text-[#14533C]" },
-                  { label: "Pending students", value: data.totals.pendingStudents || 0, icon: Users, cls: "border-[#B8860B]/35 bg-[#fcebef] text-[#8F2D3E]" },
+                  { label: "Today's collection", value: moneyWhole(data.totals.today), icon: IndianRupee, cls: "border-[#F08A16]/35 bg-[#fff6dc] text-[#C97A00]" },
+                  { label: "Online collected", value: moneyWhole(data.totals.onlineCollected || 0), icon: CreditCard, cls: "border-[#1769E8]/30 bg-[#EAF2FF] text-[#1769E8]" },
+                  { label: "Offline collected", value: moneyWhole(data.totals.offlineCollected || 0), icon: Wallet, cls: "border-[#0B1F49]/30 bg-[#e8f0f6] text-[#0B1F49]" },
+                  { label: "Pending cheques", value: `${moneyWhole(data.totals.pendingCheque)} (${data.totals.pendingChequeCount || 0})`, icon: Clock, cls: "border-[#1769E8]/35 bg-[#fef0e9] text-[#A6400F]" },
+                  { label: "Fully paid students", value: data.totals.paidStudents || 0, icon: CheckCircle2, cls: "border-[#08A66C]/30 bg-[#e6f5ef] text-[#14533C]" },
+                  { label: "Pending students", value: data.totals.pendingStudents || 0, icon: Users, cls: "border-[#F08A16]/35 bg-[#fcebef] text-[#E5484D]" },
                 ].map(({ label, value, icon: CardIcon, cls }) => (
                   <div key={label} className={`rounded-xl border border-l-4 p-3 shadow-2xs ${cls}`}>
                     <div className="flex items-center justify-between gap-2">
                       <p className="truncate text-[10px] font-bold uppercase tracking-wider opacity-85">{label}</p>
                       <CardIcon size={14} aria-hidden="true" className="shrink-0 opacity-80" />
                     </div>
-                    <p className="mt-1 truncate text-base font-extrabold tabular-nums text-[#142020]">{value}</p>
+                    <p className="mt-1 truncate text-base font-extrabold tabular-nums text-[#15264B]">{value}</p>
                   </div>
                 ))}
               </div>
@@ -475,11 +475,11 @@ export function FeesPage({ token, workspaceSessionId, section = "dashboard", onN
                 <Panel title="Collection by payment mode" description="Confirmed collections in the selected session.">
                   <div className="grid gap-2.5 p-4 sm:grid-cols-3">
                     {modeTotals.map(([modeKey, total], index) => {
-                      const borders = ["border-t-[#087f7f]", "border-t-[#B8860B]", "border-t-[#1B6B4F]", "border-t-[#087f7f]", "border-t-[#075757]"];
+                      const borders = ["border-t-[#1769E8]", "border-t-[#F08A16]", "border-t-[#08A66C]", "border-t-[#873BE8]", "border-t-[#0B1F49]"];
                       return (
-                        <div key={modeKey} className={`rounded-xl border border-[#d5e0e0] border-t-[3px] ${borders[index % borders.length]} bg-[#f8fbfb] p-3.5 shadow-2xs`}>
-                          <p className="text-[11px] font-bold uppercase tracking-wide text-[#4c5e5e]">{modeKey.replace("-", " ")}</p>
-                          <p className="mt-1 text-base font-extrabold tabular-nums text-[#142020]">{money(total)}</p>
+                        <div key={modeKey} className={`rounded-xl border border-[#E2E8F0] border-t-[3px] ${borders[index % borders.length]} bg-[#F8FAFC] p-3.5 shadow-2xs`}>
+                          <p className="text-[11px] font-bold uppercase tracking-wide text-[#64748B]">{modeKey.replace("-", " ")}</p>
+                          <p className="mt-1 text-base font-extrabold tabular-nums text-[#15264B]">{money(total)}</p>
                         </div>
                       );
                     })}
@@ -489,20 +489,20 @@ export function FeesPage({ token, workspaceSessionId, section = "dashboard", onN
                   <Panel title="Quick actions" description="Jump directly to daily accounting workflows.">
                     <div className="grid gap-2.5 p-4 sm:grid-cols-2">
                       {canCollect && (
-                        <Button type="button" className="h-10 justify-start border-0 bg-[#087f7f] font-bold text-white hover:bg-[#046060]" onClick={() => onNavigate({ page: "finance/collect" })}>
+                        <Button type="button" className="h-10 justify-start border-0 bg-[#08A66C] font-bold text-white hover:bg-[#068A59]" onClick={() => onNavigate({ page: "finance/collect" })}>
                           <ReceiptText size={16} /> Collect fees
                         </Button>
                       )}
-                      <Button type="button" className="h-10 justify-start border-0 bg-[#B8860B] font-bold text-white hover:bg-[#8F2D3E]" onClick={() => onNavigate({ page: "finance/dues" })}>
+                      <Button type="button" className="h-10 justify-start border-0 bg-[#F08A16] font-bold text-white hover:bg-[#E5484D]" onClick={() => onNavigate({ page: "finance/dues" })}>
                         <AlertTriangle size={16} /> Outstanding dues
                       </Button>
-                      <Button type="button" className="h-10 justify-start border-0 bg-[#075757] font-bold text-white hover:bg-[#163a52]" onClick={() => onNavigate({ page: "finance/students" })}>
+                      <Button type="button" className="h-10 justify-start border-0 bg-[#0B1F49] font-bold text-white hover:bg-[#163a52]" onClick={() => onNavigate({ page: "finance/students" })}>
                         <Users size={16} /> Student ledgers
                       </Button>
-                      <Button type="button" className="h-10 justify-start border-0 bg-[#B8860B] font-bold text-white hover:bg-[#996f08]" onClick={() => onNavigate({ page: "finance/structures" })}>
+                      <Button type="button" className="h-10 justify-start border-0 bg-[#F08A16] font-bold text-white hover:bg-[#D96D00]" onClick={() => onNavigate({ page: "finance/structures" })}>
                         <Landmark size={16} /> Fee structures
                       </Button>
-                      <Button type="button" className="h-10 justify-start border-0 bg-[#1B6B4F] font-bold text-white hover:bg-[#14533C]" onClick={() => onNavigate({ page: "finance/reports" })}>
+                      <Button type="button" className="h-10 justify-start border-0 bg-[#08A66C] font-bold text-white hover:bg-[#14533C]" onClick={() => onNavigate({ page: "finance/reports" })}>
                         <BarChart3 size={16} /> Collection reports
                       </Button>
                     </div>
@@ -514,24 +514,24 @@ export function FeesPage({ token, workspaceSessionId, section = "dashboard", onN
                   {data.payments.slice(0, 25).map((p) => (
                     <tr key={p.id}>
                       <td>
-                        <button disabled={p.status !== "confirmed"} className="font-semibold text-[#087f7f] underline underline-offset-2 disabled:text-muted-foreground disabled:no-underline" onClick={() => openReceipt(p.id)}>
+                        <button disabled={p.status !== "confirmed"} className="font-semibold text-[#1769E8] underline underline-offset-2 disabled:text-muted-foreground disabled:no-underline" onClick={() => openReceipt(p.id)}>
                           {p.status === "pending-clearance" ? "Receipt after clearance" : p.receiptNumber}
                         </button>
                       </td>
-                      <td className="font-semibold text-[#142020]">{p.student?.fullName}</td>
+                      <td className="font-semibold text-[#15264B]">{p.student?.fullName}</td>
                       <td className="tabular-nums text-muted-foreground">{p.paymentDate}</td>
                       <td>
-                        <span className="inline-flex rounded-full bg-[#e4f2f2] px-2.5 py-0.5 text-[11px] font-bold uppercase text-[#087f7f]">
+                        <span className="inline-flex rounded-full bg-[#EAF2FF] px-2.5 py-0.5 text-[11px] font-bold uppercase text-[#1769E8]">
                           {p.method}
                         </span>
                       </td>
-                      <td className="text-right font-bold tabular-nums text-[#142020]">{money(p.amount)}</td>
+                      <td className="text-right font-bold tabular-nums text-[#15264B]">{money(p.amount)}</td>
                       <td>
                         <StatusPill tone={p.status === "confirmed" ? "success" : p.status === "bounced" ? "error" : "warning"}>{p.status}</StatusPill>
                         {can("clear") && p.method === "cheque" && p.status === "pending-clearance" && (
                           <span className="ml-2 inline-flex gap-1.5">
-                            <Button size="sm" className="border-0 bg-[#1B6B4F] font-semibold text-white hover:bg-[#14533C]" disabled={busy} onClick={() => act(() => clearFeeCheque(token, p.id), "Cheque cleared and installment marked paid.")}>Clear</Button>
-                            <Button size="sm" className="border-0 bg-[#B8860B] font-semibold text-white hover:bg-[#8F2D3E]" disabled={busy} onClick={() => handleBounceCheque(p.id)}>Bounce</Button>
+                            <Button size="sm" className="border-0 bg-[#08A66C] font-semibold text-white hover:bg-[#14533C]" disabled={busy} onClick={() => act(() => clearFeeCheque(token, p.id), "Cheque cleared and installment marked paid.")}>Clear</Button>
+                            <Button size="sm" className="border-0 bg-[#F08A16] font-semibold text-white hover:bg-[#E5484D]" disabled={busy} onClick={() => handleBounceCheque(p.id)}>Bounce</Button>
                           </span>
                         )}
                       </td>
@@ -549,12 +549,12 @@ export function FeesPage({ token, workspaceSessionId, section = "dashboard", onN
                 <WorkspaceTable caption="Session student fee accounts" columns={[{ label: "Student" }, { label: "Admission no." }, { label: "Class / section" }, { label: "Outstanding", numeric: true }, { label: "Action" }]} empty="No students match the selected filters.">
                   {students.map((s) => (
                     <tr key={s.id}>
-                      <td className="font-bold text-[#087f7f]">{s.fullName}</td>
+                      <td className="font-bold text-[#1769E8]">{s.fullName}</td>
                       <td className="tabular-nums text-muted-foreground">{s.admissionNumber}</td>
                       <td>{data.classes.find((c) => c.id === s.classId)?.name} / {data.sections.find((x) => x.id === s.sectionId)?.name}</td>
                       <td className="text-right tabular-nums">
                         {s.outstanding > 0 ? (
-                          <span className="inline-flex rounded-full bg-[#fcebef] px-2.5 py-0.5 text-xs font-bold text-[#8F2D3E]">
+                          <span className="inline-flex rounded-full bg-[#fcebef] px-2.5 py-0.5 text-xs font-bold text-[#E5484D]">
                             {money(s.outstanding)}
                           </span>
                         ) : (
@@ -567,7 +567,7 @@ export function FeesPage({ token, workspaceSessionId, section = "dashboard", onN
                         <div className="flex gap-1.5">
                           <Button size="sm" variant="outline" data-row-select onClick={() => selectStudentAndResetBanners(s)}>View</Button>
                           {tab === "students" && canCollect && s.outstanding > 0 && (
-                            <Button size="sm" className="border-0 bg-[#1B6B4F] font-semibold text-white hover:bg-[#14533C]" onClick={() => jumpToCollect(s)}>Collect</Button>
+                            <Button size="sm" className="border-0 bg-[#08A66C] font-semibold text-white hover:bg-[#14533C]" onClick={() => jumpToCollect(s)}>Collect</Button>
                           )}
                         </div>
                       </td>

@@ -236,17 +236,17 @@ export function AttendanceReportsPage({ token, data, session }) {
       <PageHeader title="Attendance reports" context={session?.name} />
 
       <Panel title="Report filters">
-        <div className="grid gap-4 border-t-2 border-[#B8860B] bg-[#f8fbfb] p-4 sm:grid-cols-2 lg:grid-cols-5 sm:p-5">
-          <label className="grid gap-1.5 text-xs font-bold tracking-wide uppercase text-[#057878]">
+        <div className="grid gap-4 border-t-2 border-[#F08A16] bg-[#F8FAFC] p-4 sm:grid-cols-2 lg:grid-cols-5 sm:p-5">
+          <label className="grid gap-1.5 text-xs font-bold tracking-wide uppercase text-[#1769E8]">
             Report
-            <SelectField value={mode} onChange={(event) => setMode(event.target.value)} className="border-[#b9cfcf] bg-white font-semibold normal-case text-foreground">
+            <SelectField value={mode} onChange={(event) => setMode(event.target.value)} className="border-[#CBD5E1] bg-white font-semibold normal-case text-foreground">
               <option value="daily">Date-wise</option>
               <option value="monthly">Monthly student-wise</option>
             </SelectField>
           </label>
-          <label className="grid gap-1.5 text-xs font-bold tracking-wide uppercase text-[#057878]">
+          <label className="grid gap-1.5 text-xs font-bold tracking-wide uppercase text-[#1769E8]">
             Academic session
-            <SelectField value={sessionId} onChange={(event) => setSessionId(event.target.value)} className="border-[#b9cfcf] bg-white font-semibold normal-case text-foreground">
+            <SelectField value={sessionId} onChange={(event) => setSessionId(event.target.value)} className="border-[#CBD5E1] bg-white font-semibold normal-case text-foreground">
               {data.sessions.map((item) => (
                 <option key={item.id} value={item.id}>
                   {item.name}
@@ -254,7 +254,7 @@ export function AttendanceReportsPage({ token, data, session }) {
               ))}
             </SelectField>
           </label>
-          <label className="grid gap-1.5 text-xs font-bold tracking-wide uppercase text-[#057878]">
+          <label className="grid gap-1.5 text-xs font-bold tracking-wide uppercase text-[#1769E8]">
             Class
             <SelectField
               value={classId}
@@ -262,7 +262,7 @@ export function AttendanceReportsPage({ token, data, session }) {
                 setClassId(event.target.value);
                 setSectionId("");
               }}
-              className="border-[#b9cfcf] bg-white font-semibold normal-case text-foreground"
+              className="border-[#CBD5E1] bg-white font-semibold normal-case text-foreground"
             >
               <option value="">All classes</option>
               {data.classes.map((item) => (
@@ -272,9 +272,9 @@ export function AttendanceReportsPage({ token, data, session }) {
               ))}
             </SelectField>
           </label>
-          <label className="grid gap-1.5 text-xs font-bold tracking-wide uppercase text-[#057878]">
+          <label className="grid gap-1.5 text-xs font-bold tracking-wide uppercase text-[#1769E8]">
             Section
-            <SelectField value={sectionId} onChange={(event) => setSectionId(event.target.value)} className="border-[#b9cfcf] bg-white font-semibold normal-case text-foreground">
+            <SelectField value={sectionId} onChange={(event) => setSectionId(event.target.value)} className="border-[#CBD5E1] bg-white font-semibold normal-case text-foreground">
               <option value="">All sections</option>
               {sectionOptions.map((item) => (
                 <option key={item.id} value={item.id}>
@@ -284,25 +284,25 @@ export function AttendanceReportsPage({ token, data, session }) {
             </SelectField>
           </label>
           {mode === "daily" ? (
-            <label className="grid gap-1.5 text-xs font-bold tracking-wide uppercase text-[#057878]">
+            <label className="grid gap-1.5 text-xs font-bold tracking-wide uppercase text-[#1769E8]">
               Date
               <input
                 type="date"
                 value={date}
                 max={today}
                 onChange={(event) => setDate(event.target.value || today)}
-                className="h-11 w-full rounded-lg border border-[#b9cfcf] bg-white px-3 text-sm font-semibold normal-case text-foreground focus:border-[#057878] focus:outline-none"
+                className="h-11 w-full rounded-lg border border-[#CBD5E1] bg-white px-3 text-sm font-semibold normal-case text-foreground focus:border-[#1769E8] focus:outline-none"
               />
             </label>
           ) : (
-            <label className="grid gap-1.5 text-xs font-bold tracking-wide uppercase text-[#057878]">
+            <label className="grid gap-1.5 text-xs font-bold tracking-wide uppercase text-[#1769E8]">
               Month
               <input
                 type="month"
                 value={month}
                 max={today.slice(0, 7)}
                 onChange={(event) => setMonth(event.target.value || today.slice(0, 7))}
-                className="h-11 w-full rounded-lg border border-[#b9cfcf] bg-white px-3 text-sm font-semibold normal-case text-foreground focus:border-[#057878] focus:outline-none"
+                className="h-11 w-full rounded-lg border border-[#CBD5E1] bg-white px-3 text-sm font-semibold normal-case text-foreground focus:border-[#1769E8] focus:outline-none"
               />
             </label>
           )}
@@ -311,21 +311,21 @@ export function AttendanceReportsPage({ token, data, session }) {
 
       {!loading && !error && rows.length > 0 && (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="rounded-xl bg-[#057878] px-4 py-3 text-white shadow-xs">
+          <div className="rounded-xl bg-[#1769E8] px-4 py-3 text-white shadow-xs">
             <p className="text-[11px] font-bold tracking-wider uppercase text-white/80">
               {mode === "daily" ? "Sections reported" : "Students reported"}
             </p>
             <p className="mt-1 text-2xl font-bold tabular-nums">{summary.count}</p>
           </div>
-          <div className="rounded-xl bg-[#1B6B4F] px-4 py-3 text-white shadow-xs">
+          <div className="rounded-xl bg-[#08A66C] px-4 py-3 text-white shadow-xs">
             <p className="text-[11px] font-bold tracking-wider uppercase text-white/80">Present</p>
             <p className="mt-1 text-2xl font-bold tabular-nums">{summary.present}</p>
           </div>
-          <div className="rounded-xl bg-[#B0435F] px-4 py-3 text-white shadow-xs">
+          <div className="rounded-xl bg-[#E5484D] px-4 py-3 text-white shadow-xs">
             <p className="text-[11px] font-bold tracking-wider uppercase text-white/80">Absent</p>
             <p className="mt-1 text-2xl font-bold tabular-nums">{summary.absent}</p>
           </div>
-          <div className="rounded-xl bg-[#B8860B] px-4 py-3 text-white shadow-xs">
+          <div className="rounded-xl bg-[#F08A16] px-4 py-3 text-white shadow-xs">
             <p className="text-[11px] font-bold tracking-wider uppercase text-white/80">Attendance rate</p>
             <p className="mt-1 text-2xl font-bold tabular-nums">{summary.rate}%</p>
           </div>
@@ -340,7 +340,7 @@ export function AttendanceReportsPage({ token, data, session }) {
               <Button
                 type="button"
                 size="sm"
-                className="border-0 bg-[#1B6B4F] font-semibold text-white hover:bg-[#15553f]"
+                className="border-0 bg-[#08A66C] font-semibold text-white hover:bg-[#15553f]"
                 onClick={() => exportRows("excel")}
               >
                 Excel
@@ -348,7 +348,7 @@ export function AttendanceReportsPage({ token, data, session }) {
               <Button
                 type="button"
                 size="sm"
-                className="border-0 bg-[#057878] font-semibold text-white hover:bg-[#046060]"
+                className="border-0 bg-[#1769E8] font-semibold text-white hover:bg-[#0B1F49]"
                 onClick={() => exportRows("pdf")}
               >
                 Print / PDF
@@ -369,24 +369,24 @@ export function AttendanceReportsPage({ token, data, session }) {
           <WorkspaceTable caption="Daily attendance report" columns={dailyColumns}>
             {rows.map((row) => (
               <tr key={row.registerId}>
-                <td className="font-semibold text-[#057878]">{row.className}</td>
+                <td className="font-semibold text-[#1769E8]">{row.className}</td>
                 <td>
-                  <span className="inline-flex rounded-full bg-[#e4f2f2] px-2.5 py-0.5 text-xs font-semibold text-[#057878]">
+                  <span className="inline-flex rounded-full bg-[#EAF2FF] px-2.5 py-0.5 text-xs font-semibold text-[#1769E8]">
                     {row.sectionName}
                   </span>
                 </td>
                 <td className="tabular-nums text-muted-foreground">{row.attendanceDate}</td>
                 <td className="text-right tabular-nums">
-                  <span className="inline-flex min-w-8 justify-center rounded-full bg-[#1B6B4F]/12 px-2.5 py-0.5 text-xs font-bold text-[#1B6B4F]">
+                  <span className="inline-flex min-w-8 justify-center rounded-full bg-[#08A66C]/12 px-2.5 py-0.5 text-xs font-bold text-[#08A66C]">
                     {row.presentRatio}
                   </span>
                 </td>
                 <td className="text-right tabular-nums">
-                  <span className="inline-flex min-w-8 justify-center rounded-full bg-[#B0435F]/12 px-2.5 py-0.5 text-xs font-bold text-[#B0435F]">
+                  <span className="inline-flex min-w-8 justify-center rounded-full bg-[#E5484D]/12 px-2.5 py-0.5 text-xs font-bold text-[#E5484D]">
                     {row.absentRatio}
                   </span>
                 </td>
-                <td className="text-right font-bold tabular-nums text-[#142020]">{row.totalCount}</td>
+                <td className="text-right font-bold tabular-nums text-[#15264B]">{row.totalCount}</td>
               </tr>
             ))}
           </WorkspaceTable>
@@ -397,7 +397,7 @@ export function AttendanceReportsPage({ token, data, session }) {
                 <td>
                   <button
                     type="button"
-                    className="font-semibold text-[#057878] underline-offset-2 hover:underline"
+                    className="font-semibold text-[#1769E8] underline-offset-2 hover:underline"
                     onClick={() => setSelectedStudentId(student.studentId)}
                   >
                     {student.displayName}
@@ -406,16 +406,16 @@ export function AttendanceReportsPage({ token, data, session }) {
                 <td className="tabular-nums text-muted-foreground">{student.admissionNumber}</td>
                 <td className="tabular-nums">{student.rollNumber ?? "—"}</td>
                 <td className="text-right tabular-nums">
-                  <span className="inline-flex min-w-8 justify-center rounded-full bg-[#1B6B4F]/12 px-2.5 py-0.5 text-xs font-bold text-[#1B6B4F]">
+                  <span className="inline-flex min-w-8 justify-center rounded-full bg-[#08A66C]/12 px-2.5 py-0.5 text-xs font-bold text-[#08A66C]">
                     {student.presentRatio}
                   </span>
                 </td>
                 <td className="text-right tabular-nums">
-                  <span className="inline-flex min-w-8 justify-center rounded-full bg-[#B0435F]/12 px-2.5 py-0.5 text-xs font-bold text-[#B0435F]">
+                  <span className="inline-flex min-w-8 justify-center rounded-full bg-[#E5484D]/12 px-2.5 py-0.5 text-xs font-bold text-[#E5484D]">
                     {student.absentRatio}
                   </span>
                 </td>
-                <td className="text-right font-bold tabular-nums text-[#142020]">{student.totalDays}</td>
+                <td className="text-right font-bold tabular-nums text-[#15264B]">{student.totalDays}</td>
               </tr>
             ))}
           </WorkspaceTable>

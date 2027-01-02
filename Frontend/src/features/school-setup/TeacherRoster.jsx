@@ -42,13 +42,13 @@ export function TeacherRoster({ token, records, session }) {
     return () => controller.abort();
   }, [date, section, session.id, token, refresh]);
   return (
-    <section className="overflow-hidden rounded-2xl border border-[#d5e0e0] bg-white shadow-xs">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-[#B8860B] bg-[#057878] px-5 py-3 text-white">
+    <section className="overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white shadow-xs">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-[#F08A16] bg-[#1769E8] px-5 py-3 text-white">
         <h2 className="text-base font-bold">Section roster</h2>
         <Button
           variant="outline"
           size="sm"
-          className="rounded-full border-0 bg-white px-3.5 font-bold text-[#057878] hover:bg-[#e4f2f2]"
+          className="rounded-full border-0 bg-white px-3.5 font-bold text-[#1769E8] hover:bg-[#EAF2FF]"
           onClick={() => {
             setResult(null);
             setRefresh((v) => v + 1);
@@ -58,8 +58,8 @@ export function TeacherRoster({ token, records, session }) {
         </Button>
       </div>
       <div className="grid gap-3 p-4">
-        <div className="flex flex-wrap items-end gap-3 rounded-xl border border-[#d5e0e0] bg-[#f8fbfb] p-3">
-          <label className="grid gap-1 text-xs font-bold uppercase tracking-wide text-[#057878]">
+        <div className="flex flex-wrap items-end gap-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3">
+          <label className="grid gap-1 text-xs font-bold uppercase tracking-wide text-[#1769E8]">
             Section
             <select
               value={section}
@@ -67,7 +67,7 @@ export function TeacherRoster({ token, records, session }) {
                 setResult(null);
                 setSection(e.target.value);
               }}
-              className="h-9 min-w-[180px] rounded-lg border border-input bg-white px-3 text-sm font-semibold text-[#142020]"
+              className="h-9 min-w-[180px] rounded-lg border border-input bg-white px-3 text-sm font-semibold text-[#15264B]"
             >
               {records.map((r) => (
                 <option key={r.id} value={r.id}>
@@ -76,7 +76,7 @@ export function TeacherRoster({ token, records, session }) {
               ))}
             </select>
           </label>
-          <label className="grid gap-1 text-xs font-bold uppercase tracking-wide text-[#057878]">
+          <label className="grid gap-1 text-xs font-bold uppercase tracking-wide text-[#1769E8]">
             Roster date
             <input
               type="date"
@@ -87,11 +87,11 @@ export function TeacherRoster({ token, records, session }) {
                 setResult(null);
                 setDate(e.target.value);
               }}
-              className="h-9 rounded-lg border border-input bg-white px-3 text-sm font-semibold text-[#142020]"
+              className="h-9 rounded-lg border border-input bg-white px-3 text-sm font-semibold text-[#15264B]"
             />
           </label>
         </div>
-        {error && <p role="alert" className="rounded-xl border border-[#B0435F] bg-[#fcebef] px-3.5 py-2 text-sm font-semibold text-[#8F2D3E]">{error}</p>}
+        {error && <p role="alert" className="rounded-xl border border-[#E5484D] bg-[#fcebef] px-3.5 py-2 text-sm font-semibold text-[#E5484D]">{error}</p>}
         {result &&
           (result.students.length ? (
             <Register
@@ -101,7 +101,7 @@ export function TeacherRoster({ token, records, session }) {
               reload={() => setRefresh((v) => v + 1)}
             />
           ) : (
-            <p className="rounded-xl bg-[#f4f7f7] p-4 text-sm text-[#4c5e5e]">No students were enrolled on this date.</p>
+            <p className="rounded-xl bg-[#f4f7f7] p-4 text-sm text-[#64748B]">No students were enrolled on this date.</p>
           ))}
       </div>
     </section>

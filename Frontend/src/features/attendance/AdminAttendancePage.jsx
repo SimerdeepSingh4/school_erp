@@ -468,13 +468,13 @@ export function AdminAttendancePage({ token, data, session }) {
                 return (
                   <section
                     key={student.studentId}
-                    className="overflow-hidden rounded-xl border border-[#d5e0e0] bg-white shadow-2xs"
+                    className="overflow-hidden rounded-xl border border-[#E2E8F0] bg-white shadow-2xs"
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#eef3f3] bg-[#f4f7f7] px-4 py-2.5">
-                      <h3 className="font-bold text-[#057878]">{sName}</h3>
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#F3F5FF] bg-[#f4f7f7] px-4 py-2.5">
+                      <h3 className="font-bold text-[#1769E8]">{sName}</h3>
                       <div className="flex items-center gap-1.5 text-xs font-bold tabular-nums">
-                        <span className="rounded-full bg-[#1B6B4F] px-2.5 py-0.5 text-white">{pCount} Present</span>
-                        <span className="rounded-full bg-[#B0435F] px-2.5 py-0.5 text-white">{aCount} Absent</span>
+                        <span className="rounded-full bg-[#08A66C] px-2.5 py-0.5 text-white">{pCount} Present</span>
+                        <span className="rounded-full bg-[#E5484D] px-2.5 py-0.5 text-white">{aCount} Absent</span>
                       </div>
                     </div>
                     <div className="flex flex-wrap gap-2 p-3.5">
@@ -489,14 +489,14 @@ export function AdminAttendancePage({ token, data, session }) {
                             title={`${day}: ${isPresent ? "Present" : "Absent"}`}
                             className={`inline-flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs font-bold tabular-nums ${
                               isPresent
-                                ? "border-[#1B6B4F]/30 bg-[#e6f5ef] text-[#14533C]"
-                                : "border-[#B0435F]/35 bg-[#fcebef] text-[#8F2D3E]"
+                                ? "border-[#08A66C]/30 bg-[#e6f5ef] text-[#14533C]"
+                                : "border-[#E5484D]/35 bg-[#fcebef] text-[#E5484D]"
                             }`}
                           >
                             <span>{shortDate}</span>
                             <span
                               className={`grid size-5 place-items-center rounded-full text-[11px] font-extrabold text-white ${
-                                isPresent ? "bg-[#1B6B4F]" : "bg-[#B0435F]"
+                                isPresent ? "bg-[#08A66C]" : "bg-[#E5484D]"
                               }`}
                             >
                               {status}
@@ -529,8 +529,8 @@ export function AdminAttendancePage({ token, data, session }) {
             onClick={handlePermission}
             className={
               activePermission
-                ? "rounded-full border-0 bg-[#B0435F] px-4 font-bold text-white shadow-xs hover:bg-[#91324B]"
-                : "rounded-full border-0 bg-[#057878] px-4 font-bold text-white shadow-xs hover:bg-[#046060]"
+                ? "rounded-full border-0 bg-[#E5484D] px-4 font-bold text-white shadow-xs hover:bg-[#91324B]"
+                : "rounded-full border-0 bg-[#1769E8] px-4 font-bold text-white shadow-xs hover:bg-[#0B1F49]"
             }
           >
             {activePermission ? "Revoke permission" : "Grant permission"}

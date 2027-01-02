@@ -67,7 +67,7 @@ export function FamilySummaryPage({
       {highlightedCount > 0 && (
         <div
           role="status"
-          className="flex flex-wrap items-center gap-2 rounded-[10px] border border-[#74500B]/30 bg-[#F6F0DB] px-4 py-3 text-sm text-[#74500B]"
+          className="flex flex-wrap items-center gap-2 rounded-[10px] border border-[#F08A16]/30 bg-[#F6F0DB] px-4 py-3 text-sm text-[#F08A16]"
         >
           <AlertTriangle size={16} className="shrink-0" aria-hidden="true" />
           <span className="font-semibold">Needs attention:</span>
@@ -87,7 +87,7 @@ export function FamilySummaryPage({
           const cardTone = isUrgent
             ? "border-[#A22C34]/40 bg-[#FBECEF]/45"
             : isHighlighted
-              ? "border-[#74500B]/40 bg-[#F6F0DB]/45"
+              ? "border-[#F08A16]/40 bg-[#F6F0DB]/45"
               : "border-border bg-card";
 
           return (
@@ -118,7 +118,7 @@ export function FamilySummaryPage({
                         className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
                           isUrgent
                             ? "bg-[#FBECEF] text-[#A22C34]"
-                            : "bg-[#F6F0DB] text-[#74500B]"
+                            : "bg-[#F6F0DB] text-[#F08A16]"
                         }`}
                       >
                         {reason.toLowerCase().includes("absent") ? (

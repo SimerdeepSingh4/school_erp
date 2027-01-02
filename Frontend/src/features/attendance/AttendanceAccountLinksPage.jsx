@@ -14,8 +14,8 @@ import { Button } from "@/components/ui/button.jsx";
 import { DataState, Panel, StatusPill, WorkspaceTable } from "@/components/ui/workspace.jsx";
 
 const formFieldCls =
-  "h-10 w-full min-w-0 rounded-lg border border-[#b9cfcf] bg-white px-3 text-sm font-medium text-[#142020] transition-colors focus:border-[#057878] focus:ring-2 focus:ring-[#057878]/15 focus:outline-none";
-const formLabelCls = "grid min-w-0 gap-1.5 text-xs font-bold tracking-wide text-[#057878] uppercase";
+  "h-10 w-full min-w-0 rounded-lg border border-[#CBD5E1] bg-white px-3 text-sm font-medium text-[#15264B] transition-colors focus:border-[#1769E8] focus:ring-2 focus:ring-[#1769E8]/15 focus:outline-none";
+const formLabelCls = "grid min-w-0 gap-1.5 text-xs font-bold tracking-wide text-[#1769E8] uppercase";
 
 export function AttendanceAccountLinksPage({ token, canManageRecovery = false }) {
   const [data, setData] = useState({ accounts: [], students: [], links: [], studentAccounts: [], schoolAccounts: [] });
@@ -93,12 +93,12 @@ export function AttendanceAccountLinksPage({ token, canManageRecovery = false })
   const parentLinks = data.links.map((link) => (
     <tr key={link.id}>
       <td>
-        <span className="font-bold text-[#057878]">{link.accountName}</span>
+        <span className="font-bold text-[#1769E8]">{link.accountName}</span>
         <span className="block text-xs text-muted-foreground">{link.accountEmail}</span>
       </td>
-      <td className="font-semibold text-[#142020]">{link.studentName}</td>
+      <td className="font-semibold text-[#15264B]">{link.studentName}</td>
       <td>
-        <span className="inline-flex rounded-full bg-[#e4f2f2] px-2.5 py-0.5 text-xs font-bold text-[#057878]">
+        <span className="inline-flex rounded-full bg-[#EAF2FF] px-2.5 py-0.5 text-xs font-bold text-[#1769E8]">
           {link.relationship}
         </span>
       </td>
@@ -111,7 +111,7 @@ export function AttendanceAccountLinksPage({ token, canManageRecovery = false })
         {link.isVerified && (
           <Button
             size="sm"
-            className="rounded-full border-0 bg-[#B0435F] px-3 font-bold text-white hover:bg-[#8F2D3E]"
+            className="rounded-full border-0 bg-[#E5484D] px-3 font-bold text-white hover:bg-[#E5484D]"
             disabled={busy}
             onClick={() => perform(
               () => saveAttendanceAccountLink(token, { accountId: link.accountId, studentId: link.studentId, relationship: link.relationship, verified: false }),
@@ -128,15 +128,15 @@ export function AttendanceAccountLinksPage({ token, canManageRecovery = false })
   const studentLinks = data.studentAccounts.filter((account) => account.studentId).map((account) => (
     <tr key={account.id}>
       <td>
-        <span className="font-bold text-[#057878]">{account.name}</span>
+        <span className="font-bold text-[#1769E8]">{account.name}</span>
         <span className="block text-xs text-muted-foreground">{account.email}</span>
       </td>
-      <td className="font-semibold text-[#142020]">{account.studentName}</td>
+      <td className="font-semibold text-[#15264B]">{account.studentName}</td>
       <td>
         <Button
           type="button"
           size="sm"
-          className="rounded-full border-0 bg-[#B0435F] px-3 font-bold text-white hover:bg-[#8F2D3E]"
+          className="rounded-full border-0 bg-[#E5484D] px-3 font-bold text-white hover:bg-[#E5484D]"
           disabled={busy}
           onClick={() => perform(
             () => unlinkStudentAttendanceAccount(token, account.id, account.studentId),
@@ -153,12 +153,12 @@ export function AttendanceAccountLinksPage({ token, canManageRecovery = false })
     <PageHeader title="Parent attendance access" context="Verified account links" />
     {error && <DataState kind="error" onRetry={() => setAttempt((value) => value + 1)}>{error}</DataState>}
     {message && (
-      <p role="status" className="rounded-xl border border-[#1B6B4F]/30 bg-[#e6f5ef] px-4 py-2.5 text-sm font-semibold text-[#14533C]">
+      <p role="status" className="rounded-xl border border-[#08A66C]/30 bg-[#e6f5ef] px-4 py-2.5 text-sm font-semibold text-[#14533C]">
         {message}
       </p>
     )}
     <Panel title="Link a parent account to a student" description="Only verified links grant attendance access.">
-      <form onSubmit={saveParentLink} className="grid gap-3.5 border-t-2 border-[#B8860B] bg-[#f8fbfb] p-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.8fr)_auto]">
+      <form onSubmit={saveParentLink} className="grid gap-3.5 border-t-2 border-[#F08A16] bg-[#F8FAFC] p-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.8fr)_auto]">
         <label className={formLabelCls}>Parent account
           <select required value={accountId} onChange={(event) => setAccountId(event.target.value)} className={formFieldCls}>
             <option value="">Select account</option>{data.accounts.map((account) => <option key={account.id} value={account.id}>{account.name} · {account.email}</option>)}
@@ -176,7 +176,7 @@ export function AttendanceAccountLinksPage({ token, canManageRecovery = false })
           <Button
             type="submit"
             disabled={busy || !accountId || !studentId}
-            className="h-10 w-full rounded-lg border-0 bg-[#057878] px-5 font-bold whitespace-nowrap text-white shadow-xs hover:bg-[#B8860B] disabled:opacity-50 lg:w-auto"
+            className="h-10 w-full rounded-lg border-0 bg-[#1769E8] px-5 font-bold whitespace-nowrap text-white shadow-xs hover:bg-[#F08A16] disabled:opacity-50 lg:w-auto"
           >
             {busy ? "Saving…" : "Verify link"}
           </Button>
@@ -184,7 +184,7 @@ export function AttendanceAccountLinksPage({ token, canManageRecovery = false })
       </form>
     </Panel>
     <Panel title="Link student portal accounts" description="Unlink an existing record before assigning a different student.">
-      <form onSubmit={saveStudentLink} className="grid gap-3.5 border-t-2 border-[#B8860B] bg-[#f8fbfb] p-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
+      <form onSubmit={saveStudentLink} className="grid gap-3.5 border-t-2 border-[#F08A16] bg-[#F8FAFC] p-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
         <label className={formLabelCls}>Student account
           <select name="studentAccount" required className={formFieldCls}><option value="">Select account</option>{data.studentAccounts.map((account) => <option key={account.id} value={account.id}>{account.name} · {account.email}{account.studentId ? ` (linked: ${account.studentName})` : ""}</option>)}</select>
         </label>
@@ -195,7 +195,7 @@ export function AttendanceAccountLinksPage({ token, canManageRecovery = false })
           <Button
             type="submit"
             disabled={busy}
-            className="h-10 w-full rounded-lg border-0 bg-[#057878] px-5 font-bold whitespace-nowrap text-white shadow-xs hover:bg-[#B8860B] disabled:opacity-50 lg:w-auto"
+            className="h-10 w-full rounded-lg border-0 bg-[#1769E8] px-5 font-bold whitespace-nowrap text-white shadow-xs hover:bg-[#F08A16] disabled:opacity-50 lg:w-auto"
           >
             {busy ? "Saving…" : "Verify student link"}
           </Button>
@@ -211,16 +211,16 @@ export function AttendanceAccountLinksPage({ token, canManageRecovery = false })
         const visibleAccounts = data.schoolAccounts.slice(startIdx, startIdx + rolesPageSize);
         return (
           <>
-            <ul className="divide-y divide-[#eef3f3] px-4">
+            <ul className="divide-y divide-[#F3F5FF] px-4">
               {visibleAccounts.map((account) => (
                 <li key={account.id} className="flex flex-col gap-2.5 py-3.5 sm:flex-row sm:items-center sm:justify-between">
                   <div className="min-w-0">
-                    <p className="font-bold text-[#057878]">{account.name}</p>
+                    <p className="font-bold text-[#1769E8]">{account.name}</p>
                     <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                       <span>{account.email}</span>
                       {account.roles.length ? (
                         account.roles.map((r) => (
-                          <span key={r} className="rounded-full bg-[#e4f2f2] px-2 py-0.5 text-[11px] font-bold capitalize text-[#057878]">
+                          <span key={r} className="rounded-full bg-[#EAF2FF] px-2 py-0.5 text-[11px] font-bold capitalize text-[#1769E8]">
                             {r}
                           </span>
                         ))
@@ -241,10 +241,10 @@ export function AttendanceAccountLinksPage({ token, canManageRecovery = false })
                           onClick={() => changeRole(account, role)}
                           className={
                             hasRole
-                              ? "rounded-full border-0 bg-[#B0435F] px-3.5 font-bold text-white shadow-xs hover:bg-[#91324B]"
+                              ? "rounded-full border-0 bg-[#E5484D] px-3.5 font-bold text-white shadow-xs hover:bg-[#91324B]"
                               : role === "parent"
-                                ? "rounded-full border-0 bg-[#057878] px-3.5 font-bold text-white shadow-xs hover:bg-[#046060]"
-                                : "rounded-full border-0 bg-[#B8860B] px-3.5 font-bold text-white shadow-xs hover:bg-[#9B7006]"
+                                ? "rounded-full border-0 bg-[#1769E8] px-3.5 font-bold text-white shadow-xs hover:bg-[#0B1F49]"
+                                : "rounded-full border-0 bg-[#F08A16] px-3.5 font-bold text-white shadow-xs hover:bg-[#9B7006]"
                           }
                         >
                           {hasRole ? `Remove ${role}` : `Grant ${role}`}
@@ -256,7 +256,7 @@ export function AttendanceAccountLinksPage({ token, canManageRecovery = false })
               ))}
             </ul>
             {totalRoles > rolesPageSize && (
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-[#f8fbfb] px-4 py-2.5 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-[#F8FAFC] px-4 py-2.5 text-xs">
                 <span className="text-muted-foreground tabular-nums">
                   Showing <strong className="text-foreground">{startIdx + 1}–{Math.min(startIdx + rolesPageSize, totalRoles)}</strong> of <strong className="text-foreground">{totalRoles}</strong>
                 </span>
@@ -267,11 +267,11 @@ export function AttendanceAccountLinksPage({ token, canManageRecovery = false })
                     variant="outline"
                     disabled={currentRolePage <= 1}
                     onClick={() => setRolesPage((p) => Math.max(1, p - 1))}
-                    className="rounded-full border-[#d5e0e0] bg-white px-2.5 font-semibold text-[#142020] hover:bg-[#e4f2f2] disabled:opacity-45"
+                    className="rounded-full border-[#E2E8F0] bg-white px-2.5 font-semibold text-[#15264B] hover:bg-[#EAF2FF] disabled:opacity-45"
                   >
                     Prev
                   </Button>
-                  <span className="rounded-full bg-[#057878] px-3 py-1 text-xs font-bold text-white tabular-nums">
+                  <span className="rounded-full bg-[#1769E8] px-3 py-1 text-xs font-bold text-white tabular-nums">
                     {currentRolePage} / {totalRolePages}
                   </span>
                   <Button
@@ -280,7 +280,7 @@ export function AttendanceAccountLinksPage({ token, canManageRecovery = false })
                     variant="outline"
                     disabled={currentRolePage >= totalRolePages}
                     onClick={() => setRolesPage((p) => Math.min(totalRolePages, p + 1))}
-                    className="rounded-full border-[#d5e0e0] bg-white px-2.5 font-semibold text-[#142020] hover:bg-[#e4f2f2] disabled:opacity-45"
+                    className="rounded-full border-[#E2E8F0] bg-white px-2.5 font-semibold text-[#15264B] hover:bg-[#EAF2FF] disabled:opacity-45"
                   >
                     Next
                   </Button>
