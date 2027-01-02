@@ -1,4 +1,4 @@
-﻿import { ActionForm } from "@/features/students/StudentServices.jsx";
+import { ActionForm } from "@/features/students/StudentServices.jsx";
 import { write } from "@/features/students/records.js";
 import { IntakeTools, ReviewRecord } from "./IntakeTools.jsx";
 import { DocumentChecklist } from "./DocumentChecklist.jsx";
@@ -993,10 +993,10 @@ export function AdmissionsPage({ token, onEnrolled, isAdmin = false, permissions
                 aria-selected={active}
                 onClick={() => setCrmTab(tabId)}
                 className={cn(
-                  "inline-flex h-[34px] shrink-0 items-center gap-2 rounded-[9px] px-3.5 text-[0.835rem] font-semibold whitespace-nowrap transition-all duration-150",
+                  "inline-flex h-[36px] shrink-0 items-center gap-2 rounded-xl px-4 text-[0.835rem] font-bold whitespace-nowrap transition-all duration-150",
                   active
-                    ? "bg-card text-foreground shadow-xs"
-                    : "text-muted-foreground hover:text-foreground",
+                    ? "bg-[#1769E8] text-white shadow-xs"
+                    : "text-[#0B1F49] hover:bg-[#EAF2FF] hover:text-[#1769E8]",
                 )}
               >
                 <Icon size={15} aria-hidden="true" />
@@ -1004,8 +1004,8 @@ export function AdmissionsPage({ token, onEnrolled, isAdmin = false, permissions
                 {typeof count === "number" && (
                   <span
                     className={cn(
-                      "inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[0.72rem] font-bold tabular-nums",
-                      active ? "bg-[#EAF2FF] text-[#1769E8]" : "bg-[#E2E8F0] text-[#64748B]",
+                      "inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[0.72rem] font-extrabold tabular-nums",
+                      active ? "bg-white/25 text-white" : "bg-[#EAF2FF] text-[#1769E8]",
                     )}
                   >
                     {count}
@@ -1017,18 +1017,18 @@ export function AdmissionsPage({ token, onEnrolled, isAdmin = false, permissions
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5" aria-label="Admissions metrics">
-          <div className="inline-flex h-[36px] items-center gap-2 rounded-full border border-[#0B1F49]/25 bg-[#EEF4FF] px-3.5 text-[0.78rem] font-medium text-[#0B1F49]">
-            <span aria-hidden="true" className="size-[7px] rounded-full bg-[#0B1F49]" />
+          <div className="inline-flex h-[36px] items-center gap-2 rounded-full bg-[#0B1F49] px-4 text-[0.78rem] font-semibold text-white shadow-2xs">
+            <span aria-hidden="true" className="size-[7px] rounded-full bg-[#93C5FD]" />
             Total Applications
             <span className="text-[0.84rem] font-extrabold tabular-nums">{applications.length}</span>
           </div>
-          <div className="inline-flex h-[36px] items-center gap-2 rounded-full border border-[#8f4700]/25 bg-[#fff4d6] px-3.5 text-[0.78rem] font-medium text-[#8f4700]">
-            <span aria-hidden="true" className="size-[7px] rounded-full bg-[#8f4700]" />
+          <div className="inline-flex h-[36px] items-center gap-2 rounded-full bg-[#F08A16] px-4 text-[0.78rem] font-semibold text-white shadow-2xs">
+            <span aria-hidden="true" className="size-[7px] rounded-full bg-white" />
             Awaiting Decision / Enrolment
             <span className="text-[0.84rem] font-extrabold tabular-nums">{pendingCount}</span>
           </div>
-          <div className="inline-flex h-[36px] items-center gap-2 rounded-full border border-[#1B6B4F]/25 bg-[#e6f5ef] px-3.5 text-[0.78rem] font-medium text-[#1B6B4F]">
-            <span aria-hidden="true" className="size-[7px] rounded-full bg-[#1B6B4F]" />
+          <div className="inline-flex h-[36px] items-center gap-2 rounded-full bg-[#08A66C] px-4 text-[0.78rem] font-semibold text-white shadow-2xs">
+            <span aria-hidden="true" className="size-[7px] rounded-full bg-white" />
             Enrolled
             <span className="text-[0.84rem] font-extrabold tabular-nums">{enrolledCount}</span>
           </div>
@@ -1073,27 +1073,27 @@ export function AdmissionsPage({ token, onEnrolled, isAdmin = false, permissions
             {/* LEFT PANE: Applications Queue */}
             <aside
               aria-label="Applications queue"
-              className="flex min-h-0 max-h-[460px] flex-col overflow-hidden rounded-[18px] border border-[#E2E8F0] bg-white shadow-xs lg:sticky lg:top-[4.5rem] lg:max-h-[calc(100dvh-5.5rem)]"
+              className="flex min-h-0 max-h-[460px] flex-col overflow-hidden rounded-2xl border border-[#CBD5E1] border-t-4 border-t-[#1769E8] bg-white shadow-[0_3px_14px_rgba(11,31,73,0.06)] lg:sticky lg:top-[4.5rem] lg:max-h-[calc(100dvh-5.5rem)]"
             >
-              <div className="flex shrink-0 flex-col gap-3.5 border-b border-[#EEF2F6] px-5 pt-5 pb-4">
+              <div className="flex shrink-0 flex-col gap-3 border-b border-[#E2E8F0] bg-[#F8FAFC] px-5 pt-4 pb-4">
                 <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-[0.96rem] font-bold tracking-tight text-[#15264B]">
+                  <h2 className="text-[0.98rem] font-extrabold tracking-tight text-[#0B1F49]">
                     Applications queue
                   </h2>
-                  <span className="rounded-full bg-[#EEF2F6] px-2.5 py-0.5 text-[0.76rem] font-semibold tabular-nums text-[#64748B]">
+                  <span className="rounded-full bg-[#1769E8] px-2.5 py-0.5 text-[0.74rem] font-bold tabular-nums text-white shadow-2xs">
                     {visible.length} of {applications.length}
                   </span>
                 </div>
 
                 <label className="relative flex w-full items-center">
-                  <Search size={15} aria-hidden="true" className="pointer-events-none absolute left-2.5 text-[#64748B]/70" />
+                  <Search size={15} aria-hidden="true" className="pointer-events-none absolute left-3 text-[#1769E8]" />
                   <input
                     type="search"
                     aria-label="Search applications"
                     placeholder="Reference, student, guardian, or phone"
                     value={query}
                     onChange={(event) => setQuery(event.target.value)}
-                    className="h-9 w-full rounded-[10px] border border-[#E2E8F0] bg-[#F8FAFC] pr-3 pl-[34px] text-[0.81rem] text-[#15264B] outline-none transition-colors placeholder:text-[#64748B]/60 hover:border-[#CBD5E1] hover:bg-white focus:border-[#1769E8] focus:bg-white focus:ring-3 focus:ring-[#1769E8]/12"
+                    className="h-9.5 w-full rounded-full border border-[#CBD5E1] bg-white pr-3 pl-9 text-[0.81rem] font-medium text-[#15264B] outline-none transition-all placeholder:font-normal placeholder:text-[#94A3B8] hover:border-[#1769E8]/60 focus:border-[#1769E8] focus:ring-3 focus:ring-[#1769E8]/15"
                   />
                 </label>
 
@@ -1103,7 +1103,7 @@ export function AdmissionsPage({ token, onEnrolled, isAdmin = false, permissions
                     aria-label="Filter by application status"
                     value={statusFilter}
                     onChange={(event) => setStatusFilter(event.target.value)}
-                    className="h-9 rounded-[10px] border-[#E2E8F0] bg-[#F8FAFC] text-[0.81rem] font-medium"
+                    className="border-[#1769E8] bg-[#1769E8] text-white hover:border-[#1255C2] hover:bg-[#1255C2]"
                   >
                     <option value="all">All statuses</option>
                     <option value="submitted">Submitted</option>
@@ -1117,38 +1117,40 @@ export function AdmissionsPage({ token, onEnrolled, isAdmin = false, permissions
                     <option value="rejected">Rejected</option>
                   </SelectField>
 
-                  <select
+                  <SelectField
+                    size="compact"
                     aria-label="Application channel"
                     value={channel}
                     onChange={(e) => setChannel(e.target.value)}
-                    className="h-9 rounded-[10px] border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-[0.81rem] font-medium text-[#15264B] outline-none transition-colors hover:border-[#CBD5E1] hover:bg-white focus:border-[#1769E8] focus:bg-white"
+                    className="border-[#873BE8] bg-[#873BE8] text-white hover:border-[#6E27CA] hover:bg-[#6E27CA]"
                   >
                     <option value="">All channels</option>
                     <option value="walk_in">Walk-in</option>
                     <option value="online">Online</option>
-                  </select>
+                  </SelectField>
 
-                  <select
+                  <SelectField
+                    size="compact"
                     aria-label="Intake session"
                     value={intake}
                     onChange={(e) => setIntake(e.target.value)}
-                    className="h-9 rounded-[10px] border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-[0.81rem] font-medium text-[#15264B] outline-none transition-colors hover:border-[#CBD5E1] hover:bg-white focus:border-[#1769E8] focus:bg-white"
+                    className="border-[#08A66C] bg-[#08A66C] text-white hover:border-[#068A59] hover:bg-[#068A59]"
                   >
                     <option value="">All intakes</option>
                     {[...new Set(applications.map((a) => a.academicSession).filter(Boolean))].map((name) => (
                       <option key={name}>{name}</option>
                     ))}
-                  </select>
+                  </SelectField>
 
                   <button
                     type="button"
                     aria-pressed={missing}
                     onClick={() => setMissing((v) => !v)}
                     className={cn(
-                      "inline-flex h-9 items-center justify-center gap-1.5 rounded-[10px] border px-2.5 text-[0.8rem] font-medium transition-colors",
+                      "inline-flex h-9 items-center justify-center gap-1.5 rounded-full border px-3 text-[0.8rem] font-bold text-white shadow-xs transition-all",
                       missing
-                        ? "border-[#8f4700]/35 bg-[#fff4d6] font-semibold text-[#8f4700]"
-                        : "border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B] hover:border-[#CBD5E1] hover:bg-white",
+                        ? "border-[#0B1F49] bg-[#0B1F49]"
+                        : "border-[#F08A16] bg-[#F08A16] hover:border-[#D96D00] hover:bg-[#D96D00]",
                     )}
                   >
                     <AlertCircle size={13} aria-hidden="true" />
@@ -1316,6 +1318,8 @@ export function AdmissionsPage({ token, onEnrolled, isAdmin = false, permissions
       {walkInOpen && (
         <ModalDialog
           title="Record walk-in application"
+          description="Fill in student, parent, and primary guardian details to create a new admission record."
+          className="w-[min(60rem,calc(100%-2rem))]"
           onClose={() => !walkInBusy && setWalkInOpen(false)}
         >
           <form className="space-y-4" onSubmit={handleWalkInSubmit}>

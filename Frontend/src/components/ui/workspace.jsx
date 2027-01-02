@@ -4,12 +4,12 @@ import { cn } from "@/lib/utils.js";
 import { Button } from "./button.jsx";
 
 const STATUS_TONES = {
-  success: { wrap: "border border-success/20 bg-success-surface text-success", dot: "bg-success" },
-  warning: { wrap: "border border-warning/25 bg-warning-surface text-warning", dot: "bg-warning" },
-  error: { wrap: "border border-destructive/20 bg-error-surface text-destructive", dot: "bg-destructive" },
-  info: { wrap: "border border-info/20 bg-info-surface text-info", dot: "bg-info" },
-  accent: { wrap: "border border-primary/20 bg-accent text-accent-foreground", dot: "bg-primary" },
-  muted: { wrap: "border border-border bg-muted text-muted-foreground", dot: "bg-disabled" },
+  success: { wrap: "bg-[#08A66C] text-white shadow-2xs", dot: "bg-white" },
+  warning: { wrap: "bg-[#F08A16] text-white shadow-2xs", dot: "bg-white" },
+  error: { wrap: "bg-[#E5484D] text-white shadow-2xs", dot: "bg-white" },
+  info: { wrap: "bg-[#1769E8] text-white shadow-2xs", dot: "bg-white" },
+  accent: { wrap: "bg-[#873BE8] text-white shadow-2xs", dot: "bg-white" },
+  muted: { wrap: "bg-[#64748B] text-white shadow-2xs", dot: "bg-white/85" },
 };
 
 const KPI_TONES = {
@@ -114,15 +114,15 @@ export function Panel({ title, description, action, children, className }) {
   return (
     <section
       className={cn(
-        "min-w-0 overflow-hidden rounded-2xl border border-[#BFDBFE] bg-[#F0F5FD] shadow-[0_4px_18px_rgba(11,31,73,0.07)]",
+        "min-w-0 overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white shadow-[0_3px_14px_rgba(11,31,73,0.05)]",
         className,
       )}
     >
       {title && (
-        <header className="flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-[#93C5FD] bg-[#DCEAFE] px-4 py-3.5 sm:px-5">
-          <div className="min-w-0 border-l-[3px] border-l-[#1769E8] pl-3">
-            <h2 className="text-base font-extrabold leading-snug tracking-tight text-[#0B1F49]">{title}</h2>
-            {description && <p className="mt-0.5 text-xs leading-relaxed text-[#334155]">{description}</p>}
+        <header className="flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-[#E2E8F0] bg-white px-5 py-3.5">
+          <div className="min-w-0 border-l-4 border-l-[#0B1F49] pl-3">
+            <h2 className="text-[1rem] font-extrabold leading-snug tracking-tight text-[#0B1F49]">{title}</h2>
+            {description && <p className="mt-0.5 text-xs leading-relaxed text-[#64748B]">{description}</p>}
           </div>
           {action && <div className="flex shrink-0 flex-wrap items-center gap-2">{action}</div>}
         </header>
@@ -193,7 +193,7 @@ export function WorkspaceTable({
   if (!columns) {
     return (
       <div className="overflow-x-auto">
-        <table className="w-full border-collapse text-left text-sm [&_thead]:border-b-2 [&_thead]:border-[#1769E8] [&_thead]:bg-[#0B1F49] [&_thead]:text-[0.7rem] [&_thead]:font-bold [&_thead]:tracking-wider [&_thead]:uppercase [&_thead]:text-white [&_th]:px-4 [&_th]:py-3 [&_th]:whitespace-nowrap [&_tbody]:divide-y [&_tbody]:divide-border/70 [&_tbody_tr]:transition-colors [&_tbody_tr:hover]:bg-accent/45 [&_td]:h-[46px] [&_td]:px-4 [&_td]:py-2.5 [&_tfoot_td]:px-4 [&_tfoot_td]:py-3">
+        <table className="w-full border-collapse text-left text-sm [&_thead]:border-b [&_thead]:border-[#E2E8F0] [&_thead]:bg-[#0B1F49] [&_thead]:text-[0.7rem] [&_thead]:font-bold [&_thead]:tracking-wider [&_thead]:uppercase [&_thead]:text-white [&_th]:px-4 [&_th]:py-3 [&_th]:whitespace-nowrap [&_tbody]:divide-y [&_tbody]:divide-[#E2E8F0] [&_tbody_tr]:bg-white [&_tbody_tr]:transition-colors [&_tbody_tr:hover]:bg-[#F8FAFC] [&_td]:h-[46px] [&_td]:px-4 [&_td]:py-2.5 [&_tfoot_td]:px-4 [&_tfoot_td]:py-3">
           {caption && <caption className="sr-only">{caption}</caption>}
           {children}
         </table>
@@ -218,7 +218,7 @@ export function WorkspaceTable({
       <div className="overflow-x-auto">
         <table className="w-full border-collapse text-left text-sm">
           <caption className="sr-only">{caption}</caption>
-          <thead className="border-b-2 border-[#1769E8] bg-[#0B1F49] text-[0.7rem] font-bold tracking-wider uppercase text-white">
+          <thead className="border-b border-[#E2E8F0] bg-[#0B1F49] text-[0.7rem] font-bold tracking-wider uppercase text-white">
             <tr>
               {columns.map(({ label, numeric }) => (
                 <th key={label} scope="col" className={cn("px-4 py-3 whitespace-nowrap", numeric && "text-right")}>{label}</th>
@@ -227,7 +227,7 @@ export function WorkspaceTable({
           </thead>
           <tbody
             onClick={selectTableRow}
-            className="divide-y divide-border/80 [&_tr]:transition-colors [&_tr:hover]:bg-accent/45 [&_tr:has(button[data-row-select]:enabled)]:cursor-pointer [&_td]:h-[46px] [&_td]:px-4 [&_td]:py-2.5"
+            className="divide-y divide-[#E2E8F0] bg-white [&_tr]:transition-colors [&_tr:hover]:bg-[#F8FAFC] [&_tr:has(button[data-row-select]:enabled)]:cursor-pointer [&_td]:h-[46px] [&_td]:px-4 [&_td]:py-2.5"
           >
             {visibleRows.length ? visibleRows : (
               <tr>
@@ -244,7 +244,7 @@ export function WorkspaceTable({
       </div>
 
       {(showPagination || showFooterBar) && (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-[#F5F8FD] px-4 py-2.5 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-[#F8FAFC] px-4 py-2.5 text-xs">
           <div className="flex flex-wrap items-center gap-3 text-muted-foreground tabular-nums">
             <span>
               Showing <strong className="text-foreground">{startIndex + 1}–{Math.min(startIndex + effectivePageSize, totalRows)}</strong> of <strong className="text-foreground">{totalRows}</strong>

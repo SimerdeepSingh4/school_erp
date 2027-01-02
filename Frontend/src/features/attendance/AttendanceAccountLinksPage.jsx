@@ -150,7 +150,12 @@ export function AttendanceAccountLinksPage({ token, canManageRecovery = false })
   ));
 
   return <div className="space-y-4">
-    <PageHeader title="Parent attendance access" context="Verified account links" />
+    <PageHeader
+      variant="banner"
+      title="Parent attendance access"
+      context="Verified account links"
+      description="Link parent and student portal accounts to verified student records and manage family roles."
+    />
     {error && <DataState kind="error" onRetry={() => setAttempt((value) => value + 1)}>{error}</DataState>}
     {message && (
       <p role="status" className="rounded-xl border border-[#08A66C]/30 bg-[#e6f5ef] px-4 py-2.5 text-sm font-semibold text-[#14533C]">
