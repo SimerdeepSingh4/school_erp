@@ -113,6 +113,7 @@ export function SubstitutionsPage({ token, session, staff = [] }) {
           <Button
             type="button"
             size="sm"
+            className="rounded-full bg-[#08A66C] px-4 font-bold text-white shadow-xs hover:bg-[#068A59]"
             disabled={!sessionId}
             onClick={() => setShowForm((v) => !v)}
             className={showForm
@@ -204,7 +205,13 @@ export function SubstitutionsPage({ token, session, staff = [] }) {
                   </td>
                   <td>
                     {!sub.revokedAt && (
-                      <Button type="button" size="sm" variant="outline" disabled={busyId === sub.id} onClick={() => handleRevoke(sub.id)}>
+                      <Button
+                        type="button"
+                        size="xs"
+                        disabled={busyId === sub.id}
+                        onClick={() => handleRevoke(sub.id)}
+                        className="rounded-full border-0 bg-[#E5484D] px-3 font-bold text-white shadow-xs transition-colors hover:bg-[#C8373C]"
+                      >
                         <Trash2 size={13} /> Revoke
                       </Button>
                     )}

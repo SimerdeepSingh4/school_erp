@@ -2,7 +2,16 @@ import { useEffect, useState } from "react";
 import { Plus, Search, Trash2 } from "lucide-react";
 import { createInquiry, deleteInquiry, listInquiries, updateInquiry } from "@/api/admissionsCrm.api.js";
 import { Button } from "@/components/ui/button.jsx";
+import { SelectField } from "@/components/ui/SelectField.jsx";
 import { DataState, Panel, StatusPill, WorkspaceTable } from "@/components/ui/workspace.jsx";
+
+const STATUS_SELECT_STYLE = {
+  new: "border-[#93C5FD] bg-[#EAF2FF] text-[#1769E8]",
+  contacted: "border-[#FCD34D] bg-[#FFF6E0] text-[#B45309]",
+  visit_scheduled: "border-[#C4B5FD] bg-[#EDE9FE] text-[#6D28D9]",
+  applied: "border-[#6EE7B7] bg-[#E6F7F0] text-[#067A4F]",
+  lost: "border-[#FCA5A5] bg-[#FDECEC] text-[#DC2626]",
+};
 
 const STATUS_TONE = {
   new: "info",
@@ -154,7 +163,7 @@ export function InquiriesPanel({ token, canManage, isPrincipal, options }) {
               onClick={() => setShowForm((v) => !v)}
               className={showForm
                 ? "rounded-full border-0 bg-[#E5484D] px-4 font-bold text-white hover:bg-[#E5484D]"
-                : "rounded-full border-0 bg-[#1769E8] px-4 font-bold text-white shadow-xs hover:bg-[#F08A16]"}
+                : "rounded-full border-0 bg-[#08A66C] px-4 font-bold text-white shadow-xs hover:bg-[#068A59]"}
             >
               <Plus size={14} className={showForm ? "rotate-45 transition-transform" : "transition-transform"} />{" "}
               {showForm ? "Close form" : "New inquiry"}
@@ -293,16 +302,18 @@ export function InquiriesPanel({ token, canManage, isPrincipal, options }) {
               className="h-9 w-full bg-transparent text-sm outline-none"
             />
           </label>
-          <select
+          <SelectField
+            size="compact"
+            aria-label="Filter inquiries by status"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="h-9 rounded-lg border border-[#CBD5E1] bg-white px-3 text-sm font-semibold text-[#15264B] focus:border-[#1769E8] focus:outline-none"
+            wrapperClassName="min-w-40"
           >
             <option value="all">All statuses</option>
             {STATUS_OPTIONS.map((opt) => (
               <option key={opt.value} value={opt.value}>{opt.label}</option>
             ))}
-          </select>
+          </SelectField>
         </div>
 
         {error && <DataState kind="error">{error}</DataState>}
@@ -333,15 +344,19 @@ export function InquiriesPanel({ token, canManage, isPrincipal, options }) {
                     <div className="text-xs text-muted-foreground">{inq.phone}{inq.email ? ` · ${inq.email}` : ""}</div>
                   </td>
                   <td>{inq.applyingClass || "—"}</td>
-                  <td className="text-xs">{SOURCE_LABELS[inq.source] || inq.source}</td>
-                  <td className="whitespace-nowrap text-xs">{inq.followUpDate || "—"}</td>
+                  <td className="text-xs">
+                    <span className="inline-flex rounded-full bg-[#EAF2FF] px-2.5 py-0.5 text-[11px] font-bold text-[#1769E8]">
+                      {SOURCE_LABELS[inq.source] || inq.source}
+                    </span>
+                  </td>
+                  <td className="whitespace-nowrap text-xs font-medium text-[#475569]">{inq.followUpDate || "—"}</td>
                   <td>
                     {canManage ? (
                       <select
                         value={inq.status}
                         disabled={busyId === inq.id}
                         onChange={(e) => handleStatusChange(inq.id, e.target.value)}
-                        className="h-8 rounded border bg-background px-2 text-xs"
+                        className={`h-8 cursor-pointer rounded-full border px-3 text-xs font-bold outline-none transition-colors [&_option]:bg-white [&_option]:text-[#15264B] ${STATUS_SELECT_STYLE[inq.status] ?? "border-[#CBD5E1] bg-[#F8FAFC] text-[#15264B]"}`}
                       >
                         {STATUS_OPTIONS.map((opt) => (
                           <option key={opt.value} value={opt.value}>{opt.label}</option>
@@ -357,11 +372,11 @@ export function InquiriesPanel({ token, canManage, isPrincipal, options }) {
                     {isPrincipal ? (
                       <Button
                         type="button"
-                        size="sm"
-                        variant="outline"
+                        size="icon-sm"
                         disabled={busyId === inq.id}
                         onClick={() => handleDelete(inq.id)}
                         aria-label={`Delete inquiry for ${inq.studentName}`}
+                        className="rounded-full border-0 bg-[#E5484D] text-white shadow-2xs hover:bg-[#C8373C]"
                       >
                         <Trash2 size={13} />
                       </Button>

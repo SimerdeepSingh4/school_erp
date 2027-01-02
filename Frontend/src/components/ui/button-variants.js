@@ -5,15 +5,15 @@ export const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground hover:bg-primary-hover",
+        default: "rounded-full bg-[#1769E8] font-bold text-white shadow-xs hover:bg-[#1255C2]",
         outline:
-          "border-border bg-card text-foreground hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50",
+          "rounded-full border-[#1769E8] bg-[#1769E8] font-bold text-white shadow-xs hover:border-[#0B1F49] hover:bg-[#0B1F49] aria-expanded:bg-[#0B1F49] aria-expanded:text-white",
         secondary:
-          "bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)] aria-expanded:bg-secondary aria-expanded:text-secondary-foreground",
+          "rounded-full border-[#873BE8] bg-[#873BE8] font-bold text-white shadow-xs hover:bg-[#6E27CA] aria-expanded:bg-[#6E27CA] aria-expanded:text-white",
         ghost:
-          "text-foreground hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:hover:bg-muted/50",
+          "text-[#0B1F49] hover:bg-[#1769E8] hover:text-white aria-expanded:bg-[#1769E8] aria-expanded:text-white",
         destructive:
-          "bg-destructive/10 text-destructive hover:bg-destructive/20 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30 dark:focus-visible:ring-destructive/40",
+          "rounded-full bg-[#E5484D] font-bold text-white shadow-xs hover:bg-[#C8373C] focus-visible:border-[#E5484D] focus-visible:ring-[#E5484D]/25",
         link: "text-primary underline-offset-4 hover:underline",
       },
       size: {

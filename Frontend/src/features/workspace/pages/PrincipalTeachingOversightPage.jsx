@@ -4,6 +4,7 @@ import { apiRequest } from "@/api/client.js";
 import { ModuleNavigation } from "@/components/layout/ModuleNavigation.jsx";
 import { PageHeader } from "@/components/layout/PageHeader.jsx";
 import { Button } from "@/components/ui/button.jsx";
+import { SelectField } from "@/components/ui/SelectField.jsx";
 import { ModalDialog } from "@/components/ui/ModalDialog.jsx";
 import { DataState, Panel, StatusPill, WorkspaceTable } from "@/components/ui/workspace.jsx";
 
@@ -111,16 +112,17 @@ export function PrincipalTeachingOversightPage({ token }) {
           />
         </label>
         {tab !== "lessons" && (
-          <select
+          <SelectField
             aria-label="Filter by status"
             value={statusFilter}
             onChange={(event) => setStatusFilter(event.target.value)}
-            className="h-10 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-sm font-semibold text-[#15264B] focus:border-[#1769E8] focus:outline-none"
+            wrapperClassName="min-w-40"
+            className="h-10"
           >
             <option value="all">All statuses</option>
             <option value="published">Published only</option>
             <option value="draft">Drafts only</option>
-          </select>
+          </SelectField>
         )}
       </div>
 
@@ -152,7 +154,7 @@ export function PrincipalTeachingOversightPage({ token }) {
                 <td className="whitespace-nowrap">{item.dueDate || "—"}</td>
                 <td className="text-right tabular-nums">{item.submissionCount} ({item.gradedCount} graded)</td>
                 <td><StatusPill tone={item.status === "published" ? "success" : "warning"}>{item.status}</StatusPill></td>
-                <td><Button type="button" size="sm" variant="outline" onClick={() => setSelected({ kind: "publication", item })}>Preview</Button></td>
+                <td><Button type="button" size="xs" className="rounded-full border-0 bg-[#1769E8] px-3.5 font-bold text-white shadow-xs hover:bg-[#1255C2]" onClick={() => setSelected({ kind: "publication", item })}>Preview</Button></td>
               </tr>
             ))}
           </WorkspaceTable>
@@ -178,7 +180,7 @@ export function PrincipalTeachingOversightPage({ token }) {
                 <td>{item.audienceLabel || "—"}</td>
                 <td className="whitespace-nowrap">{item.publicationDate || "—"}</td>
                 <td><StatusPill tone={item.status === "published" ? "success" : "warning"}>{item.status}</StatusPill></td>
-                <td><Button type="button" size="sm" variant="outline" onClick={() => setSelected({ kind: "publication", item })}>Preview</Button></td>
+                <td><Button type="button" size="xs" className="rounded-full border-0 bg-[#1769E8] px-3.5 font-bold text-white shadow-xs hover:bg-[#1255C2]" onClick={() => setSelected({ kind: "publication", item })}>Preview</Button></td>
               </tr>
             ))}
           </WorkspaceTable>
@@ -204,7 +206,7 @@ export function PrincipalTeachingOversightPage({ token }) {
                 <td>{[plan.className, plan.sectionName, plan.subjectName].filter(Boolean).join(" · ") || "—"}</td>
                 <td className="whitespace-nowrap">{plan.lessonDate || "—"}</td>
                 <td className="text-right tabular-nums">{plan.materialCount}</td>
-                <td><Button type="button" size="sm" variant="outline" onClick={() => setSelected({ kind: "plan", item: plan })}>Preview</Button></td>
+                <td><Button type="button" size="xs" className="rounded-full border-0 bg-[#873BE8] px-3.5 font-bold text-white shadow-xs hover:bg-[#6E27CA]" onClick={() => setSelected({ kind: "plan", item: plan })}>Preview</Button></td>
               </tr>
             ))}
           </WorkspaceTable>
