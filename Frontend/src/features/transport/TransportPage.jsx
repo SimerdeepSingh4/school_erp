@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Bus, Download, Pencil, Plus, Route, ShieldAlert, Trash2, Users, Wrench } from "lucide-react";
+import { AlertTriangle, Download, Pencil, Plus, Route, ShieldAlert, Trash2, Users, Wrench } from "lucide-react";
+import { PageHeader } from "@/components/layout/PageHeader.jsx";
 import {
   addRouteStop,
   assignTransportStaff,
@@ -332,37 +333,22 @@ export function TransportPage({ token, roles = [], permissions = [] }) {
   ].filter((t) => t.show);
 
   return (
-    <div className="space-y-4">
-      <div className="relative overflow-hidden rounded-2xl border-b-4 border-[#FCE883] bg-[#069494] px-6 py-5 text-white shadow-xs">
-        <div className="relative z-10 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex min-w-0 items-center gap-4">
-            <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-[#FCE883] text-[#142020] shadow-xs">
-              <Bus size={30} aria-hidden="true" />
-            </span>
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-2xl font-extrabold tracking-tight text-white sm:text-3xl">
-                  Transport Management
-                </h1>
-                <span className="rounded-full bg-[#FCE883] px-2.5 py-0.5 text-[11px] font-extrabold text-[#142020]">
-                  Fleet & Routes
-                </span>
-              </div>
-              <p className="mt-1 text-sm font-medium text-white/85">
-                Manage buses, drivers, conductors, routes, stops, daily pickup/drop tracking, fuel, maintenance, and transport expenses.
-              </p>
-            </div>
-          </div>
-          <div className="hidden items-center gap-2.5 sm:flex">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/18 px-3 py-1.5 text-xs font-bold text-white ring-1 ring-white/25">
+    <div className="space-y-6">
+      <PageHeader
+        title="Transport Management"
+        context="Fleet & Routes"
+        description="Manage buses, drivers, conductors, routes, stops, daily pickup/drop tracking, fuel, maintenance, and transport expenses."
+        actions={
+          <div className="hidden items-center gap-2 sm:flex">
+            <span className="inline-flex h-[34px] items-center gap-1.5 rounded-full border border-[#057878]/25 bg-[#e4f2f2] px-3 text-[0.78rem] font-semibold tabular-nums text-[#057878]">
               <Route size={14} aria-hidden="true" /> {summary.activeRoutes ?? 0} Active Routes
             </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#B8860B] px-3 py-1.5 text-xs font-bold text-white">
+            <span className="inline-flex h-[34px] items-center gap-1.5 rounded-full border border-[#B8860B]/30 bg-[#fff4d6] px-3 text-[0.78rem] font-semibold tabular-nums text-[#8F6800]">
               <Users size={14} aria-hidden="true" /> {summary.totalTransportStudents ?? 0} Students
             </span>
           </div>
-        </div>
-      </div>
+        }
+      />
 
       <div className="flex flex-wrap gap-1.5 rounded-2xl border border-[#d5e0e0] bg-white p-2 shadow-2xs" role="tablist" aria-label="Transport sections">
         {allTabs.map((t) => (

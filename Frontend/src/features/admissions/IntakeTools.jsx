@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
+import { ChevronDown, Clock } from "lucide-react";
 import { apiRequest } from "@/api/client.js";
 import { AdmissionFormFields } from "./AdmissionFormFields.jsx";
 import { Button } from "@/components/ui/button.jsx";
+import { cn } from "@/lib/utils.js";
 
 const base = "/api/v1/admissions";
 export function IntakeTools({ token, options, isAdmin, canIntake, onSaved }) {
@@ -166,6 +168,7 @@ export function ReviewRecord({ token, application, canReview, canIssueCode }) {
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
   const [verified, setVerified] = useState(false);
+  const [open, setOpen] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
     apiRequest(base + "/applications/" + application.id + "/review", { token, signal: controller.signal })
@@ -187,54 +190,115 @@ export function ReviewRecord({ token, application, canReview, canIssueCode }) {
       setError(e.message);
     }
   }
+  const eventCount = data?.history?.length ?? 0;
   return (
-    <details className="rounded-lg border p-3">
-      <summary>Application history</summary>
-      <p>Channel · {application.channel === "walk_in" ? "Walk-in" : "Online"}</p>
-      {application.testAt && <p>Test · {new Date(application.testAt).toLocaleString()}</p>}
-      {application.missingItems && <p>Missing · {application.missingItems}</p>}
-      {data && (
-        <>
-          {canReview && data.matches && (
-            <>
-              <h3>Possible duplicate records</h3>
-              {data.matches.length ? (
-                data.matches.map((m) => (
-                  <p key={m.reference}>
-                    {m.kind} · {m.reference}
-                  </p>
-                ))
-              ) : (
-                <p>No matching name and birth date.</p>
-              )}
-            </>
+    <section className="overflow-hidden rounded-[18px] border border-[#d5e0e0] bg-white shadow-xs">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left transition-colors hover:bg-[#f6f9f9]"
+      >
+        <div className="flex items-center gap-2.5">
+          <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-[9px] bg-[#e8f0f6] text-[#1E4D6B]">
+            <Clock size={16} />
+          </span>
+          <h3 className="text-[0.93rem] font-bold tracking-tight text-[#142020]">Application history</h3>
+          {data && (
+            <span className="rounded-full bg-[#eef3f3] px-2.5 py-0.5 text-[0.74rem] font-semibold tabular-nums text-[#4c5e5e]">
+              {eventCount} {eventCount === 1 ? "event" : "events"}
+            </span>
           )}
-          <h3>Decisions</h3>
-          {data.history.map((h, i) => (
-            <p key={i}>
-              {new Date(h.created_at).toLocaleString()} · {h.actor || "Public applicant"} ·{" "}
-              {h.metadata.previous} {h.metadata.status || "Status access issued"} {h.metadata.reason}
-            </p>
-          ))}
-        </>
-      )}
-      {canIssueCode && (
-        <>
-          <label className="block">
-            <input type="checkbox" checked={verified} onChange={(e) => setVerified(e.target.checked)} /> I
-            verified the applicant’s contact in person.
-          </label>
-          <Button type="button" disabled={!verified} onClick={issue}>
-            Issue private status code
-          </Button>
-        </>
-      )}
-      {code && (
-        <p>
-          Give this code to the verified contact. Valid for seven days. <code>{code}</code>
-        </p>
-      )}
-      {error && <p role="alert">{error}</p>}
-    </details>
+        </div>
+        <ChevronDown
+          size={16}
+          aria-hidden="true"
+          className={cn("shrink-0 text-[#4c5e5e] transition-transform duration-200", open && "rotate-180")}
+        />
+      </button>
+      <div
+        className={cn(
+          "grid transition-[grid-template-rows] duration-[240ms] ease-[cubic-bezier(0.2,0.8,0.2,1)]",
+          open ? "grid-rows-[1fr]" : "grid-rows-[0fr]",
+        )}
+      >
+        <div className="overflow-hidden">
+          <div className="space-y-3 border-t border-[#e8efef] px-[18px] py-4 text-sm">
+            <div className="flex flex-wrap gap-2 text-xs text-[#4c5e5e]">
+              <span className="rounded-full border border-[#d5e0e0] bg-[#f4f7f7] px-2.5 py-0.5 font-medium">
+                Channel · {application.channel === "walk_in" ? "Walk-in" : "Online"}
+              </span>
+              {application.testAt && (
+                <span className="rounded-full border border-[#1E4D6B]/25 bg-[#e8f0f6] px-2.5 py-0.5 font-medium text-[#1E4D6B]">
+                  Test · {new Date(application.testAt).toLocaleString()}
+                </span>
+              )}
+              {application.missingItems && (
+                <span className="rounded-full border border-[#8f4700]/25 bg-[#fff4d6] px-2.5 py-0.5 font-medium text-[#8f4700]">
+                  Missing · {application.missingItems}
+                </span>
+              )}
+            </div>
+            {data && (
+              <>
+                {canReview && data.matches && (
+                  <div className="rounded-xl border border-[#d5e0e0] bg-[#f6f9f9] p-3 text-xs">
+                    <h4 className="font-bold text-[#142020]">Possible duplicate records</h4>
+                    {data.matches.length ? (
+                      <ul className="mt-1 space-y-1 text-[#4c5e5e]">
+                        {data.matches.map((m) => (
+                          <li key={m.reference}>
+                            {m.kind} · <span className="font-mono font-semibold">{m.reference}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="mt-1 text-[#4c5e5e]">No matching name and birth date.</p>
+                    )}
+                  </div>
+                )}
+                {data.history.length > 0 && (
+                  <div className="relative space-y-3 pl-5 before:absolute before:top-2 before:bottom-2 before:left-[4px] before:w-[2px] before:bg-[#d5e0e0]">
+                    {data.history.map((h, i) => (
+                      <div key={i} className="relative">
+                        <span
+                          aria-hidden="true"
+                          className="absolute top-1.5 -left-[20px] size-2.5 rounded-full border-2 border-white bg-[#057878] ring-2 ring-[#057878]/20"
+                        />
+                        <p className="text-[0.83rem] font-semibold text-[#142020]">
+                          {h.metadata.previous ? `${h.metadata.previous} → ` : ""}
+                          {h.metadata.status || "Status access issued"}
+                          {h.metadata.reason ? ` · ${h.metadata.reason}` : ""}
+                        </p>
+                        <p className="text-[0.74rem] tabular-nums text-[#4c5e5e]">
+                          {new Date(h.created_at).toLocaleString()} · {h.actor || "Public applicant"}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
+            {canIssueCode && (
+              <div className="flex flex-wrap items-center gap-3 border-t border-[#eef3f3] pt-3 text-xs">
+                <label className="flex items-center gap-2 font-medium text-[#142020]">
+                  <input type="checkbox" className="accent-[#057878]" checked={verified} onChange={(e) => setVerified(e.target.checked)} />
+                  I verified the applicant’s contact in person.
+                </label>
+                <Button type="button" size="sm" variant="outline" disabled={!verified} onClick={issue}>
+                  Issue private status code
+                </Button>
+              </div>
+            )}
+            {code && (
+              <p className="rounded-lg border border-[#057878]/25 bg-[#e4f2f2] px-3 py-2 text-xs text-[#057878]">
+                Give this code to the verified contact. Valid for seven days. <code className="font-mono font-bold">{code}</code>
+              </p>
+            )}
+            {error && <p role="alert" className="text-xs font-medium text-[#8f2d3e]">{error}</p>}
+          </div>
+        </div>
+      </div>
+    </section>
   );
 }

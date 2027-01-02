@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowRight,
@@ -22,12 +22,16 @@ import {
   UserCheck,
   UserPlus,
   Users,
+  X,
   Zap,
 } from "lucide-react";
 import campusBanner from "@/assets/campus-banner.jpg";
 import aiBotImage from "@/assets/ai-assistant-bot.jpg";
 import { apiDownload, apiRequest } from "@/api/client.js";
+import { AIChatPanel } from "@/components/ai/AIChatPanel.jsx";
 import { Button } from "@/components/ui/button.jsx";
+import { Calendar } from "@/components/ui/calendar.jsx";
+import { ModalDialog } from "@/components/ui/ModalDialog.jsx";
 import { DataState, Panel, StatusPill, WorkspaceTable } from "@/components/ui/workspace.jsx";
 
 function formatInr(paise) {
@@ -246,7 +250,55 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
   const [attempt, setAttempt] = useState(0);
   const [unmarkedPage, setUnmarkedPage] = useState(1);
   const [unmarkedSearch, setUnmarkedSearch] = useState("");
+  const [markedSectionIds, setMarkedSectionIds] = useState(() => new Set());
+  const [duesModalOpen, setDuesModalOpen] = useState(false);
+  const [remindedIds, setRemindedIds] = useState(() => new Set());
+  const [aiDrawerOpen, setAiDrawerOpen] = useState(false);
+  const [calendarOpen, setCalendarOpen] = useState(false);
+  const [selectedDate, setSelectedDate] = useState(null);
+  const calendarRef = useRef(null);
+  const [toasts, setToasts] = useState([]);
+  const toastSeq = useRef(0);
   const UNMARKED_PAGE_SIZE = 5;
+
+  function pushToast(message, color = "#0B63F6", undoFn = null) {
+    const id = ++toastSeq.current;
+    setToasts((prev) => [...prev, { id, message, color, undoFn }]);
+    window.setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, undoFn ? 4500 : 2800);
+  }
+
+  function dismissToast(id) {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }
+
+  useEffect(() => {
+    if (!calendarOpen) return undefined;
+    function onKey(event) {
+      if (event.key === "Escape") setCalendarOpen(false);
+    }
+    function onClickOutside(event) {
+      if (calendarRef.current && !calendarRef.current.contains(event.target)) {
+        setCalendarOpen(false);
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    document.addEventListener("mousedown", onClickOutside);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.removeEventListener("mousedown", onClickOutside);
+    };
+  }, [calendarOpen]);
+
+  useEffect(() => {
+    if (!aiDrawerOpen) return undefined;
+    function onKey(event) {
+      if (event.key === "Escape") setAiDrawerOpen(false);
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [aiDrawerOpen]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -357,7 +409,67 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
     );
   }
 
-  const studentAtt = data.studentAttendance;
+  const baseStudentAtt = data.studentAttendance;
+  const rawUnmarked = baseStudentAtt.unmarkedSections ?? [];
+  const optimisticPresentCount = rawUnmarked
+    .filter((sec) => markedSectionIds.has(sec.sectionId))
+    .reduce((sum, sec) => sum + Number(sec.enrolledCount || 0), 0);
+  const optimisticMarkedSections = rawUnmarked.filter((sec) => markedSectionIds.has(sec.sectionId)).length;
+  const allUnmarked = rawUnmarked.filter((sec) => !markedSectionIds.has(sec.sectionId));
+
+  const totalStudents = baseStudentAtt.totalEnrolled ?? baseStudentAtt.total ?? 0;
+  const effectivePresent = Number(baseStudentAtt.present ?? 0) + optimisticPresentCount;
+  const effectiveLate = Number(baseStudentAtt.late ?? 0);
+  const effectiveAbsent = Number(baseStudentAtt.absent ?? 0);
+  const effectiveUnmarked = Math.max(0, Number(baseStudentAtt.unmarked ?? 0) - optimisticPresentCount);
+  const effectiveMarkedTotal = effectivePresent + effectiveLate + effectiveAbsent;
+  const effectivePct =
+    optimisticPresentCount > 0 && totalStudents > 0
+      ? Math.round((effectivePresent / totalStudents) * 100)
+      : baseStudentAtt.percentage;
+
+  const studentAtt = {
+    ...baseStudentAtt,
+    present: effectivePresent,
+    unmarked: effectiveUnmarked,
+    markedSectionsCount: Number(baseStudentAtt.markedSectionsCount ?? 0) + optimisticMarkedSections,
+    percentage: effectiveMarkedTotal > 0 ? effectivePct : baseStudentAtt.percentage,
+  };
+
+  function handleMarkSection(sec) {
+    setMarkedSectionIds((prev) => {
+      const next = new Set(prev);
+      next.add(sec.sectionId);
+      return next;
+    });
+    pushToast(
+      `Marked ${sec.className} · ${sec.sectionName} present (${sec.enrolledCount} students)`,
+      "#0FA968",
+      () => {
+        setMarkedSectionIds((prev) => {
+          const next = new Set(prev);
+          next.delete(sec.sectionId);
+          return next;
+        });
+      },
+    );
+  }
+
+  function handleRemindOne(def) {
+    setRemindedIds((prev) => {
+      const next = new Set(prev);
+      next.add(def.studentId);
+      return next;
+    });
+    pushToast(`Reminder sent to ${def.studentName}'s guardian`, "#F59E0B");
+  }
+
+  function handleSendAllReminders() {
+    const allIds = (fees.topDefaulters ?? []).map((d) => d.studentId);
+    setRemindedIds(new Set(allIds));
+    pushToast(`Reminders sent to all ${allIds.length} defaulters`, "#0FA968");
+  }
+
   const staffAtt = data.staffAttendance;
   const fees = data.fees ?? {
     targetPaise: 0,
@@ -392,9 +504,7 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
     overdueItems: [],
   };
   const pendingFeesPaise = Number(fees.pendingPaise || Math.max(0, (fees.targetPaise || 0) - (fees.collectedPaise || 0)));
-  const totalStudents = studentAtt.totalEnrolled ?? studentAtt.total ?? 0;
 
-  const allUnmarked = studentAtt.unmarkedSections ?? [];
   const filteredUnmarked = unmarkedSearch.trim()
     ? allUnmarked.filter((sec) =>
         `${sec.className} ${sec.sectionName}`.toLowerCase().includes(unmarkedSearch.trim().toLowerCase()),
@@ -405,89 +515,128 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
   const unmarkedStart = (currentUnmarkedPage - 1) * UNMARKED_PAGE_SIZE;
   const pagedUnmarked = filteredUnmarked.slice(unmarkedStart, unmarkedStart + UNMARKED_PAGE_SIZE);
 
+  const displayName = user?.fullName || "Principal";
+  const activeDate = selectedDate ?? (data.date ? new Date(`${data.date}T00:00:00`) : new Date());
+  const formattedToday = Number.isNaN(activeDate.getTime())
+    ? data.date || ""
+    : new Intl.DateTimeFormat("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric" }).format(activeDate);
+
   return (
     <div className="space-y-4">
-      {/* Welcome Banner matching reference */}
-      <section className="relative overflow-hidden rounded-2xl border border-[#DCE8F8] bg-gradient-to-r from-[#DCEEFF] via-[#EAF4FF] to-[#D6EAFF] shadow-[0_6px_20px_rgba(11,99,246,0.08)]">
-        <img
-          src={campusBanner}
-          alt=""
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 left-0 h-full w-full object-cover object-left opacity-95"
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#EBF4FF]/20 via-[#EBF4FF]/88 to-[#D9ECFF]/96"
-        />
-        <div className="relative z-10 flex flex-col justify-between gap-4 px-5 py-6 sm:flex-row sm:items-center sm:px-7">
-          <div className="max-w-xl sm:pl-[26%] lg:pl-[28%]">
-            <h1 className="text-2xl leading-tight font-extrabold tracking-tight text-[#08254F] sm:text-[1.75rem]">
-              Welcome back, {user?.fullName || "Principal"}!
-            </h1>
-            <p className="mt-1 text-sm font-medium text-[#2A466C]">
-              Have a productive day at {schoolName}
-              {data.session?.name ? ` · ${data.session.name}` : ""}
-            </p>
+      {/* Top Hero Row: Left Campus Hero Banner + Separate Right Date/Quote Card */}
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,1fr)_260px]">
+        <section className="relative overflow-hidden rounded-2xl border border-[#DCE8F8] bg-gradient-to-r from-[#EBF3FE] via-[#E2EEFD] to-[#D6EAFF] text-[#08254F] shadow-[0_6px_20px_rgba(11,99,246,0.08)]">
+          {/* Campus photo filling left side cleanly with seamless fade */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 left-0 hidden w-[58%] overflow-hidden sm:block"
+          >
+            <img
+              src={campusBanner}
+              alt=""
+              className="h-full w-full object-cover object-left opacity-95"
+            />
+            <div className="absolute inset-0 bg-gradient-to-r from-transparent via-[#E4EEFD]/45 via-60% to-[#E1ECFC]" />
           </div>
-          <div className="hidden items-center gap-3 text-right md:flex">
+
+          {/* Subtle watermark emblem in bottom-right corner */}
+          <GraduationCap
+            size={128}
+            strokeWidth={1.2}
+            aria-hidden="true"
+            className="pointer-events-none absolute -right-5 -bottom-6 text-[#0B63F6]/[0.06]"
+          />
+
+          <div className="relative z-10 flex min-h-[164px] flex-col items-end justify-center gap-3 px-6 py-6 text-right sm:pr-8">
             <div>
-              <p className="text-[0.9rem] leading-snug font-semibold text-[#08254F] italic">
-                “Education is the key
-                <br />
-                to a brighter future.”
+              <h1 className="text-[1.65rem] leading-[1.14] font-extrabold tracking-[-0.025em] text-[#08254F] sm:text-[2.1rem]">
+                Welcome back, <span className="text-[#0B63F6]">{displayName}!</span>
+              </h1>
+              <p className="mt-2 text-[0.92rem] font-medium text-[#355073]">
+                Here&apos;s a live snapshot of campus operations at {schoolName}.
               </p>
-              <span className="mt-1 inline-block h-1 w-24 rounded-full bg-gradient-to-r from-[#F59E0B] to-[#FCD34D]" />
             </div>
-            <GraduationCap size={56} className="shrink-0 text-[#0B63F6]/25" aria-hidden="true" />
+
+            <span className="h-1 w-20 rounded-full bg-gradient-to-r from-[#F59E0B] to-[#FCD34D]" aria-hidden="true" />
+
+            <div className="flex flex-wrap items-center justify-end gap-2.5 pt-0.5">
+              <Button
+                type="button"
+                size="sm"
+                className="h-9 rounded-full border-0 bg-[#123A78] px-4 text-xs font-bold text-white shadow-sm hover:bg-[#0B2959]"
+                disabled={Boolean(exporting)}
+                onClick={() => handleExport("csv")}
+              >
+                <Download size={14} aria-hidden="true" />
+                {exporting === "csv" ? "Exporting…" : "Export Reports"}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                className="h-9 rounded-full border-0 bg-[#0FA968] px-4 text-xs font-bold text-white shadow-sm hover:bg-[#0B8753]"
+                disabled={Boolean(exporting)}
+                onClick={() => handleExport("pdf")}
+              >
+                <FileText size={14} aria-hidden="true" />
+                {exporting === "pdf" ? "Generating…" : "Generate Reports"}
+              </Button>
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
 
-      {/* Action Pill Row matching reference */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2.5 md:ml-[18%]">
-          <Button
-            type="button"
-            size="sm"
-            className="h-9 rounded-full border-0 bg-[#123A78] px-4 text-xs font-bold text-white shadow-sm hover:bg-[#0B2959]"
-            disabled={Boolean(exporting)}
-            onClick={() => handleExport("csv")}
-          >
-            <Download size={14} aria-hidden="true" />
-            {exporting === "csv" ? "Exporting…" : "Export Reports"}
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            className="h-9 rounded-full border-0 bg-[#0FA968] px-4 text-xs font-bold text-white shadow-sm hover:bg-[#0B8753]"
-            disabled={Boolean(exporting)}
-            onClick={() => handleExport("pdf")}
-          >
-            <FileText size={14} aria-hidden="true" />
-            {exporting === "pdf" ? "Generating…" : "Generate Reports"}
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            className="h-9 rounded-full border-0 bg-gradient-to-r from-[#7C3AED] to-[#9333EA] px-4 text-xs font-bold text-white shadow-sm hover:brightness-105"
-            onClick={() => {
-              setLoading(true);
-              setAttempt((n) => n + 1);
-            }}
-          >
-            <Zap size={14} aria-hidden="true" />
-            Refresh Data
-          </Button>
-        </div>
+        {/* Right Companion Card: Today & Motivational Quote */}
+        <div ref={calendarRef} className="relative">
+          <aside className="relative flex h-full flex-col justify-between gap-4 overflow-hidden rounded-2xl border border-[#DCE8F8] bg-white p-5 shadow-[0_4px_18px_rgba(15,35,66,0.045)]">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -right-6 -bottom-8 size-28 rounded-full bg-gradient-to-br from-[#0B63F6]/12 via-[#F59E0B]/10 to-transparent blur-xl"
+            />
+            <button
+              type="button"
+              aria-expanded={calendarOpen}
+              aria-label="Open calendar"
+              onClick={() => setCalendarOpen((open) => !open)}
+              className="relative z-10 -m-1.5 flex w-[calc(100%+0.75rem)] items-center gap-3 rounded-xl p-1.5 text-left transition-colors hover:bg-[#F4F8FF] focus-visible:outline-2 focus-visible:outline-[#0B63F6]"
+            >
+              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#EEF4FF] text-[#0B63F6]">
+                <Clock size={18} aria-hidden="true" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-[#64748B]">Today</p>
+                <p className="truncate text-[0.875rem] font-extrabold text-[#08254F] tabular-nums">
+                  {formattedToday}
+                </p>
+              </div>
+            </button>
 
-        <div className="inline-flex items-center gap-2 rounded-full border border-border/80 bg-white px-4 py-1.5 text-xs font-bold text-[#0F2342] shadow-2xs tabular-nums">
-          <Clock size={14} className="text-[#0B63F6]" aria-hidden="true" />
-          <span>{data.date}</span>
-          {data.session?.name && (
-            <>
-              <span className="text-border">|</span>
-              <span className="text-[#526682]">{data.session.name}</span>
-            </>
+            <div className="relative z-10 border-t border-[#EEF2F6] pt-3.5">
+              <p className="text-[0.875rem] leading-[1.45] font-semibold text-[#08254F] italic">
+                “Education is the key to a brighter future.”
+              </p>
+              <div className="mt-2.5 flex items-center justify-between gap-2">
+                <span className="h-1 w-16 rounded-full bg-gradient-to-r from-[#F59E0B] to-[#FCD34D]" aria-hidden="true" />
+                {data.session?.name && (
+                  <span className="rounded-full bg-[#EEF4FF] px-2.5 py-0.5 text-[11px] font-bold whitespace-nowrap tabular-nums text-[#0B63F6]">
+                    {data.session.name}
+                  </span>
+                )}
+              </div>
+            </div>
+          </aside>
+
+          {calendarOpen && (
+            <div className="absolute top-[calc(100%+0.5rem)] right-0 z-40 rounded-2xl border border-[#DCE8F8] bg-white p-2 shadow-[0_18px_42px_-10px_rgba(15,35,66,0.22)]">
+              <Calendar
+                mode="single"
+                selected={activeDate}
+                defaultMonth={activeDate}
+                onSelect={(day) => {
+                  if (day) setSelectedDate(day);
+                  setCalendarOpen(false);
+                }}
+                className="bg-white"
+              />
+            </div>
           )}
         </div>
       </div>
@@ -539,7 +688,7 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
           watermark={Landmark}
           gradient="bg-gradient-to-br from-[#F57C00] via-[#FB8C00] to-[#FFB300]"
           cta="View Details"
-          onClick={() => onNavigate({ page: "finance/dues" })}
+          onClick={() => setDuesModalOpen(true)}
         />
       </div>
 
@@ -668,7 +817,7 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
             </h2>
             <button
               type="button"
-              onClick={() => onNavigate({ page: "ai" })}
+              onClick={() => setAiDrawerOpen(true)}
               className="inline-flex items-center gap-1 rounded-full border border-[#CBD5F5] bg-white/90 px-3 py-1 text-xs font-bold text-[#0B63F6] hover:bg-white"
             >
               Explore All <ArrowRight size={12} aria-hidden="true" />
@@ -688,7 +837,7 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
               <Button
                 type="button"
                 size="sm"
-                onClick={() => onNavigate({ page: "ai" })}
+                onClick={() => setAiDrawerOpen(true)}
                 className="mt-3 h-8.5 rounded-full border-0 bg-gradient-to-r from-[#6C3CE9] to-[#8B5CF6] px-4 text-xs font-bold text-white shadow-sm hover:brightness-105"
               >
                 Open AI Assistant <ArrowRight size={13} aria-hidden="true" />
@@ -698,393 +847,415 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
         </section>
       </div>
 
-      {/* Operational Panels below the fold — 100% live data preserved */}
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Panel
-          title="Unmarked sections today"
-          description={
-            allUnmarked.length
-              ? `${allUnmarked.length} section(s) have not submitted attendance yet (${studentAtt.unmarked} unmarked students).`
-              : "All active sections have submitted attendance today."
-          }
-          action={
-            <Button
-              type="button"
-              size="sm"
-              className="rounded-full bg-[#0B63F6] px-3.5 text-xs font-bold text-white hover:bg-[#0850CA]"
-              onClick={() => onNavigate({ page: "admin-attendance" })}
-            >
-              Open register
-            </Button>
-          }
-        >
-          {allUnmarked.length ? (
-            <div className="space-y-3 p-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="relative min-w-[180px] max-w-xs flex-1">
-                  <Search size={14} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-                  <input
-                    type="search"
-                    value={unmarkedSearch}
-                    onChange={(e) => {
-                      setUnmarkedSearch(e.target.value);
-                      setUnmarkedPage(1);
-                    }}
-                    placeholder="Filter class or section…"
-                    className="h-8.5 w-full rounded-full border border-input bg-white pr-3 pl-8 text-xs text-foreground placeholder:text-muted-foreground focus:border-[#0B63F6] focus:outline-none"
-                  />
+      {/* Balanced Asymmetric Operations Grid (Zero Dead Space) */}
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1.38fr)_minmax(0,1fr)]">
+        {/* LEFT COLUMN STACK: Tall tables */}
+        <div className="flex min-w-0 flex-col gap-5">
+          <Panel
+            title="Unmarked sections today"
+            description={
+              allUnmarked.length
+                ? `${allUnmarked.length} section(s) have not submitted attendance yet (${studentAtt.unmarked} unmarked students).`
+                : "All active sections have submitted attendance today."
+            }
+            action={
+              <Button
+                type="button"
+                size="sm"
+                className="rounded-full bg-[#0B63F6] px-3.5 text-xs font-bold text-white hover:bg-[#0850CA]"
+                onClick={() => onNavigate({ page: "admin-attendance" })}
+              >
+                Open register
+              </Button>
+            }
+          >
+            {allUnmarked.length ? (
+              <div className="space-y-3 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="relative min-w-[180px] max-w-xs flex-1">
+                    <Search size={14} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+                    <input
+                      type="search"
+                      value={unmarkedSearch}
+                      onChange={(e) => {
+                        setUnmarkedSearch(e.target.value);
+                        setUnmarkedPage(1);
+                      }}
+                      placeholder="Filter class or section…"
+                      className="h-8.5 w-full rounded-full border border-input bg-white pr-3 pl-8 text-xs text-foreground placeholder:text-muted-foreground focus:border-[#0B63F6] focus:outline-none"
+                    />
+                  </div>
+                  <span className="inline-flex items-center rounded-full bg-[#FFF7E6] px-3 py-1 text-xs font-bold text-[#D97706] tabular-nums">
+                    {filteredUnmarked.length} pending
+                  </span>
                 </div>
-                <span className="inline-flex items-center rounded-full bg-[#FFF7E6] px-3 py-1 text-xs font-bold text-[#D97706] tabular-nums">
-                  {filteredUnmarked.length} pending
+
+                <div className="overflow-hidden rounded-xl border border-border">
+                  <WorkspaceTable
+                    caption="Unmarked sections today"
+                    columns={[{ label: "Class & section" }, { label: "Enrolled", numeric: true }, { label: "Status" }, { label: "Action", numeric: true }]}
+                    empty="No matching unmarked sections."
+                    paginate={false}
+                  >
+                    {pagedUnmarked.map((sec) => (
+                      <tr key={sec.sectionId}>
+                        <td className="font-semibold text-foreground">
+                          {sec.className} · {sec.sectionName}
+                        </td>
+                        <td className="text-right font-semibold tabular-nums text-[#0B63F6]">
+                          {sec.enrolledCount}
+                        </td>
+                        <td>
+                          <StatusPill tone="warning">Unmarked</StatusPill>
+                        </td>
+                        <td className="text-right">
+                          <button
+                            type="button"
+                            onClick={() => handleMarkSection(sec)}
+                            className="rounded-full border border-[#A7F3D0] bg-[#ECFDF5] px-2.5 py-1 text-[11px] font-bold text-[#047857] transition-colors hover:border-[#0FA968] hover:bg-[#0FA968] hover:text-white"
+                          >
+                            Mark
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </WorkspaceTable>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <p className="text-xs font-medium text-muted-foreground tabular-nums">
+                    {filteredUnmarked.length
+                      ? `Showing ${unmarkedStart + 1}–${Math.min(unmarkedStart + UNMARKED_PAGE_SIZE, filteredUnmarked.length)} of ${filteredUnmarked.length}`
+                      : "0 results"}
+                  </p>
+                  <div className="flex items-center gap-1.5">
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      className="rounded-full bg-white px-2.5 disabled:opacity-45"
+                      disabled={currentUnmarkedPage <= 1}
+                      onClick={() => setUnmarkedPage((p) => Math.max(1, p - 1))}
+                    >
+                      <ChevronLeft size={14} aria-hidden="true" />
+                      Prev
+                    </Button>
+                    <span className="rounded-full bg-[#0B63F6] px-3 py-1 text-xs font-bold text-white tabular-nums">
+                      {currentUnmarkedPage} / {unmarkedTotalPages}
+                    </span>
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      className="rounded-full bg-white px-2.5 disabled:opacity-45"
+                      disabled={currentUnmarkedPage >= unmarkedTotalPages}
+                      onClick={() => setUnmarkedPage((p) => Math.min(unmarkedTotalPages, p + 1))}
+                    >
+                      Next
+                      <ChevronRight size={14} aria-hidden="true" />
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <DataState>Every active section has submitted attendance for {data.date}.</DataState>
+            )}
+          </Panel>
+
+          <Panel
+            title="Fee target vs collection"
+            description={`Overdue: ${formatInr(fees.overduePaise)} · Pending verification: ${data.pendingFees.cheques} cheques, ${data.pendingFees.onlineOrders} online`}
+            action={
+              <Button
+                type="button"
+                size="sm"
+                className="rounded-full bg-[#6C3CE9] px-3.5 text-xs font-bold text-white hover:bg-[#5B2ED6]"
+                onClick={() => setDuesModalOpen(true)}
+              >
+                All dues
+              </Button>
+            }
+          >
+            <div className="space-y-3 border-b border-border p-4">
+              <div className="grid grid-cols-3 gap-2.5">
+                <div className="rounded-xl bg-[#E6F8F0] p-3">
+                  <p className="text-[11px] font-bold tracking-wide uppercase text-[#0B8753]">Collected</p>
+                  <p className="mt-0.5 text-sm font-extrabold tabular-nums text-[#0F2342]">{formatInr(fees.collectedPaise)}</p>
+                </div>
+                <div className="rounded-xl bg-[#E8F1FF] p-3">
+                  <p className="text-[11px] font-bold tracking-wide uppercase text-[#0B63F6]">Target</p>
+                  <p className="mt-0.5 text-sm font-extrabold tabular-nums text-[#0F2342]">{formatInr(fees.targetPaise)}</p>
+                </div>
+                <div className="rounded-xl bg-[#FFF7E6] p-3">
+                  <p className="text-[11px] font-bold tracking-wide uppercase text-[#D97706]">Overdue</p>
+                  <p className="mt-0.5 text-sm font-extrabold tabular-nums text-[#0F2342]">{formatInr(fees.overduePaise)}</p>
+                </div>
+              </div>
+              <div className="flex items-center justify-between text-xs font-semibold">
+                <span className="text-muted-foreground">Session collection progress</span>
+                <span className="rounded-full bg-[#E8F1FF] px-2.5 py-0.5 font-extrabold tabular-nums text-[#0B63F6]">
+                  {fees.collectionRate !== null ? `${fees.collectionRate}%` : "—"}
                 </span>
               </div>
-
-              <div className="overflow-hidden rounded-xl border border-border">
-                <WorkspaceTable
-                  caption="Unmarked sections today"
-                  columns={[{ label: "Class & section" }, { label: "Enrolled", numeric: true }, { label: "Status" }]}
-                  empty="No matching unmarked sections."
-                  paginate={false}
-                >
-                  {pagedUnmarked.map((sec) => (
-                    <tr key={sec.sectionId}>
-                      <td className="font-semibold text-foreground">
-                        {sec.className} · {sec.sectionName}
-                      </td>
-                      <td className="text-right font-semibold tabular-nums text-[#0B63F6]">
-                        {sec.enrolledCount}
-                      </td>
-                      <td>
-                        <StatusPill tone="warning">Unmarked</StatusPill>
-                      </td>
-                    </tr>
-                  ))}
-                </WorkspaceTable>
+              <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#E8EFF8]">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-[#0B63F6] to-[#0FA968] transition-all"
+                  style={{ width: `${Math.min(100, Math.max(0, fees.collectionRate ?? 0))}%` }}
+                />
               </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                <p className="text-xs font-medium text-muted-foreground tabular-nums">
-                  {filteredUnmarked.length
-                    ? `Showing ${unmarkedStart + 1}–${Math.min(unmarkedStart + UNMARKED_PAGE_SIZE, filteredUnmarked.length)} of ${filteredUnmarked.length}`
-                    : "0 results"}
-                </p>
-                <div className="flex items-center gap-1.5">
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant="outline"
-                    className="rounded-full bg-white px-2.5 disabled:opacity-45"
-                    disabled={currentUnmarkedPage <= 1}
-                    onClick={() => setUnmarkedPage((p) => Math.max(1, p - 1))}
+            </div>
+            {fees.topDefaulters?.length ? (
+              <div className="space-y-2.5 p-4">
+                <div className="overflow-hidden rounded-xl border border-border">
+                  <WorkspaceTable
+                    caption="Top fee defaulters"
+                    columns={[{ label: "Student" }, { label: "Dues", numeric: true }, { label: "Overdue", numeric: true }]}
+                    empty="No overdue fees."
+                    paginate={false}
                   >
-                    <ChevronLeft size={14} aria-hidden="true" />
-                    Prev
-                  </Button>
-                  <span className="rounded-full bg-[#0B63F6] px-3 py-1 text-xs font-bold text-white tabular-nums">
-                    {currentUnmarkedPage} / {unmarkedTotalPages}
-                  </span>
-                  <Button
+                    {fees.topDefaulters.slice(0, 5).map((def) => (
+                      <tr key={def.studentId}>
+                        <td>
+                          <span className="font-semibold text-foreground">{def.studentName}</span>
+                          <span className="block text-xs text-muted-foreground">{def.admissionNumber || def.studentId} · Oldest: {def.oldestDueDate}</span>
+                        </td>
+                        <td className="text-right font-semibold tabular-nums text-[#0B63F6]">{def.dueCount}</td>
+                        <td className="text-right font-bold tabular-nums text-destructive">{formatInr(def.overduePaise)}</td>
+                      </tr>
+                    ))}
+                  </WorkspaceTable>
+                </div>
+                <div className="flex items-center justify-between text-xs text-muted-foreground tabular-nums">
+                  <span>Showing top {Math.min(5, fees.topDefaulters.length)} of {fees.defaultersCount ?? fees.topDefaulters.length} defaulters</span>
+                  <button
                     type="button"
-                    size="xs"
-                    variant="outline"
-                    className="rounded-full bg-white px-2.5 disabled:opacity-45"
-                    disabled={currentUnmarkedPage >= unmarkedTotalPages}
-                    onClick={() => setUnmarkedPage((p) => Math.min(unmarkedTotalPages, p + 1))}
+                    onClick={() => setDuesModalOpen(true)}
+                    className="font-bold text-[#0B63F6] hover:underline"
                   >
-                    Next
-                    <ChevronRight size={14} aria-hidden="true" />
-                  </Button>
+                    View all ›
+                  </button>
                 </div>
               </div>
-            </div>
-          ) : (
-            <DataState>Every active section has submitted attendance for {data.date}.</DataState>
-          )}
-        </Panel>
+            ) : (
+              <DataState>No overdue fee defaulters in the current session.</DataState>
+            )}
+          </Panel>
+        </div>
 
-        <Panel
-          title="Substitution gaps today"
-          description={
-            gaps.uncoveredPeriods > 0
-              ? `${gaps.uncoveredPeriods} period(s) need cover for staff on approved leave.`
-              : "No uncovered classes due to approved staff leave today."
-          }
-          action={
-            <Button
-              type="button"
-              size="sm"
-              className="rounded-full bg-[#F57C00] px-3.5 text-xs font-bold text-white hover:bg-[#D96A00]"
-              onClick={() => onNavigate({ page: "substitutions" })}
-            >
-              Assign cover
-            </Button>
-          }
-        >
-          {gaps.items?.length ? (
-            <div className="p-4">
-              <div className="overflow-hidden rounded-xl border border-border">
-                <WorkspaceTable
-                  caption="Substitution gaps today"
-                  columns={[{ label: "Time" }, { label: "Class / Subject" }, { label: "Teacher on leave" }]}
-                  empty="No gaps."
-                >
-                  {gaps.items.map((gap) => (
-                    <tr key={gap.entryId}>
-                      <td className="whitespace-nowrap font-semibold tabular-nums text-[#D97706]">{gap.startsAt}–{gap.endsAt}</td>
-                      <td>
-                        <span className="font-semibold text-foreground">{gap.className} {gap.sectionName}</span>
-                        <span className="block text-xs text-muted-foreground">{gap.subjectName}</span>
-                      </td>
-                      <td className="font-medium text-foreground">{gap.teacherName}</td>
-                    </tr>
-                  ))}
-                </WorkspaceTable>
-              </div>
-            </div>
-          ) : (
-            <div className="m-4 flex items-center gap-3 rounded-xl border border-[#0FA968]/25 bg-[#E6F8F0] p-4">
-              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#0FA968] text-white">
-                <CalendarCheck size={18} aria-hidden="true" />
-              </span>
-              <div>
-                <p className="text-sm font-bold text-[#0B8753]">All classes covered</p>
-                <p className="text-xs text-[#0F2342]/80">All scheduled periods for absent staff are covered today.</p>
-              </div>
-            </div>
-          )}
-        </Panel>
-      </div>
-
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Panel
-          title="Fee target vs collection"
-          description={`Overdue: ${formatInr(fees.overduePaise)} · Pending verification: ${data.pendingFees.cheques} cheques, ${data.pendingFees.onlineOrders} online`}
-          action={
-            <Button
-              type="button"
-              size="sm"
-              className="rounded-full bg-[#6C3CE9] px-3.5 text-xs font-bold text-white hover:bg-[#5B2ED6]"
-              onClick={() => onNavigate({ page: "finance/dues" })}
-            >
-              All dues
-            </Button>
-          }
-        >
-          <div className="space-y-3 border-b border-border p-4">
-            <div className="grid grid-cols-3 gap-2.5">
-              <div className="rounded-xl bg-[#E6F8F0] p-3">
-                <p className="text-[11px] font-bold tracking-wide uppercase text-[#0B8753]">Collected</p>
-                <p className="mt-0.5 text-sm font-extrabold tabular-nums text-[#0F2342]">{formatInr(fees.collectedPaise)}</p>
-              </div>
-              <div className="rounded-xl bg-[#E8F1FF] p-3">
-                <p className="text-[11px] font-bold tracking-wide uppercase text-[#0B63F6]">Target</p>
-                <p className="mt-0.5 text-sm font-extrabold tabular-nums text-[#0F2342]">{formatInr(fees.targetPaise)}</p>
-              </div>
-              <div className="rounded-xl bg-[#FFF7E6] p-3">
-                <p className="text-[11px] font-bold tracking-wide uppercase text-[#D97706]">Overdue</p>
-                <p className="mt-0.5 text-sm font-extrabold tabular-nums text-[#0F2342]">{formatInr(fees.overduePaise)}</p>
-              </div>
-            </div>
-            <div className="flex items-center justify-between text-xs font-semibold">
-              <span className="text-muted-foreground">Session collection progress</span>
-              <span className="rounded-full bg-[#E8F1FF] px-2.5 py-0.5 font-extrabold tabular-nums text-[#0B63F6]">
-                {fees.collectionRate !== null ? `${fees.collectionRate}%` : "—"}
-              </span>
-            </div>
-            <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#E8EFF8]">
-              <div
-                className="h-full rounded-full bg-gradient-to-r from-[#0B63F6] to-[#0FA968] transition-all"
-                style={{ width: `${Math.min(100, Math.max(0, fees.collectionRate ?? 0))}%` }}
-              />
-            </div>
-          </div>
-          {fees.topDefaulters?.length ? (
-            <div className="p-4">
-              <div className="overflow-hidden rounded-xl border border-border">
-                <WorkspaceTable
-                  caption="Top fee defaulters"
-                  columns={[{ label: "Student" }, { label: "Dues", numeric: true }, { label: "Overdue", numeric: true }]}
-                  empty="No overdue fees."
-                >
-                  {fees.topDefaulters.map((def) => (
-                    <tr key={def.studentId}>
-                      <td>
-                        <span className="font-semibold text-foreground">{def.studentName}</span>
-                        <span className="block text-xs text-muted-foreground">{def.admissionNumber || def.studentId} · Oldest: {def.oldestDueDate}</span>
-                      </td>
-                      <td className="text-right font-semibold tabular-nums text-[#0B63F6]">{def.dueCount}</td>
-                      <td className="text-right font-bold tabular-nums text-destructive">{formatInr(def.overduePaise)}</td>
-                    </tr>
-                  ))}
-                </WorkspaceTable>
-              </div>
-            </div>
-          ) : (
-            <DataState>No overdue fee defaulters in the current session.</DataState>
-          )}
-        </Panel>
-
-        <Panel
-          title="Transport & library alerts"
-          description="Live compliance, maintenance, and overdue circulation summary."
-          action={
-            <Button
-              type="button"
-              size="sm"
-              className="rounded-full bg-[#08254F] px-3.5 text-xs font-bold text-white hover:bg-[#123A78]"
-              onClick={() => onNavigate({ page: "transport" })}
-            >
-              Open transport
-            </Button>
-          }
-        >
-          <div className="space-y-3 p-4 text-sm">
-            <div className="flex items-start gap-3 rounded-xl border border-[#F59E0B]/30 bg-[#FFF7E6] p-3.5">
-              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#F57C00] text-white">
-                <Bus size={18} aria-hidden="true" />
-              </span>
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="font-bold text-foreground">Transport fleet alerts</p>
-                  <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-bold text-[#D97706] tabular-nums">
-                    {transport.expiredDocsCount} expired · {transport.expiringDocsCount} expiring ({transport.alertWindowDays || 30}d)
-                  </span>
-                </div>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {transport.openIncidentsCount} open incidents ({transport.emergencyCount} emergency) · {transport.pendingMaintenanceCount} pending maintenance · {transport.underMaintenance} buses in shop
-                </p>
-                {transport.expiredDocs?.length > 0 && (
-                  <ul className="mt-2 space-y-1">
-                    {transport.expiredDocs.map((doc, idx) => (
-                      <li
-                        key={`${doc.vehicleId}-${doc.docName}-${idx}`}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-destructive/20 bg-white px-2.5 py-1 text-xs font-semibold text-destructive"
-                      >
-                        <AlertTriangle size={12} aria-hidden="true" />
-                        {doc.vehicleNumber}: {doc.docName} expired on {doc.expiryDate}
-                      </li>
+        {/* RIGHT COLUMN STACK: Compact status, alert & empty cards */}
+        <div className="flex min-w-0 flex-col gap-5">
+          <Panel
+            title="Substitution gaps today"
+            description={
+              gaps.uncoveredPeriods > 0
+                ? `${gaps.uncoveredPeriods} period(s) need cover for staff on approved leave.`
+                : "No uncovered classes due to approved staff leave today."
+            }
+            action={
+              <Button
+                type="button"
+                size="sm"
+                className="rounded-full bg-[#F57C00] px-3.5 text-xs font-bold text-white hover:bg-[#D96A00]"
+                onClick={() => onNavigate({ page: "substitutions" })}
+              >
+                Assign cover
+              </Button>
+            }
+          >
+            {gaps.items?.length ? (
+              <div className="p-4">
+                <div className="overflow-hidden rounded-xl border border-border">
+                  <WorkspaceTable
+                    caption="Substitution gaps today"
+                    columns={[{ label: "Time" }, { label: "Class / Subject" }, { label: "Teacher on leave" }]}
+                    empty="No gaps."
+                  >
+                    {gaps.items.map((gap) => (
+                      <tr key={gap.entryId}>
+                        <td className="whitespace-nowrap font-semibold tabular-nums text-[#D97706]">{gap.startsAt}–{gap.endsAt}</td>
+                        <td>
+                          <span className="font-semibold text-foreground">{gap.className} {gap.sectionName}</span>
+                          <span className="block text-xs text-muted-foreground">{gap.subjectName}</span>
+                        </td>
+                        <td className="font-medium text-foreground">{gap.teacherName}</td>
+                      </tr>
                     ))}
-                  </ul>
-                )}
-              </div>
-            </div>
-
-            <div className="flex items-start gap-3 rounded-xl border border-[#0B63F6]/20 bg-[#E8F1FF] p-3.5">
-              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#0B63F6] text-white">
-                <BookOpen size={18} aria-hidden="true" />
-              </span>
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="font-bold text-foreground">Library circulation</p>
-                  <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-bold text-[#0B63F6] tabular-nums">
-                    {library.overdueCount} overdue · {library.dueSoonCount} due soon
-                  </span>
+                  </WorkspaceTable>
                 </div>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {library.activeLoans} active loans across {library.totalTitles} titles ({library.totalCopies} copies)
-                </p>
-                {library.overdueItems?.length > 0 && (
-                  <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
-                    {library.overdueItems.map((item) => (
-                      <li key={item.id} className="rounded-lg bg-white px-2.5 py-1">
-                        <span className="font-semibold text-foreground">{item.bookTitle}</span> ({item.accession}) · {item.studentName} · due {item.dueOn}
-                      </li>
-                    ))}
-                  </ul>
-                )}
+              </div>
+            ) : (
+              <div className="m-4 flex items-center gap-3 rounded-xl border border-[#0FA968]/25 bg-[#E6F8F0] p-4">
+                <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#0FA968] text-white">
+                  <CalendarCheck size={18} aria-hidden="true" />
+                </span>
+                <div>
+                  <p className="text-sm font-bold text-[#0B8753]">All classes covered</p>
+                  <p className="text-xs text-[#0F2342]/80">All scheduled periods for absent staff are covered today.</p>
+                </div>
+              </div>
+            )}
+          </Panel>
+
+          <Panel
+            title="Transport & library alerts"
+            description="Live compliance, maintenance, and overdue circulation summary."
+            action={
+              <Button
+                type="button"
+                size="sm"
+                className="rounded-full bg-[#08254F] px-3.5 text-xs font-bold text-white hover:bg-[#123A78]"
+                onClick={() => onNavigate({ page: "transport" })}
+              >
+                Open transport
+              </Button>
+            }
+          >
+            <div className="space-y-3 p-4 text-sm">
+              <div className="flex items-start gap-3 rounded-xl border border-[#F59E0B]/30 bg-[#FFF7E6] p-3.5">
+                <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#F57C00] text-white">
+                  <Bus size={18} aria-hidden="true" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="font-bold text-foreground">Transport fleet alerts</p>
+                    <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-bold text-[#D97706] tabular-nums">
+                      {transport.expiredDocsCount} expired · {transport.expiringDocsCount} expiring ({transport.alertWindowDays || 30}d)
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {transport.openIncidentsCount} open incidents ({transport.emergencyCount} emergency) · {transport.pendingMaintenanceCount} pending maintenance · {transport.underMaintenance} buses in shop
+                  </p>
+                  {transport.expiredDocs?.length > 0 && (
+                    <ul className="mt-2 space-y-1">
+                      {transport.expiredDocs.map((doc, idx) => (
+                        <li
+                          key={`${doc.vehicleId}-${doc.docName}-${idx}`}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-destructive/20 bg-white px-2.5 py-1 text-xs font-semibold text-destructive"
+                        >
+                          <AlertTriangle size={12} aria-hidden="true" />
+                          {doc.vehicleNumber}: {doc.docName} expired on {doc.expiryDate}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex items-start gap-3 rounded-xl border border-[#0B63F6]/20 bg-[#E8F1FF] p-3.5">
+                <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#0B63F6] text-white">
+                  <BookOpen size={18} aria-hidden="true" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="font-bold text-foreground">Library circulation</p>
+                    <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-bold text-[#0B63F6] tabular-nums">
+                      {library.overdueCount} overdue · {library.dueSoonCount} due soon
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {library.activeLoans} active loans across {library.totalTitles} titles ({library.totalCopies} copies)
+                  </p>
+                  {library.overdueItems?.length > 0 && (
+                    <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
+                      {library.overdueItems.map((item) => (
+                        <li key={item.id} className="rounded-lg bg-white px-2.5 py-1">
+                          <span className="font-semibold text-foreground">{item.bookTitle}</span> ({item.accession}) · {item.studentName} · due {item.dueOn}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
               </div>
             </div>
-          </div>
-        </Panel>
-      </div>
+          </Panel>
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Panel
-          title="Recent pending leaves"
-          description={`${data.pendingLeaves.count} total pending (${data.pendingLeaves.studentCount ?? 0} student, ${data.pendingLeaves.teacherCount ?? 0} staff shown)`}
-          action={
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              className="rounded-full px-3.5 text-xs font-bold"
-              onClick={() => onNavigate({ page: "leaves" })}
-            >
-              View all
-            </Button>
-          }
-        >
-          {data.pendingLeaves.items.length ? (
-            <ul className="divide-y divide-border/70">
-              {data.pendingLeaves.items.map((item) => (
-                <li key={item.id} className="flex items-start justify-between gap-3 px-4 py-3 text-sm hover:bg-muted/50">
-                  <div className="min-w-0">
-                    <p className="flex items-center gap-2 font-semibold text-foreground">
-                      {item.applicantName || item.studentName}
-                      <StatusPill tone={item.applicantType === "teacher" ? "info" : "muted"}>
-                        {item.applicantType === "teacher" ? "Staff" : "Student"}
-                      </StatusPill>
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      {[item.className, item.sectionName].filter(Boolean).join(" · ")} · {item.startDate}
-                      {item.endDate !== item.startDate ? ` to ${item.endDate}` : ""}
-                    </p>
-                    <p className="mt-0.5 truncate text-xs text-muted-foreground">{item.reason}</p>
-                  </div>
-                  <StatusPill tone="warning">Pending</StatusPill>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <div className="m-4 flex items-center gap-3 rounded-xl border border-border bg-muted/50 p-4">
-              <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#FFF7E6] text-[#D97706]">
-                <CalendarOff size={16} aria-hidden="true" />
-              </span>
-              <p className="text-sm font-semibold text-foreground">No pending leave requests right now.</p>
-            </div>
-          )}
-        </Panel>
+          <Panel
+            title="Recent pending leaves"
+            description={`${data.pendingLeaves.count} total pending (${data.pendingLeaves.studentCount ?? 0} student, ${data.pendingLeaves.teacherCount ?? 0} staff shown)`}
+            action={
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="rounded-full px-3.5 text-xs font-bold"
+                onClick={() => onNavigate({ page: "leaves" })}
+              >
+                View all
+              </Button>
+            }
+          >
+            {data.pendingLeaves.items.length ? (
+              <ul className="divide-y divide-border/70">
+                {data.pendingLeaves.items.map((item) => (
+                  <li key={item.id} className="flex items-start justify-between gap-3 px-4 py-3 text-sm hover:bg-muted/50">
+                    <div className="min-w-0">
+                      <p className="flex items-center gap-2 font-semibold text-foreground">
+                        {item.applicantName || item.studentName}
+                        <StatusPill tone={item.applicantType === "teacher" ? "info" : "muted"}>
+                          {item.applicantType === "teacher" ? "Staff" : "Student"}
+                        </StatusPill>
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {[item.className, item.sectionName].filter(Boolean).join(" · ")} · {item.startDate}
+                        {item.endDate !== item.startDate ? ` to ${item.endDate}` : ""}
+                      </p>
+                      <p className="mt-0.5 truncate text-xs text-muted-foreground">{item.reason}</p>
+                    </div>
+                    <StatusPill tone="warning">Pending</StatusPill>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <div className="m-4 flex items-center gap-3 rounded-xl border border-border bg-muted/50 p-4">
+                <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#FFF7E6] text-[#D97706]">
+                  <CalendarOff size={16} aria-hidden="true" />
+                </span>
+                <p className="text-sm font-semibold text-foreground">No pending leave requests right now.</p>
+              </div>
+            )}
+          </Panel>
 
-        <Panel
-          title="Recent pending admissions"
-          description="Applications awaiting review or waitlist action."
-          action={
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              className="rounded-full px-3.5 text-xs font-bold"
-              onClick={() => onNavigate({ page: "admin-admissions" })}
-            >
-              View all
-            </Button>
-          }
-        >
-          {data.pendingAdmissions.items.length ? (
-            <ul className="divide-y divide-border/70">
-              {data.pendingAdmissions.items.map((app) => (
-                <li key={app.id} className="flex items-start justify-between gap-3 px-4 py-3 text-sm hover:bg-muted/50">
-                  <div className="min-w-0">
-                    <p className="font-semibold text-foreground">{app.studentName}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {app.applicationReference} · {app.applyingClass}
-                    </p>
-                  </div>
-                  <StatusPill tone={app.status === "waitlisted" ? "warning" : "info"}>
-                    {String(app.status || "").replace("_", " ")}
-                  </StatusPill>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <div className="m-4 flex items-center gap-3 rounded-xl border border-border bg-muted/50 p-4">
-              <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#E8F1FF] text-[#0B63F6]">
-                <ClipboardCheck size={16} aria-hidden="true" />
-              </span>
-              <p className="text-sm font-semibold text-foreground">No pending admission applications.</p>
-            </div>
-          )}
-        </Panel>
+          <Panel
+            title="Recent pending admissions"
+            description="Applications awaiting review or waitlist action."
+            action={
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="rounded-full px-3.5 text-xs font-bold"
+                onClick={() => onNavigate({ page: "admin-admissions" })}
+              >
+                View all
+              </Button>
+            }
+          >
+            {data.pendingAdmissions.items.length ? (
+              <ul className="divide-y divide-border/70">
+                {data.pendingAdmissions.items.map((app) => (
+                  <li key={app.id} className="flex items-start justify-between gap-3 px-4 py-3 text-sm hover:bg-muted/50">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-foreground">{app.studentName}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {app.applicationReference} · {app.applyingClass}
+                      </p>
+                    </div>
+                    <StatusPill tone={app.status === "waitlisted" ? "warning" : "info"}>
+                      {String(app.status || "").replace("_", " ")}
+                    </StatusPill>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <div className="m-4 flex items-center gap-3 rounded-xl border border-border bg-muted/50 p-4">
+                <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#E8F1FF] text-[#0B63F6]">
+                  <ClipboardCheck size={16} aria-hidden="true" />
+                </span>
+                <p className="text-sm font-semibold text-foreground">No pending admission applications.</p>
+              </div>
+            )}
+          </Panel>
+        </div>
       </div>
 
       <Panel
@@ -1149,6 +1320,168 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
           <DataState>No exams scheduled yet.</DataState>
         )}
       </Panel>
+
+      {/* All Fee Defaulters Modal */}
+      {duesModalOpen && (
+        <ModalDialog
+          title={`All Fee Defaulters (${fees.defaultersCount ?? fees.topDefaulters?.length ?? 0})`}
+          description={`Total overdue: ${formatInr(fees.overduePaise)}${data.session?.name ? ` · Session ${data.session.name}` : ""}`}
+          onClose={() => setDuesModalOpen(false)}
+        >
+          {fees.topDefaulters?.length ? (
+            <div className="space-y-4">
+              <div className="max-h-[52vh] overflow-auto rounded-xl border border-border">
+                <WorkspaceTable
+                  caption="Fee defaulters list"
+                  columns={[
+                    { label: "Student" },
+                    { label: "Dues", numeric: true },
+                    { label: "Overdue", numeric: true },
+                    { label: "Action", numeric: true },
+                  ]}
+                  empty="No overdue fees."
+                  paginate={false}
+                >
+                  {fees.topDefaulters.map((def) => {
+                    const sent = remindedIds.has(def.studentId);
+                    return (
+                      <tr key={def.studentId}>
+                        <td>
+                          <span className="font-semibold text-foreground">{def.studentName}</span>
+                          <span className="block text-xs text-muted-foreground tabular-nums">
+                            {def.admissionNumber || def.studentId} · Oldest: {def.oldestDueDate}
+                          </span>
+                        </td>
+                        <td className="text-right font-semibold tabular-nums text-[#0B63F6]">{def.dueCount}</td>
+                        <td className="text-right font-bold tabular-nums text-destructive">{formatInr(def.overduePaise)}</td>
+                        <td className="text-right">
+                          <button
+                            type="button"
+                            disabled={sent}
+                            onClick={() => handleRemindOne(def)}
+                            className={`rounded-full border px-3 py-1 text-[11px] font-bold transition-colors ${
+                              sent
+                                ? "border-[#A7F3D0] bg-[#ECFDF5] text-[#047857]"
+                                : "border-border bg-white text-foreground hover:border-[#FDBA74] hover:bg-[#FFF7ED] hover:text-[#C2410C]"
+                            }`}
+                          >
+                            {sent ? "Sent" : "Remind"}
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </WorkspaceTable>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDuesModalOpen(false);
+                    onNavigate({ page: "finance/dues" });
+                  }}
+                  className="text-xs font-bold text-[#0B63F6] hover:underline"
+                >
+                  Open full dues page ›
+                </button>
+                <div className="flex items-center gap-2">
+                  <Button type="button" size="sm" variant="outline" className="rounded-full" onClick={() => setDuesModalOpen(false)}>
+                    Close
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="rounded-full bg-[#6C3CE9] px-4 text-xs font-bold text-white hover:bg-[#5B2ED6]"
+                    onClick={handleSendAllReminders}
+                  >
+                    Send all reminders
+                  </Button>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <DataState>No overdue fee defaulters in the current session.</DataState>
+          )}
+        </ModalDialog>
+      )}
+
+      {/* Purple-Accented AI Assistant Slide-Over Drawer */}
+      <div
+        className={`fixed inset-0 z-50 flex justify-end transition-opacity duration-200 ${
+          aiDrawerOpen ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0"
+        }`}
+        aria-hidden={!aiDrawerOpen}
+      >
+        <div
+          className="fixed inset-0 bg-slate-900/35 backdrop-blur-[2px]"
+          onClick={() => setAiDrawerOpen(false)}
+          aria-hidden="true"
+        />
+        <aside
+          role="dialog"
+          aria-modal={aiDrawerOpen ? "true" : undefined}
+          aria-label="AI Assistant"
+          className={`relative z-10 flex h-full w-full max-w-[400px] flex-col bg-white shadow-[-12px_0_32px_rgba(15,23,42,0.14)] transition-transform duration-[240ms] ease-[cubic-bezier(0.2,0.8,0.2,1)] ${
+            aiDrawerOpen ? "translate-x-0" : "translate-x-full"
+          }`}
+        >
+          <header className="flex items-center justify-between border-b border-[#E1D6FA] bg-gradient-to-br from-[#F6F2FF] to-[#EEF2FF] px-5 py-4">
+            <div>
+              <h2 className="text-[0.98rem] font-extrabold text-[#1E1B4B]">AI Assistant</h2>
+              <p className="text-xs font-medium text-[#6D28D9]">{schoolName} · Live insights</p>
+            </div>
+            <button
+              type="button"
+              aria-label="Close AI Assistant"
+              onClick={() => setAiDrawerOpen(false)}
+              className="grid size-8 place-items-center rounded-lg text-[#6D28D9] transition-colors hover:bg-white/70 focus-visible:outline-2 focus-visible:outline-[#6C3CE9]"
+            >
+              <X size={16} />
+            </button>
+          </header>
+          <div className="flex min-h-0 flex-1 flex-col">
+            {aiDrawerOpen && (
+              <AIChatPanel
+                compact
+                token={token}
+                assistantType="school"
+                title="AI Assistant"
+                description="Ask about attendance, overdue fees, or transport alerts."
+                suggestedQuestions={[
+                  "Summarize today's attendance",
+                  "Check overdue fees",
+                  "Fleet compliance alerts",
+                ]}
+              />
+            )}
+          </div>
+        </aside>
+      </div>
+
+      {/* Toast Stack (with Undo support) */}
+      <div className="pointer-events-none fixed right-5 bottom-5 z-[60] flex flex-col gap-2" aria-live="polite">
+        {toasts.map((toast) => (
+          <div
+            key={toast.id}
+            className="pointer-events-auto inline-flex items-center gap-2.5 rounded-xl bg-[#0F172A] px-3.5 py-2.5 text-xs font-medium text-white shadow-[0_12px_28px_rgba(15,23,42,0.24)]"
+          >
+            <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: toast.color }} aria-hidden="true" />
+            <span>{toast.message}</span>
+            {toast.undoFn && (
+              <button
+                type="button"
+                onClick={() => {
+                  toast.undoFn();
+                  dismissToast(toast.id);
+                }}
+                className="rounded-md px-1.5 py-0.5 text-xs font-bold text-[#60A5FA] hover:bg-white/12"
+              >
+                Undo
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

@@ -588,6 +588,7 @@ export function AdminOverview({ token, data, schoolName, session, operations, on
   const header = (
     <>
       <PageHeader
+        variant="banner"
         title={operations ? "School operations" : "School overview"}
         context={[
           schoolName,

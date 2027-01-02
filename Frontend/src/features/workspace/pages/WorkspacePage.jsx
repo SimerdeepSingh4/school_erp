@@ -675,7 +675,7 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
     const financeTabs = allowed.filter(([, config]) => config.group === "finance")
       .map(([id, config]) => ({ id, label: config.breadcrumb }));
     content = <div className="space-y-4">
-      {isManager && <ModuleNavigation label="Finance" items={financeTabs} current={page}
+      {isManager && !isPrincipal && <ModuleNavigation label="Finance" items={financeTabs} current={page}
         onSelect={(id) => navigate({ page: id })} />}
       {page === "finance/expenses" ? (
         <ExpensesPage token={token} session={session} canApprove={isPrincipal || isAdmin} />

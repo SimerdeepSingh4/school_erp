@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Menu } from "@base-ui/react/menu";
 import { Bot, ChevronDown, ChevronLeft, ChevronRight, LogOut, Menu as MenuIcon, Plus, Search, X } from "lucide-react";
 import { SchoolEmblem } from "@/components/common/SchoolBrandMark.jsx";
@@ -715,7 +715,7 @@ export function AppShell({ schoolName, user, token, items, group, currentPage, t
             <div className="ml-auto md:ml-0"><AccountMenu user={user} onSignOut={onSignOut} /></div>
           </div>
         </header>
-        <main id="workspace-content" tabIndex={-1} className="mx-auto max-w-[100rem] px-4 py-5 focus:outline-none md:pb-20 lg:px-6">
+        <main id="workspace-content" tabIndex={-1} className="mx-auto max-w-[100rem] px-5 py-6 focus:outline-none md:pb-20 lg:px-8 lg:py-7">
           {children}
         </main>
       </div>

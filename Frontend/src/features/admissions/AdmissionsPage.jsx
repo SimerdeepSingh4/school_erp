@@ -5,7 +5,9 @@ import { DocumentChecklist } from "./DocumentChecklist.jsx";
 import { InquiriesPanel } from "./InquiriesPanel.jsx";
 import { SeatAvailabilityPanel } from "./SeatAvailabilityPanel.jsx";
 import { useEffect, useRef, useState } from "react";
-import { CheckCircle2, ExternalLink, MessageSquare, Search, UserCheck, UsersRound } from "lucide-react";
+import { AlertCircle, CheckCircle2, Clock, Copy, ExternalLink, GraduationCap, MessageSquare, Plus, Search, UserCheck, UsersRound } from "lucide-react";
+import { apiRequest } from "@/api/client.js";
+import { AdmissionFormFields } from "./AdmissionFormFields.jsx";
 import {
   approveAdmissionApplication,
   deleteAdmissionApplication,
@@ -15,13 +17,11 @@ import {
   updateAdmissionApplicationStatus,
 } from "@/api/admissions.api.js";
 import { ModuleNavigation } from "@/components/layout/ModuleNavigation.jsx";
-import { PageHeader } from "@/components/layout/PageHeader.jsx";
-import { WorkspaceColumns } from "@/components/layout/WorkspaceColumns.jsx";
 import { Button } from "@/components/ui/button.jsx";
 import { buttonVariants } from "@/components/ui/button-variants.js";
 import { ModalDialog } from "@/components/ui/ModalDialog.jsx";
 import { SelectField } from "@/components/ui/SelectField.jsx";
-import { DataState, Panel, StatusPill, WorkspaceTable } from "@/components/ui/workspace.jsx";
+import { DataState, StatusPill } from "@/components/ui/workspace.jsx";
 import { cn } from "@/lib/utils.js";
 
 const peopleTabs = [
@@ -38,13 +38,24 @@ const STATUS_TONES = {
   rejected: "error",
 };
 
-const tableColumns = [
-  { label: "Reference" },
-  { label: "Applicant" },
-  { label: "Class" },
-  { label: "Status" },
-  { label: "Submitted" },
-];
+function formatShortDate(value) {
+  if (!value) return "—";
+  return new Intl.DateTimeFormat("en-IN", { dateStyle: "medium" }).format(new Date(value));
+}
+
+function getInitials(name) {
+  return String(name || "A")
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() || "")
+    .join("") || "A";
+}
+
+function copyText(value) {
+  if (!value || !navigator?.clipboard?.writeText) return;
+  navigator.clipboard.writeText(value).catch(() => {});
+}
 
 function formatDate(value) {
   if (!value) return "—";
@@ -150,34 +161,85 @@ function ApplicantDetails({
     allSections.find((item) => item.id === application.sectionId)?.name,
   ].filter(Boolean).join(" · ");
 
-  const initials = String(application.studentName || "A")
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() || "")
-    .join("") || "A";
+  const initials = getInitials(application.studentName);
+  const channelLabel = application.channel === "walk_in" ? "Walk-in" : application.channel === "online" ? "Online" : "";
 
   return (
-    <div className="space-y-4">
-      <div className="rounded-2xl border-b-4 border-[#B8860B] bg-[#057878] p-4 text-white shadow-xs">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="inline-flex shrink-0 items-center rounded-full bg-white/18 px-2.5 py-0.5 text-[11px] font-bold tracking-wide uppercase whitespace-nowrap text-[#FCE883]">
-            {application.applicationReference}
-          </span>
-          <StatusBadge status={application.status} />
-        </div>
-        <div className="mt-3 flex min-w-0 items-center gap-3">
-          <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-[#B8860B] text-sm font-extrabold text-white shadow-xs ring-2 ring-white/25">
-            {initials}
-          </span>
-          <div className="min-w-0 flex-1">
-            <h2 className="text-lg font-bold leading-snug text-white wrap-break-word">
-              {application.studentName}
-            </h2>
-            <p className="mt-0.5 text-xs font-medium text-white/85">
-              Submitted {formatDate(application.submittedAt)}
-            </p>
+    <div className="space-y-5">
+      {/* 1. Top Applicant Hero Card */}
+      <div className="relative overflow-hidden rounded-[18px] border border-[#d5e0e0] bg-white shadow-xs">
+        <div className="flex flex-col gap-4 px-6 py-5">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex min-w-0 items-center gap-3.5">
+              <span className="grid size-[52px] shrink-0 place-items-center rounded-full bg-[#B8860B] text-[1.05rem] font-extrabold text-white shadow-[0_6px_16px_-4px_rgba(15,23,42,0.18)]">
+                {initials}
+              </span>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <h2 className="text-[1.32rem] font-extrabold leading-tight tracking-tight text-[#142020] wrap-break-word">
+                    {application.studentName}
+                  </h2>
+                  <StatusBadge status={application.status} />
+                </div>
+                <div className="mt-1 flex flex-wrap items-center gap-2 text-[0.79rem] tabular-nums text-[#4c5e5e]">
+                  <button
+                    type="button"
+                    onClick={() => copyText(application.applicationReference)}
+                    title="Copy reference ID"
+                    className="inline-flex items-center gap-1.5 rounded-md border border-[#d5e0e0] bg-[#f4f7f7] px-2 py-0.5 font-mono text-[0.75rem] font-semibold text-[#142020] transition-colors hover:border-[#057878]/40 hover:bg-[#e4f2f2] hover:text-[#057878]"
+                  >
+                    {application.applicationReference}
+                    <Copy size={11} aria-hidden="true" />
+                  </button>
+                  <span>·</span>
+                  <span>Submitted {formatDate(application.submittedAt)}</span>
+                  {channelLabel && (
+                    <>
+                      <span>·</span>
+                      <span>{channelLabel}</span>
+                    </>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {isEnrolled && onOpenStudent && application.convertedStudentId && (
+              <Button
+                type="button"
+                className="h-[38px] rounded-[10px] border-0 bg-[#057878] px-4 text-[0.84rem] font-semibold text-white shadow-xs hover:bg-[#046060]"
+                onClick={() => onOpenStudent({ id: application.convertedStudentId, admissionNumber: application.admissionNumber })}
+              >
+                <ExternalLink size={15} aria-hidden="true" />
+                Open student record
+              </Button>
+            )}
           </div>
+
+          {isEnrolled ? (
+            <div className="flex items-center gap-2.5 rounded-[10px] border border-[#1B6B4F]/30 bg-[#e6f5ef] px-3.5 py-2.5 text-[0.815rem] font-medium tabular-nums text-[#1B6B4F]">
+              <CheckCircle2 size={17} aria-hidden="true" className="shrink-0" />
+              <span>
+                <strong>Applicant enrolled</strong>
+                {placement ? ` — Enrolled in ${placement}` : ""}
+                {application.admissionNumber ? ` · Admission No: ${application.admissionNumber}` : ""}
+                {` · Student ID #${application.convertedStudentId} · Enrolment ID #${application.convertedEnrolmentId}`}
+              </span>
+            </div>
+          ) : application.status === "approved" ? (
+            <div className="flex items-center gap-2.5 rounded-[10px] border border-[#1E4D6B]/25 bg-[#e8f0f6] px-3.5 py-2.5 text-[0.815rem] font-medium text-[#1E4D6B]">
+              <CheckCircle2 size={17} aria-hidden="true" className="shrink-0" />
+              <span>
+                <strong>Application approved</strong> · Ready for final enrolment and section assignment.
+              </span>
+            </div>
+          ) : !isRejected ? (
+            <div className="flex items-center gap-2.5 rounded-[10px] border border-[#8f4700]/25 bg-[#fff4d6] px-3.5 py-2.5 text-[0.815rem] font-medium text-[#8f4700]">
+              <Clock size={17} aria-hidden="true" className="shrink-0" />
+              <span>
+                <strong>{statusLabel(application.status)}</strong> · Verify required documents and review to proceed.
+              </span>
+            </div>
+          ) : null}
         </div>
       </div>
 
@@ -195,123 +257,134 @@ function ApplicantDetails({
         </p>
       )}
 
-      <div className="overflow-hidden rounded-2xl border border-[#d5e0e0] bg-white shadow-xs">
-        <div className="border-b-2 border-[#B8860B] bg-[#057878] px-4 py-2 text-[11px] font-bold tracking-wider uppercase text-white">
-          Student & academic details
-        </div>
-        <dl className="grid grid-cols-1 gap-2.5 p-3.5 text-sm sm:grid-cols-2">
-          <div className="rounded-xl border border-[#d5e0e0] bg-[#f4f7f7] px-3 py-2">
-            <dt className="text-[11px] font-bold uppercase tracking-wide text-[#057878]">Applying class</dt>
-            <dd className="mt-0.5 font-bold text-[#142020]">{application.applyingClass || "—"}</dd>
-          </div>
-          <div className="rounded-xl border border-[#d5e0e0] bg-[#f4f7f7] px-3 py-2">
-            <dt className="text-[11px] font-bold uppercase tracking-wide text-[#8F6800]">Session text</dt>
-            <dd className="mt-0.5 font-bold text-[#142020]">{application.academicSession || "—"}</dd>
-          </div>
-          <div className="rounded-xl border border-[#d5e0e0] bg-[#f4f7f7] px-3 py-2">
-            <dt className="text-[11px] font-bold uppercase tracking-wide text-[#8F2D3E]">Date of birth</dt>
-            <dd className="mt-0.5 font-bold tabular-nums text-[#142020]">{application.dateOfBirth || "—"}</dd>
-          </div>
-          <div className="rounded-xl border border-[#d5e0e0] bg-[#f4f7f7] px-3 py-2">
-            <dt className="text-[11px] font-bold uppercase tracking-wide text-[#1E4D6B]">Gender</dt>
-            <dd className="mt-0.5 font-bold text-[#142020]">{statusLabel(application.gender) || "—"}</dd>
-          </div>
-          <div className="rounded-xl border border-[#d5e0e0] bg-[#f4f7f7] px-3 py-2 sm:col-span-2">
-            <dt className="text-[11px] font-bold uppercase tracking-wide text-[#8F6800]">Student contact</dt>
-            <dd className="mt-0.5 font-semibold text-[#142020]">
-              {[application.studentMobile, application.studentEmail].filter(Boolean).join(" · ") || "—"}
-            </dd>
-          </div>
-        </dl>
-      </div>
-
-      <div className="overflow-hidden rounded-2xl border border-[#d5e0e0] bg-white shadow-xs">
-        <div className="border-b-2 border-[#057878] bg-[#B8860B] px-4 py-2 text-[11px] font-bold tracking-wider uppercase text-white">
-          Parents, guardian & address
-        </div>
-        <dl className="divide-y divide-[#eef3f3] px-4 py-1 text-sm">
-          <div className="grid grid-cols-[100px_minmax(0,1fr)] gap-2 py-2.5">
-            <dt className="text-xs font-bold text-[#4c5e5e]">Parents</dt>
-            <dd className="font-semibold text-[#142020]">{[
-              application.fatherName && `Father: ${application.fatherName}${application.fatherPhone ? ` · ${application.fatherPhone}` : ""}`,
-              application.motherName && `Mother: ${application.motherName}${application.motherPhone ? ` · ${application.motherPhone}` : ""}`,
-            ].filter(Boolean).join("; ") || "—"}</dd>
-          </div>
-          <div className="grid grid-cols-[100px_minmax(0,1fr)] gap-2 py-2.5">
-            <dt className="text-xs font-bold text-[#4c5e5e]">Guardian</dt>
-            <dd className="font-bold text-[#142020] wrap-break-word">
-              {application.guardianName}{" "}
-              {application.guardianRelationship ? (
-                <span className="ml-1 inline-flex rounded-full bg-[#B8860B]/15 px-2 py-0.5 text-[11px] font-bold text-[#8F6800]">
-                  {application.guardianRelationship}
-                </span>
-              ) : null}
-            </dd>
-          </div>
-          <div className="grid grid-cols-[100px_minmax(0,1fr)] gap-2 py-2.5">
-            <dt className="text-xs font-bold text-[#4c5e5e]">Phone</dt>
-            <dd className="font-bold tabular-nums text-[#057878]">{application.guardianPhone || "—"}</dd>
-          </div>
-          <div className="grid grid-cols-[100px_minmax(0,1fr)] gap-2 py-2.5">
-            <dt className="text-xs font-bold text-[#4c5e5e]">Email</dt>
-            <dd className="font-semibold break-all text-[#1E4D6B]">{application.guardianEmail || "—"}</dd>
-          </div>
-          <div className="grid grid-cols-[100px_minmax(0,1fr)] gap-2 py-2.5">
-            <dt className="text-xs font-bold text-[#4c5e5e]">Address</dt>
-            <dd className="font-medium text-[#142020] wrap-break-word">{application.address || "—"}</dd>
-          </div>
-          {application.permanentAddress && (
-            <div className="grid grid-cols-[100px_minmax(0,1fr)] gap-2 py-2.5">
-              <dt className="text-xs font-bold text-[#4c5e5e]">Permanent</dt>
-              <dd className="font-medium text-[#142020] wrap-break-word">{application.permanentAddress}</dd>
-            </div>
-          )}
-          {application.previousSchool && (
-            <div className="grid grid-cols-[100px_minmax(0,1fr)] gap-2 py-2.5">
-              <dt className="text-xs font-bold text-[#4c5e5e]">Prev. school</dt>
-              <dd className="font-medium text-[#142020] wrap-break-word">{application.previousSchool}</dd>
-            </div>
-          )}
-          {application.notes && (
-            <div className="grid grid-cols-[100px_minmax(0,1fr)] gap-2 py-2.5">
-              <dt className="text-xs font-bold text-[#4c5e5e]">Notes</dt>
-              <dd className="font-medium text-[#142020] wrap-break-word">{application.notes}</dd>
-            </div>
-          )}
-        </dl>
-      </div>
-
-      {isEnrolled && (
-        <div className="rounded-2xl border border-[#069494] bg-[#069494]/10 p-4 text-sm text-[#142020] shadow-xs">
-          <div className="flex items-start gap-3">
-            <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#069494] text-white">
-              <CheckCircle2 size={18} aria-hidden="true" />
+      {/* 2. Two Equal Side-by-Side Detail Cards */}
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
+        <div className="overflow-hidden rounded-[18px] border border-[#d5e0e0] bg-white shadow-xs">
+          <div className="flex items-center gap-2.5 border-b border-[#e8efef] px-5 py-4">
+            <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-[9px] bg-[#e4f2f2] text-[#057878]">
+              <GraduationCap size={16} />
             </span>
-            <div className="min-w-0 flex-1">
-              <p className="font-extrabold text-[#069494]">Applicant enrolled</p>
-              {application.admissionNumber && (
-                <p className="mt-1 inline-flex rounded-full bg-[#FCE883] px-2.5 py-0.5 text-xs font-bold text-[#142020]">
-                  Admission No: {application.admissionNumber}
-                </p>
-              )}
-              {placement && <p className="mt-1.5 text-xs font-semibold text-[#142020]">Enrolled in {placement}</p>}
-              <p className="mt-0.5 text-xs text-[#4c5e5e]">
-                Student ID #{application.convertedStudentId} · Enrolment ID #{application.convertedEnrolmentId}
-              </p>
-              {onOpenStudent && application.convertedStudentId && (
-                <Button
-                  type="button"
-                  size="sm"
-                  className="mt-3 rounded-full border-0 bg-[#069494] px-4 font-bold text-white hover:bg-[#B8860B]"
-                  onClick={() => onOpenStudent({ id: application.convertedStudentId, admissionNumber: application.admissionNumber })}
-                >
-                  Open student record
-                </Button>
-              )}
-            </div>
+            <h3 className="text-[0.93rem] font-bold tracking-tight text-[#142020]">
+              Student &amp; academic details
+            </h3>
           </div>
+          <dl className="grid grid-cols-2 gap-x-5 gap-y-4 px-5 py-5">
+            <div className="flex flex-col gap-0.5">
+              <dt className="text-[0.71rem] font-semibold tracking-wider uppercase text-[#4c5e5e]">Applying class</dt>
+              <dd className="text-[0.87rem] font-semibold text-[#142020]">{application.applyingClass || "—"}</dd>
+            </div>
+            <div className="flex flex-col gap-0.5">
+              <dt className="text-[0.71rem] font-semibold tracking-wider uppercase text-[#4c5e5e]">Academic session</dt>
+              <dd className="text-[0.87rem] font-semibold tabular-nums text-[#142020]">{application.academicSession || "—"}</dd>
+            </div>
+            <div className="flex flex-col gap-0.5">
+              <dt className="text-[0.71rem] font-semibold tracking-wider uppercase text-[#4c5e5e]">Date of birth</dt>
+              <dd className="text-[0.87rem] font-semibold tabular-nums text-[#142020]">{application.dateOfBirth || "—"}</dd>
+            </div>
+            <div className="flex flex-col gap-0.5">
+              <dt className="text-[0.71rem] font-semibold tracking-wider uppercase text-[#4c5e5e]">Gender</dt>
+              <dd className="text-[0.87rem] font-semibold text-[#142020]">{statusLabel(application.gender) || "—"}</dd>
+            </div>
+            <div className="col-span-2 flex flex-col gap-0.5">
+              <dt className="text-[0.71rem] font-semibold tracking-wider uppercase text-[#4c5e5e]">Student contact</dt>
+              <dd className={cn("text-[0.87rem] font-semibold text-[#142020]", !application.studentMobile && !application.studentEmail && "font-normal text-[#4c5e5e]/65")}>
+                {[application.studentMobile, application.studentEmail].filter(Boolean).join(" · ") || "—"}
+              </dd>
+            </div>
+          </dl>
         </div>
-      )}
+
+        <div className="overflow-hidden rounded-[18px] border border-[#d5e0e0] bg-white shadow-xs">
+          <div className="flex items-center gap-2.5 border-b border-[#e8efef] px-5 py-4">
+            <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-[9px] bg-[#fff4d6] text-[#8f4700]">
+              <UsersRound size={16} />
+            </span>
+            <h3 className="text-[0.93rem] font-bold tracking-tight text-[#142020]">
+              Parents, guardian &amp; address
+            </h3>
+          </div>
+          <dl className="flex flex-col gap-3 px-5 py-5 text-[0.84rem]">
+            <div className="grid grid-cols-[92px_minmax(0,1fr)] items-center gap-2.5">
+              <dt className="text-[0.79rem] font-medium text-[#4c5e5e]">Parents</dt>
+              <dd className={cn("font-semibold text-[#142020] wrap-break-word", !application.fatherName && !application.motherName && "font-normal text-[#4c5e5e]/65")}>
+                {[
+                  application.fatherName && `Father: ${application.fatherName}${application.fatherPhone ? ` · ${application.fatherPhone}` : ""}`,
+                  application.motherName && `Mother: ${application.motherName}${application.motherPhone ? ` · ${application.motherPhone}` : ""}`,
+                ].filter(Boolean).join("; ") || "—"}
+              </dd>
+            </div>
+            <div className="grid grid-cols-[92px_minmax(0,1fr)] items-center gap-2.5">
+              <dt className="text-[0.79rem] font-medium text-[#4c5e5e]">Guardian</dt>
+              <dd className="flex flex-wrap items-center gap-1.5 font-semibold text-[#142020] wrap-break-word">
+                <span>{application.guardianName}</span>
+                {application.guardianRelationship ? (
+                  <span className="rounded-full border border-[#B8860B]/30 bg-[#B8860B]/12 px-2 py-0.5 text-[0.69rem] font-bold text-[#8F6800]">
+                    {application.guardianRelationship}
+                  </span>
+                ) : null}
+              </dd>
+            </div>
+            <div className="grid grid-cols-[92px_minmax(0,1fr)] items-center gap-2.5">
+              <dt className="text-[0.79rem] font-medium text-[#4c5e5e]">Phone</dt>
+              <dd>
+                {application.guardianPhone ? (
+                  <button
+                    type="button"
+                    onClick={() => copyText(application.guardianPhone)}
+                    className="inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 -mx-1.5 font-semibold tabular-nums text-[#057878] transition-colors hover:bg-[#e4f2f2]"
+                  >
+                    {application.guardianPhone}
+                    <Copy size={11} aria-hidden="true" />
+                  </button>
+                ) : (
+                  <span className="text-[#4c5e5e]/65">—</span>
+                )}
+              </dd>
+            </div>
+            <div className="grid grid-cols-[92px_minmax(0,1fr)] items-center gap-2.5">
+              <dt className="text-[0.79rem] font-medium text-[#4c5e5e]">Email</dt>
+              <dd className="min-w-0">
+                {application.guardianEmail ? (
+                  <button
+                    type="button"
+                    onClick={() => copyText(application.guardianEmail)}
+                    className="inline-flex max-w-full items-center gap-1.5 rounded-md px-1.5 py-0.5 -mx-1.5 font-semibold break-all text-[#057878] transition-colors hover:bg-[#e4f2f2]"
+                  >
+                    <span className="truncate">{application.guardianEmail}</span>
+                    <Copy size={11} aria-hidden="true" className="shrink-0" />
+                  </button>
+                ) : (
+                  <span className="text-[#4c5e5e]/65">—</span>
+                )}
+              </dd>
+            </div>
+            <div className="grid grid-cols-[92px_minmax(0,1fr)] items-center gap-2.5">
+              <dt className="text-[0.79rem] font-medium text-[#4c5e5e]">Address</dt>
+              <dd className={cn("font-semibold text-[#142020] wrap-break-word", !application.address && "font-normal text-[#4c5e5e]/65")}>
+                {application.address || "—"}
+              </dd>
+            </div>
+            {application.permanentAddress && (
+              <div className="grid grid-cols-[92px_minmax(0,1fr)] items-center gap-2.5">
+                <dt className="text-[0.79rem] font-medium text-[#4c5e5e]">Permanent</dt>
+                <dd className="font-semibold text-[#142020] wrap-break-word">{application.permanentAddress}</dd>
+              </div>
+            )}
+            {application.previousSchool && (
+              <div className="grid grid-cols-[92px_minmax(0,1fr)] items-center gap-2.5">
+                <dt className="text-[0.79rem] font-medium text-[#4c5e5e]">Prev. school</dt>
+                <dd className="font-semibold text-[#142020] wrap-break-word">{application.previousSchool}</dd>
+              </div>
+            )}
+            {application.notes && (
+              <div className="grid grid-cols-[92px_minmax(0,1fr)] items-center gap-2.5">
+                <dt className="text-[0.79rem] font-medium text-[#4c5e5e]">Notes</dt>
+                <dd className="font-semibold text-[#142020] wrap-break-word">{application.notes}</dd>
+              </div>
+            )}
+          </dl>
+        </div>
+      </div>
 
       {canReview &&
         application.testAt &&
@@ -338,6 +411,12 @@ function ApplicantDetails({
       {application.testCompletedAt && (
         <p>Admissions test completed · {new Date(application.testCompletedAt).toLocaleDateString()}</p>
       )}
+      <DocumentChecklist
+        key={`docs-${application.id}`}
+        token={token}
+        applicationId={application.id}
+        canReview={canDecide}
+      />
       <ReviewRecord
         key={`${application.id}-${canReview}-${canIssueCode}`}
         canReview={canReview}
@@ -345,31 +424,33 @@ function ApplicantDetails({
         token={token}
         application={application}
       />
-      <DocumentChecklist
-        key={`docs-${application.id}`}
-        token={token}
-        applicationId={application.id}
-        canReview={canDecide}
-      />
       {canDecide && !isEnrolled && application.status !== "withdrawn" && (
-        <section aria-labelledby="review-decision-heading" className="space-y-2 border-t border-border pt-3">
+        <section
+          aria-labelledby="review-decision-heading"
+          className="space-y-3 rounded-[18px] border border-[#d5e0e0] bg-white p-[18px] shadow-xs"
+        >
           <h3
             id="review-decision-heading"
-            className="text-xs font-semibold tracking-wide uppercase text-muted-foreground"
+            className="text-xs font-bold tracking-wider uppercase text-[#4c5e5e]"
           >
-            Review & status
+            Review &amp; status
           </h3>
-          <label className="block">
-            Decision reason or missing items{" "}
-            <input value={reason} onChange={(event) => setReason(event.target.value)} />
+          <label className="grid gap-1 text-xs font-semibold text-[#142020]">
+            Decision reason or missing items
+            <input
+              value={reason}
+              onChange={(event) => setReason(event.target.value)}
+              className="h-9 rounded-[10px] border border-[#d5e0e0] bg-[#f6f9f9] px-3 text-sm font-normal outline-none focus:border-[#057878] focus:bg-white focus:ring-2 focus:ring-[#057878]/15"
+            />
           </label>
           {canReview && (
-            <label className="block">
-              Test or interview time{" "}
+            <label className="grid gap-1 text-xs font-semibold text-[#142020]">
+              Test or interview time
               <input
                 type="datetime-local"
                 value={testAt}
                 onChange={(event) => setTestAt(event.target.value)}
+                className="h-9 rounded-[10px] border border-[#d5e0e0] bg-[#f6f9f9] px-3 text-sm font-normal outline-none focus:border-[#057878] focus:bg-white focus:ring-2 focus:ring-[#057878]/15"
               />
             </label>
           )}
@@ -417,10 +498,13 @@ function ApplicantDetails({
       )}
 
       {canEnrol && application.status === "approved" && (
-        <section aria-labelledby="enrol-applicant-heading" className="space-y-3 border-t border-border pt-3">
+        <section
+          aria-labelledby="enrol-applicant-heading"
+          className="space-y-3 rounded-[18px] border border-[#d5e0e0] bg-white p-[18px] shadow-xs"
+        >
           <h3
             id="enrol-applicant-heading"
-            className="text-xs font-semibold tracking-wide uppercase text-muted-foreground"
+            className="text-xs font-bold tracking-wider uppercase text-[#4c5e5e]"
           >
             Enrol in section
           </h3>
@@ -634,6 +718,45 @@ export function AdmissionsPage({ token, onEnrolled, isAdmin = false, permissions
   const [feedback, setFeedback] = useState(null);
   const [rejectTarget, setRejectTarget] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [walkInOpen, setWalkInOpen] = useState(false);
+  const [walkInBusy, setWalkInBusy] = useState(false);
+  const [walkInError, setWalkInError] = useState("");
+  const walkInKey = useRef(crypto.randomUUID());
+
+  async function handleWalkInSubmit(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const fields = Object.fromEntries(new FormData(form));
+    setWalkInBusy(true);
+    setWalkInError("");
+    try {
+      const result = await apiRequest("/api/v1/admissions/walk-in", {
+        token,
+        method: "POST",
+        body: JSON.stringify({ ...fields, submissionKey: walkInKey.current }),
+      });
+      walkInKey.current = crypto.randomUUID();
+      form.reset();
+      setWalkInOpen(false);
+      if (result.application) {
+        openApplication(result.application);
+        setQuery("");
+        setStatusFilter("all");
+        setChannel("");
+        setIntake("");
+        setMissing(false);
+      }
+      setAttempt((value) => value + 1);
+      setFeedback({
+        kind: "success",
+        message: `Walk-in recorded · ${result.application?.applicationReference ?? ""}`,
+      });
+    } catch (err) {
+      setWalkInError(err.message || "Could not record walk-in application.");
+    } finally {
+      setWalkInBusy(false);
+    }
+  }
 
   useEffect(() => {
     const controller = new AbortController();
@@ -795,23 +918,50 @@ export function AdmissionsPage({ token, onEnrolled, isAdmin = false, permissions
   const pendingCount = applications.filter(
     (item) => !["enrolled", "rejected", "withdrawn"].includes(item.status),
   ).length;
+  const enrolledCount = applications.filter((item) => item.status === "enrolled").length;
+  const hasActiveFilters = Boolean(query || statusFilter !== "all" || missing || channel || intake);
 
   return (
-    <div className="space-y-4">
-      <PageHeader
-        title="Admissions"
-        context={`${applications.length} total · ${pendingCount} awaiting decision or enrolment`}
-        actions={
+    <div className="space-y-6">
+      {/* Compact Header Row: Title + Inline Subtitle | Public form + Record walk-in */}
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <h1 className="text-[1.65rem] font-extrabold leading-[1.15] tracking-tight text-foreground">
+            Admissions
+          </h1>
+          <p className="text-[0.85rem] font-medium tabular-nums text-muted-foreground">
+            {applications.length} total · {pendingCount} awaiting decision or enrolment
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
           <a
             href={`${import.meta.env.BASE_URL}admission`}
             target="_blank"
             rel="noopener noreferrer"
-            className={buttonVariants({ variant: "outline", size: "lg" })}
+            className={cn(
+              buttonVariants({ variant: "outline" }),
+              "h-[38px] gap-1.5 rounded-[10px] px-[15px] text-[0.84rem] font-semibold",
+            )}
           >
-            Public form <ExternalLink size={15} aria-hidden="true" />
+            <ExternalLink size={15} aria-hidden="true" />
+            Public form
           </a>
-        }
-      />
+          {canIntake && (
+            <Button
+              type="button"
+              onClick={() => {
+                setWalkInError("");
+                setWalkInOpen(true);
+              }}
+              className="h-[38px] gap-1.5 rounded-[10px] bg-primary px-[15px] text-[0.84rem] font-semibold text-primary-foreground shadow-xs hover:bg-primary-hover"
+            >
+              <Plus size={16} aria-hidden="true" />
+              Record walk-in
+            </Button>
+          )}
+        </div>
+      </header>
 
       {isAdmin && onNavigate && (
         <ModuleNavigation
@@ -822,32 +972,67 @@ export function AdmissionsPage({ token, onEnrolled, isAdmin = false, permissions
         />
       )}
 
-      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Admissions workspace sections">
-        {[
-          { id: "applications", label: "Applications", icon: UserCheck },
-          { id: "inquiries", label: "Inquiries CRM", icon: MessageSquare },
-          { id: "seats", label: "Seats & waitlist", icon: UsersRound },
-        ].map(({ id: tabId, label, icon: Icon }) => {
-          const active = crmTab === tabId;
-          return (
-            <button
-              key={tabId}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => setCrmTab(tabId)}
-              className={cn(
-                "inline-flex min-h-10 items-center gap-1.5 rounded-lg border px-3.5 text-sm font-semibold transition-colors",
-                active
-                  ? "border-primary bg-primary text-primary-foreground"
-                  : "border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground",
-              )}
-            >
-              <Icon size={15} aria-hidden="true" />
-              {label}
-            </button>
-          );
-        })}
+      {/* Tab Bar + Inline KPI Chips Strip (single horizontal row on wide screens) */}
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4">
+        <div
+          className="inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-xl border border-border/60 bg-muted p-1"
+          role="tablist"
+          aria-label="Admissions workspace sections"
+        >
+          {[
+            { id: "applications", label: "Applications", icon: UserCheck, count: applications.length },
+            { id: "inquiries", label: "Inquiries CRM", icon: MessageSquare },
+            { id: "seats", label: "Seats & waitlist", icon: UsersRound },
+          ].map(({ id: tabId, label, icon: Icon, count }) => {
+            const active = crmTab === tabId;
+            return (
+              <button
+                key={tabId}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setCrmTab(tabId)}
+                className={cn(
+                  "inline-flex h-[34px] shrink-0 items-center gap-2 rounded-[9px] px-3.5 text-[0.835rem] font-semibold whitespace-nowrap transition-all duration-150",
+                  active
+                    ? "bg-card text-foreground shadow-xs"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                <Icon size={15} aria-hidden="true" />
+                {label}
+                {typeof count === "number" && (
+                  <span
+                    className={cn(
+                      "inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[0.72rem] font-bold tabular-nums",
+                      active ? "bg-[#e4f2f2] text-[#057878]" : "bg-[#e2e8e8] text-[#4c5e5e]",
+                    )}
+                  >
+                    {count}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5" aria-label="Admissions metrics">
+          <div className="inline-flex h-[36px] items-center gap-2 rounded-full border border-[#1E4D6B]/25 bg-[#e8f0f6] px-3.5 text-[0.78rem] font-medium text-[#1E4D6B]">
+            <span aria-hidden="true" className="size-[7px] rounded-full bg-[#1E4D6B]" />
+            Total Applications
+            <span className="text-[0.84rem] font-extrabold tabular-nums">{applications.length}</span>
+          </div>
+          <div className="inline-flex h-[36px] items-center gap-2 rounded-full border border-[#8f4700]/25 bg-[#fff4d6] px-3.5 text-[0.78rem] font-medium text-[#8f4700]">
+            <span aria-hidden="true" className="size-[7px] rounded-full bg-[#8f4700]" />
+            Awaiting Decision / Enrolment
+            <span className="text-[0.84rem] font-extrabold tabular-nums">{pendingCount}</span>
+          </div>
+          <div className="inline-flex h-[36px] items-center gap-2 rounded-full border border-[#1B6B4F]/25 bg-[#e6f5ef] px-3.5 text-[0.78rem] font-medium text-[#1B6B4F]">
+            <span aria-hidden="true" className="size-[7px] rounded-full bg-[#1B6B4F]" />
+            Enrolled
+            <span className="text-[0.84rem] font-extrabold tabular-nums">{enrolledCount}</span>
+          </div>
+        </div>
       </div>
 
       {crmTab === "inquiries" && (
@@ -862,203 +1047,299 @@ export function AdmissionsPage({ token, onEnrolled, isAdmin = false, permissions
       {crmTab === "seats" && <SeatAvailabilityPanel token={token} />}
 
       {crmTab === "applications" && (
-      <>
-      {(canIntake || isAdmin) && (
-        <IntakeTools
-          canIntake={canIntake}
-          token={token}
-          options={options}
-          isAdmin={isAdmin}
-          onSaved={(application) => {
-            if (application) {
-              openApplication(application);
-              setQuery("");
-              setStatusFilter("all");
-              setChannel("");
-              setIntake("");
-              setMissing(false);
-            }
-            setAttempt((value) => value + 1);
-          }}
-        />
-      )}
-      <WorkspaceColumns
-        label="Applicant details and actions"
-        detail={
-          <ApplicantDetails
-            isAdmin={isAdmin}
-            canReview={canReview}
-            canDecide={canDecide}
-            canEnrol={officer && !limits.includes("admissions.enrol")}
-            canIssueCode={officer && !limits.includes("admissions.status_code")}
-            refresh={() => setAttempt((v) => v + 1)}
-            key={selectedApplication?.id}
-            token={token}
-            application={selectedApplication}
-            detailLoading={detailLoading}
-            detailError={detailError}
-            options={options}
-            optionsError={optionsError}
-            busyAction={busyAction}
-            feedback={feedback}
-            onStatusChange={handleStatusChange}
-            onConfirmReject={(app) => setRejectTarget(app)}
-            onConfirmDelete={(app) => setDeleteTarget(app)}
-            onEnrol={handleEnrol}
-            onOpenStudent={onOpenStudent}
-          />
-        }
-      >
-        <Panel title="Applications queue">
-          <div className="space-y-2.5 border-b border-border bg-[#f8fbfb] p-3.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <label className="flex h-9 min-w-[200px] flex-1 items-center gap-2 rounded-lg border border-input bg-card px-3 focus-within:outline-2 focus-within:outline-ring">
-                <Search size={15} aria-hidden="true" className="shrink-0 text-muted-foreground" />
-                <input
-                  type="search"
-                  aria-label="Search applications"
-                  placeholder="Reference, student, guardian, or phone"
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  className="h-full min-w-0 w-full bg-transparent text-sm outline-none"
-                />
-              </label>
-              <SelectField
-                size="compact"
-                aria-label="Filter by application status"
-                value={statusFilter}
-                onChange={(event) => setStatusFilter(event.target.value)}
-                wrapperClassName="w-full sm:w-44"
-              >
-                <option value="all">All statuses</option>
-                <option value="submitted">Submitted</option>
-                <option value="under_review">Under review</option>
-                <option value="documents_pending">Documents pending</option>
-                <option value="test_scheduled">Test scheduled</option>
-                <option value="waitlisted">Waitlisted</option>
-                <option value="withdrawn">Withdrawn</option>
-                <option value="approved">Approved</option>
-                <option value="enrolled">Enrolled</option>
-                <option value="rejected">Rejected</option>
-              </SelectField>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <select
-                aria-label="Application channel"
-                value={channel}
-                onChange={(e) => setChannel(e.target.value)}
-                className="h-9 rounded-lg border border-input bg-card px-3 text-sm text-foreground outline-none focus-visible:outline-2 focus-visible:outline-ring"
-              >
-                <option value="">All channels</option>
-                <option value="walk_in">Walk-in</option>
-                <option value="online">Online</option>
-              </select>
-              <select
-                aria-label="Intake session"
-                value={intake}
-                onChange={(e) => setIntake(e.target.value)}
-                className="h-9 rounded-lg border border-input bg-card px-3 text-sm text-foreground outline-none focus-visible:outline-2 focus-visible:outline-ring"
-              >
-                <option value="">All intakes</option>
-                {[...new Set(applications.map((a) => a.academicSession))].map((name) => (
-                  <option key={name}>{name}</option>
-                ))}
-              </select>
-              <label className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-lg border border-border bg-card px-3 text-xs font-semibold text-foreground hover:bg-[#e4f2f2]">
-                <input
-                  type="checkbox"
-                  checked={missing}
-                  onChange={(e) => setMissing(e.target.checked)}
-                  className="size-3.5 accent-[#057878]"
-                />
-                Missing items
-              </label>
-            </div>
-          </div>
-
-          {loading ? (
-            <DataState kind="loading">Loading applications…</DataState>
-          ) : error ? (
-            <DataState
-              kind="error"
-              onRetry={() => {
-                setError("");
-                setLoading(true);
+        <>
+          {isAdmin && (
+            <IntakeTools
+              canIntake={false}
+              token={token}
+              options={options}
+              isAdmin={isAdmin}
+              onSaved={(application) => {
+                if (application) {
+                  openApplication(application);
+                  setQuery("");
+                  setStatusFilter("all");
+                  setChannel("");
+                  setIntake("");
+                  setMissing(false);
+                }
                 setAttempt((value) => value + 1);
               }}
+            />
+          )}
+
+          {/* Master-Detail Workspace Grid */}
+          <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(340px,410px)_minmax(0,1fr)]">
+            {/* LEFT PANE: Applications Queue */}
+            <aside
+              aria-label="Applications queue"
+              className="flex min-h-0 max-h-[460px] flex-col overflow-hidden rounded-[18px] border border-[#d5e0e0] bg-white shadow-xs lg:sticky lg:top-[4.5rem] lg:max-h-[calc(100dvh-5.5rem)]"
             >
-              {error}
-            </DataState>
-          ) : (
-            <WorkspaceTable
-              caption="Submitted admission applications"
-              columns={tableColumns}
-              empty={
-                applications.length
-                  ? "No applications match these filters."
-                  : "No applications submitted yet."
-              }
-              emptyAction={
-                applications.length > 0 &&
-                (query || statusFilter !== "all" || missing || channel || intake) ? (
-                  <Button
+              <div className="flex shrink-0 flex-col gap-3.5 border-b border-[#e8efef] px-5 pt-5 pb-4">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-[0.96rem] font-bold tracking-tight text-[#142020]">
+                    Applications queue
+                  </h2>
+                  <span className="rounded-full bg-[#eef3f3] px-2.5 py-0.5 text-[0.76rem] font-semibold tabular-nums text-[#4c5e5e]">
+                    {visible.length} of {applications.length}
+                  </span>
+                </div>
+
+                <label className="relative flex w-full items-center">
+                  <Search size={15} aria-hidden="true" className="pointer-events-none absolute left-2.5 text-[#4c5e5e]/70" />
+                  <input
+                    type="search"
+                    aria-label="Search applications"
+                    placeholder="Reference, student, guardian, or phone"
+                    value={query}
+                    onChange={(event) => setQuery(event.target.value)}
+                    className="h-9 w-full rounded-[10px] border border-[#d5e0e0] bg-[#f6f9f9] pr-3 pl-[34px] text-[0.81rem] text-[#142020] outline-none transition-colors placeholder:text-[#4c5e5e]/60 hover:border-[#9cb2b2] hover:bg-white focus:border-[#057878] focus:bg-white focus:ring-3 focus:ring-[#057878]/12"
+                  />
+                </label>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <SelectField
+                    size="compact"
+                    aria-label="Filter by application status"
+                    value={statusFilter}
+                    onChange={(event) => setStatusFilter(event.target.value)}
+                    className="h-9 rounded-[10px] border-[#d5e0e0] bg-[#f6f9f9] text-[0.81rem] font-medium"
+                  >
+                    <option value="all">All statuses</option>
+                    <option value="submitted">Submitted</option>
+                    <option value="under_review">Under review</option>
+                    <option value="documents_pending">Documents pending</option>
+                    <option value="test_scheduled">Test scheduled</option>
+                    <option value="waitlisted">Waitlisted</option>
+                    <option value="withdrawn">Withdrawn</option>
+                    <option value="approved">Approved</option>
+                    <option value="enrolled">Enrolled</option>
+                    <option value="rejected">Rejected</option>
+                  </SelectField>
+
+                  <select
+                    aria-label="Application channel"
+                    value={channel}
+                    onChange={(e) => setChannel(e.target.value)}
+                    className="h-9 rounded-[10px] border border-[#d5e0e0] bg-[#f6f9f9] px-2.5 text-[0.81rem] font-medium text-[#142020] outline-none transition-colors hover:border-[#9cb2b2] hover:bg-white focus:border-[#057878] focus:bg-white"
+                  >
+                    <option value="">All channels</option>
+                    <option value="walk_in">Walk-in</option>
+                    <option value="online">Online</option>
+                  </select>
+
+                  <select
+                    aria-label="Intake session"
+                    value={intake}
+                    onChange={(e) => setIntake(e.target.value)}
+                    className="h-9 rounded-[10px] border border-[#d5e0e0] bg-[#f6f9f9] px-2.5 text-[0.81rem] font-medium text-[#142020] outline-none transition-colors hover:border-[#9cb2b2] hover:bg-white focus:border-[#057878] focus:bg-white"
+                  >
+                    <option value="">All intakes</option>
+                    {[...new Set(applications.map((a) => a.academicSession).filter(Boolean))].map((name) => (
+                      <option key={name}>{name}</option>
+                    ))}
+                  </select>
+
+                  <button
                     type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => {
-                      setQuery("");
-                      setStatusFilter("all");
-                      setMissing(false);
-                      setChannel("");
-                      setIntake("");
+                    aria-pressed={missing}
+                    onClick={() => setMissing((v) => !v)}
+                    className={cn(
+                      "inline-flex h-9 items-center justify-center gap-1.5 rounded-[10px] border px-2.5 text-[0.8rem] font-medium transition-colors",
+                      missing
+                        ? "border-[#8f4700]/35 bg-[#fff4d6] font-semibold text-[#8f4700]"
+                        : "border-[#d5e0e0] bg-[#f6f9f9] text-[#4c5e5e] hover:border-[#9cb2b2] hover:bg-white",
+                    )}
+                  >
+                    <AlertCircle size={13} aria-hidden="true" />
+                    Missing items
+                  </button>
+                </div>
+
+                {hasActiveFilters && (
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setQuery("");
+                        setStatusFilter("all");
+                        setMissing(false);
+                        setChannel("");
+                        setIntake("");
+                      }}
+                      className="rounded-md px-1.5 py-0.5 text-[0.75rem] font-semibold text-[#057878] hover:bg-[#e4f2f2]"
+                    >
+                      Reset filters
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex flex-1 flex-col gap-3 overflow-y-auto p-3.5">
+                {loading ? (
+                  <DataState kind="loading">Loading applications…</DataState>
+                ) : error ? (
+                  <DataState
+                    kind="error"
+                    onRetry={() => {
+                      setError("");
+                      setLoading(true);
+                      setAttempt((value) => value + 1);
                     }}
                   >
-                    Clear filters
-                  </Button>
-                ) : null
-              }
-            >
-              {visible.length
-                ? visible.map((application) => {
+                    {error}
+                  </DataState>
+                ) : !visible.length ? (
+                  <div className="flex flex-col items-center gap-2.5 px-5 py-10 text-center text-[0.83rem] text-[#4c5e5e]">
+                    <Search size={24} className="text-[#9cb2b2]" aria-hidden="true" />
+                    <p>
+                      {applications.length
+                        ? "No applications match the active filters."
+                        : "No applications submitted yet."}
+                    </p>
+                    {applications.length > 0 && hasActiveFilters && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          setQuery("");
+                          setStatusFilter("all");
+                          setMissing(false);
+                          setChannel("");
+                          setIntake("");
+                        }}
+                      >
+                        Clear filters
+                      </Button>
+                    )}
+                  </div>
+                ) : (
+                  visible.map((application) => {
                     const isSelected = selectedApplication?.id === application.id;
+                    const rowInitials = getInitials(application.studentName);
                     return (
-                      <tr key={application.id} className={isSelected ? "bg-accent" : "hover:bg-muted"}>
-                        <td className="font-semibold whitespace-nowrap">
-                          {application.applicationReference}
-                        </td>
-                        <td>
-                          <button
-                            type="button"
-                            data-row-select
-                            aria-pressed={isSelected}
-                            disabled={Boolean(busyAction)}
-                            onClick={() => openApplication(application)}
-                            className="min-h-11 rounded text-left focus-visible:outline-2 focus-visible:outline-ring md:min-h-7"
-                          >
-                            <span className="block font-semibold text-primary">
+                      <button
+                        key={application.id}
+                        type="button"
+                        data-row-select
+                        aria-pressed={isSelected}
+                        disabled={Boolean(busyAction)}
+                        onClick={() => openApplication(application)}
+                        className={cn(
+                          "relative flex w-full flex-col gap-3 rounded-[14px] border px-4 py-3.5 text-left transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#057878]",
+                          isSelected
+                            ? "border-[#057878]/40 bg-[#e4f2f2]/65 shadow-[0_2px_10px_-4px_rgba(5,120,120,0.22)]"
+                            : "border-[#e8efef] bg-white hover:border-[#b9caca] hover:bg-[#f6f9f9]",
+                        )}
+                      >
+                        {isSelected && (
+                          <span
+                            aria-hidden="true"
+                            className="absolute top-3 bottom-3 left-0 w-[3px] rounded-r bg-[#057878]"
+                          />
+                        )}
+                        <div className="flex items-center justify-between gap-2.5">
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            <span
+                              className={cn(
+                                "grid size-9 shrink-0 place-items-center rounded-full text-[0.78rem] font-extrabold text-white",
+                                isSelected ? "bg-[#057878]" : "bg-[#B8860B]",
+                              )}
+                            >
+                              {rowInitials}
+                            </span>
+                            <span className="truncate text-[0.9rem] font-bold text-[#142020]">
                               {application.studentName}
                             </span>
-                            <span className="block text-xs text-muted-foreground">
-                              {application.guardianName} · {application.guardianPhone}
-                            </span>
-                          </button>
-                        </td>
-                        <td className="whitespace-nowrap">{application.applyingClass}</td>
-                        <td>
+                          </div>
                           <StatusBadge status={application.status} />
-                        </td>
-                        <td className="whitespace-nowrap text-xs text-muted-foreground">
-                          {formatDate(application.submittedAt)}
-                        </td>
-                      </tr>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1.5 text-[0.74rem] tabular-nums text-[#4c5e5e]">
+                          <span className="font-mono font-semibold text-[#142020]">
+                            {application.applicationReference}
+                          </span>
+                          <span>·</span>
+                          <span className="rounded-full border border-[#1E4D6B]/25 bg-[#e8f0f6] px-2 py-0.5 text-[0.71rem] font-semibold text-[#1E4D6B]">
+                            {application.applyingClass}
+                          </span>
+                          <span>·</span>
+                          <span>{formatShortDate(application.submittedAt)}</span>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2 border-t border-dashed border-[#d5e0e0] pt-2 text-[0.75rem] text-[#4c5e5e]">
+                          <span className="truncate">
+                            {application.guardianName} ·{" "}
+                            <span className="tabular-nums">{application.guardianPhone}</span>
+                          </span>
+                        </div>
+                      </button>
                     );
                   })
-                : null}
-            </WorkspaceTable>
-          )}
-        </Panel>
-      </WorkspaceColumns>
-      </>
+                )}
+              </div>
+            </aside>
+
+            {/* RIGHT PANE: Applicant Detail Workspace */}
+            <section
+              aria-label="Applicant details and actions"
+              className="min-w-0"
+            >
+              <ApplicantDetails
+                isAdmin={isAdmin}
+                canReview={canReview}
+                canDecide={canDecide}
+                canEnrol={officer && !limits.includes("admissions.enrol")}
+                canIssueCode={officer && !limits.includes("admissions.status_code")}
+                refresh={() => setAttempt((v) => v + 1)}
+                key={selectedApplication?.id}
+                token={token}
+                application={selectedApplication}
+                detailLoading={detailLoading}
+                detailError={detailError}
+                options={options}
+                optionsError={optionsError}
+                busyAction={busyAction}
+                feedback={feedback}
+                onStatusChange={handleStatusChange}
+                onConfirmReject={(app) => setRejectTarget(app)}
+                onConfirmDelete={(app) => setDeleteTarget(app)}
+                onEnrol={handleEnrol}
+                onOpenStudent={onOpenStudent}
+              />
+            </section>
+          </div>
+        </>
+      )}
+
+      {walkInOpen && (
+        <ModalDialog
+          title="Record walk-in application"
+          onClose={() => !walkInBusy && setWalkInOpen(false)}
+        >
+          <form className="space-y-4" onSubmit={handleWalkInSubmit}>
+            {walkInError && (
+              <p role="alert" className="rounded-lg border border-[#B0435F]/40 bg-[#fcebef] px-3 py-2 text-xs font-medium text-[#8f2d3e]">
+                {walkInError}
+              </p>
+            )}
+            <AdmissionFormFields walkIn intakes={options?.intakes ?? []} disabled={walkInBusy} />
+            <div className="flex justify-end gap-2 border-t border-border pt-3">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={walkInBusy}
+                onClick={() => setWalkInOpen(false)}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" disabled={walkInBusy}>
+                {walkInBusy ? "Saving…" : "Save application"}
+              </Button>
+            </div>
+          </form>
+        </ModalDialog>
       )}
 
       {rejectTarget && (
