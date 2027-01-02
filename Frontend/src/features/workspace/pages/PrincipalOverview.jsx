@@ -1,6 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
+  ArrowRight,
+  BarChart3,
   BookOpen,
   Bus,
   CalendarCheck,
@@ -8,16 +10,22 @@ import {
   ChevronLeft,
   ChevronRight,
   ClipboardCheck,
+  Clock,
   Download,
+  FileBarChart2,
   FileText,
   GraduationCap,
+  IndianRupee,
   Landmark,
-  RefreshCw,
   Search,
+  Sparkles,
   UserCheck,
+  UserPlus,
+  Users,
   Zap,
 } from "lucide-react";
-import schoolIcon from "@/assets/school-icon.png";
+import campusBanner from "@/assets/campus-banner.jpg";
+import aiBotImage from "@/assets/ai-assistant-bot.jpg";
 import { apiDownload, apiRequest } from "@/api/client.js";
 import { Button } from "@/components/ui/button.jsx";
 import { DataState, Panel, StatusPill, WorkspaceTable } from "@/components/ui/workspace.jsx";
@@ -38,84 +46,194 @@ function triggerDownload(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function KpiCard({ title, value, subtitle, icon: Icon, variant = "teal", onClick }) {
-  const palette = {
-    teal: {
-      card: "bg-[#057878] text-white shadow-xs",
-      pillText: "text-[#057878]",
-      iconWrap: "bg-white/20 text-white",
-      titleText: "text-white/90",
-      valText: "text-white",
-      subText: "text-white/90",
-    },
-    yellow: {
-      card: "bg-[#B8860B] text-white shadow-xs",
-      pillText: "text-[#8F6800]",
-      iconWrap: "bg-white/20 text-white",
-      titleText: "text-white/90",
-      valText: "text-white",
-      subText: "text-white/90",
-    },
-    orange: {
-      card: "bg-[#057878] text-white shadow-xs",
-      pillText: "text-[#057878]",
-      iconWrap: "bg-white/20 text-white",
-      titleText: "text-white/90",
-      valText: "text-white",
-      subText: "text-white/90",
-    },
-    navy: {
-      card: "bg-[#087f7f] text-white shadow-xs",
-      pillText: "text-[#087f7f]",
-      iconWrap: "bg-white/20 text-white",
-      titleText: "text-white/90",
-      valText: "text-white",
-      subText: "text-white/90",
-    },
-    rust: {
-      card: "bg-[#1E4D6B] text-white shadow-xs",
-      pillText: "text-[#1E4D6B]",
-      iconWrap: "bg-white/20 text-white",
-      titleText: "text-white/90",
-      valText: "text-white",
-      subText: "text-white/90",
-    },
-    emerald: {
-      card: "bg-[#1B6B4F] text-white shadow-xs",
-      pillText: "text-[#1B6B4F]",
-      iconWrap: "bg-white/20 text-white",
-      titleText: "text-white/90",
-      valText: "text-white",
-      subText: "text-white/90",
-    },
-  };
-  const s = palette[variant] ?? palette.teal;
+function GradientKpiCard({ title, value, subtitle, icon: Icon, watermark: WatermarkIcon, gradient, cta, onClick }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className={`group relative flex w-full flex-col justify-between gap-4 overflow-hidden rounded-xl p-5 text-left transition-all duration-150 hover:-translate-y-1 hover:brightness-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${s.card}`}
+      className={`group relative flex min-h-[126px] w-full flex-col justify-between overflow-hidden rounded-2xl p-5 text-left text-white shadow-[0_10px_24px_rgba(15,35,66,0.12)] transition-all duration-150 hover:-translate-y-0.5 hover:shadow-[0_14px_28px_rgba(15,35,66,0.18)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B63F6] ${gradient}`}
     >
-      <div className="relative z-10 flex w-full items-start gap-3.5">
-        <span className={`grid size-12 shrink-0 place-items-center rounded-xl ${s.iconWrap}`}>
-          <Icon size={24} aria-hidden="true" />
+      <div className="pointer-events-none absolute -right-3 -bottom-3 opacity-18 transition-transform duration-200 group-hover:scale-105">
+        {WatermarkIcon && <WatermarkIcon size={88} aria-hidden="true" />}
+      </div>
+
+      <div className="relative z-10 flex items-start gap-3.5">
+        <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-white/20 backdrop-blur-[2px]">
+          <Icon size={22} aria-hidden="true" />
         </span>
         <div className="min-w-0 flex-1">
-          <span className={`block text-[11px] font-bold uppercase tracking-wider ${s.titleText}`}>
-            {title}
-          </span>
-          <span className={`mt-1 block text-4xl leading-none font-extrabold tabular-nums ${s.valText}`}>
+          <p className="truncate text-[0.8125rem] font-semibold text-white/92">{title}</p>
+          <p className="mt-1 truncate text-3xl leading-none font-extrabold tracking-tight tabular-nums">
             {value}
+          </p>
+        </div>
+      </div>
+
+      <div className="relative z-10 mt-3 flex flex-wrap items-center justify-between gap-2">
+        <span className="min-w-0 flex-1 truncate text-xs font-medium text-white/90">{subtitle}</span>
+        {cta && (
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white px-3 py-1 text-xs font-bold text-[#D96A00] shadow-xs transition-transform group-hover:translate-x-0.5">
+            {cta} <ArrowRight size={12} aria-hidden="true" />
+          </span>
+        )}
+      </div>
+    </button>
+  );
+}
+
+function AttendanceDonutChart({ studentAtt }) {
+  const enrolled = Math.max(0, Number(studentAtt.totalEnrolled ?? studentAtt.total ?? 0));
+  const present = Math.max(0, Number(studentAtt.present ?? 0));
+  const late = Math.max(0, Number(studentAtt.late ?? 0));
+  const absent = Math.max(0, Number(studentAtt.absent ?? 0));
+  const unmarked = Math.max(0, Number(studentAtt.unmarked ?? 0));
+  const marked = present + late + absent;
+  const denom = marked > 0 ? marked : enrolled;
+
+  const pct = (value) => (denom > 0 ? Number(((value / denom) * 100).toFixed(1)) : 0);
+  const presentPct = pct(present);
+  const absentPct = pct(absent);
+  const latePct = pct(late);
+  const overallLabel = studentAtt.percentage !== null && studentAtt.percentage !== undefined
+    ? `${studentAtt.percentage}%`
+    : "—";
+
+  const radius = 56;
+  const circumference = 2 * Math.PI * radius;
+  const segments = [
+    { key: "present", label: "Present", value: present, pct: presentPct, color: "#0FA968" },
+    { key: "absent", label: "Absent", value: absent, pct: absentPct, color: "#F59E0B" },
+    { key: "late", label: "Late", value: late, pct: latePct, color: "#0B63F6" },
+  ];
+
+  const arcSegments = segments.reduce((acc, seg) => {
+    const prevOffset = acc.length ? acc[acc.length - 1].offset + acc[acc.length - 1].dash : 0;
+    const dash = denom > 0 ? (seg.value / denom) * circumference : 0;
+    acc.push({ ...seg, dash, offset: prevOffset });
+    return acc;
+  }, []);
+
+  return (
+    <div className="flex flex-1 flex-col items-center justify-center gap-5 p-5 sm:flex-row sm:justify-between">
+      <div className="relative size-38 shrink-0">
+        <svg viewBox="0 0 144 144" className="size-full -rotate-90" role="img" aria-label={`Overall attendance ${overallLabel}`}>
+          <circle cx="72" cy="72" r={radius} fill="none" stroke="#E8EFF8" strokeWidth="18" />
+          {arcSegments.map((seg) =>
+            seg.dash > 0 ? (
+              <circle
+                key={seg.key}
+                cx="72"
+                cy="72"
+                r={radius}
+                fill="none"
+                stroke={seg.color}
+                strokeWidth="18"
+                strokeDasharray={`${seg.dash} ${circumference}`}
+                strokeDashoffset={-seg.offset}
+                strokeLinecap="butt"
+              />
+            ) : null,
+          )}
+        </svg>
+        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
+          <span className="text-2xl leading-none font-extrabold text-[#0F2342] tabular-nums">{overallLabel}</span>
+          <span className="mt-1 text-[10px] leading-tight font-medium text-[#526682]">
+            Overall
+            <br />
+            Attendance
           </span>
         </div>
       </div>
-      <div className="relative z-10 flex w-full flex-wrap items-center justify-between gap-2">
-        <span className={`min-w-0 flex-1 truncate text-xs font-semibold ${s.subText}`}>{subtitle}</span>
-        <span className={`inline-flex shrink-0 items-center gap-1 rounded-full bg-white px-3.5 py-1 text-xs font-bold shadow-xs transition-transform group-hover:translate-x-0.5 ${s.pillText}`}>
-          View Details →
-        </span>
+
+      <div className="w-full flex-1 space-y-3">
+        {segments.map((seg) => (
+          <div key={seg.key} className="flex items-center justify-between gap-3 text-sm">
+            <span className="flex items-center gap-2 font-medium text-[#334866]">
+              <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: seg.color }} aria-hidden="true" />
+              {seg.label}
+            </span>
+            <span className="font-bold text-[#0F2342] tabular-nums">
+              {denom > 0 ? `${seg.pct}%` : "—"}
+            </span>
+          </div>
+        ))}
+        <div className="border-t border-border/70 pt-2 text-xs text-muted-foreground tabular-nums">
+          {unmarked > 0 ? `${unmarked} unmarked · ${enrolled} enrolled` : `${marked} of ${enrolled} marked today`}
+        </div>
       </div>
-    </button>
+    </div>
+  );
+}
+
+function ExamPerformanceChart({ exams, onNavigate }) {
+  const barColors = ["#0B63F6", "#10B981", "#F59E0B", "#8B5CF6", "#06B6D4"];
+  const graded = (exams?.items ?? [])
+    .filter((exam) => exam.stats?.passRate !== null && exam.stats?.passRate !== undefined)
+    .slice(0, 5);
+
+  if (!graded.length) {
+    return (
+      <div className="flex flex-1 flex-col items-center justify-center gap-2.5 p-6 text-center">
+        <span className="grid size-11 place-items-center rounded-2xl bg-[#EEF4FC] text-[#0B63F6]">
+          <BarChart3 size={22} aria-hidden="true" />
+        </span>
+        <p className="text-sm font-semibold text-[#0F2342]">No graded exams yet</p>
+        <p className="max-w-xs text-xs text-muted-foreground">
+          {exams?.totalCount
+            ? `${exams.totalCount} exam(s) scheduled. Pass rates will appear once marks are submitted.`
+            : "Schedule an exam to track live class and pass-rate performance here."}
+        </p>
+        <button
+          type="button"
+          onClick={() => onNavigate({ page: "exams" })}
+          className="mt-1 inline-flex items-center gap-1 rounded-full bg-[#EEF4FC] px-3 py-1 text-xs font-bold text-[#0B63F6] hover:bg-[#DCE9FC]"
+        >
+          Open Exams <ArrowRight size={12} aria-hidden="true" />
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-1 flex-col justify-end p-5 pt-3">
+      <div className="relative flex h-40 items-end justify-around gap-3 border-b border-border/80 px-2 pb-1">
+        {[100, 75, 50, 25].map((tick) => (
+          <div
+            key={tick}
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 border-t border-dashed border-border/60"
+            style={{ bottom: `${tick}%` }}
+          />
+        ))}
+        {graded.map((exam, idx) => {
+          const val = Math.max(0, Math.min(100, Number(exam.stats.passRate)));
+          return (
+            <div key={exam.id} className="relative z-10 flex h-full flex-1 flex-col items-center justify-end gap-1">
+              <span className="text-[11px] font-bold text-[#0F2342] tabular-nums">{val}%</span>
+              <div
+                className="w-full max-w-10 rounded-t-lg transition-all duration-300"
+                style={{
+                  height: `${Math.max(8, val)}%`,
+                  backgroundColor: barColors[idx % barColors.length],
+                }}
+                title={`${exam.title}: ${val}% pass rate`}
+              />
+            </div>
+          );
+        })}
+      </div>
+      <div className="mt-2 flex items-start justify-around gap-3 px-2">
+        {graded.map((exam) => (
+          <span
+            key={exam.id}
+            className="flex-1 truncate text-center text-[11px] font-medium text-[#526682]"
+            title={exam.title}
+          >
+            {exam.examCode || exam.title}
+          </span>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -147,6 +265,57 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
       });
     return () => controller.abort();
   }, [token, attempt]);
+
+  const activities = useMemo(() => {
+    if (!data) return [];
+    const items = [];
+    for (const app of (data.pendingAdmissions?.items ?? []).slice(0, 2)) {
+      items.push({
+        id: `adm-${app.id}`,
+        dot: "#0B63F6",
+        text: `Admission awaiting review: ${app.studentName} (${app.applyingClass || app.applicationReference})`,
+        meta: app.status ? String(app.status).replace("_", " ") : "Pending",
+        page: "admin-admissions",
+      });
+    }
+    for (const leave of (data.pendingLeaves?.items ?? []).slice(0, 2)) {
+      items.push({
+        id: `leave-${leave.id}`,
+        dot: "#F59E0B",
+        text: `Leave request: ${leave.applicantName || leave.studentName}`,
+        meta: leave.startDate,
+        page: "leaves",
+      });
+    }
+    for (const doc of (data.transportAlerts?.expiredDocs ?? []).slice(0, 2)) {
+      items.push({
+        id: `doc-${doc.vehicleId}-${doc.docName}`,
+        dot: "#DC2626",
+        text: `${doc.vehicleNumber}: ${doc.docName} expired`,
+        meta: doc.expiryDate,
+        page: "transport",
+      });
+    }
+    for (const item of (data.libraryAlerts?.overdueItems ?? []).slice(0, 1)) {
+      items.push({
+        id: `lib-${item.id}`,
+        dot: "#0891B2",
+        text: `Overdue book: ${item.bookTitle} (${item.studentName})`,
+        meta: `Due ${item.dueOn}`,
+        page: "transport",
+      });
+    }
+    if (items.length < 4 && (data.fees?.defaultersCount ?? 0) > 0) {
+      items.push({
+        id: "fee-defaulters",
+        dot: "#6C3CE9",
+        text: `${data.fees.defaultersCount} student(s) with overdue fees`,
+        meta: formatInr(data.fees.overduePaise),
+        page: "finance/dues",
+      });
+    }
+    return items.slice(0, 4);
+  }, [data]);
 
   async function handleExport(format) {
     setExporting(format);
@@ -190,11 +359,41 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
 
   const studentAtt = data.studentAttendance;
   const staffAtt = data.staffAttendance;
-  const fees = data.fees ?? { targetPaise: 0, collectedPaise: 0, pendingPaise: 0, overduePaise: 0, collectionRate: null, defaultersCount: 0, topDefaulters: [] };
-  const gaps = data.leaveSubstitutionGaps ?? { teachersOnLeaveToday: 0, affectedPeriods: 0, coveredPeriods: 0, uncoveredPeriods: 0, items: [] };
-  const transport = data.transportAlerts ?? { expiredDocsCount: 0, expiringDocsCount: 0, openIncidentsCount: 0, emergencyCount: 0, pendingMaintenanceCount: 0, expiredDocs: [], expiringDocs: [], recentIncidents: [] };
-  const library = data.libraryAlerts ?? { activeLoans: 0, overdueCount: 0, dueSoonCount: 0, overdueItems: [] };
-  const totalAlerts = transport.expiredDocsCount + transport.openIncidentsCount + library.overdueCount;
+  const fees = data.fees ?? {
+    targetPaise: 0,
+    collectedPaise: 0,
+    pendingPaise: 0,
+    overduePaise: 0,
+    collectionRate: null,
+    defaultersCount: 0,
+    topDefaulters: [],
+  };
+  const gaps = data.leaveSubstitutionGaps ?? {
+    teachersOnLeaveToday: 0,
+    affectedPeriods: 0,
+    coveredPeriods: 0,
+    uncoveredPeriods: 0,
+    items: [],
+  };
+  const transport = data.transportAlerts ?? {
+    expiredDocsCount: 0,
+    expiringDocsCount: 0,
+    openIncidentsCount: 0,
+    emergencyCount: 0,
+    pendingMaintenanceCount: 0,
+    expiredDocs: [],
+    expiringDocs: [],
+    recentIncidents: [],
+  };
+  const library = data.libraryAlerts ?? {
+    activeLoans: 0,
+    overdueCount: 0,
+    dueSoonCount: 0,
+    overdueItems: [],
+  };
+  const pendingFeesPaise = Number(fees.pendingPaise || Math.max(0, (fees.targetPaise || 0) - (fees.collectedPaise || 0)));
+  const totalStudents = studentAtt.totalEnrolled ?? studentAtt.total ?? 0;
+
   const allUnmarked = studentAtt.unmarkedSections ?? [];
   const filteredUnmarked = unmarkedSearch.trim()
     ? allUnmarked.filter((sec) =>
@@ -207,154 +406,299 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
   const pagedUnmarked = filteredUnmarked.slice(unmarkedStart, unmarkedStart + UNMARKED_PAGE_SIZE);
 
   return (
-    <div className="space-y-5">
-      <section className="rounded-xl border border-[#E0E4DE] border-b-4 border-b-[#057878] bg-white px-5 py-5 text-[#192722] shadow-[0_4px_14px_rgba(5,120,120,0.08)] sm:px-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex min-w-0 items-center gap-4">
-            <div className="hidden h-20 w-24 shrink-0 place-items-center overflow-hidden rounded-xl border border-[#E0E4DE] bg-[#f4f7f7] p-1.5 shadow-2xs sm:grid">
-              <img
-                src={schoolIcon}
-                alt={schoolName ? `${schoolName} icon` : "School"}
-                className="h-full w-full object-contain"
-              />
-            </div>
-            <div className="min-w-0">
-              <p className="inline-flex items-center gap-2 rounded-full bg-[#057878] px-3 py-1 text-xs font-bold text-white">
-                {schoolName}{data.session?.name ? ` · ${data.session.name}` : ""} · {data.date}
-              </p>
-              <h1 className="mt-1.5 text-2xl font-bold tracking-tight text-[#057878] sm:text-3xl">
-                Welcome back, {user?.fullName || "Principal"}
-              </h1>
-              <p className="mt-0.5 text-sm text-[#4c5e5e]">
-                Executive view of attendance, fee collection, staffing coverage, exams, transport, and library alerts.
-              </p>
-            </div>
+    <div className="space-y-4">
+      {/* Welcome Banner matching reference */}
+      <section className="relative overflow-hidden rounded-2xl border border-[#DCE8F8] bg-gradient-to-r from-[#DCEEFF] via-[#EAF4FF] to-[#D6EAFF] shadow-[0_6px_20px_rgba(11,99,246,0.08)]">
+        <img
+          src={campusBanner}
+          alt=""
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 left-0 h-full w-full object-cover object-left opacity-95"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#EBF4FF]/20 via-[#EBF4FF]/88 to-[#D9ECFF]/96"
+        />
+        <div className="relative z-10 flex flex-col justify-between gap-4 px-5 py-6 sm:flex-row sm:items-center sm:px-7">
+          <div className="max-w-xl sm:pl-[26%] lg:pl-[28%]">
+            <h1 className="text-2xl leading-tight font-extrabold tracking-tight text-[#08254F] sm:text-[1.75rem]">
+              Welcome back, {user?.fullName || "Principal"}!
+            </h1>
+            <p className="mt-1 text-sm font-medium text-[#2A466C]">
+              Have a productive day at {schoolName}
+              {data.session?.name ? ` · ${data.session.name}` : ""}
+            </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              size="sm"
-              className="rounded-full border-0 bg-[#057878] px-4 font-bold text-white shadow-xs hover:bg-[#046060]"
-              disabled={Boolean(exporting)}
-              onClick={() => handleExport("csv")}
-            >
-              <Download size={14} aria-hidden="true" />
-              {exporting === "csv" ? "Exporting…" : "Export CSV"}
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              className="rounded-full border-0 bg-[#B8860B] px-4 font-bold text-white shadow-xs hover:bg-[#8F6800]"
-              disabled={Boolean(exporting)}
-              onClick={() => handleExport("pdf")}
-            >
-              <FileText size={14} aria-hidden="true" />
-              {exporting === "pdf" ? "Exporting…" : "Export PDF"}
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              className="rounded-full border border-[#057878]/30 bg-[#e4f2f2] px-4 font-bold text-[#057878] hover:bg-[#d0e8e8]"
-              onClick={() => {
-                setLoading(true);
-                setAttempt((n) => n + 1);
-              }}
-            >
-              <RefreshCw size={14} aria-hidden="true" />
-              Refresh
-            </Button>
+          <div className="hidden items-center gap-3 text-right md:flex">
+            <div>
+              <p className="text-[0.9rem] leading-snug font-semibold text-[#08254F] italic">
+                “Education is the key
+                <br />
+                to a brighter future.”
+              </p>
+              <span className="mt-1 inline-block h-1 w-24 rounded-full bg-gradient-to-r from-[#F59E0B] to-[#FCD34D]" />
+            </div>
+            <GraduationCap size={56} className="shrink-0 text-[#0B63F6]/25" aria-hidden="true" />
           </div>
         </div>
       </section>
+
+      {/* Action Pill Row matching reference */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2.5 md:ml-[18%]">
+          <Button
+            type="button"
+            size="sm"
+            className="h-9 rounded-full border-0 bg-[#123A78] px-4 text-xs font-bold text-white shadow-sm hover:bg-[#0B2959]"
+            disabled={Boolean(exporting)}
+            onClick={() => handleExport("csv")}
+          >
+            <Download size={14} aria-hidden="true" />
+            {exporting === "csv" ? "Exporting…" : "Export Reports"}
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            className="h-9 rounded-full border-0 bg-[#0FA968] px-4 text-xs font-bold text-white shadow-sm hover:bg-[#0B8753]"
+            disabled={Boolean(exporting)}
+            onClick={() => handleExport("pdf")}
+          >
+            <FileText size={14} aria-hidden="true" />
+            {exporting === "pdf" ? "Generating…" : "Generate Reports"}
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            className="h-9 rounded-full border-0 bg-gradient-to-r from-[#7C3AED] to-[#9333EA] px-4 text-xs font-bold text-white shadow-sm hover:brightness-105"
+            onClick={() => {
+              setLoading(true);
+              setAttempt((n) => n + 1);
+            }}
+          >
+            <Zap size={14} aria-hidden="true" />
+            Refresh Data
+          </Button>
+        </div>
+
+        <div className="inline-flex items-center gap-2 rounded-full border border-border/80 bg-white px-4 py-1.5 text-xs font-bold text-[#0F2342] shadow-2xs tabular-nums">
+          <Clock size={14} className="text-[#0B63F6]" aria-hidden="true" />
+          <span>{data.date}</span>
+          {data.session?.name && (
+            <>
+              <span className="text-border">|</span>
+              <span className="text-[#526682]">{data.session.name}</span>
+            </>
+          )}
+        </div>
+      </div>
 
       {exportError && <DataState kind="error">{exportError}</DataState>}
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        <KpiCard
-          title="Student attendance today"
-          value={studentAtt.percentage !== null ? `${studentAtt.percentage}%` : "—"}
-          subtitle={`${studentAtt.present + studentAtt.late}/${studentAtt.totalEnrolled ?? studentAtt.total} enrolled · ${studentAtt.markedSectionsCount ?? 0}/${studentAtt.totalSectionsCount ?? 0} sections marked`}
-          icon={ClipboardCheck}
-          variant="teal"
-          onClick={() => onNavigate({ page: "admin-attendance" })}
+      {/* 4 Vibrant Gradient KPI Cards matching reference */}
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <GradientKpiCard
+          title="Total Students"
+          value={totalStudents.toLocaleString("en-IN")}
+          subtitle={
+            studentAtt.percentage !== null
+              ? `${studentAtt.percentage}% attendance · ${studentAtt.markedSectionsCount ?? 0}/${studentAtt.totalSectionsCount ?? 0} sections`
+              : `${studentAtt.markedSectionsCount ?? 0}/${studentAtt.totalSectionsCount ?? 0} sections marked`
+          }
+          icon={GraduationCap}
+          watermark={Users}
+          gradient="bg-gradient-to-br from-[#0B63F6] via-[#1372F2] to-[#2594F5]"
+          onClick={() => onNavigate({ page: "students" })}
         />
-        <KpiCard
-          title="Staff attendance today"
-          value={staffAtt.percentage !== null ? `${staffAtt.percentage}%` : "—"}
-          subtitle={`${staffAtt.present}/${staffAtt.total} active · ${staffAtt.unmarked ?? 0} unmarked · ${staffAtt.pendingApprovals} pending`}
-          icon={UserCheck}
-          variant="yellow"
+        <GradientKpiCard
+          title="Total Staff"
+          value={Number(staffAtt.total ?? 0).toLocaleString("en-IN")}
+          subtitle={`${staffAtt.present} present · ${staffAtt.pendingApprovals ?? 0} pending approvals`}
+          icon={Users}
+          watermark={UserCheck}
+          gradient="bg-gradient-to-br from-[#0FA968] via-[#11B36F] to-[#22C581]"
           onClick={() => onNavigate({ page: "teacher-attendance" })}
         />
-        <KpiCard
-          title="Fee collection (session)"
-          value={fees.collectionRate !== null ? `${fees.collectionRate}%` : "—"}
-          subtitle={`${formatInr(fees.collectedPaise)} / ${formatInr(fees.targetPaise)} · ${fees.defaultersCount} defaulters`}
-          icon={Landmark}
-          variant="orange"
+        <GradientKpiCard
+          title="Fee Collection (Session)"
+          value={formatInr(fees.collectedPaise)}
+          subtitle={
+            fees.collectionRate !== null
+              ? `${fees.collectionRate}% of ${formatInr(fees.targetPaise)} target`
+              : `Target: ${formatInr(fees.targetPaise)}`
+          }
+          icon={BookOpen}
+          watermark={IndianRupee}
+          gradient="bg-gradient-to-br from-[#6C3CE9] via-[#7E43EE] to-[#9F5AF9]"
           onClick={() => onNavigate({ page: "finance" })}
         />
-        <KpiCard
-          title="Exams & pass rate"
-          value={data.exams.overallPassRate !== null ? `${data.exams.overallPassRate}%` : "—"}
-          subtitle={`${data.exams.openCount} open/draft · ${data.exams.totalCount ?? data.exams.items.length} total exams`}
-          icon={GraduationCap}
-          variant="navy"
-          onClick={() => onNavigate({ page: "exams" })}
-        />
-        <KpiCard
-          title="Leave & substitution gaps"
-          value={gaps.uncoveredPeriods}
-          subtitle={`${gaps.teachersOnLeaveToday} staff on leave · ${gaps.coveredPeriods}/${gaps.affectedPeriods} periods covered`}
-          icon={CalendarOff}
-          variant="rust"
-          onClick={() => onNavigate({ page: "substitutions" })}
-        />
-        <KpiCard
-          title="Transport & library alerts"
-          value={totalAlerts}
-          subtitle={`${transport.expiredDocsCount} expired docs · ${transport.openIncidentsCount} incidents · ${library.overdueCount} overdue books`}
-          icon={AlertTriangle}
-          variant={transport.emergencyCount > 0 ? "rust" : "emerald"}
-          onClick={() => onNavigate({ page: "transport" })}
+        <GradientKpiCard
+          title="Pending Fees"
+          value={formatInr(pendingFeesPaise)}
+          subtitle={`${fees.defaultersCount ?? 0} defaulters`}
+          icon={CalendarCheck}
+          watermark={Landmark}
+          gradient="bg-gradient-to-br from-[#F57C00] via-[#FB8C00] to-[#FFB300]"
+          cta="View Details"
+          onClick={() => onNavigate({ page: "finance/dues" })}
         />
       </div>
 
-      <section className="rounded-xl border border-[#E0E4DE] bg-white p-5 shadow-xs">
-        <div className="mb-4 flex items-center justify-between gap-2 overflow-hidden rounded-xl">
-          <div className="flex flex-1 items-center gap-2.5 bg-[#057878] px-4 py-2.5 text-white">
-            <Zap size={16} className="fill-[#FCE883] text-[#FCE883]" aria-hidden="true" />
-            <h2 className="text-sm font-bold tracking-wide uppercase">Quick Actions</h2>
-          </div>
-          <div className="hidden bg-[#B8860B] px-4 py-2.5 text-xs font-bold tracking-wide uppercase text-white sm:block">
-            Principal Services
-          </div>
-        </div>
-        <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-4 lg:grid-cols-7">
-          {[
-            { label: "Teaching oversight", icon: ClipboardCheck, page: "teaching-oversight", top: "border-t-[#057878]", badge: "bg-[#057878] text-white" },
-            { label: `Review leaves (${data.pendingLeaves.count})`, icon: CalendarOff, page: "leaves", top: "border-t-[#FCE883]", badge: "bg-[#FCE883] text-[#192722]" },
-            { label: `Admissions (${data.pendingAdmissions.count})`, icon: GraduationCap, page: "admin-admissions", top: "border-t-[#B8860B]", badge: "bg-[#B8860B] text-white" },
-            { label: "Staff attendance", icon: UserCheck, page: "teacher-attendance", top: "border-t-[#fff9e8]", badge: "bg-[#fff9e8] text-[#192722]" },
-            { label: "Substitutions", icon: CalendarCheck, page: "substitutions", top: "border-t-[#057878]", badge: "bg-[#057878] text-white" },
-            { label: "Fee defaulters", icon: Landmark, page: "finance/dues", top: "border-t-[#FCE883]", badge: "bg-[#FCE883] text-[#192722]" },
-            { label: "Results & marks", icon: BookOpen, page: "results", top: "border-t-[#B8860B]", badge: "bg-[#B8860B] text-white" },
-          ].map(({ label, icon: TileIcon, page, top, badge }) => (
+      {/* Middle 3-Column Analytics Row matching reference */}
+      <div className="grid gap-4 lg:grid-cols-12">
+        {/* Attendance Overview */}
+        <section className="flex flex-col rounded-2xl border border-border/80 bg-white shadow-[0_4px_18px_rgba(15,35,66,0.045)] lg:col-span-4">
+          <header className="flex items-center justify-between gap-2 px-5 pt-4">
+            <h2 className="flex items-center gap-2 text-[0.95rem] font-extrabold text-[#08254F]">
+              <BarChart3 size={17} className="text-[#0B63F6]" aria-hidden="true" />
+              Attendance Overview
+            </h2>
             <button
-              key={page}
               type="button"
-              onClick={() => onNavigate({ page })}
-              className={`group flex flex-col items-center justify-center gap-2.5 rounded-xl border border-[#E0E4DE] border-t-3 ${top} bg-white px-3 py-4 text-center shadow-2xs transition-all duration-150 hover:-translate-y-0.5 hover:bg-[#fff9e8]`}
+              onClick={() => onNavigate({ page: "admin-attendance" })}
+              className="inline-flex items-center gap-1 text-xs font-bold text-[#0B63F6] hover:underline"
             >
-              <span className={`grid size-11 place-items-center rounded-xl ${badge}`}>
-                <TileIcon size={22} aria-hidden="true" />
-              </span>
-              <span className="text-xs font-bold leading-tight text-[#192722]">{label}</span>
+              View Details <ArrowRight size={12} aria-hidden="true" />
             </button>
-          ))}
-        </div>
-      </section>
+          </header>
+          <AttendanceDonutChart studentAtt={studentAtt} />
+        </section>
 
+        {/* Academic Performance */}
+        <section className="flex flex-col rounded-2xl border border-border/80 bg-white shadow-[0_4px_18px_rgba(15,35,66,0.045)] lg:col-span-4">
+          <header className="flex items-center justify-between gap-2 px-5 pt-4">
+            <h2 className="flex items-center gap-2 text-[0.95rem] font-extrabold text-[#08254F]">
+              <FileBarChart2 size={17} className="text-[#0B63F6]" aria-hidden="true" />
+              Academic Performance
+            </h2>
+            <button
+              type="button"
+              onClick={() => onNavigate({ page: "exams" })}
+              className="inline-flex items-center gap-1 text-xs font-bold text-[#0B63F6] hover:underline"
+            >
+              View Details <ArrowRight size={12} aria-hidden="true" />
+            </button>
+          </header>
+          <ExamPerformanceChart exams={data.exams} onNavigate={onNavigate} />
+        </section>
+
+        {/* Recent Activities */}
+        <section className="flex flex-col rounded-2xl border border-border/80 bg-white shadow-[0_4px_18px_rgba(15,35,66,0.045)] lg:col-span-4">
+          <header className="flex items-center justify-between gap-2 px-5 pt-4 pb-2">
+            <h2 className="flex items-center gap-2 text-[0.95rem] font-extrabold text-[#08254F]">
+              <Zap size={17} className="fill-[#F59E0B] text-[#F59E0B]" aria-hidden="true" />
+              Recent Activities
+            </h2>
+            <button
+              type="button"
+              onClick={() => onNavigate({ page: "leaves" })}
+              className="inline-flex items-center gap-1 text-xs font-bold text-[#0B63F6] hover:underline"
+            >
+              View All <ArrowRight size={12} aria-hidden="true" />
+            </button>
+          </header>
+          {activities.length ? (
+            <ul className="flex-1 divide-y divide-border/70 px-5 pb-3">
+              {activities.map((item) => (
+                <li key={item.id}>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate({ page: item.page })}
+                    className="flex w-full items-start gap-3 py-2.5 text-left transition-colors hover:text-[#0B63F6]"
+                  >
+                    <span
+                      className="mt-1.5 size-2.5 shrink-0 rounded-full"
+                      style={{ backgroundColor: item.dot }}
+                      aria-hidden="true"
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[0.8125rem] font-semibold text-[#0F2342]">
+                        {item.text}
+                      </span>
+                      <span className="block text-[11px] text-[#64748B] capitalize">{item.meta}</span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <div className="flex flex-1 flex-col items-center justify-center gap-1.5 p-6 text-center">
+              <CalendarCheck size={24} className="text-[#0FA968]" aria-hidden="true" />
+              <p className="text-sm font-semibold text-[#0F2342]">All caught up!</p>
+              <p className="text-xs text-muted-foreground">No urgent alerts, pending leaves, or overdue items.</p>
+            </div>
+          )}
+        </section>
+      </div>
+
+      {/* Bottom 2-Card Row: Quick Access + AI Intelligence */}
+      <div className="grid gap-4 lg:grid-cols-12">
+        <section className="rounded-2xl border border-border/80 bg-white p-5 shadow-[0_4px_18px_rgba(15,35,66,0.045)] lg:col-span-7">
+          <h2 className="mb-3.5 flex items-center gap-2 text-[0.95rem] font-extrabold text-[#08254F]">
+            <Sparkles size={17} className="fill-[#F59E0B] text-[#F59E0B]" aria-hidden="true" />
+            Quick Access
+          </h2>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+            {[
+              { label: "Add Student", icon: UserPlus, page: "admin-admissions", bg: "bg-[#E2EEFF] hover:bg-[#D1E4FF]", badge: "bg-[#0B63F6] text-white" },
+              { label: "Create Report", icon: FileText, page: "attendance-reports", bg: "bg-[#DCFCE7] hover:bg-[#C6F6D5]", badge: "bg-[#0FA968] text-white" },
+              { label: "Manage Attendance", icon: CalendarCheck, page: "admin-attendance", bg: "bg-[#F0E8FF] hover:bg-[#E4D5FF]", badge: "bg-[#6C3CE9] text-white" },
+              { label: "View Fees", icon: IndianRupee, page: "finance", bg: "bg-[#FFF1D6] hover:bg-[#FFE3B0]", badge: "bg-[#F57C00] text-white" },
+              { label: "Staff Roster", icon: UserCheck, page: "teacher-attendance", bg: "bg-[#D9F4F7] hover:bg-[#C0ECF2]", badge: "bg-[#0891B2] text-white" },
+            ].map(({ label, icon: TileIcon, page, bg, badge }) => (
+              <button
+                key={page}
+                type="button"
+                onClick={() => onNavigate({ page })}
+                className={`group flex flex-col items-center justify-center gap-2.5 rounded-2xl px-2.5 py-4 text-center transition-all duration-150 hover:-translate-y-0.5 ${bg}`}
+              >
+                <span className={`grid size-10 place-items-center rounded-xl shadow-xs ${badge}`}>
+                  <TileIcon size={19} aria-hidden="true" />
+                </span>
+                <span className="text-xs leading-tight font-bold text-[#0F2342]">{label}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+
+        <section className="relative flex flex-col justify-between overflow-hidden rounded-2xl border border-[#E0E7FF] bg-gradient-to-br from-[#F3F5FF] via-[#EEF2FF] to-[#E6ECFF] p-5 shadow-[0_4px_18px_rgba(108,60,233,0.08)] lg:col-span-5">
+          <div className="relative z-10 flex items-center justify-between gap-2">
+            <h2 className="flex items-center gap-2 text-[0.95rem] font-extrabold text-[#08254F]">
+              <Sparkles size={17} className="fill-[#F59E0B] text-[#F59E0B]" aria-hidden="true" />
+              AI Intelligence
+            </h2>
+            <button
+              type="button"
+              onClick={() => onNavigate({ page: "ai" })}
+              className="inline-flex items-center gap-1 rounded-full border border-[#CBD5F5] bg-white/90 px-3 py-1 text-xs font-bold text-[#0B63F6] hover:bg-white"
+            >
+              Explore All <ArrowRight size={12} aria-hidden="true" />
+            </button>
+          </div>
+          <div className="relative z-10 mt-3 flex items-center gap-4">
+            <img
+              src={aiBotImage}
+              alt="AI Assistant"
+              className="size-24 shrink-0 rounded-2xl object-cover shadow-sm sm:size-26"
+            />
+            <div className="min-w-0">
+              <p className="text-[0.95rem] font-extrabold text-[#08254F]">Your AI Assistant is Ready!</p>
+              <p className="mt-1 text-xs leading-relaxed text-[#475569]">
+                Get instant help with school management, attendance summaries, and executive insights.
+              </p>
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => onNavigate({ page: "ai" })}
+                className="mt-3 h-8.5 rounded-full border-0 bg-gradient-to-r from-[#6C3CE9] to-[#8B5CF6] px-4 text-xs font-bold text-white shadow-sm hover:brightness-105"
+              >
+                Open AI Assistant <ArrowRight size={13} aria-hidden="true" />
+              </Button>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      {/* Operational Panels below the fold — 100% live data preserved */}
       <div className="grid gap-4 lg:grid-cols-2">
         <Panel
           title="Unmarked sections today"
@@ -367,7 +711,7 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
             <Button
               type="button"
               size="sm"
-              className="rounded-full border-0 bg-[#057878] px-3.5 font-bold text-white hover:bg-[#B8860B]"
+              className="rounded-full bg-[#0B63F6] px-3.5 text-xs font-bold text-white hover:bg-[#0850CA]"
               onClick={() => onNavigate({ page: "admin-attendance" })}
             >
               Open register
@@ -377,8 +721,8 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
           {allUnmarked.length ? (
             <div className="space-y-3 p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="relative min-w-[180px] flex-1 max-w-xs">
-                  <Search size={14} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[#4c5e5e]" aria-hidden="true" />
+                <div className="relative min-w-[180px] max-w-xs flex-1">
+                  <Search size={14} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
                   <input
                     type="search"
                     value={unmarkedSearch}
@@ -387,26 +731,27 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
                       setUnmarkedPage(1);
                     }}
                     placeholder="Filter class or section…"
-                    className="h-8 w-full rounded-full border border-[#9cb2b2] bg-white pr-3 pl-8 text-xs text-[#192722] placeholder:text-[#6b7f7f] focus:border-[#057878] focus:outline-none"
+                    className="h-8.5 w-full rounded-full border border-input bg-white pr-3 pl-8 text-xs text-foreground placeholder:text-muted-foreground focus:border-[#0B63F6] focus:outline-none"
                   />
                 </div>
-                <span className="inline-flex items-center rounded-full bg-[#fff9e8] px-3 py-1 text-xs font-bold text-[#192722] tabular-nums">
+                <span className="inline-flex items-center rounded-full bg-[#FFF7E6] px-3 py-1 text-xs font-bold text-[#D97706] tabular-nums">
                   {filteredUnmarked.length} pending
                 </span>
               </div>
 
-              <div className="overflow-hidden rounded-xl border border-[#E0E4DE]">
+              <div className="overflow-hidden rounded-xl border border-border">
                 <WorkspaceTable
                   caption="Unmarked sections today"
                   columns={[{ label: "Class & section" }, { label: "Enrolled", numeric: true }, { label: "Status" }]}
                   empty="No matching unmarked sections."
+                  paginate={false}
                 >
                   {pagedUnmarked.map((sec) => (
-                    <tr key={sec.sectionId} className="hover:bg-[#fff9e8]">
-                      <td className="font-semibold text-[#192722]">
+                    <tr key={sec.sectionId}>
+                      <td className="font-semibold text-foreground">
                         {sec.className} · {sec.sectionName}
                       </td>
-                      <td className="text-right font-semibold tabular-nums text-[#057878]">
+                      <td className="text-right font-semibold tabular-nums text-[#0B63F6]">
                         {sec.enrolledCount}
                       </td>
                       <td>
@@ -418,7 +763,7 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                <p className="text-xs font-medium text-[#4c5e5e] tabular-nums">
+                <p className="text-xs font-medium text-muted-foreground tabular-nums">
                   {filteredUnmarked.length
                     ? `Showing ${unmarkedStart + 1}–${Math.min(unmarkedStart + UNMARKED_PAGE_SIZE, filteredUnmarked.length)} of ${filteredUnmarked.length}`
                     : "0 results"}
@@ -427,20 +772,22 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
                   <Button
                     type="button"
                     size="xs"
-                    className="rounded-full border border-[#E0E4DE] bg-white px-2.5 text-[#192722] hover:bg-[#FCE883]/45 disabled:opacity-45"
+                    variant="outline"
+                    className="rounded-full bg-white px-2.5 disabled:opacity-45"
                     disabled={currentUnmarkedPage <= 1}
                     onClick={() => setUnmarkedPage((p) => Math.max(1, p - 1))}
                   >
                     <ChevronLeft size={14} aria-hidden="true" />
                     Prev
                   </Button>
-                  <span className="rounded-full bg-[#057878] px-3 py-1 text-xs font-bold text-white tabular-nums">
+                  <span className="rounded-full bg-[#0B63F6] px-3 py-1 text-xs font-bold text-white tabular-nums">
                     {currentUnmarkedPage} / {unmarkedTotalPages}
                   </span>
                   <Button
                     type="button"
                     size="xs"
-                    className="rounded-full border border-[#E0E4DE] bg-white px-2.5 text-[#192722] hover:bg-[#FCE883]/45 disabled:opacity-45"
+                    variant="outline"
+                    className="rounded-full bg-white px-2.5 disabled:opacity-45"
                     disabled={currentUnmarkedPage >= unmarkedTotalPages}
                     onClick={() => setUnmarkedPage((p) => Math.min(unmarkedTotalPages, p + 1))}
                   >
@@ -466,7 +813,7 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
             <Button
               type="button"
               size="sm"
-              className="rounded-full border-0 bg-[#B8860B] px-3.5 font-bold text-white hover:bg-[#fff9e8]"
+              className="rounded-full bg-[#F57C00] px-3.5 text-xs font-bold text-white hover:bg-[#D96A00]"
               onClick={() => onNavigate({ page: "substitutions" })}
             >
               Assign cover
@@ -475,33 +822,33 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
         >
           {gaps.items?.length ? (
             <div className="p-4">
-              <div className="overflow-hidden rounded-xl border border-[#E0E4DE]">
+              <div className="overflow-hidden rounded-xl border border-border">
                 <WorkspaceTable
                   caption="Substitution gaps today"
                   columns={[{ label: "Time" }, { label: "Class / Subject" }, { label: "Teacher on leave" }]}
                   empty="No gaps."
                 >
                   {gaps.items.map((gap) => (
-                    <tr key={gap.entryId} className="hover:bg-[#fff9e8]">
-                      <td className="whitespace-nowrap font-semibold tabular-nums text-[#B8860B]">{gap.startsAt}–{gap.endsAt}</td>
+                    <tr key={gap.entryId}>
+                      <td className="whitespace-nowrap font-semibold tabular-nums text-[#D97706]">{gap.startsAt}–{gap.endsAt}</td>
                       <td>
-                        <span className="font-semibold text-[#192722]">{gap.className} {gap.sectionName}</span>
-                        <span className="block text-xs text-[#4c5e5e]">{gap.subjectName}</span>
+                        <span className="font-semibold text-foreground">{gap.className} {gap.sectionName}</span>
+                        <span className="block text-xs text-muted-foreground">{gap.subjectName}</span>
                       </td>
-                      <td className="font-medium text-[#192722]">{gap.teacherName}</td>
+                      <td className="font-medium text-foreground">{gap.teacherName}</td>
                     </tr>
                   ))}
                 </WorkspaceTable>
               </div>
             </div>
           ) : (
-            <div className="m-4 flex items-center gap-3 rounded-xl border border-[#057878]/35 bg-[#057878]/10 p-4">
-              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#057878] text-white">
+            <div className="m-4 flex items-center gap-3 rounded-xl border border-[#0FA968]/25 bg-[#E6F8F0] p-4">
+              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#0FA968] text-white">
                 <CalendarCheck size={18} aria-hidden="true" />
               </span>
               <div>
-                <p className="text-sm font-bold text-[#057878]">All classes covered</p>
-                <p className="text-xs text-[#192722]/80">All scheduled periods for absent staff are covered today.</p>
+                <p className="text-sm font-bold text-[#0B8753]">All classes covered</p>
+                <p className="text-xs text-[#0F2342]/80">All scheduled periods for absent staff are covered today.</p>
               </div>
             </div>
           )}
@@ -516,57 +863,57 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
             <Button
               type="button"
               size="sm"
-              className="rounded-full border-0 bg-[#FCE883] px-3.5 font-bold text-[#192722] hover:bg-[#B8860B] hover:text-white"
+              className="rounded-full bg-[#6C3CE9] px-3.5 text-xs font-bold text-white hover:bg-[#5B2ED6]"
               onClick={() => onNavigate({ page: "finance/dues" })}
             >
               All dues
             </Button>
           }
         >
-          <div className="space-y-3 border-b border-[#E0E4DE] p-4">
-            <div className="grid grid-cols-3 gap-2">
-              <div className="rounded-xl bg-[#057878] p-2.5 text-white">
-                <p className="text-[11px] font-bold uppercase tracking-wide text-white/85">Collected</p>
-                <p className="mt-0.5 text-sm font-extrabold tabular-nums">{formatInr(fees.collectedPaise)}</p>
+          <div className="space-y-3 border-b border-border p-4">
+            <div className="grid grid-cols-3 gap-2.5">
+              <div className="rounded-xl bg-[#E6F8F0] p-3">
+                <p className="text-[11px] font-bold tracking-wide uppercase text-[#0B8753]">Collected</p>
+                <p className="mt-0.5 text-sm font-extrabold tabular-nums text-[#0F2342]">{formatInr(fees.collectedPaise)}</p>
               </div>
-              <div className="rounded-xl bg-[#FCE883] p-2.5 text-[#192722]">
-                <p className="text-[11px] font-bold uppercase tracking-wide text-[#192722]/80">Target</p>
-                <p className="mt-0.5 text-sm font-extrabold tabular-nums">{formatInr(fees.targetPaise)}</p>
+              <div className="rounded-xl bg-[#E8F1FF] p-3">
+                <p className="text-[11px] font-bold tracking-wide uppercase text-[#0B63F6]">Target</p>
+                <p className="mt-0.5 text-sm font-extrabold tabular-nums text-[#0F2342]">{formatInr(fees.targetPaise)}</p>
               </div>
-              <div className="rounded-xl bg-[#fff9e8] p-2.5 text-[#192722]">
-                <p className="text-[11px] font-bold uppercase tracking-wide text-white/85">Overdue</p>
-                <p className="mt-0.5 text-sm font-extrabold tabular-nums">{formatInr(fees.overduePaise)}</p>
+              <div className="rounded-xl bg-[#FFF7E6] p-3">
+                <p className="text-[11px] font-bold tracking-wide uppercase text-[#D97706]">Overdue</p>
+                <p className="mt-0.5 text-sm font-extrabold tabular-nums text-[#0F2342]">{formatInr(fees.overduePaise)}</p>
               </div>
             </div>
             <div className="flex items-center justify-between text-xs font-semibold">
-              <span className="text-[#4c5e5e]">Session collection progress</span>
-              <span className="rounded-full bg-[#FCE883] px-2.5 py-0.5 font-extrabold tabular-nums text-[#192722]">
+              <span className="text-muted-foreground">Session collection progress</span>
+              <span className="rounded-full bg-[#E8F1FF] px-2.5 py-0.5 font-extrabold tabular-nums text-[#0B63F6]">
                 {fees.collectionRate !== null ? `${fees.collectionRate}%` : "—"}
               </span>
             </div>
-            <div className="h-3 w-full overflow-hidden rounded-full bg-[#eef3f3]">
+            <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#E8EFF8]">
               <div
-                className="h-full rounded-full bg-[#057878] transition-all"
+                className="h-full rounded-full bg-gradient-to-r from-[#0B63F6] to-[#0FA968] transition-all"
                 style={{ width: `${Math.min(100, Math.max(0, fees.collectionRate ?? 0))}%` }}
               />
             </div>
           </div>
           {fees.topDefaulters?.length ? (
             <div className="p-4">
-              <div className="overflow-hidden rounded-xl border border-[#E0E4DE]">
+              <div className="overflow-hidden rounded-xl border border-border">
                 <WorkspaceTable
                   caption="Top fee defaulters"
                   columns={[{ label: "Student" }, { label: "Dues", numeric: true }, { label: "Overdue", numeric: true }]}
                   empty="No overdue fees."
                 >
                   {fees.topDefaulters.map((def) => (
-                    <tr key={def.studentId} className="hover:bg-[#fff9e8]">
+                    <tr key={def.studentId}>
                       <td>
-                        <span className="font-semibold text-[#192722]">{def.studentName}</span>
-                        <span className="block text-xs text-[#4c5e5e]">{def.admissionNumber || def.studentId} · Oldest: {def.oldestDueDate}</span>
+                        <span className="font-semibold text-foreground">{def.studentName}</span>
+                        <span className="block text-xs text-muted-foreground">{def.admissionNumber || def.studentId} · Oldest: {def.oldestDueDate}</span>
                       </td>
-                      <td className="text-right font-semibold tabular-nums text-[#057878]">{def.dueCount}</td>
-                      <td className="text-right font-bold tabular-nums text-[#8F2D3E]">{formatInr(def.overduePaise)}</td>
+                      <td className="text-right font-semibold tabular-nums text-[#0B63F6]">{def.dueCount}</td>
+                      <td className="text-right font-bold tabular-nums text-destructive">{formatInr(def.overduePaise)}</td>
                     </tr>
                   ))}
                 </WorkspaceTable>
@@ -584,7 +931,7 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
             <Button
               type="button"
               size="sm"
-              className="rounded-full border-0 bg-[#057878] px-3.5 font-bold text-white hover:bg-[#B8860B]"
+              className="rounded-full bg-[#08254F] px-3.5 text-xs font-bold text-white hover:bg-[#123A78]"
               onClick={() => onNavigate({ page: "transport" })}
             >
               Open transport
@@ -592,18 +939,18 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
           }
         >
           <div className="space-y-3 p-4 text-sm">
-            <div className="flex items-start gap-3 rounded-xl border border-[#B8860B]/35 bg-[#B8860B]/10 p-3.5">
-              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#B8860B] text-white">
+            <div className="flex items-start gap-3 rounded-xl border border-[#F59E0B]/30 bg-[#FFF7E6] p-3.5">
+              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#F57C00] text-white">
                 <Bus size={18} aria-hidden="true" />
               </span>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="font-bold text-[#192722]">Transport fleet alerts</p>
-                  <span className="rounded-full bg-[#fff9e8] px-2.5 py-0.5 text-[11px] font-bold text-[#192722] tabular-nums">
+                  <p className="font-bold text-foreground">Transport fleet alerts</p>
+                  <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-bold text-[#D97706] tabular-nums">
                     {transport.expiredDocsCount} expired · {transport.expiringDocsCount} expiring ({transport.alertWindowDays || 30}d)
                   </span>
                 </div>
-                <p className="mt-1 text-xs text-[#4c5e5e]">
+                <p className="mt-1 text-xs text-muted-foreground">
                   {transport.openIncidentsCount} open incidents ({transport.emergencyCount} emergency) · {transport.pendingMaintenanceCount} pending maintenance · {transport.underMaintenance} buses in shop
                 </p>
                 {transport.expiredDocs?.length > 0 && (
@@ -611,7 +958,7 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
                     {transport.expiredDocs.map((doc, idx) => (
                       <li
                         key={`${doc.vehicleId}-${doc.docName}-${idx}`}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-[#fff9e8] bg-[#fff9e8]/30 px-2.5 py-1 text-xs font-semibold text-[#192722]"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-destructive/20 bg-white px-2.5 py-1 text-xs font-semibold text-destructive"
                       >
                         <AlertTriangle size={12} aria-hidden="true" />
                         {doc.vehicleNumber}: {doc.docName} expired on {doc.expiryDate}
@@ -622,25 +969,25 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
               </div>
             </div>
 
-            <div className="flex items-start gap-3 rounded-xl border border-[#057878]/35 bg-[#057878]/10 p-3.5">
-              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#057878] text-white">
+            <div className="flex items-start gap-3 rounded-xl border border-[#0B63F6]/20 bg-[#E8F1FF] p-3.5">
+              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#0B63F6] text-white">
                 <BookOpen size={18} aria-hidden="true" />
               </span>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="font-bold text-[#192722]">Library circulation</p>
-                  <span className="rounded-full bg-[#FCE883] px-2.5 py-0.5 text-[11px] font-bold text-[#192722] tabular-nums">
+                  <p className="font-bold text-foreground">Library circulation</p>
+                  <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-bold text-[#0B63F6] tabular-nums">
                     {library.overdueCount} overdue · {library.dueSoonCount} due soon
                   </span>
                 </div>
-                <p className="mt-1 text-xs text-[#4c5e5e]">
+                <p className="mt-1 text-xs text-muted-foreground">
                   {library.activeLoans} active loans across {library.totalTitles} titles ({library.totalCopies} copies)
                 </p>
                 {library.overdueItems?.length > 0 && (
-                  <ul className="mt-2 space-y-1 text-xs text-[#4c5e5e]">
+                  <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
                     {library.overdueItems.map((item) => (
                       <li key={item.id} className="rounded-lg bg-white px-2.5 py-1">
-                        <span className="font-semibold text-[#192722]">{item.bookTitle}</span> ({item.accession}) · {item.studentName} · due {item.dueOn}
+                        <span className="font-semibold text-foreground">{item.bookTitle}</span> ({item.accession}) · {item.studentName} · due {item.dueOn}
                       </li>
                     ))}
                   </ul>
@@ -659,7 +1006,8 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
             <Button
               type="button"
               size="sm"
-              className="rounded-full border-0 bg-[#B8860B] px-3.5 font-bold text-white hover:bg-[#fff9e8]"
+              variant="outline"
+              className="rounded-full px-3.5 text-xs font-bold"
               onClick={() => onNavigate({ page: "leaves" })}
             >
               View all
@@ -667,32 +1015,32 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
           }
         >
           {data.pendingLeaves.items.length ? (
-            <ul className="divide-y divide-[#eef3f3]">
+            <ul className="divide-y divide-border/70">
               {data.pendingLeaves.items.map((item) => (
-                <li key={item.id} className="flex items-start justify-between gap-3 px-4 py-3 text-sm hover:bg-[#fff9e8]">
+                <li key={item.id} className="flex items-start justify-between gap-3 px-4 py-3 text-sm hover:bg-muted/50">
                   <div className="min-w-0">
-                    <p className="flex items-center gap-2 font-semibold text-[#192722]">
+                    <p className="flex items-center gap-2 font-semibold text-foreground">
                       {item.applicantName || item.studentName}
                       <StatusPill tone={item.applicantType === "teacher" ? "info" : "muted"}>
                         {item.applicantType === "teacher" ? "Staff" : "Student"}
                       </StatusPill>
                     </p>
-                    <p className="text-xs text-[#4c5e5e]">
+                    <p className="text-xs text-muted-foreground">
                       {[item.className, item.sectionName].filter(Boolean).join(" · ")} · {item.startDate}
                       {item.endDate !== item.startDate ? ` to ${item.endDate}` : ""}
                     </p>
-                    <p className="mt-0.5 truncate text-xs text-[#4c5e5e]">{item.reason}</p>
+                    <p className="mt-0.5 truncate text-xs text-muted-foreground">{item.reason}</p>
                   </div>
                   <StatusPill tone="warning">Pending</StatusPill>
                 </li>
               ))}
             </ul>
           ) : (
-            <div className="m-4 flex items-center gap-3 rounded-xl border border-[#FCE883] bg-[#fff9e8] p-4">
-              <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#FCE883] text-[#192722]">
+            <div className="m-4 flex items-center gap-3 rounded-xl border border-border bg-muted/50 p-4">
+              <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#FFF7E6] text-[#D97706]">
                 <CalendarOff size={16} aria-hidden="true" />
               </span>
-              <p className="text-sm font-semibold text-[#192722]">No pending leave requests right now.</p>
+              <p className="text-sm font-semibold text-foreground">No pending leave requests right now.</p>
             </div>
           )}
         </Panel>
@@ -704,7 +1052,8 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
             <Button
               type="button"
               size="sm"
-              className="rounded-full border-0 bg-[#057878] px-3.5 font-bold text-white hover:bg-[#B8860B]"
+              variant="outline"
+              className="rounded-full px-3.5 text-xs font-bold"
               onClick={() => onNavigate({ page: "admin-admissions" })}
             >
               View all
@@ -712,12 +1061,12 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
           }
         >
           {data.pendingAdmissions.items.length ? (
-            <ul className="divide-y divide-[#eef3f3]">
+            <ul className="divide-y divide-border/70">
               {data.pendingAdmissions.items.map((app) => (
-                <li key={app.id} className="flex items-start justify-between gap-3 px-4 py-3 text-sm hover:bg-[#fff9e8]">
+                <li key={app.id} className="flex items-start justify-between gap-3 px-4 py-3 text-sm hover:bg-muted/50">
                   <div className="min-w-0">
-                    <p className="font-semibold text-[#192722]">{app.studentName}</p>
-                    <p className="text-xs text-[#4c5e5e]">
+                    <p className="font-semibold text-foreground">{app.studentName}</p>
+                    <p className="text-xs text-muted-foreground">
                       {app.applicationReference} · {app.applyingClass}
                     </p>
                   </div>
@@ -728,11 +1077,11 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
               ))}
             </ul>
           ) : (
-            <div className="m-4 flex items-center gap-3 rounded-xl border border-[#057878]/35 bg-[#057878]/10 p-4">
-              <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#057878] text-white">
-                <GraduationCap size={16} aria-hidden="true" />
+            <div className="m-4 flex items-center gap-3 rounded-xl border border-border bg-muted/50 p-4">
+              <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#E8F1FF] text-[#0B63F6]">
+                <ClipboardCheck size={16} aria-hidden="true" />
               </span>
-              <p className="text-sm font-semibold text-[#057878]">No pending admission applications.</p>
+              <p className="text-sm font-semibold text-foreground">No pending admission applications.</p>
             </div>
           )}
         </Panel>
@@ -745,7 +1094,7 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
           <Button
             type="button"
             size="sm"
-            className="rounded-full border-0 bg-[#FCE883] px-3.5 font-bold text-[#192722] hover:bg-[#B8860B] hover:text-white"
+            className="rounded-full bg-[#0B63F6] px-3.5 text-xs font-bold text-white hover:bg-[#0850CA]"
             onClick={() => onNavigate({ page: "exams" })}
           >
             Manage exams
@@ -754,7 +1103,7 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
       >
         {data.exams.items.length ? (
           <div className="p-4">
-            <div className="overflow-hidden rounded-xl border border-[#E0E4DE]">
+            <div className="overflow-hidden rounded-xl border border-border">
               <WorkspaceTable
                 caption="Exams and pass rates"
                 columns={[
@@ -768,13 +1117,13 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
                 empty="No exams scheduled yet."
               >
                 {data.exams.items.map((exam) => (
-                  <tr key={exam.id} className="hover:bg-[#fff9e8]">
+                  <tr key={exam.id}>
                     <td>
-                      <span className="flex items-center gap-2 font-semibold text-[#192722]">
-                        <CalendarCheck size={15} className="text-[#057878]" aria-hidden="true" />
+                      <span className="flex items-center gap-2 font-semibold text-foreground">
+                        <CalendarCheck size={15} className="text-[#0B63F6]" aria-hidden="true" />
                         {exam.title}
                       </span>
-                      <span className="block text-xs text-[#4c5e5e]">
+                      <span className="block text-xs text-muted-foreground">
                         {exam.examCode}{exam.resultDate ? ` · Result: ${exam.resultDate}` : ""}
                       </span>
                     </td>
@@ -783,12 +1132,12 @@ export function PrincipalOverview({ token, schoolName, user, onNavigate }) {
                         {exam.status === "released" ? "Released" : exam.isWindowOpen ? "Window open" : "Draft"}
                       </StatusPill>
                     </td>
-                    <td className="text-right tabular-nums text-[#192722]">{exam.stats?.appeared ?? 0}</td>
-                    <td className="text-right font-semibold tabular-nums text-[#057878]">{exam.stats?.passed ?? 0}</td>
-                    <td className="text-right font-bold tabular-nums text-[#B8860B]">
+                    <td className="text-right tabular-nums text-foreground">{exam.stats?.appeared ?? 0}</td>
+                    <td className="text-right font-semibold tabular-nums text-[#0FA968]">{exam.stats?.passed ?? 0}</td>
+                    <td className="text-right font-bold tabular-nums text-[#0B63F6]">
                       {exam.stats?.passRate !== null && exam.stats?.passRate !== undefined ? `${exam.stats.passRate}%` : "—"}
                     </td>
-                    <td className="text-right font-semibold tabular-nums text-[#192722]">
+                    <td className="text-right font-semibold tabular-nums text-foreground">
                       {exam.stats?.averagePct !== null && exam.stats?.averagePct !== undefined ? `${exam.stats.averagePct}%` : "—"}
                     </td>
                   </tr>

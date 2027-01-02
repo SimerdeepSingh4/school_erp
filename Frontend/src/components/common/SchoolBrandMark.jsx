@@ -5,7 +5,7 @@ export function SchoolEmblem({ className }) {
   return (
     <span
       className={cn(
-        "grid size-10 shrink-0 place-items-center overflow-hidden rounded-xl border border-[#B8860B]/45 bg-white p-1 shadow-sm",
+        "grid size-11 shrink-0 place-items-center overflow-hidden rounded-full border-2 border-white/25 bg-white p-1 shadow-[0_6px_16px_rgba(0,0,0,0.22)]",
         className,
       )}
       aria-hidden="true"
