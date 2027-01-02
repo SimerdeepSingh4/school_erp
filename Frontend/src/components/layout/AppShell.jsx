@@ -63,7 +63,7 @@ function SidebarNavList({ items, current, collapsed = false, onExpandSidebar, on
               )}
             >
               {active && !collapsed && (
-                <span aria-hidden="true" className="absolute left-0 h-5 w-1 rounded-r-full bg-[#FCE883]" />
+                <span aria-hidden="true" className="absolute left-0.5 h-5 w-1 rounded-full bg-[#FCE883]" />
               )}
               <span
                 className={cn(
@@ -266,7 +266,7 @@ function MobileDrawer({ open, onClose, items, current, schoolName, user, onNavig
               <X size={16} />
             </button>
           </div>
-          <div className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
+          <div className="flex-1 space-y-1 overflow-y-auto px-3 py-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             <SidebarNavList items={items} current={current} onNavigate={onNavigate} onAfterNavigate={onClose} />
           </div>
         </div>
@@ -421,7 +421,7 @@ function NavigationRail({ items, current, schoolName, user, collapsed, onToggleC
           <div
             ref={scrollRef}
             onScroll={hideTooltip}
-            className="hidden w-full flex-1 flex-col items-stretch gap-1 overflow-x-hidden overflow-y-auto px-3 py-4 md:flex"
+            className="hidden w-full flex-1 flex-col items-stretch gap-1 overflow-x-hidden overflow-y-auto px-3 py-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:flex"
           >
             <SidebarNavList
               items={items}
