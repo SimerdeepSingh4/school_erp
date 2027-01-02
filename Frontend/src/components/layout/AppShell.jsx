@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+﻿import { useCallback, useEffect, useRef, useState } from "react";
 import { Menu } from "@base-ui/react/menu";
 import { Bot, ChevronDown, ChevronLeft, ChevronRight, LogOut, Menu as MenuIcon, Plus, Search, X } from "lucide-react";
 import { SchoolEmblem } from "@/components/common/SchoolBrandMark.jsx";

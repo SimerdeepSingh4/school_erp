@@ -58,49 +58,49 @@
 
 :root {
   color-scheme: light;
-  --brand-blue: #057878;
-  --brand-coral: #B8860B;
-  --brand-yellow: #FCE883;
-  --brand-green: #1B6B4F;
-  --brand-pink: #1E4D6B;
+  --brand-blue: #0B63F6;
+  --brand-coral: #F57C00;
+  --brand-yellow: #FFA726;
+  --brand-green: #0FA968;
+  --brand-pink: #6C3CE9;
   --brand-white: #ffffff;
 
-  --background: #f3f8f7;
+  --background: #eef3fa;
   --card: #ffffff;
-  --card-foreground: #142020;
+  --card-foreground: #0f2342;
   --popover: #ffffff;
-  --popover-foreground: #142020;
-  --foreground: #142020;
-  --muted: #f6f9f9;
-  --muted-foreground: #4c5e5e;
-  --border: #d5e0e0;
-  --input: #9cb2b2;
-  --primary: #057878;
+  --popover-foreground: #0f2342;
+  --foreground: #0f2342;
+  --muted: #f2f6fc;
+  --muted-foreground: #526682;
+  --border: #dde6f2;
+  --input: #b8c7dc;
+  --primary: #0B63F6;
   --primary-foreground: #ffffff;
-  --primary-hover: #046060;
+  --primary-hover: #0850ca;
   --secondary: #ffffff;
-  --secondary-foreground: #057878;
-  --accent: #e4f2f2;
-  --accent-foreground: #044e4e;
-  --ring: #057878;
-  --rail: #057878;
+  --secondary-foreground: #0B63F6;
+  --accent: #e8f1ff;
+  --accent-foreground: #0949b8;
+  --ring: #0B63F6;
+  --rail: #08254F;
   --rail-foreground: #ffffff;
-  --rail-active: #B8860B;
-  --lime: #FCE883;
-  --warm: #f3f7f7;
-  --success: #1B6B4F;
-  --success-surface: #e6f5ef;
-  --warning: #8f4700;
-  --warning-surface: #fff4d6;
-  --destructive: #8f2d3e;
-  --error-surface: #fcebef;
-  --info: #1E4D6B;
-  --info-surface: #e8f0f6;
-  --disabled: #949ab8;
-  --disabled-surface: #f1f3fa;
-  --radius: 0.625rem;
-  --radius-shell: 1.125rem;
-  --shadow-overlay: 0 14px 36px rgba(20, 21, 51, 0.14);
+  --rail-active: #0B63F6;
+  --lime: #38bdf8;
+  --warm: #f5f8fd;
+  --success: #0FA968;
+  --success-surface: #e6f8f0;
+  --warning: #d97706;
+  --warning-surface: #fff7e6;
+  --destructive: #dc2626;
+  --error-surface: #fee2e2;
+  --info: #0B63F6;
+  --info-surface: #e8f1ff;
+  --disabled: #94a3b8;
+  --disabled-surface: #f1f5f9;
+  --radius: 0.75rem;
+  --radius-shell: 1.25rem;
+  --shadow-overlay: 0 18px 42px rgba(8, 37, 79, 0.16);
   --font-ui: "Source Sans 3", ui-sans-serif, system-ui, sans-serif;
 }
 
@@ -284,7 +284,7 @@
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background-color: rgba(6, 148, 148, 0.45);
+  background-color: rgba(11, 99, 246, 0.45);
 }
 
 ::-webkit-scrollbar-corner {

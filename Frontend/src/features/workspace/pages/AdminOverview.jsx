@@ -47,7 +47,7 @@ const quickDestinations = [
 function KpiCard({ title, value, status, footer, prominent, variant = "orange", progress, onAction, actionLabel }) {
   const palette = {
     orange: {
-      card: "border-[#057878] bg-[#057878] text-white",
+      card: "border-transparent bg-gradient-to-br from-[#0B63F6] to-[#1E88E5] text-white shadow-[0_8px_20px_rgba(11,99,246,0.2)]",
       title: "text-white/90",
       badge: "bg-white/20 text-white",
       track: "bg-white/25",
@@ -56,7 +56,7 @@ function KpiCard({ title, value, status, footer, prominent, variant = "orange", 
       link: "text-white",
     },
     green: {
-      card: "border-[#1B6B4F] bg-[#1B6B4F] text-white",
+      card: "border-transparent bg-gradient-to-br from-[#0FA968] to-[#16B978] text-white shadow-[0_8px_20px_rgba(15,169,104,0.2)]",
       title: "text-white/90",
       badge: "bg-white/20 text-white",
       track: "bg-white/25",
@@ -65,7 +65,7 @@ function KpiCard({ title, value, status, footer, prominent, variant = "orange", 
       link: "text-white",
     },
     yellow: {
-      card: "border-[#B8860B] bg-[#B8860B] text-white",
+      card: "border-transparent bg-gradient-to-br from-[#6C3CE9] to-[#9333EA] text-white shadow-[0_8px_20px_rgba(108,60,233,0.2)]",
       title: "text-white/90",
       badge: "bg-white/20 text-white",
       track: "bg-white/25",
@@ -74,7 +74,7 @@ function KpiCard({ title, value, status, footer, prominent, variant = "orange", 
       link: "text-white",
     },
     pink: {
-      card: "border-[#087f7f] bg-[#087f7f] text-white",
+      card: "border-transparent bg-gradient-to-br from-[#F57C00] to-[#FFA726] text-white shadow-[0_8px_20px_rgba(245,124,0,0.2)]",
       title: "text-white/90",
       badge: "bg-white/20 text-white",
       track: "bg-white/25",
@@ -88,7 +88,7 @@ function KpiCard({ title, value, status, footer, prominent, variant = "orange", 
     <section
       className={cn(
         "flex min-h-32 min-w-0 flex-col rounded-xl border p-4 shadow-xs transition-transform duration-150 hover:-translate-y-0.5",
-        prominent ? "border-[#1B6B4F] bg-[#1B6B4F] text-white" : s.card,
+        prominent ? "border-[#173D35] bg-[#173D35] text-white" : s.card,
       )}
     >
       <div className="flex items-start justify-between gap-2">
@@ -123,7 +123,7 @@ function KpiCard({ title, value, status, footer, prominent, variant = "orange", 
             onClick={onAction}
             className={cn(
               "inline-flex shrink-0 items-center gap-1 font-bold hover:underline focus-visible:outline-2 focus-visible:outline-ring",
-              prominent ? "text-[#FCE883]" : s.link,
+              prominent ? "text-[#DCE7AF]" : s.link,
             )}
           >
             {actionLabel} <ArrowRight size={13} aria-hidden="true" />
@@ -190,12 +190,12 @@ function ActionQueue({ actions, onNavigate }) {
     filter === "all"
       ? actions
       : actions.filter(({ id }) =>
-          filter === "staff"
-            ? id === "staff" || id === "assignments"
-            : filter === "admissions"
-              ? id === "admissions"
-              : id === "sessions" || id === "classes" || id === "sections",
-        );
+        filter === "staff"
+          ? id === "staff" || id === "assignments"
+          : filter === "admissions"
+            ? id === "admissions"
+            : id === "sessions" || id === "classes" || id === "sections",
+      );
 
   return (
     <section aria-labelledby="action-queue-heading">
@@ -256,12 +256,12 @@ function ActionQueue({ actions, onNavigate }) {
   );
 }
 
-function ScheduleTimeline({ schoolDate,token,session }) {
-const calendar=useRecords(session&&"/api/v1/academics/calendar?sessionId="+session.id,token);
-const entries=calendar.data?.events.filter(e=>e.event_date===schoolDate)||[];
-return <Panel title="School-day timeline and notices"><div className="p-4">
-{calendar.error||(!entries.length?"No events scheduled today.":entries.map(e=><p key={e.id}><CalendarDays size={16} className="inline"/> {e.starts_at} {e.section} · {e.title}</p>))}
-</div></Panel>;
+function ScheduleTimeline({ schoolDate, token, session }) {
+  const calendar = useRecords(session && "/api/v1/academics/calendar?sessionId=" + session.id, token);
+  const entries = calendar.data?.events.filter(e => e.event_date === schoolDate) || [];
+  return <Panel title="School-day timeline and notices"><div className="p-4">
+    {calendar.error || (!entries.length ? "No events scheduled today." : entries.map(e => <p key={e.id}><CalendarDays size={16} className="inline" /> {e.starts_at} {e.section} · {e.title}</p>))}
+  </div></Panel>;
 }
 
 const currency = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
@@ -272,17 +272,17 @@ function FeeCollections({ fees, session, onNavigate, canNavigate }) {
       action={canNavigate("finance/reports") ? <Button size="sm" variant="outline" onClick={() => onNavigate({ page: "finance/reports" })}>Collection reports</Button> : undefined}>
       {!session ? <DataState>Select an academic session to see collections.</DataState>
         : fees.isError ? <DataState kind="error" onRetry={() => fees.refetch()}>Could not load fee collections.</DataState>
-        : !fees.data ? <DataState kind="loading">Loading collections…</DataState>
-        : <WorkspaceTable caption="Recent fee collections" columns={feeColumns} empty="No confirmed payments this session.">
-          {fees.data.payments.map((payment) => (
-            <tr key={payment.id}>
-              <td>{payment.receiptNumber}</td>
-              <td>{payment.studentName ?? "—"}</td>
-              <td className="capitalize">{payment.method.replaceAll("-", " ")}</td>
-              <td className="text-right tabular-nums">{currency.format(payment.amount / 100)}</td>
-            </tr>
-          ))}
-        </WorkspaceTable>}
+          : !fees.data ? <DataState kind="loading">Loading collections…</DataState>
+            : <WorkspaceTable caption="Recent fee collections" columns={feeColumns} empty="No confirmed payments this session.">
+              {fees.data.payments.map((payment) => (
+                <tr key={payment.id}>
+                  <td>{payment.receiptNumber}</td>
+                  <td>{payment.studentName ?? "—"}</td>
+                  <td className="capitalize">{payment.method.replaceAll("-", " ")}</td>
+                  <td className="text-right tabular-nums">{currency.format(payment.amount / 100)}</td>
+                </tr>
+              ))}
+            </WorkspaceTable>}
     </Panel>
   );
 }
@@ -455,7 +455,7 @@ export function AdminOverview({ token, data, schoolName, session, operations, on
     enabled: Boolean(token && session?.id),
     staleTime: 0,
   });
-  const report=useRecords(session&&"/api/v1/academics/reports?sessionId="+session.id+"&date="+today,token);
+  const report = useRecords(session && "/api/v1/academics/reports?sessionId=" + session.id + "&date=" + today, token);
   const [resultsState, setResultsState] = useState({
     loading: Boolean(token),
     error: "",
@@ -517,9 +517,9 @@ export function AdminOverview({ token, data, schoolName, session, operations, on
         progress={
           sections.length
             ? {
-                percent: staffCoveragePct,
-                label: `${staffedCount} of ${sections.length} sections have a section teacher`,
-              }
+              percent: staffCoveragePct,
+              label: `${staffedCount} of ${sections.length} sections have a section teacher`,
+            }
             : null
         }
         footer={`${totalSeats.toLocaleString()} planned seats`}
@@ -555,30 +555,30 @@ export function AdminOverview({ token, data, schoolName, session, operations, on
 
   const reservedStatusCards = (
     <div className="grid gap-3 sm:grid-cols-2">
-      <div className="flex items-center justify-between gap-3 rounded-xl border border-[#057878]/35 bg-[#057878]/10 px-4 py-3.5 text-sm shadow-xs">
-        <div className="flex items-center gap-3 min-w-0">
-          <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#057878] text-white"><Landmark size={16} aria-hidden="true" /></span>
+      <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#0B63F6]/20 bg-[#E8F1FF] px-4 py-3.5 text-sm shadow-xs">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#0B63F6] text-white"><Landmark size={16} aria-hidden="true" /></span>
           <div className="min-w-0">
-            <p className="font-bold text-[#057878]">Session fee collections</p>
-            <p className="text-xs text-[#192722]/80 tabular-nums">
+            <p className="font-bold text-[#08254F]">Session fee collections</p>
+            <p className="text-xs text-[#334866] tabular-nums">
               {!session ? "No session selected" : fees.isError ? "Collections unavailable" : !fees.data ? "Loading collections…"
                 : currency.format(fees.data.collected / 100) + " collected · " + currency.format(fees.data.outstanding / 100) + " outstanding"}
             </p>
           </div>
         </div>
         {canNavigate("finance") && (
-          <Button size="sm" className="border-0 bg-[#057878] font-bold text-white hover:bg-[#B8860B]" onClick={() => onNavigate({ page: "finance" })}>Finance</Button>
+          <Button size="sm" className="rounded-full border-0 bg-[#0B63F6] font-bold text-white hover:bg-[#0850CA]" onClick={() => onNavigate({ page: "finance" })}>Finance</Button>
         )}
       </div>
-      <div className="flex items-center justify-between gap-3 rounded-xl border border-[#B8860B]/35 bg-[#B8860B]/10 px-4 py-3.5 text-sm shadow-xs">
-        <div className="flex items-center gap-3 min-w-0">
-          <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#B8860B] text-white"><UserCheck size={16} aria-hidden="true" /></span>
+      <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#F59E0B]/25 bg-[#FFF7E6] px-4 py-3.5 text-sm shadow-xs">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#F57C00] text-white"><UserCheck size={16} aria-hidden="true" /></span>
           <div className="min-w-0">
-            <p className="font-bold text-[#192722]">Student attendance today</p>
-            <p className="text-xs text-[#192722]/80">{report.error|| (report.data?report.data.sections.reduce((n,s)=>n+s.present,0)+" present · "+report.data.sections.reduce((n,s)=>n+s.unmarked,0)+" unmarked":"Awaiting register data")}</p>
+            <p className="font-bold text-[#08254F]">Student attendance today</p>
+            <p className="text-xs text-[#334866]">{report.error || (report.data ? report.data.sections.reduce((n, s) => n + s.present, 0) + " present · " + report.data.sections.reduce((n, s) => n + s.unmarked, 0) + " unmarked" : "Awaiting register data")}</p>
           </div>
         </div>
-        <StatusPill tone="error">{report.data?`${report.data.sections.reduce((n,s)=>n+s.absent,0)} absent`:"—"}</StatusPill>
+        <StatusPill tone="error">{report.data ? `${report.data.sections.reduce((n, s) => n + s.absent, 0)} absent` : "—"}</StatusPill>
       </div>
     </div>
   );
@@ -639,7 +639,7 @@ export function AdminOverview({ token, data, schoolName, session, operations, on
           <div className="grid gap-3 sm:grid-cols-3">{liveMetrics}</div>
           {reservedStatusCards}
           <WholeSchoolAnalytics report={report} resultsState={resultsState} session={session} />
-          <ScheduleTimeline schoolDate={today} token={token} session={session}/>
+          <ScheduleTimeline schoolDate={today} token={token} session={session} />
           <FeeCollections fees={fees} session={session} onNavigate={onNavigate} canNavigate={canNavigate} />
         </WorkspaceColumns>
       ) : (
@@ -654,24 +654,24 @@ export function AdminOverview({ token, data, schoolName, session, operations, on
               {visibleQuickDestinations.map((item, idx) => {
                 const Icon = item.icon;
                 const chipPalette = [
-                  "bg-[#057878] text-white",
-                  "bg-[#FCE883] text-[#192722]",
-                  "bg-[#B8860B] text-white",
-                  "bg-[#F1EFE6] text-[#192722]",
-                  "bg-[#057878] text-white",
+                  "bg-[#0B63F6] text-white",
+                  "bg-[#0FA968] text-white",
+                  "bg-[#6C3CE9] text-white",
+                  "bg-[#F57C00] text-white",
+                  "bg-[#0891B2] text-white",
                 ];
                 return (
                   <button
                     key={item.id}
                     type="button"
                     onClick={() => onNavigate(item.destination)}
-                    className="flex items-center gap-3 rounded-xl border border-[#E0E4DE] bg-card p-3 text-left shadow-xs transition-all duration-150 hover:-translate-y-0.5 hover:border-[#057878] hover:bg-[#F1EFE6] focus-visible:outline-2 focus-visible:outline-ring"
+                    className="flex items-center gap-3 rounded-2xl border border-border bg-card p-3 text-left shadow-xs transition-all duration-150 hover:-translate-y-0.5 hover:border-[#0B63F6]/40 hover:bg-accent/50 focus-visible:outline-2 focus-visible:outline-ring"
                   >
                     <span className={cn("grid size-9 shrink-0 place-items-center rounded-xl shadow-xs", chipPalette[idx % chipPalette.length])}>
                       <Icon size={17} aria-hidden="true" />
                     </span>
                     <span className="min-w-0">
-                      <span className="block truncate text-sm font-bold text-[#057878]">{item.label}</span>
+                      <span className="block truncate text-sm font-bold text-[#08254F]">{item.label}</span>
                       <span className="block truncate text-xs text-muted-foreground">{item.description}</span>
                     </span>
                   </button>
@@ -682,7 +682,7 @@ export function AdminOverview({ token, data, schoolName, session, operations, on
 
           {reservedStatusCards}
           <WholeSchoolAnalytics report={report} resultsState={resultsState} session={session} />
-          <ScheduleTimeline schoolDate={today} token={token} session={session}/>
+          <ScheduleTimeline schoolDate={today} token={token} session={session} />
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
             <FeeCollections fees={fees} session={session} onNavigate={onNavigate} canNavigate={canNavigate} />
             <UpcomingEvents events={events} />

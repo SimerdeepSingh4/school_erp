@@ -14,32 +14,32 @@ const STATUS_TONES = {
 
 const KPI_TONES = {
   coral: {
-    card: "bg-[#057878] text-white border-transparent",
-    pillText: "text-[#057878]",
+    card: "bg-gradient-to-br from-[#0B63F6] to-[#1E88E5] text-white border-transparent shadow-[0_8px_20px_rgba(11,99,246,0.22)]",
+    pillText: "text-[#0B63F6]",
   },
   indigo: {
-    card: "bg-[#087f7f] text-white border-transparent",
-    pillText: "text-[#057878]",
+    card: "bg-gradient-to-br from-[#6C3CE9] to-[#9333EA] text-white border-transparent shadow-[0_8px_20px_rgba(108,60,233,0.22)]",
+    pillText: "text-[#6C3CE9]",
   },
   amber: {
-    card: "bg-[#B8860B] text-white border-transparent",
-    pillText: "text-[#8F6800]",
+    card: "bg-gradient-to-br from-[#F57C00] to-[#FFA726] text-white border-transparent shadow-[0_8px_20px_rgba(245,124,0,0.22)]",
+    pillText: "text-[#D96A00]",
   },
   emerald: {
-    card: "bg-[#1B6B4F] text-white border-transparent",
-    pillText: "text-[#1B6B4F]",
+    card: "bg-gradient-to-br from-[#0FA968] to-[#16B978] text-white border-transparent shadow-[0_8px_20px_rgba(15,169,104,0.22)]",
+    pillText: "text-[#0B8753]",
   },
   navy: {
-    card: "bg-[#075757] text-white border-transparent",
-    pillText: "text-[#244B42]",
+    card: "bg-gradient-to-br from-[#08254F] to-[#153E82] text-white border-transparent shadow-[0_8px_20px_rgba(8,37,79,0.22)]",
+    pillText: "text-[#08254F]",
   },
   danger: {
-    card: "bg-destructive text-white border-transparent",
+    card: "bg-gradient-to-br from-[#DC2626] to-[#EF4444] text-white border-transparent shadow-[0_8px_20px_rgba(220,38,38,0.22)]",
     pillText: "text-destructive",
   },
   soft: {
-    card: "bg-card text-foreground border-border border-t-[3px] border-t-[#B8860B]",
-    pillText: "text-[#057878]",
+    card: "bg-card text-foreground border-border border-t-[3px] border-t-[#0B63F6] shadow-[0_2px_10px_rgba(15,35,66,0.04)]",
+    pillText: "text-[#0B63F6]",
   },
 };
 
@@ -114,12 +114,12 @@ export function Panel({ title, description, action, children, className }) {
   return (
     <section
       className={cn(
-        "min-w-0 overflow-hidden rounded-[10px] border border-border bg-card",
+        "min-w-0 overflow-hidden rounded-2xl border border-border/80 bg-card shadow-[0_4px_18px_rgba(15,35,66,0.045)]",
         className,
       )}
     >
       {title && (
-        <header className="flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border bg-card px-4 py-3 sm:px-5">
+        <header className="flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border/70 bg-card px-4 py-3.5 sm:px-5">
           <div className="min-w-0 border-l-[3px] border-l-primary pl-3">
             <h2 className="text-base font-bold leading-snug tracking-tight text-foreground">{title}</h2>
             {description && <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{description}</p>}
@@ -193,7 +193,7 @@ export function WorkspaceTable({
   if (!columns) {
     return (
       <div className="overflow-x-auto">
-        <table className="w-full border-collapse text-left text-sm [&_thead]:border-b-2 [&_thead]:border-[#B8860B] [&_thead]:bg-[#057878] [&_thead]:text-[0.7rem] [&_thead]:font-bold [&_thead]:tracking-wider [&_thead]:uppercase [&_thead]:text-white [&_th]:px-4 [&_th]:py-3 [&_th]:whitespace-nowrap [&_tbody]:divide-y [&_tbody]:divide-border/80 [&_tbody_tr]:transition-colors [&_tbody_tr:hover]:bg-accent/45 [&_td]:h-[46px] [&_td]:px-4 [&_td]:py-2.5 [&_tfoot_td]:px-4 [&_tfoot_td]:py-3">
+        <table className="w-full border-collapse text-left text-sm [&_thead]:border-b [&_thead]:border-border [&_thead]:bg-[#EEF4FC] [&_thead]:text-[0.7rem] [&_thead]:font-bold [&_thead]:tracking-wider [&_thead]:uppercase [&_thead]:text-[#0F2342] [&_th]:px-4 [&_th]:py-3 [&_th]:whitespace-nowrap [&_tbody]:divide-y [&_tbody]:divide-border/70 [&_tbody_tr]:transition-colors [&_tbody_tr:hover]:bg-accent/45 [&_td]:h-[46px] [&_td]:px-4 [&_td]:py-2.5 [&_tfoot_td]:px-4 [&_tfoot_td]:py-3">
           {caption && <caption className="sr-only">{caption}</caption>}
           {children}
         </table>
@@ -218,7 +218,7 @@ export function WorkspaceTable({
       <div className="overflow-x-auto">
         <table className="w-full border-collapse text-left text-sm">
           <caption className="sr-only">{caption}</caption>
-          <thead className="border-b-2 border-[#B8860B] bg-[#057878] text-[0.7rem] font-bold tracking-wider uppercase text-white">
+          <thead className="border-b border-border bg-[#EEF4FC] text-[0.7rem] font-bold tracking-wider uppercase text-[#0F2342]">
             <tr>
               {columns.map(({ label, numeric }) => (
                 <th key={label} scope="col" className={cn("px-4 py-3 whitespace-nowrap", numeric && "text-right")}>{label}</th>
@@ -244,7 +244,7 @@ export function WorkspaceTable({
       </div>
 
       {(showPagination || showFooterBar) && (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-[#f8fbfb] px-4 py-2.5 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-[#F5F8FD] px-4 py-2.5 text-xs">
           <div className="flex flex-wrap items-center gap-3 text-muted-foreground tabular-nums">
             <span>
               Showing <strong className="text-foreground">{startIndex + 1}–{Math.min(startIndex + effectivePageSize, totalRows)}</strong> of <strong className="text-foreground">{totalRows}</strong>
@@ -274,12 +274,12 @@ export function WorkspaceTable({
               variant="outline"
               disabled={currentPage <= 1}
               onClick={() => setPage((p) => Math.max(1, p - 1))}
-              className="rounded-full border-[#d5e0e0] bg-white px-2.5 font-semibold text-[#142020] hover:bg-[#e4f2f2] disabled:opacity-45"
+              className="rounded-full border-border bg-white px-2.5 font-semibold text-foreground hover:bg-accent disabled:opacity-45"
             >
               <ChevronLeft size={14} aria-hidden="true" />
               Prev
             </Button>
-            <span className="rounded-full bg-[#057878] px-3 py-1 text-xs font-bold text-white tabular-nums">
+            <span className="rounded-full bg-[#0B63F6] px-3 py-1 text-xs font-bold text-white tabular-nums">
               {currentPage} / {totalPages}
             </span>
             <Button
@@ -288,7 +288,7 @@ export function WorkspaceTable({
               variant="outline"
               disabled={currentPage >= totalPages}
               onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              className="rounded-full border-[#d5e0e0] bg-white px-2.5 font-semibold text-[#142020] hover:bg-[#e4f2f2] disabled:opacity-45"
+              className="rounded-full border-border bg-white px-2.5 font-semibold text-foreground hover:bg-accent disabled:opacity-45"
             >
               Next
               <ChevronRight size={14} aria-hidden="true" />
