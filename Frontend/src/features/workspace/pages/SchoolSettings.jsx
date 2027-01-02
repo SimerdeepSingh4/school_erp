@@ -1,24 +1,11 @@
 import { useRef, useState } from "react";
-import { Building2, Download, History, Lock, Mail, Shield } from "lucide-react";
 import { updateSchoolSettings } from "@/api/admin.api.js";
 import { Button } from "@/components/ui/button.jsx";
 import { DataState, Panel } from "@/components/ui/workspace.jsx";
-import { ModuleNavigation } from "@/components/layout/ModuleNavigation.jsx";
 import { PageHeader } from "@/components/layout/PageHeader.jsx";
 import { WorkspaceColumns } from "@/components/layout/WorkspaceColumns.jsx";
 import { AuditHistoryPage } from "./AuditHistoryPage.jsx";
 import { UserAccessManagement } from "./UserAccessManagement.jsx";
-
-const adminTabs = [
-  { id: "settings", label: "School profile", icon: Building2 },
-  { id: "users", label: "Users & access", icon: Shield },
-  { id: "audit", label: "Audit history", icon: History },
-  { id: "exports", label: "Data exports", icon: Download },
-  { id: "communications", label: "Communications", icon: Mail },
-  { id: "security", label: "Security & sessions", icon: Lock },
-  { id: "authorization-policy", label: "Authorization policy", icon: Shield },
-  { id: "custom-roles", label: "Custom roles", icon: Shield },
-];
 
 function formatDate(value) {
   if (!value) return "—";
@@ -197,12 +184,6 @@ export function SchoolSettings({
       <PageHeader
         title="School administration"
         context={school ? `${school.name} · Code ${school.code}` : "Profile, user access, and audit trail"}
-      />
-      <ModuleNavigation
-        label="Administration sections"
-        items={adminTabs}
-        current={tab}
-        onSelect={(nextTab) => onNavigate({ page: nextTab })}
       />
       {tab === "users" ? (
         <UserAccessManagement
