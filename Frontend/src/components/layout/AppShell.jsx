@@ -55,7 +55,7 @@ function SidebarNavList({ items, current, collapsed = false, onExpandSidebar, on
                 onAfterNavigate?.();
               }}
               className={cn(
-                "group relative flex min-h-11 w-full items-center rounded-xl border border-transparent text-left text-[0.875rem] font-medium whitespace-nowrap transition-[background-color,border-color,color,gap,padding] duration-150 ease-[cubic-bezier(0.2,0,0,1)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2687F5]",
+                "group relative flex min-h-11 w-full shrink-0 items-center rounded-xl border border-transparent text-left text-[0.875rem] font-medium whitespace-nowrap transition-[background-color,border-color,color,gap,padding] duration-150 ease-[cubic-bezier(0.2,0,0,1)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2687F5]",
                 collapsed ? "md:justify-center md:gap-0 md:p-[7px]" : "gap-[11px] px-[9px] py-[7px]",
                 active
                   ? "border-[#2687F5]/35 bg-[#1769E8] font-semibold text-white shadow-[0_6px_16px_rgba(23,105,232,0.35)]"
@@ -92,7 +92,7 @@ function SidebarNavList({ items, current, collapsed = false, onExpandSidebar, on
         const menuId = `nav-submenu-${id}`;
 
         return (
-          <div key={id}>
+          <div key={id} className="shrink-0">
             <button
               type="button"
               aria-expanded={isOpen}
@@ -111,7 +111,7 @@ function SidebarNavList({ items, current, collapsed = false, onExpandSidebar, on
                 }
               }}
               className={cn(
-                "group relative flex min-h-11 w-full items-center rounded-xl border border-transparent text-left text-[0.875rem] font-medium whitespace-nowrap transition-[background-color,border-color,color,gap,padding] duration-150 ease-[cubic-bezier(0.2,0,0,1)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2687F5]",
+                "group relative flex min-h-11 w-full shrink-0 items-center rounded-xl border border-transparent text-left text-[0.875rem] font-medium whitespace-nowrap transition-[background-color,border-color,color,gap,padding] duration-150 ease-[cubic-bezier(0.2,0,0,1)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2687F5]",
                 collapsed ? "md:justify-center md:gap-0 md:p-[7px]" : "gap-[11px] px-[9px] py-[7px]",
                 isGroupActive
                   ? "border-white/12 bg-white/10 font-semibold text-white"
