@@ -355,36 +355,12 @@ export function TeacherTimetableView({ token, session, initialSectionId = "" }) 
     [entries, date],
   );
 
-  // Only show syllabi for classes/subjects the teacher actually teaches (never class-teacher-only)
+  // Show all subject-teaching assignments in the active session (never class-teacher-only)
   const sessionId = session?.id ?? "";
-  const isHoliday = Boolean(schedule?.holiday);
   const syllabi = useMemo(() => {
-    const inSession = sessionId
-      ? allSyllabi.filter((item) => !item.academicSessionId || item.academicSessionId === sessionId)
-      : allSyllabi;
-    const taughtAssignmentIds = new Set();
-    const taughtKeys = new Set();
-    for (const entry of eligibleEntries) {
-      if (entry.teacherAssignmentId) taughtAssignmentIds.add(String(entry.teacherAssignmentId));
-      const classSecSubj = `${entry.className ?? ""}|${entry.sectionName ?? ""}|${entry.subjectName ?? ""}`.toLowerCase();
-      if (classSecSubj !== "||") taughtKeys.add(classSecSubj);
-      if (entry.sectionId && entry.subjectId) taughtKeys.add(`id:${entry.sectionId}|${entry.subjectId}`);
-    }
-    if (taughtAssignmentIds.size === 0 && taughtKeys.size === 0) {
-      return loadedKey === key && isHoliday ? inSession : [];
-    }
-    return inSession.filter((item) => {
-      if (item.teacherAssignmentId && taughtAssignmentIds.has(String(item.teacherAssignmentId))) {
-        return true;
-      }
-      const keyByName = `${item.className ?? ""}|${item.sectionName ?? ""}|${item.subjectName ?? ""}`.toLowerCase();
-      if (taughtKeys.has(keyByName)) return true;
-      if (item.sectionId && item.subjectId && taughtKeys.has(`id:${item.sectionId}|${item.subjectId}`)) {
-        return true;
-      }
-      return false;
-    });
-  }, [allSyllabi, eligibleEntries, sessionId, loadedKey, key, isHoliday]);
+    if (!sessionId) return allSyllabi;
+    return allSyllabi.filter((item) => !item.academicSessionId || item.academicSessionId === sessionId);
+  }, [allSyllabi, sessionId]);
 
   const classTimetable = classTimetableLoad.sessionId === session?.id ? classTimetableLoad.data : null;
   const classTimetableError = classTimetableLoad.sessionId === session?.id ? classTimetableLoad.error : "";
@@ -1446,7 +1422,7 @@ export function TeacherTimetableView({ token, session, initialSectionId = "" }) 
               <div>
                 <h2 className="text-[1.02rem] font-extrabold text-[#08254F]">My syllabi</h2>
                 <p className="mt-0.5 text-xs text-[#64748B]">
-                  Upload or replace a private PDF for each active subject assignment.
+                  Upload once per class &amp; subject — automatically shared across all sections and assigned subject teachers.
                 </p>
               </div>
             </div>

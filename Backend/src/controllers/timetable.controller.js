@@ -179,13 +179,34 @@ export async function listTeacherSyllabi(req, res) {
   }).lean();
   const sessions = await AcademicSession.find({ id: { $in: assignments.map((item) => item.academicSessionId) }, schoolId: req.actor.schoolId, status: { $ne: "closed" } }).lean();
   const currentAssignments = assignments.filter((item) => sessions.some((academicSession) => academicSession.id === item.academicSessionId));
-  const records = await TeacherSyllabus.find({ schoolId: req.actor.schoolId, teacherAssignmentId: { $in: currentAssignments.map((item) => item.id) } }).lean();
+  if (!currentAssignments.length) return res.json({ syllabi: [] });
+
+  const sessionIds = [...new Set(currentAssignments.map((item) => item.academicSessionId))];
+  const classIds = [...new Set(currentAssignments.map((item) => item.classId))];
+  const subjectIds = [...new Set(currentAssignments.map((item) => item.subjectId))];
+  const records = await TeacherSyllabus.find({
+    schoolId: req.actor.schoolId,
+    academicSessionId: { $in: sessionIds },
+    classId: { $in: classIds },
+    subjectId: { $in: subjectIds },
+  }).sort({ version: -1, uploadedAt: -1 }).lean();
+
   const recordByAssignment = new Map(records.map((item) => [item.teacherAssignmentId, item]));
-  const rows = currentAssignments.map((assignment) => ({
-    academicSessionId: assignment.academicSessionId, classId: assignment.classId, sectionId: assignment.sectionId,
-    subjectId: assignment.subjectId, staffIdentityId: staff.id, teacherAssignmentId: assignment.id,
-    ...(recordByAssignment.get(assignment.id) ? { ...recordByAssignment.get(assignment.id), teacherAssignmentId: assignment.id } : {}),
-  }));
+  const sharedByClassSubject = new Map();
+  for (const record of records) {
+    const key = `${record.academicSessionId}|${record.classId}|${record.subjectId}`;
+    if (!sharedByClassSubject.has(key)) sharedByClassSubject.set(key, record);
+  }
+
+  const rows = currentAssignments.map((assignment) => {
+    const key = `${assignment.academicSessionId}|${assignment.classId}|${assignment.subjectId}`;
+    const matched = recordByAssignment.get(assignment.id) ?? sharedByClassSubject.get(key) ?? null;
+    return {
+      academicSessionId: assignment.academicSessionId, classId: assignment.classId, sectionId: assignment.sectionId,
+      subjectId: assignment.subjectId, staffIdentityId: staff.id, teacherAssignmentId: assignment.id,
+      ...(matched ? { ...matched, sectionId: assignment.sectionId, teacherAssignmentId: assignment.id } : {}),
+    };
+  });
   res.json({ syllabi: await decorateSyllabusRows(rows) });
 }
 
@@ -206,31 +227,65 @@ export async function uploadTeacherSyllabus(req, res) {
   await uploadObject(uploadKey, bytes, { contentType: "application/pdf" });
   try {
     const syllabus = await withMongoTransaction(async (session) => {
+      const today = schoolDay();
       const currentScope = await findCurrentTeacherAssignment({ schoolId: req.actor.schoolId, appUserId: req.actor.appUserId, teacherAssignmentId, session });
-      const current = await TeacherSyllabus.findOne({ schoolId: req.actor.schoolId, teacherAssignmentId }, null, { session }).lean();
+      const { academicSessionId, classId, subjectId } = currentScope.assignment;
+
+      // Sync the shared syllabus PDF across all active section assignments for this class + subject
+      const siblingAssignments = await TeacherAssignment.find({
+        schoolId: req.actor.schoolId,
+        academicSessionId,
+        classId,
+        subjectId,
+        isActive: true,
+        $and: [
+          { $or: [{ startsOn: null }, { startsOn: { $lte: today } }] },
+          { $or: [{ endsOn: null }, { endsOn: { $gte: today } }] },
+        ],
+      }, null, { session }).lean();
+
+      const targets = siblingAssignments.some((a) => a.id === teacherAssignmentId)
+        ? siblingAssignments
+        : [currentScope.assignment, ...siblingAssignments];
+
+      const existingRecords = await TeacherSyllabus.find({
+        schoolId: req.actor.schoolId,
+        academicSessionId,
+        classId,
+        subjectId,
+      }, null, { session }).lean();
+      const existingByAssignment = new Map(existingRecords.map((r) => [r.teacherAssignmentId, r]));
+      const maxVersion = existingRecords.reduce((max, r) => Math.max(max, r.version ?? 0), 0);
+      const version = maxVersion + 1;
       const now = new Date();
-      const version = (current?.version ?? 0) + 1;
-      const id = current?.id ?? await nextId("teacher_syllabi", session);
-      const uploaded = await TeacherSyllabus.findOneAndUpdate(
-        { schoolId: req.actor.schoolId, teacherAssignmentId },
-        { $set: {
-          id, academicSessionId: currentScope.assignment.academicSessionId, classId: currentScope.assignment.classId,
-          sectionId: currentScope.assignment.sectionId, subjectId: currentScope.assignment.subjectId,
-          staffIdentityId: currentScope.staff.id, teacherAssignmentId, objectKey: uploadKey, fileName,
-          contentType: "application/pdf", sizeBytes: bytes.length, version, isActive: true,
-          uploadedBy: req.actor.appUserId, uploadedAt: now, updatedAt: now,
-        } },
-        { session, upsert: true, returnDocument: "after", runValidators: true },
-      ).lean();
-      const versionId = await nextId("teacher_syllabus_versions", session);
-      await TeacherSyllabusVersion.create([{ id: versionId, schoolId: req.actor.schoolId, syllabusId: id, version,
-        objectKey: uploadKey, fileName, contentType: "application/pdf", sizeBytes: bytes.length,
-        uploadedBy: req.actor.appUserId, uploadedAt: now }], { session });
+
+      let primaryUploaded = null;
+      for (const target of targets) {
+        const existing = existingByAssignment.get(target.id);
+        const id = existing?.id ?? await nextId("teacher_syllabi", session);
+        const uploaded = await TeacherSyllabus.findOneAndUpdate(
+          { schoolId: req.actor.schoolId, teacherAssignmentId: target.id },
+          { $set: {
+            id, academicSessionId, classId, sectionId: target.sectionId, subjectId,
+            staffIdentityId: target.staffIdentityId, teacherAssignmentId: target.id,
+            objectKey: uploadKey, fileName, contentType: "application/pdf", sizeBytes: bytes.length,
+            version, isActive: true, uploadedBy: req.actor.appUserId, uploadedAt: now, updatedAt: now,
+          } },
+          { session, upsert: true, returnDocument: "after", runValidators: true },
+        ).lean();
+        const versionId = await nextId("teacher_syllabus_versions", session);
+        await TeacherSyllabusVersion.create([{ id: versionId, schoolId: req.actor.schoolId, syllabusId: id, version,
+          objectKey: uploadKey, fileName, contentType: "application/pdf", sizeBytes: bytes.length,
+          uploadedBy: req.actor.appUserId, uploadedAt: now }], { session });
+        if (target.id === teacherAssignmentId) primaryUploaded = uploaded;
+      }
+
       const auditId = await nextId("audit_events", session);
       await AuditEvent.create([{ id: auditId, schoolId: req.actor.schoolId, actorUserId: req.actor.appUserId,
-        action: current ? "timetable.syllabus_replaced" : "timetable.syllabus_uploaded", targetType: "teacher_syllabus", targetId: id,
-        metadata: { teacherAssignmentId, version }, createdAt: now }], { session });
-      return uploaded;
+        action: existingRecords.length ? "timetable.syllabus_replaced" : "timetable.syllabus_uploaded",
+        targetType: "teacher_syllabus", targetId: primaryUploaded?.id ?? teacherAssignmentId,
+        metadata: { teacherAssignmentId, classId, subjectId, version, sharedSectionCount: targets.length }, createdAt: now }], { session });
+      return primaryUploaded;
     });
     const [safeSyllabus] = await decorateSyllabusRows([syllabus]);
     res.status(201).json({ syllabus: safeSyllabus });
@@ -243,7 +298,13 @@ export async function uploadTeacherSyllabus(req, res) {
 export async function getTeacherSyllabusHistory(req, res) {
   const teacherAssignmentId = assertNonEmpty(String(req.params?.teacherAssignmentId ?? ""), "teacherAssignmentId");
   const { assignment } = await findCurrentTeacherAssignment({ schoolId: req.actor.schoolId, appUserId: req.actor.appUserId, teacherAssignmentId });
-  const syllabus = await TeacherSyllabus.findOne({ schoolId: req.actor.schoolId, teacherAssignmentId: assignment.id }).lean();
+  const syllabus = await TeacherSyllabus.findOne({ schoolId: req.actor.schoolId, teacherAssignmentId: assignment.id }).lean()
+    ?? await TeacherSyllabus.findOne({
+      schoolId: req.actor.schoolId,
+      academicSessionId: assignment.academicSessionId,
+      classId: assignment.classId,
+      subjectId: assignment.subjectId,
+    }).sort({ version: -1, uploadedAt: -1 }).lean();
   if (!syllabus) return res.json({ history: [] });
   const history = await TeacherSyllabusVersion.find({ schoolId: req.actor.schoolId, syllabusId: syllabus.id })
     .sort({ version: -1 }).select("id version fileName uploadedAt -_id").lean();

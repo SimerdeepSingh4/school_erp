@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button.jsx";
 import { PageHeader } from "@/components/layout/PageHeader.jsx";
 import { DataState, Panel, StatusPill } from "@/components/ui/workspace.jsx";
 import { buildPdfDocumentHtml, escapePdfHtml, openAndPrintPdf } from "@/lib/pdfPrint.js";
+import { MyAttendanceView } from "./MyAttendanceView.jsx";
 
 const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 const attendanceLabels = { present: "Present", absent: "Absent", half_day: "Half day", leave: "Leave" };
@@ -89,6 +90,18 @@ function Stats({ summary, labels }) {
 }
 
 export function TeacherAttendancePage({ token, role, permissions = [] }) {
+  const has = (permission) => permissions.includes(permission);
+  const isAdmin = has("school.admin.manage");
+  const canMarkStaff = role !== "teacher" && (has("attendance.staff.mark") || has("principal.overview") || isAdmin);
+  const canDecide = role !== "teacher" && has("principal.overview");
+  const isTeacher = role === "teacher" || (!canMarkStaff && !canDecide && (has("attendance.self") || has("teaching.manage")));
+  if (isTeacher) {
+    return <MyAttendanceView token={token} />;
+  }
+  return <StaffAttendanceManager token={token} role={role} permissions={permissions} />;
+}
+
+function StaffAttendanceManager({ token, role, permissions = [] }) {
   const has = (permission) => permissions.includes(permission);
   const isAdmin = has("school.admin.manage");
   const canMarkStaff = role !== "teacher" && (has("attendance.staff.mark") || has("principal.overview") || isAdmin);
