@@ -58,22 +58,22 @@ export function IntakeTools({ token, options, isAdmin, canIntake, onSaved }) {
     }
   }
   return (
-    <section className="management space-y-3 overflow-hidden rounded-2xl border border-[#d5e0e0] border-t-[3px] border-t-[#057878] bg-white p-4 shadow-xs">
+    <section className="management space-y-3 overflow-hidden rounded-2xl border border-[#E2E8F0] border-t-[3px] border-t-[#1769E8] bg-white p-4 shadow-xs">
       {canIntake && (
-        <details className="group rounded-xl border border-[#d5e0e0] bg-[#f4f9f9]/60">
-          <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-xl px-4 py-3 text-sm font-extrabold text-[#057878] transition-colors hover:bg-[#e4f2f2]">
+        <details className="group rounded-xl border border-[#E2E8F0] bg-[#f4f9f9]/60">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-xl px-4 py-3 text-sm font-extrabold text-[#1769E8] transition-colors hover:bg-[#EAF2FF]">
             <span>Record walk-in application</span>
-            <span className="rounded-full bg-[#057878] px-2.5 py-0.5 text-[11px] font-bold text-white group-open:bg-[#B8860B]">
+            <span className="rounded-full bg-[#1769E8] px-2.5 py-0.5 text-[11px] font-bold text-white group-open:bg-[#F08A16]">
               New Entry
             </span>
           </summary>
-          <form className="space-y-4 border-t border-[#d5e0e0] bg-white p-4" onSubmit={(e) => save(e, true)}>
+          <form className="space-y-4 border-t border-[#E2E8F0] bg-white p-4" onSubmit={(e) => save(e, true)}>
             <AdmissionFormFields walkIn intakes={intakes} disabled={busy} />
             <div className="flex justify-end border-t border-[#e5eded] pt-3">
               <Button
                 type="submit"
                 disabled={busy}
-                className="h-10 rounded-full border-0 bg-[#057878] px-6 font-bold text-white shadow-xs hover:bg-[#B8860B]"
+                className="h-10 rounded-full border-0 bg-[#1769E8] px-6 font-bold text-white shadow-xs hover:bg-[#F08A16]"
               >
                 {busy ? "Recording…" : "Record application"}
               </Button>

@@ -340,10 +340,10 @@ export function TransportPage({ token, roles = [], permissions = [] }) {
         description="Manage buses, drivers, conductors, routes, stops, daily pickup/drop tracking, fuel, maintenance, and transport expenses."
         actions={
           <div className="hidden items-center gap-2 sm:flex">
-            <span className="inline-flex h-[34px] items-center gap-1.5 rounded-full border border-[#057878]/25 bg-[#e4f2f2] px-3 text-[0.78rem] font-semibold tabular-nums text-[#057878]">
+            <span className="inline-flex h-[34px] items-center gap-1.5 rounded-full border border-[#1769E8]/25 bg-[#EAF2FF] px-3 text-[0.78rem] font-semibold tabular-nums text-[#1769E8]">
               <Route size={14} aria-hidden="true" /> {summary.activeRoutes ?? 0} Active Routes
             </span>
-            <span className="inline-flex h-[34px] items-center gap-1.5 rounded-full border border-[#B8860B]/30 bg-[#fff4d6] px-3 text-[0.78rem] font-semibold tabular-nums text-[#8F6800]">
+            <span className="inline-flex h-[34px] items-center gap-1.5 rounded-full border border-[#F08A16]/30 bg-[#FFF3E0] px-3 text-[0.78rem] font-semibold tabular-nums text-[#C97A00]">
               <Users size={14} aria-hidden="true" /> {summary.totalTransportStudents ?? 0} Students
             </span>
           </div>

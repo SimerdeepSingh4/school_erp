@@ -13,7 +13,7 @@ const SHARED_PDF_CSS = `
     margin: 0;
     padding: 0;
     font-family: Georgia, "Times New Roman", serif;
-    color: #142020;
+    color: #15264B;
     background: #ffffff;
     font-size: 12px;
     line-height: 1.5;
@@ -26,8 +26,8 @@ const SHARED_PDF_CSS = `
     justify-content: space-between;
     align-items: flex-start;
     gap: 16px;
-    border-bottom: 3px solid #B8860B;
-    background: #057878;
+    border-bottom: 3px solid #F08A16;
+    background: #1769E8;
     color: #ffffff;
     padding: 14px 18px;
     border-radius: 8px 8px 0 0;
@@ -48,7 +48,7 @@ const SHARED_PDF_CSS = `
   .pdf-brand {
     text-align: right;
     font-size: 10.5px;
-    color: #FCE883;
+    color: #EAF2FF;
     white-space: nowrap;
   }
   .pdf-brand strong {
@@ -62,8 +62,8 @@ const SHARED_PDF_CSS = `
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
     gap: 8px;
-    border: 1px solid #d5e0e0;
-    border-left: 4px solid #B8860B;
+    border: 1px solid #E2E8F0;
+    border-left: 4px solid #F08A16;
     background: #f4f9f9;
     border-radius: 6px;
     padding: 10px 14px;
@@ -76,11 +76,11 @@ const SHARED_PDF_CSS = `
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.05em;
-    color: #057878;
+    color: #1769E8;
   }
   .pdf-meta .meta-value {
     font-weight: 700;
-    color: #142020;
+    color: #15264B;
   }
   .pdf-stats {
     display: flex;
@@ -90,28 +90,28 @@ const SHARED_PDF_CSS = `
   }
   .pdf-stat {
     flex: 1 1 110px;
-    border: 1px solid #d5e0e0;
-    border-top: 3px solid #057878;
+    border: 1px solid #E2E8F0;
+    border-top: 3px solid #1769E8;
     border-radius: 6px;
     padding: 8px 10px;
     background: #ffffff;
   }
-  .pdf-stat.gold { border-top-color: #B8860B; }
-  .pdf-stat.green { border-top-color: #1B6B4F; }
-  .pdf-stat.rose { border-top-color: #B0435F; }
+  .pdf-stat.gold { border-top-color: #F08A16; }
+  .pdf-stat.green { border-top-color: #08A66C; }
+  .pdf-stat.rose { border-top-color: #E5484D; }
   .pdf-stat span {
     display: block;
     font-size: 9.5px;
     text-transform: uppercase;
     letter-spacing: 0.05em;
-    color: #4c5e5e;
+    color: #64748B;
     font-weight: 700;
   }
   .pdf-stat strong {
     display: block;
     margin-top: 2px;
     font-size: 15px;
-    color: #142020;
+    color: #15264B;
   }
   table {
     width: 100%;
@@ -122,29 +122,29 @@ const SHARED_PDF_CSS = `
   thead { display: table-header-group; }
   tr { break-inside: avoid; page-break-inside: avoid; }
   th {
-    background: #057878;
+    background: #1769E8;
     color: #ffffff;
     font-size: 9.5px;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.05em;
     padding: 8px 9px;
-    border: 1px solid #046060;
-    border-bottom: 2px solid #B8860B;
+    border: 1px solid #0B1F49;
+    border-bottom: 2px solid #F08A16;
     text-align: left;
   }
   td {
-    border: 1px solid #d5e0e0;
+    border: 1px solid #E2E8F0;
     padding: 6.5px 9px;
     text-align: left;
     vertical-align: top;
-    color: #142020;
+    color: #15264B;
   }
-  tbody tr:nth-child(even) td { background: #f8fbfb; }
+  tbody tr:nth-child(even) td { background: #F8FAFC; }
   tfoot td {
     background: #eef5f5;
     font-weight: 700;
-    border-top: 2px solid #057878;
+    border-top: 2px solid #1769E8;
   }
   .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .badge {
@@ -154,29 +154,29 @@ const SHARED_PDF_CSS = `
     font-size: 9.5px;
     font-weight: 700;
     text-transform: capitalize;
-    border: 1px solid #d5e0e0;
+    border: 1px solid #E2E8F0;
     background: #eef3f6;
-    color: #142020;
+    color: #15264B;
   }
   .badge-success { background: #e6f5ef; color: #14533C; border-color: #b7d8c9; }
-  .badge-error { background: #fcebef; color: #8F2D3E; border-color: #e6c2cb; }
-  .badge-warning { background: #fff6dc; color: #8F6800; border-color: #e5d292; }
-  .badge-info { background: #e8f0f6; color: #1E4D6B; border-color: #c2d5e3; }
+  .badge-error { background: #fcebef; color: #E5484D; border-color: #e6c2cb; }
+  .badge-warning { background: #fff6dc; color: #C97A00; border-color: #e5d292; }
+  .badge-info { background: #e8f0f6; color: #0B1F49; border-color: #c2d5e3; }
   .pdf-body p { margin: 0 0 9px; }
   .pdf-body ul, .pdf-body ol { margin: 0 0 10px 20px; padding: 0; }
   .pdf-body li { margin-bottom: 3px; }
-  .pdf-body hr { border: 0; border-top: 1px solid #d5e0e0; margin: 12px 0; }
+  .pdf-body hr { border: 0; border-top: 1px solid #E2E8F0; margin: 12px 0; }
   .pdf-body blockquote {
     margin: 10px 0;
     padding: 8px 12px;
-    border-left: 3px solid #B8860B;
+    border-left: 3px solid #F08A16;
     background: #fffaf0;
-    color: #4c5e5e;
+    color: #64748B;
     font-style: italic;
   }
   .pdf-body pre {
     background: #f4f9f9;
-    border: 1px solid #d5e0e0;
+    border: 1px solid #E2E8F0;
     border-radius: 6px;
     padding: 10px 12px;
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -201,17 +201,17 @@ const SHARED_PDF_CSS = `
   .pdf-sig {
     flex: 1;
     max-width: 190px;
-    border-top: 1.5px solid #057878;
+    border-top: 1.5px solid #1769E8;
     padding-top: 6px;
     text-align: center;
     font-size: 11px;
     font-weight: 700;
-    color: #057878;
+    color: #1769E8;
   }
   .pdf-footer {
     margin-top: 18px;
     padding-top: 8px;
-    border-top: 1px solid #d5e0e0;
+    border-top: 1px solid #E2E8F0;
     display: flex;
     justify-content: space-between;
     font-size: 9.5px;

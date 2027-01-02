@@ -44,7 +44,7 @@ function Schedule({ query, today, time, open }) {
     <div className="grid grid-cols-7 gap-1 border-b border-border p-3" role="group" aria-label="This week">
       {dates.map((date, index) => <button key={date} type="button" aria-pressed={selected === index}
         aria-current={date === today ? "date" : undefined} onClick={() => setSelection(index)}
-        className={`rounded-lg py-2 text-xs focus-visible:outline-2 focus-visible:outline-ring ${selected === index ? "bg-[#057878] text-white shadow-2xs" : index === current ? "bg-accent text-primary" : "hover:bg-muted"}`}>
+        className={`rounded-lg py-2 text-xs focus-visible:outline-2 focus-visible:outline-ring ${selected === index ? "bg-[#1769E8] text-white shadow-2xs" : index === current ? "bg-accent text-primary" : "hover:bg-muted"}`}>
         {displayDate(date, { weekday: "short" })}
         <span className="block text-lg font-bold tabular-nums">{Number(date.slice(-2))}</span>
       </button>)}

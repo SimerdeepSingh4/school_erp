@@ -14,28 +14,28 @@ const STATUS_TONES = {
 
 const KPI_TONES = {
   coral: {
-    card: "bg-gradient-to-br from-[#0B63F6] to-[#1E88E5] text-white border-transparent shadow-[0_8px_20px_rgba(11,99,246,0.22)]",
-    pillText: "text-[#0B63F6]",
+    card: "bg-[#1769E8] text-white border-transparent shadow-[0_6px_16px_rgba(23,105,232,0.18)]",
+    pillText: "text-[#1769E8]",
   },
   indigo: {
-    card: "bg-gradient-to-br from-[#6C3CE9] to-[#9333EA] text-white border-transparent shadow-[0_8px_20px_rgba(108,60,233,0.22)]",
-    pillText: "text-[#6C3CE9]",
+    card: "bg-[#873BE8] text-white border-transparent shadow-[0_6px_16px_rgba(135,59,232,0.18)]",
+    pillText: "text-[#873BE8]",
   },
   amber: {
-    card: "bg-gradient-to-br from-[#F57C00] to-[#FFA726] text-white border-transparent shadow-[0_8px_20px_rgba(245,124,0,0.22)]",
-    pillText: "text-[#D96A00]",
+    card: "bg-[#F08A16] text-white border-transparent shadow-[0_6px_16px_rgba(240,138,22,0.18)]",
+    pillText: "text-[#D96D00]",
   },
   emerald: {
-    card: "bg-gradient-to-br from-[#0FA968] to-[#16B978] text-white border-transparent shadow-[0_8px_20px_rgba(15,169,104,0.22)]",
-    pillText: "text-[#0B8753]",
+    card: "bg-[#08A66C] text-white border-transparent shadow-[0_6px_16px_rgba(8,166,108,0.18)]",
+    pillText: "text-[#08A66C]",
   },
   navy: {
-    card: "bg-gradient-to-br from-[#08254F] to-[#153E82] text-white border-transparent shadow-[0_8px_20px_rgba(8,37,79,0.22)]",
-    pillText: "text-[#08254F]",
+    card: "bg-[#0B1F49] text-white border-transparent shadow-[0_6px_16px_rgba(11,31,73,0.18)]",
+    pillText: "text-[#0B1F49]",
   },
   danger: {
-    card: "bg-gradient-to-br from-[#DC2626] to-[#EF4444] text-white border-transparent shadow-[0_8px_20px_rgba(220,38,38,0.22)]",
-    pillText: "text-destructive",
+    card: "bg-[#E5484D] text-white border-transparent shadow-[0_6px_16px_rgba(229,72,77,0.18)]",
+    pillText: "text-[#E5484D]",
   },
   soft: {
     card: "bg-card text-foreground border-border border-t-[3px] border-t-[#0B63F6] shadow-[0_2px_10px_rgba(15,35,66,0.04)]",
@@ -114,15 +114,15 @@ export function Panel({ title, description, action, children, className }) {
   return (
     <section
       className={cn(
-        "min-w-0 overflow-hidden rounded-2xl border border-border/80 bg-card shadow-[0_4px_18px_rgba(15,35,66,0.045)]",
+        "min-w-0 overflow-hidden rounded-2xl border border-[#BFDBFE] bg-[#F0F5FD] shadow-[0_4px_18px_rgba(11,31,73,0.07)]",
         className,
       )}
     >
       {title && (
-        <header className="flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border/70 bg-card px-4 py-3.5 sm:px-5">
-          <div className="min-w-0 border-l-[3px] border-l-primary pl-3">
-            <h2 className="text-base font-bold leading-snug tracking-tight text-foreground">{title}</h2>
-            {description && <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{description}</p>}
+        <header className="flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-[#93C5FD] bg-[#DCEAFE] px-4 py-3.5 sm:px-5">
+          <div className="min-w-0 border-l-[3px] border-l-[#1769E8] pl-3">
+            <h2 className="text-base font-extrabold leading-snug tracking-tight text-[#0B1F49]">{title}</h2>
+            {description && <p className="mt-0.5 text-xs leading-relaxed text-[#334155]">{description}</p>}
           </div>
           {action && <div className="flex shrink-0 flex-wrap items-center gap-2">{action}</div>}
         </header>
@@ -193,7 +193,7 @@ export function WorkspaceTable({
   if (!columns) {
     return (
       <div className="overflow-x-auto">
-        <table className="w-full border-collapse text-left text-sm [&_thead]:border-b [&_thead]:border-border [&_thead]:bg-[#EEF4FC] [&_thead]:text-[0.7rem] [&_thead]:font-bold [&_thead]:tracking-wider [&_thead]:uppercase [&_thead]:text-[#0F2342] [&_th]:px-4 [&_th]:py-3 [&_th]:whitespace-nowrap [&_tbody]:divide-y [&_tbody]:divide-border/70 [&_tbody_tr]:transition-colors [&_tbody_tr:hover]:bg-accent/45 [&_td]:h-[46px] [&_td]:px-4 [&_td]:py-2.5 [&_tfoot_td]:px-4 [&_tfoot_td]:py-3">
+        <table className="w-full border-collapse text-left text-sm [&_thead]:border-b-2 [&_thead]:border-[#1769E8] [&_thead]:bg-[#0B1F49] [&_thead]:text-[0.7rem] [&_thead]:font-bold [&_thead]:tracking-wider [&_thead]:uppercase [&_thead]:text-white [&_th]:px-4 [&_th]:py-3 [&_th]:whitespace-nowrap [&_tbody]:divide-y [&_tbody]:divide-border/70 [&_tbody_tr]:transition-colors [&_tbody_tr:hover]:bg-accent/45 [&_td]:h-[46px] [&_td]:px-4 [&_td]:py-2.5 [&_tfoot_td]:px-4 [&_tfoot_td]:py-3">
           {caption && <caption className="sr-only">{caption}</caption>}
           {children}
         </table>
@@ -218,7 +218,7 @@ export function WorkspaceTable({
       <div className="overflow-x-auto">
         <table className="w-full border-collapse text-left text-sm">
           <caption className="sr-only">{caption}</caption>
-          <thead className="border-b border-border bg-[#EEF4FC] text-[0.7rem] font-bold tracking-wider uppercase text-[#0F2342]">
+          <thead className="border-b-2 border-[#1769E8] bg-[#0B1F49] text-[0.7rem] font-bold tracking-wider uppercase text-white">
             <tr>
               {columns.map(({ label, numeric }) => (
                 <th key={label} scope="col" className={cn("px-4 py-3 whitespace-nowrap", numeric && "text-right")}>{label}</th>

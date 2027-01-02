@@ -517,7 +517,7 @@ function Published({ token, role, session }) {
       ) : (
         <>
           <div className="grid gap-3.5 sm:grid-cols-3">
-            <div className="flex items-center justify-between rounded-2xl bg-[#057878] p-4 text-white shadow-xs">
+            <div className="flex items-center justify-between rounded-2xl bg-[#1769E8] p-4 text-white shadow-xs">
               <div>
                 <p className="text-[11px] font-bold tracking-wider text-white/85 uppercase">
                   {isTeacher ? "Invigilation duties" : "Scheduled papers"}
@@ -534,7 +534,7 @@ function Published({ token, role, session }) {
               </span>
             </div>
 
-            <div className="flex items-center justify-between rounded-2xl bg-[#1B6B4F] p-4 text-white shadow-xs">
+            <div className="flex items-center justify-between rounded-2xl bg-[#08A66C] p-4 text-white shadow-xs">
               <div>
                 <p className="text-[11px] font-bold tracking-wider text-white/85 uppercase">
                   {isTeacher ? "Total papers" : "Exam days"}
@@ -549,7 +549,7 @@ function Published({ token, role, session }) {
               </span>
             </div>
 
-            <div className="flex items-center justify-between rounded-2xl bg-[#B8860B] p-4 text-white shadow-xs">
+            <div className="flex items-center justify-between rounded-2xl bg-[#F08A16] p-4 text-white shadow-xs">
               <div>
                 <p className="text-[11px] font-bold tracking-wider text-white/85 uppercase">Next upcoming</p>
                 <strong className="mt-1 block text-2xl font-extrabold tabular-nums">{nextDateFormatted}</strong>
@@ -702,9 +702,9 @@ function PrincipalExams({ token, session, data, school }) {
             {tab === "Exams" && <>
               <div className="grid gap-3.5 sm:grid-cols-3">
                 {[
-                  [ClipboardList, "Exams", list.length, "bg-[#057878]", "Active session exams"],
-                  [CalendarDays, "Published date sheets", list.filter(e => e.publishedSheet).length, "bg-[#1B6B4F]", "Visible to teachers & students"],
-                  [LayoutTemplate, "Reusable templates", templates.length, "bg-[#1E4D6B]", "Ready to schedule"],
+                  [ClipboardList, "Exams", list.length, "bg-[#1769E8]", "Active session exams"],
+                  [CalendarDays, "Published date sheets", list.filter(e => e.publishedSheet).length, "bg-[#08A66C]", "Visible to teachers & students"],
+                  [LayoutTemplate, "Reusable templates", templates.length, "bg-[#0B1F49]", "Ready to schedule"],
                 ].map(([Icon, label, count, bg, sub]) => (
                   <div key={label} className={`flex items-center justify-between gap-3 rounded-2xl p-4 text-white shadow-xs ${bg}`}>
                     <div className="min-w-0">
@@ -723,7 +723,7 @@ function PrincipalExams({ token, session, data, school }) {
                 description="Half-Yearly and Annual · 50% each · Automatic subject splits"
                 action={
                   <Button
-                    className="rounded-full border-0 bg-[#B8860B] px-4 font-bold text-white shadow-xs hover:bg-[#996f08]"
+                    className="rounded-full border-0 bg-[#F08A16] px-4 font-bold text-white shadow-xs hover:bg-[#D96D00]"
                     onClick={() => open({ kind: "twoTerms" })}
                   >
                     Set up two terms
@@ -734,7 +734,7 @@ function PrincipalExams({ token, session, data, school }) {
                 title="Start from a template"
                 action={
                   <Button
-                    className="rounded-full border-0 bg-[#057878] px-4 font-bold text-white shadow-xs hover:bg-[#046060]"
+                    className="rounded-full border-0 bg-[#1769E8] px-4 font-bold text-white shadow-xs hover:bg-[#0B1F49]"
                     onClick={() => open({ kind: "template" })}
                   >
                     <Plus size={15} /> New template
@@ -742,13 +742,13 @@ function PrincipalExams({ token, session, data, school }) {
                 }
               >
                 {templates.length ? (
-                  <div className="flex flex-wrap gap-2.5 bg-[#f8fbfb] p-4">
+                  <div className="flex flex-wrap gap-2.5 bg-[#F8FAFC] p-4">
                     {templates.map(t => (
                       <button
                         type="button"
                         key={t._id}
                         onClick={() => open({ kind: "exam", template: t })}
-                        className="inline-flex items-center gap-2 rounded-full border border-[#b9cfcf] bg-white px-4 py-2 text-xs font-bold text-[#057878] shadow-2xs transition-colors hover:border-[#057878] hover:bg-[#057878] hover:text-white"
+                        className="inline-flex items-center gap-2 rounded-full border border-[#CBD5E1] bg-white px-4 py-2 text-xs font-bold text-[#1769E8] shadow-2xs transition-colors hover:border-[#1769E8] hover:bg-[#1769E8] hover:text-white"
                       >
                         <LayoutTemplate size={14} aria-hidden="true" />
                         {t.config.name}
@@ -764,13 +764,13 @@ function PrincipalExams({ token, session, data, school }) {
               {data.sessions.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>}
             {["Exams", "History"].includes(tab) && <Panel title={tab === "History" ? "Exam history" : "Session exams"}>
               {!list.length && <DataState>No exams in this session.</DataState>}
-              <div className="divide-y divide-[#eef3f3]">{list.map(exam => {
+              <div className="divide-y divide-[#F3F5FF]">{list.map(exam => {
                 const dates = exam.publishedSheet?.map(r => r.date).sort() ?? [];
                 const stage = !dates.length ? (exam.status === "released" ? "Completed" : "Unscheduled") :
                   dates.at(-1) < data.today ? "Completed" : dates[0] > data.today ? "Scheduled" : "Ongoing";
                 return <article key={exam.id} className="flex flex-wrap items-center justify-between gap-3 p-4 transition-colors hover:bg-[#f4f9f9]">
                   <div>
-                    <div className="flex flex-wrap items-center gap-2"><h3 className="text-base font-bold text-[#057878]">{exam.title}</h3>
+                    <div className="flex flex-wrap items-center gap-2"><h3 className="text-base font-bold text-[#1769E8]">{exam.title}</h3>
                       <StatusPill tone={dates.length ? "success" : "muted"}>{stage}</StatusPill>
                       {exam.seatingPublished && <StatusPill tone="success">Seating published</StatusPill>}
                       {exam.sheet && JSON.stringify(exam.sheet) !== JSON.stringify(exam.publishedSheet) && <StatusPill tone="warning">Schedule draft</StatusPill>}
@@ -779,15 +779,15 @@ function PrincipalExams({ token, session, data, school }) {
                   </div>
                   <div className="flex flex-wrap gap-2">
                     {tab === "History" ? <Button variant="outline" onClick={() => open({ kind: "exam", prior: exam })}>Copy to {session.name}</Button> : <>
-                      {exam.plan?.schedule && <Button size="sm" className="rounded-full border-0 bg-[#057878] px-3.5 font-semibold text-white hover:bg-[#046060]" onClick={() => open({ kind: "sheet", exam })}>Date sheet</Button>}
-                      <Button size="sm" className="rounded-full border-0 bg-[#1E4D6B] px-3.5 font-semibold text-white hover:bg-[#163a52]" onClick={() => open({ kind: "seating", exam })}>Seating plan</Button>
-                      {exam.status !== "released" && <Button size="sm" className="rounded-full border-0 bg-[#B8860B] px-3.5 font-semibold text-white hover:bg-[#996f08]" disabled={busy} onClick={() => run(() =>
+                      {exam.plan?.schedule && <Button size="sm" className="rounded-full border-0 bg-[#1769E8] px-3.5 font-semibold text-white hover:bg-[#0B1F49]" onClick={() => open({ kind: "sheet", exam })}>Date sheet</Button>}
+                      <Button size="sm" className="rounded-full border-0 bg-[#0B1F49] px-3.5 font-semibold text-white hover:bg-[#163a52]" onClick={() => open({ kind: "seating", exam })}>Seating plan</Button>
+                      {exam.status !== "released" && <Button size="sm" className="rounded-full border-0 bg-[#F08A16] px-3.5 font-semibold text-white hover:bg-[#D96D00]" disabled={busy} onClick={() => run(() =>
                         toggleAdminResultWindow(token, exam.id, exam.isWindowOpen === false), "Marks entry updated.")}>
                         {exam.isWindowOpen === false ? "Open" : "Close"} marks entry</Button>}
                     </>}
-                    {exam.publishedSheet && <Button size="sm" variant="outline" className="rounded-full border-[#b9cfcf] font-semibold text-[#057878] hover:bg-[#e4f2f2]" onClick={() => open({ kind: "print", exam, cards: false })}>Print schedule</Button>}
+                    {exam.publishedSheet && <Button size="sm" variant="outline" className="rounded-full border-[#CBD5E1] font-semibold text-[#1769E8] hover:bg-[#EAF2FF]" onClick={() => open({ kind: "print", exam, cards: false })}>Print schedule</Button>}
                     {exam.plan?.cards && (!exam.plan.schedule || exam.publishedSheet) &&
-                      <Button size="sm" variant="outline" className="rounded-full border-[#b9cfcf] font-semibold text-[#8F6800] hover:bg-[#fff6dc]" onClick={() => open({ kind: "print", exam, cards: true })}>Admit cards</Button>}
+                      <Button size="sm" variant="outline" className="rounded-full border-[#CBD5E1] font-semibold text-[#C97A00] hover:bg-[#fff6dc]" onClick={() => open({ kind: "print", exam, cards: true })}>Admit cards</Button>}
                   </div>
                 </article>;
               })}</div>

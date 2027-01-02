@@ -1,4 +1,4 @@
-import { ActionForm } from "@/features/students/StudentServices.jsx";
+﻿import { ActionForm } from "@/features/students/StudentServices.jsx";
 import { write } from "@/features/students/records.js";
 import { IntakeTools, ReviewRecord } from "./IntakeTools.jsx";
 import { DocumentChecklist } from "./DocumentChecklist.jsx";
@@ -167,26 +167,26 @@ function ApplicantDetails({
   return (
     <div className="space-y-5">
       {/* 1. Top Applicant Hero Card */}
-      <div className="relative overflow-hidden rounded-[18px] border border-[#d5e0e0] bg-white shadow-xs">
+      <div className="relative overflow-hidden rounded-[18px] border border-[#E2E8F0] bg-white shadow-xs">
         <div className="flex flex-col gap-4 px-6 py-5">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="flex min-w-0 items-center gap-3.5">
-              <span className="grid size-[52px] shrink-0 place-items-center rounded-full bg-[#B8860B] text-[1.05rem] font-extrabold text-white shadow-[0_6px_16px_-4px_rgba(15,23,42,0.18)]">
+              <span className="grid size-[52px] shrink-0 place-items-center rounded-full bg-[#F08A16] text-[1.05rem] font-extrabold text-white shadow-[0_6px_16px_-4px_rgba(15,23,42,0.18)]">
                 {initials}
               </span>
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2.5">
-                  <h2 className="text-[1.32rem] font-extrabold leading-tight tracking-tight text-[#142020] wrap-break-word">
+                  <h2 className="text-[1.32rem] font-extrabold leading-tight tracking-tight text-[#15264B] wrap-break-word">
                     {application.studentName}
                   </h2>
                   <StatusBadge status={application.status} />
                 </div>
-                <div className="mt-1 flex flex-wrap items-center gap-2 text-[0.79rem] tabular-nums text-[#4c5e5e]">
+                <div className="mt-1 flex flex-wrap items-center gap-2 text-[0.79rem] tabular-nums text-[#64748B]">
                   <button
                     type="button"
                     onClick={() => copyText(application.applicationReference)}
                     title="Copy reference ID"
-                    className="inline-flex items-center gap-1.5 rounded-md border border-[#d5e0e0] bg-[#f4f7f7] px-2 py-0.5 font-mono text-[0.75rem] font-semibold text-[#142020] transition-colors hover:border-[#057878]/40 hover:bg-[#e4f2f2] hover:text-[#057878]"
+                    className="inline-flex items-center gap-1.5 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-0.5 font-mono text-[0.75rem] font-semibold text-[#15264B] transition-colors hover:border-[#1769E8]/40 hover:bg-[#EAF2FF] hover:text-[#1769E8]"
                   >
                     {application.applicationReference}
                     <Copy size={11} aria-hidden="true" />
@@ -206,7 +206,7 @@ function ApplicantDetails({
             {isEnrolled && onOpenStudent && application.convertedStudentId && (
               <Button
                 type="button"
-                className="h-[38px] rounded-[10px] border-0 bg-[#057878] px-4 text-[0.84rem] font-semibold text-white shadow-xs hover:bg-[#046060]"
+                className="h-[38px] rounded-[10px] border-0 bg-[#1769E8] px-4 text-[0.84rem] font-semibold text-white shadow-xs hover:bg-[#1254BD]"
                 onClick={() => onOpenStudent({ id: application.convertedStudentId, admissionNumber: application.admissionNumber })}
               >
                 <ExternalLink size={15} aria-hidden="true" />
@@ -226,7 +226,7 @@ function ApplicantDetails({
               </span>
             </div>
           ) : application.status === "approved" ? (
-            <div className="flex items-center gap-2.5 rounded-[10px] border border-[#1E4D6B]/25 bg-[#e8f0f6] px-3.5 py-2.5 text-[0.815rem] font-medium text-[#1E4D6B]">
+            <div className="flex items-center gap-2.5 rounded-[10px] border border-[#0B1F49]/25 bg-[#EEF4FF] px-3.5 py-2.5 text-[0.815rem] font-medium text-[#0B1F49]">
               <CheckCircle2 size={17} aria-hidden="true" className="shrink-0" />
               <span>
                 <strong>Application approved</strong> · Ready for final enrolment and section assignment.
@@ -250,7 +250,7 @@ function ApplicantDetails({
             "rounded-xl border px-3.5 py-2.5 text-sm font-semibold",
             feedback.kind === "error"
               ? "border-[#B0435F] bg-[#FCEBEF] text-[#8F2D3E]"
-              : "border-[#057878] bg-[#E4F2F2] text-[#057878]",
+              : "border-[#1769E8] bg-[#EAF2FF] text-[#1769E8]",
           )}
         >
           {feedback.message}
@@ -259,54 +259,54 @@ function ApplicantDetails({
 
       {/* 2. Two Equal Side-by-Side Detail Cards */}
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
-        <div className="overflow-hidden rounded-[18px] border border-[#d5e0e0] bg-white shadow-xs">
-          <div className="flex items-center gap-2.5 border-b border-[#e8efef] px-5 py-4">
-            <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-[9px] bg-[#e4f2f2] text-[#057878]">
+        <div className="overflow-hidden rounded-[18px] border border-[#E2E8F0] bg-white shadow-xs">
+          <div className="flex items-center gap-2.5 border-b border-[#EEF2F6] px-5 py-4">
+            <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-[9px] bg-[#EAF2FF] text-[#1769E8]">
               <GraduationCap size={16} />
             </span>
-            <h3 className="text-[0.93rem] font-bold tracking-tight text-[#142020]">
+            <h3 className="text-[0.93rem] font-bold tracking-tight text-[#15264B]">
               Student &amp; academic details
             </h3>
           </div>
           <dl className="grid grid-cols-2 gap-x-5 gap-y-4 px-5 py-5">
             <div className="flex flex-col gap-0.5">
-              <dt className="text-[0.71rem] font-semibold tracking-wider uppercase text-[#4c5e5e]">Applying class</dt>
-              <dd className="text-[0.87rem] font-semibold text-[#142020]">{application.applyingClass || "—"}</dd>
+              <dt className="text-[0.71rem] font-semibold tracking-wider uppercase text-[#64748B]">Applying class</dt>
+              <dd className="text-[0.87rem] font-semibold text-[#15264B]">{application.applyingClass || "—"}</dd>
             </div>
             <div className="flex flex-col gap-0.5">
-              <dt className="text-[0.71rem] font-semibold tracking-wider uppercase text-[#4c5e5e]">Academic session</dt>
-              <dd className="text-[0.87rem] font-semibold tabular-nums text-[#142020]">{application.academicSession || "—"}</dd>
+              <dt className="text-[0.71rem] font-semibold tracking-wider uppercase text-[#64748B]">Academic session</dt>
+              <dd className="text-[0.87rem] font-semibold tabular-nums text-[#15264B]">{application.academicSession || "—"}</dd>
             </div>
             <div className="flex flex-col gap-0.5">
-              <dt className="text-[0.71rem] font-semibold tracking-wider uppercase text-[#4c5e5e]">Date of birth</dt>
-              <dd className="text-[0.87rem] font-semibold tabular-nums text-[#142020]">{application.dateOfBirth || "—"}</dd>
+              <dt className="text-[0.71rem] font-semibold tracking-wider uppercase text-[#64748B]">Date of birth</dt>
+              <dd className="text-[0.87rem] font-semibold tabular-nums text-[#15264B]">{application.dateOfBirth || "—"}</dd>
             </div>
             <div className="flex flex-col gap-0.5">
-              <dt className="text-[0.71rem] font-semibold tracking-wider uppercase text-[#4c5e5e]">Gender</dt>
-              <dd className="text-[0.87rem] font-semibold text-[#142020]">{statusLabel(application.gender) || "—"}</dd>
+              <dt className="text-[0.71rem] font-semibold tracking-wider uppercase text-[#64748B]">Gender</dt>
+              <dd className="text-[0.87rem] font-semibold text-[#15264B]">{statusLabel(application.gender) || "—"}</dd>
             </div>
             <div className="col-span-2 flex flex-col gap-0.5">
-              <dt className="text-[0.71rem] font-semibold tracking-wider uppercase text-[#4c5e5e]">Student contact</dt>
-              <dd className={cn("text-[0.87rem] font-semibold text-[#142020]", !application.studentMobile && !application.studentEmail && "font-normal text-[#4c5e5e]/65")}>
+              <dt className="text-[0.71rem] font-semibold tracking-wider uppercase text-[#64748B]">Student contact</dt>
+              <dd className={cn("text-[0.87rem] font-semibold text-[#15264B]", !application.studentMobile && !application.studentEmail && "font-normal text-[#64748B]/65")}>
                 {[application.studentMobile, application.studentEmail].filter(Boolean).join(" · ") || "—"}
               </dd>
             </div>
           </dl>
         </div>
 
-        <div className="overflow-hidden rounded-[18px] border border-[#d5e0e0] bg-white shadow-xs">
-          <div className="flex items-center gap-2.5 border-b border-[#e8efef] px-5 py-4">
+        <div className="overflow-hidden rounded-[18px] border border-[#E2E8F0] bg-white shadow-xs">
+          <div className="flex items-center gap-2.5 border-b border-[#EEF2F6] px-5 py-4">
             <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-[9px] bg-[#fff4d6] text-[#8f4700]">
               <UsersRound size={16} />
             </span>
-            <h3 className="text-[0.93rem] font-bold tracking-tight text-[#142020]">
+            <h3 className="text-[0.93rem] font-bold tracking-tight text-[#15264B]">
               Parents, guardian &amp; address
             </h3>
           </div>
           <dl className="flex flex-col gap-3 px-5 py-5 text-[0.84rem]">
             <div className="grid grid-cols-[92px_minmax(0,1fr)] items-center gap-2.5">
-              <dt className="text-[0.79rem] font-medium text-[#4c5e5e]">Parents</dt>
-              <dd className={cn("font-semibold text-[#142020] wrap-break-word", !application.fatherName && !application.motherName && "font-normal text-[#4c5e5e]/65")}>
+              <dt className="text-[0.79rem] font-medium text-[#64748B]">Parents</dt>
+              <dd className={cn("font-semibold text-[#15264B] wrap-break-word", !application.fatherName && !application.motherName && "font-normal text-[#64748B]/65")}>
                 {[
                   application.fatherName && `Father: ${application.fatherName}${application.fatherPhone ? ` · ${application.fatherPhone}` : ""}`,
                   application.motherName && `Mother: ${application.motherName}${application.motherPhone ? ` · ${application.motherPhone}` : ""}`,
@@ -314,72 +314,72 @@ function ApplicantDetails({
               </dd>
             </div>
             <div className="grid grid-cols-[92px_minmax(0,1fr)] items-center gap-2.5">
-              <dt className="text-[0.79rem] font-medium text-[#4c5e5e]">Guardian</dt>
-              <dd className="flex flex-wrap items-center gap-1.5 font-semibold text-[#142020] wrap-break-word">
+              <dt className="text-[0.79rem] font-medium text-[#64748B]">Guardian</dt>
+              <dd className="flex flex-wrap items-center gap-1.5 font-semibold text-[#15264B] wrap-break-word">
                 <span>{application.guardianName}</span>
                 {application.guardianRelationship ? (
-                  <span className="rounded-full border border-[#B8860B]/30 bg-[#B8860B]/12 px-2 py-0.5 text-[0.69rem] font-bold text-[#8F6800]">
+                  <span className="rounded-full border border-[#F08A16]/30 bg-[#F08A16]/12 px-2 py-0.5 text-[0.69rem] font-bold text-[#C97A00]">
                     {application.guardianRelationship}
                   </span>
                 ) : null}
               </dd>
             </div>
             <div className="grid grid-cols-[92px_minmax(0,1fr)] items-center gap-2.5">
-              <dt className="text-[0.79rem] font-medium text-[#4c5e5e]">Phone</dt>
+              <dt className="text-[0.79rem] font-medium text-[#64748B]">Phone</dt>
               <dd>
                 {application.guardianPhone ? (
                   <button
                     type="button"
                     onClick={() => copyText(application.guardianPhone)}
-                    className="inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 -mx-1.5 font-semibold tabular-nums text-[#057878] transition-colors hover:bg-[#e4f2f2]"
+                    className="inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 -mx-1.5 font-semibold tabular-nums text-[#1769E8] transition-colors hover:bg-[#EAF2FF]"
                   >
                     {application.guardianPhone}
                     <Copy size={11} aria-hidden="true" />
                   </button>
                 ) : (
-                  <span className="text-[#4c5e5e]/65">—</span>
+                  <span className="text-[#64748B]/65">—</span>
                 )}
               </dd>
             </div>
             <div className="grid grid-cols-[92px_minmax(0,1fr)] items-center gap-2.5">
-              <dt className="text-[0.79rem] font-medium text-[#4c5e5e]">Email</dt>
+              <dt className="text-[0.79rem] font-medium text-[#64748B]">Email</dt>
               <dd className="min-w-0">
                 {application.guardianEmail ? (
                   <button
                     type="button"
                     onClick={() => copyText(application.guardianEmail)}
-                    className="inline-flex max-w-full items-center gap-1.5 rounded-md px-1.5 py-0.5 -mx-1.5 font-semibold break-all text-[#057878] transition-colors hover:bg-[#e4f2f2]"
+                    className="inline-flex max-w-full items-center gap-1.5 rounded-md px-1.5 py-0.5 -mx-1.5 font-semibold break-all text-[#1769E8] transition-colors hover:bg-[#EAF2FF]"
                   >
                     <span className="truncate">{application.guardianEmail}</span>
                     <Copy size={11} aria-hidden="true" className="shrink-0" />
                   </button>
                 ) : (
-                  <span className="text-[#4c5e5e]/65">—</span>
+                  <span className="text-[#64748B]/65">—</span>
                 )}
               </dd>
             </div>
             <div className="grid grid-cols-[92px_minmax(0,1fr)] items-center gap-2.5">
-              <dt className="text-[0.79rem] font-medium text-[#4c5e5e]">Address</dt>
-              <dd className={cn("font-semibold text-[#142020] wrap-break-word", !application.address && "font-normal text-[#4c5e5e]/65")}>
+              <dt className="text-[0.79rem] font-medium text-[#64748B]">Address</dt>
+              <dd className={cn("font-semibold text-[#15264B] wrap-break-word", !application.address && "font-normal text-[#64748B]/65")}>
                 {application.address || "—"}
               </dd>
             </div>
             {application.permanentAddress && (
               <div className="grid grid-cols-[92px_minmax(0,1fr)] items-center gap-2.5">
-                <dt className="text-[0.79rem] font-medium text-[#4c5e5e]">Permanent</dt>
-                <dd className="font-semibold text-[#142020] wrap-break-word">{application.permanentAddress}</dd>
+                <dt className="text-[0.79rem] font-medium text-[#64748B]">Permanent</dt>
+                <dd className="font-semibold text-[#15264B] wrap-break-word">{application.permanentAddress}</dd>
               </div>
             )}
             {application.previousSchool && (
               <div className="grid grid-cols-[92px_minmax(0,1fr)] items-center gap-2.5">
-                <dt className="text-[0.79rem] font-medium text-[#4c5e5e]">Prev. school</dt>
-                <dd className="font-semibold text-[#142020] wrap-break-word">{application.previousSchool}</dd>
+                <dt className="text-[0.79rem] font-medium text-[#64748B]">Prev. school</dt>
+                <dd className="font-semibold text-[#15264B] wrap-break-word">{application.previousSchool}</dd>
               </div>
             )}
             {application.notes && (
               <div className="grid grid-cols-[92px_minmax(0,1fr)] items-center gap-2.5">
-                <dt className="text-[0.79rem] font-medium text-[#4c5e5e]">Notes</dt>
-                <dd className="font-semibold text-[#142020] wrap-break-word">{application.notes}</dd>
+                <dt className="text-[0.79rem] font-medium text-[#64748B]">Notes</dt>
+                <dd className="font-semibold text-[#15264B] wrap-break-word">{application.notes}</dd>
               </div>
             )}
           </dl>
@@ -427,30 +427,30 @@ function ApplicantDetails({
       {canDecide && !isEnrolled && application.status !== "withdrawn" && (
         <section
           aria-labelledby="review-decision-heading"
-          className="space-y-3 rounded-[18px] border border-[#d5e0e0] bg-white p-[18px] shadow-xs"
+          className="space-y-3 rounded-[18px] border border-[#E2E8F0] bg-white p-[18px] shadow-xs"
         >
           <h3
             id="review-decision-heading"
-            className="text-xs font-bold tracking-wider uppercase text-[#4c5e5e]"
+            className="text-xs font-bold tracking-wider uppercase text-[#64748B]"
           >
             Review &amp; status
           </h3>
-          <label className="grid gap-1 text-xs font-semibold text-[#142020]">
+          <label className="grid gap-1 text-xs font-semibold text-[#15264B]">
             Decision reason or missing items
             <input
               value={reason}
               onChange={(event) => setReason(event.target.value)}
-              className="h-9 rounded-[10px] border border-[#d5e0e0] bg-[#f6f9f9] px-3 text-sm font-normal outline-none focus:border-[#057878] focus:bg-white focus:ring-2 focus:ring-[#057878]/15"
+              className="h-9 rounded-[10px] border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-sm font-normal outline-none focus:border-[#1769E8] focus:bg-white focus:ring-2 focus:ring-[#1769E8]/15"
             />
           </label>
           {canReview && (
-            <label className="grid gap-1 text-xs font-semibold text-[#142020]">
+            <label className="grid gap-1 text-xs font-semibold text-[#15264B]">
               Test or interview time
               <input
                 type="datetime-local"
                 value={testAt}
                 onChange={(event) => setTestAt(event.target.value)}
-                className="h-9 rounded-[10px] border border-[#d5e0e0] bg-[#f6f9f9] px-3 text-sm font-normal outline-none focus:border-[#057878] focus:bg-white focus:ring-2 focus:ring-[#057878]/15"
+                className="h-9 rounded-[10px] border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-sm font-normal outline-none focus:border-[#1769E8] focus:bg-white focus:ring-2 focus:ring-[#1769E8]/15"
               />
             </label>
           )}
@@ -500,11 +500,11 @@ function ApplicantDetails({
       {canEnrol && application.status === "approved" && (
         <section
           aria-labelledby="enrol-applicant-heading"
-          className="space-y-3 rounded-[18px] border border-[#d5e0e0] bg-white p-[18px] shadow-xs"
+          className="space-y-3 rounded-[18px] border border-[#E2E8F0] bg-white p-[18px] shadow-xs"
         >
           <h3
             id="enrol-applicant-heading"
-            className="text-xs font-bold tracking-wider uppercase text-[#4c5e5e]"
+            className="text-xs font-bold tracking-wider uppercase text-[#64748B]"
           >
             Enrol in section
           </h3>
@@ -1005,7 +1005,7 @@ export function AdmissionsPage({ token, onEnrolled, isAdmin = false, permissions
                   <span
                     className={cn(
                       "inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[0.72rem] font-bold tabular-nums",
-                      active ? "bg-[#e4f2f2] text-[#057878]" : "bg-[#e2e8e8] text-[#4c5e5e]",
+                      active ? "bg-[#EAF2FF] text-[#1769E8]" : "bg-[#E2E8F0] text-[#64748B]",
                     )}
                   >
                     {count}
@@ -1017,8 +1017,8 @@ export function AdmissionsPage({ token, onEnrolled, isAdmin = false, permissions
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5" aria-label="Admissions metrics">
-          <div className="inline-flex h-[36px] items-center gap-2 rounded-full border border-[#1E4D6B]/25 bg-[#e8f0f6] px-3.5 text-[0.78rem] font-medium text-[#1E4D6B]">
-            <span aria-hidden="true" className="size-[7px] rounded-full bg-[#1E4D6B]" />
+          <div className="inline-flex h-[36px] items-center gap-2 rounded-full border border-[#0B1F49]/25 bg-[#EEF4FF] px-3.5 text-[0.78rem] font-medium text-[#0B1F49]">
+            <span aria-hidden="true" className="size-[7px] rounded-full bg-[#0B1F49]" />
             Total Applications
             <span className="text-[0.84rem] font-extrabold tabular-nums">{applications.length}</span>
           </div>
@@ -1073,27 +1073,27 @@ export function AdmissionsPage({ token, onEnrolled, isAdmin = false, permissions
             {/* LEFT PANE: Applications Queue */}
             <aside
               aria-label="Applications queue"
-              className="flex min-h-0 max-h-[460px] flex-col overflow-hidden rounded-[18px] border border-[#d5e0e0] bg-white shadow-xs lg:sticky lg:top-[4.5rem] lg:max-h-[calc(100dvh-5.5rem)]"
+              className="flex min-h-0 max-h-[460px] flex-col overflow-hidden rounded-[18px] border border-[#E2E8F0] bg-white shadow-xs lg:sticky lg:top-[4.5rem] lg:max-h-[calc(100dvh-5.5rem)]"
             >
-              <div className="flex shrink-0 flex-col gap-3.5 border-b border-[#e8efef] px-5 pt-5 pb-4">
+              <div className="flex shrink-0 flex-col gap-3.5 border-b border-[#EEF2F6] px-5 pt-5 pb-4">
                 <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-[0.96rem] font-bold tracking-tight text-[#142020]">
+                  <h2 className="text-[0.96rem] font-bold tracking-tight text-[#15264B]">
                     Applications queue
                   </h2>
-                  <span className="rounded-full bg-[#eef3f3] px-2.5 py-0.5 text-[0.76rem] font-semibold tabular-nums text-[#4c5e5e]">
+                  <span className="rounded-full bg-[#EEF2F6] px-2.5 py-0.5 text-[0.76rem] font-semibold tabular-nums text-[#64748B]">
                     {visible.length} of {applications.length}
                   </span>
                 </div>
 
                 <label className="relative flex w-full items-center">
-                  <Search size={15} aria-hidden="true" className="pointer-events-none absolute left-2.5 text-[#4c5e5e]/70" />
+                  <Search size={15} aria-hidden="true" className="pointer-events-none absolute left-2.5 text-[#64748B]/70" />
                   <input
                     type="search"
                     aria-label="Search applications"
                     placeholder="Reference, student, guardian, or phone"
                     value={query}
                     onChange={(event) => setQuery(event.target.value)}
-                    className="h-9 w-full rounded-[10px] border border-[#d5e0e0] bg-[#f6f9f9] pr-3 pl-[34px] text-[0.81rem] text-[#142020] outline-none transition-colors placeholder:text-[#4c5e5e]/60 hover:border-[#9cb2b2] hover:bg-white focus:border-[#057878] focus:bg-white focus:ring-3 focus:ring-[#057878]/12"
+                    className="h-9 w-full rounded-[10px] border border-[#E2E8F0] bg-[#F8FAFC] pr-3 pl-[34px] text-[0.81rem] text-[#15264B] outline-none transition-colors placeholder:text-[#64748B]/60 hover:border-[#CBD5E1] hover:bg-white focus:border-[#1769E8] focus:bg-white focus:ring-3 focus:ring-[#1769E8]/12"
                   />
                 </label>
 
@@ -1103,7 +1103,7 @@ export function AdmissionsPage({ token, onEnrolled, isAdmin = false, permissions
                     aria-label="Filter by application status"
                     value={statusFilter}
                     onChange={(event) => setStatusFilter(event.target.value)}
-                    className="h-9 rounded-[10px] border-[#d5e0e0] bg-[#f6f9f9] text-[0.81rem] font-medium"
+                    className="h-9 rounded-[10px] border-[#E2E8F0] bg-[#F8FAFC] text-[0.81rem] font-medium"
                   >
                     <option value="all">All statuses</option>
                     <option value="submitted">Submitted</option>
@@ -1121,7 +1121,7 @@ export function AdmissionsPage({ token, onEnrolled, isAdmin = false, permissions
                     aria-label="Application channel"
                     value={channel}
                     onChange={(e) => setChannel(e.target.value)}
-                    className="h-9 rounded-[10px] border border-[#d5e0e0] bg-[#f6f9f9] px-2.5 text-[0.81rem] font-medium text-[#142020] outline-none transition-colors hover:border-[#9cb2b2] hover:bg-white focus:border-[#057878] focus:bg-white"
+                    className="h-9 rounded-[10px] border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-[0.81rem] font-medium text-[#15264B] outline-none transition-colors hover:border-[#CBD5E1] hover:bg-white focus:border-[#1769E8] focus:bg-white"
                   >
                     <option value="">All channels</option>
                     <option value="walk_in">Walk-in</option>
@@ -1132,7 +1132,7 @@ export function AdmissionsPage({ token, onEnrolled, isAdmin = false, permissions
                     aria-label="Intake session"
                     value={intake}
                     onChange={(e) => setIntake(e.target.value)}
-                    className="h-9 rounded-[10px] border border-[#d5e0e0] bg-[#f6f9f9] px-2.5 text-[0.81rem] font-medium text-[#142020] outline-none transition-colors hover:border-[#9cb2b2] hover:bg-white focus:border-[#057878] focus:bg-white"
+                    className="h-9 rounded-[10px] border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-[0.81rem] font-medium text-[#15264B] outline-none transition-colors hover:border-[#CBD5E1] hover:bg-white focus:border-[#1769E8] focus:bg-white"
                   >
                     <option value="">All intakes</option>
                     {[...new Set(applications.map((a) => a.academicSession).filter(Boolean))].map((name) => (
@@ -1148,7 +1148,7 @@ export function AdmissionsPage({ token, onEnrolled, isAdmin = false, permissions
                       "inline-flex h-9 items-center justify-center gap-1.5 rounded-[10px] border px-2.5 text-[0.8rem] font-medium transition-colors",
                       missing
                         ? "border-[#8f4700]/35 bg-[#fff4d6] font-semibold text-[#8f4700]"
-                        : "border-[#d5e0e0] bg-[#f6f9f9] text-[#4c5e5e] hover:border-[#9cb2b2] hover:bg-white",
+                        : "border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B] hover:border-[#CBD5E1] hover:bg-white",
                     )}
                   >
                     <AlertCircle size={13} aria-hidden="true" />
@@ -1167,7 +1167,7 @@ export function AdmissionsPage({ token, onEnrolled, isAdmin = false, permissions
                         setChannel("");
                         setIntake("");
                       }}
-                      className="rounded-md px-1.5 py-0.5 text-[0.75rem] font-semibold text-[#057878] hover:bg-[#e4f2f2]"
+                      className="rounded-md px-1.5 py-0.5 text-[0.75rem] font-semibold text-[#1769E8] hover:bg-[#EAF2FF]"
                     >
                       Reset filters
                     </button>
@@ -1190,8 +1190,8 @@ export function AdmissionsPage({ token, onEnrolled, isAdmin = false, permissions
                     {error}
                   </DataState>
                 ) : !visible.length ? (
-                  <div className="flex flex-col items-center gap-2.5 px-5 py-10 text-center text-[0.83rem] text-[#4c5e5e]">
-                    <Search size={24} className="text-[#9cb2b2]" aria-hidden="true" />
+                  <div className="flex flex-col items-center gap-2.5 px-5 py-10 text-center text-[0.83rem] text-[#64748B]">
+                    <Search size={24} className="text-[#CBD5E1]" aria-hidden="true" />
                     <p>
                       {applications.length
                         ? "No applications match the active filters."
@@ -1227,16 +1227,16 @@ export function AdmissionsPage({ token, onEnrolled, isAdmin = false, permissions
                         disabled={Boolean(busyAction)}
                         onClick={() => openApplication(application)}
                         className={cn(
-                          "relative flex w-full flex-col gap-3 rounded-[14px] border px-4 py-3.5 text-left transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#057878]",
+                          "relative flex w-full flex-col gap-3 rounded-[14px] border px-4 py-3.5 text-left transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1769E8]",
                           isSelected
-                            ? "border-[#057878]/40 bg-[#e4f2f2]/65 shadow-[0_2px_10px_-4px_rgba(5,120,120,0.22)]"
-                            : "border-[#e8efef] bg-white hover:border-[#b9caca] hover:bg-[#f6f9f9]",
+                            ? "border-[#1769E8]/40 bg-[#EAF2FF]/65 shadow-[0_2px_10px_-4px_rgba(23,105,232,0.18)]"
+                            : "border-[#EEF2F6] bg-white hover:border-[#CBD5E1] hover:bg-[#F8FAFC]",
                         )}
                       >
                         {isSelected && (
                           <span
                             aria-hidden="true"
-                            className="absolute top-3 bottom-3 left-0 w-[3px] rounded-r bg-[#057878]"
+                            className="absolute top-3 bottom-3 left-0 w-[3px] rounded-r bg-[#1769E8]"
                           />
                         )}
                         <div className="flex items-center justify-between gap-2.5">
@@ -1244,31 +1244,31 @@ export function AdmissionsPage({ token, onEnrolled, isAdmin = false, permissions
                             <span
                               className={cn(
                                 "grid size-9 shrink-0 place-items-center rounded-full text-[0.78rem] font-extrabold text-white",
-                                isSelected ? "bg-[#057878]" : "bg-[#B8860B]",
+                                isSelected ? "bg-[#1769E8]" : "bg-[#F08A16]",
                               )}
                             >
                               {rowInitials}
                             </span>
-                            <span className="truncate text-[0.9rem] font-bold text-[#142020]">
+                            <span className="truncate text-[0.9rem] font-bold text-[#15264B]">
                               {application.studentName}
                             </span>
                           </div>
                           <StatusBadge status={application.status} />
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-1.5 text-[0.74rem] tabular-nums text-[#4c5e5e]">
-                          <span className="font-mono font-semibold text-[#142020]">
+                        <div className="flex flex-wrap items-center gap-1.5 text-[0.74rem] tabular-nums text-[#64748B]">
+                          <span className="font-mono font-semibold text-[#15264B]">
                             {application.applicationReference}
                           </span>
                           <span>·</span>
-                          <span className="rounded-full border border-[#1E4D6B]/25 bg-[#e8f0f6] px-2 py-0.5 text-[0.71rem] font-semibold text-[#1E4D6B]">
+                          <span className="rounded-full border border-[#0B1F49]/25 bg-[#EEF4FF] px-2 py-0.5 text-[0.71rem] font-semibold text-[#0B1F49]">
                             {application.applyingClass}
                           </span>
                           <span>·</span>
                           <span>{formatShortDate(application.submittedAt)}</span>
                         </div>
 
-                        <div className="flex items-center justify-between gap-2 border-t border-dashed border-[#d5e0e0] pt-2 text-[0.75rem] text-[#4c5e5e]">
+                        <div className="flex items-center justify-between gap-2 border-t border-dashed border-[#E2E8F0] pt-2 text-[0.75rem] text-[#64748B]">
                           <span className="truncate">
                             {application.guardianName} ·{" "}
                             <span className="tabular-nums">{application.guardianPhone}</span>

@@ -82,7 +82,7 @@ function printReportCard({ student, result, attendanceSummary }) {
     return `
       <tr>
         <td><strong>${esc(m.subjectName || m.subjectId)}</strong>${(m.components ?? []).map((p) =>
-          `<br><small style="color:#4c5e5e">${esc(p.name)} ${esc(p.score)} / ${esc(p.maximum)}</small>`).join("")}</td>
+          `<br><small style="color:#64748B">${esc(p.name)} ${esc(p.score)} / ${esc(p.maximum)}</small>`).join("")}</td>
         <td class="num">${esc(m.maximumMarks === 0 ? "—" : m.maximumMarks ?? 100)}</td>
         <td class="num">${esc(m.maximumMarks === 0 ? "—" : m.passingMarks ?? Math.round((m.maximumMarks ?? 100) * 0.33))}</td>
         <td class="num">${m.isAbsent ? "Absent" : esc(m.marksObtained ?? "—")}</td>

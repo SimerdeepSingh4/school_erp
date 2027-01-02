@@ -217,10 +217,10 @@ export function HrLifecyclePage({ token }) {
   const onboardingTasks = tasks.filter((t) => t.phase === "onboarding");
   const exitTasks = tasks.filter((t) => t.phase === "exit");
   const hrInput =
-    "h-10 w-full rounded-lg border border-[#b9cfcf] bg-white px-3 text-sm font-normal text-[#142020] placeholder:text-[#7a8f8f] transition-colors focus:border-[#057878] focus:ring-2 focus:ring-[#057878]/15 focus:outline-none";
-  const hrLabel = "grid gap-1.5 text-xs font-bold tracking-wide text-[#057878] uppercase";
+    "h-10 w-full rounded-lg border border-[#CBD5E1] bg-white px-3 text-sm font-normal text-[#15264B] placeholder:text-[#7a8f8f] transition-colors focus:border-[#1769E8] focus:ring-2 focus:ring-[#1769E8]/15 focus:outline-none";
+  const hrLabel = "grid gap-1.5 text-xs font-bold tracking-wide text-[#1769E8] uppercase";
   const hrCheck =
-    "flex h-10 cursor-pointer items-center gap-2 rounded-lg border border-[#d5e0e0] bg-white px-3 text-xs font-semibold text-[#142020] hover:bg-[#e4f2f2]";
+    "flex h-10 cursor-pointer items-center gap-2 rounded-lg border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#15264B] hover:bg-[#EAF2FF]";
   const verifiedDocs = docs.filter((d) => d.verifiedAt).length;
   const onboardingDone = onboardingTasks.filter((t) => t.status !== "pending").length;
   const exitDone = exitTasks.filter((t) => t.status !== "pending").length;
@@ -232,7 +232,7 @@ export function HrLifecyclePage({ token }) {
         context="Documents vault, onboarding & exit clearance, appraisals, leave policies, shifts & check-in/out"
       />
       {error && <DataState kind="error">{error}</DataState>}
-      {notice && <p role="status" className="rounded-xl border border-[#1B6B4F]/30 bg-[#e6f5ef] p-3 text-sm font-semibold text-[#14533C]">{notice}</p>}
+      {notice && <p role="status" className="rounded-xl border border-[#08A66C]/30 bg-[#e6f5ef] p-3 text-sm font-semibold text-[#14533C]">{notice}</p>}
 
       <ModuleNavigation
         label="HR modules"
@@ -248,7 +248,7 @@ export function HrLifecyclePage({ token }) {
       />
 
       {(tab === "documents" || tab === "lifecycle") && (
-        <div className="flex flex-wrap items-end justify-between gap-3 rounded-2xl border border-[#d5e0e0] border-t-[3px] border-t-[#B8860B] bg-[#f8fbfb] p-4 shadow-xs">
+        <div className="flex flex-wrap items-end justify-between gap-3 rounded-2xl border border-[#E2E8F0] border-t-[3px] border-t-[#F08A16] bg-[#F8FAFC] p-4 shadow-xs">
           <label className={`${hrLabel} min-w-72 flex-1 max-w-lg`}>
             Select employee
             <select
@@ -265,14 +265,14 @@ export function HrLifecyclePage({ token }) {
           </label>
           {tab === "documents" ? (
             <div className="flex flex-wrap gap-2">
-              <span className="rounded-full bg-[#057878] px-3 py-1.5 text-xs font-bold text-white">{docs.length} Total</span>
-              <span className="rounded-full bg-[#1B6B4F] px-3 py-1.5 text-xs font-bold text-white">{verifiedDocs} Verified</span>
-              <span className="rounded-full bg-[#B8860B] px-3 py-1.5 text-xs font-bold text-white">{docs.length - verifiedDocs} Pending</span>
+              <span className="rounded-full bg-[#873BE8] px-3 py-1.5 text-xs font-bold text-white">{docs.length} Total</span>
+              <span className="rounded-full bg-[#08A66C] px-3 py-1.5 text-xs font-bold text-white">{verifiedDocs} Verified</span>
+              <span className="rounded-full bg-[#F08A16] px-3 py-1.5 text-xs font-bold text-white">{docs.length - verifiedDocs} Pending</span>
             </div>
           ) : (
             <div className="flex flex-wrap gap-2">
-              <span className="rounded-full bg-[#057878] px-3 py-1.5 text-xs font-bold text-white">Onboarding {onboardingDone}/{onboardingTasks.length}</span>
-              <span className="rounded-full bg-[#B8860B] px-3 py-1.5 text-xs font-bold text-white">Exit {exitDone}/{exitTasks.length}</span>
+              <span className="rounded-full bg-[#08A66C] px-3 py-1.5 text-xs font-bold text-white">Onboarding {onboardingDone}/{onboardingTasks.length}</span>
+              <span className="rounded-full bg-[#F08A16] px-3 py-1.5 text-xs font-bold text-white">Exit {exitDone}/{exitTasks.length}</span>
             </div>
           )}
         </div>
@@ -283,7 +283,7 @@ export function HrLifecyclePage({ token }) {
       ) : tab === "documents" ? (
         <>
           <Panel title="Upload employee document" description="Store contracts, ID proofs, certificates, and relieving letters securely (PDF/JPG/PNG/WebP up to 1.4 MB).">
-            <form onSubmit={handleDocUpload} className="grid gap-3.5 border-t-2 border-[#B8860B] bg-[#f8fbfb] p-4 sm:grid-cols-2 lg:grid-cols-3">
+            <form onSubmit={handleDocUpload} className="grid gap-3.5 border-t-2 border-[#F08A16] bg-[#F8FAFC] p-4 sm:grid-cols-2 lg:grid-cols-3">
               <label className={hrLabel}>
                 Title
                 <input className={hrInput} required value={docForm.title} onChange={(e) => setDocForm({ ...docForm, title: e.target.value })} placeholder="e.g. Signed Contract 2026" />
@@ -306,10 +306,10 @@ export function HrLifecyclePage({ token }) {
               </label>
               <label className={`${hrLabel} sm:col-span-2`}>
                 File
-                <input type="file" accept=".pdf,image/jpeg,image/png,image/webp" className="h-10 w-full rounded-lg border border-dashed border-[#057878]/50 bg-white px-2.5 py-1.5 text-sm font-normal text-[#142020] file:mr-3 file:rounded-md file:border-0 file:bg-[#e4f2f2] file:px-2.5 file:py-1 file:text-xs file:font-bold file:text-[#057878]" onChange={(e) => setDocForm({ ...docForm, file: e.target.files?.[0] || null })} required />
+                <input type="file" accept=".pdf,image/jpeg,image/png,image/webp" className="h-10 w-full rounded-lg border border-dashed border-[#1769E8]/50 bg-white px-2.5 py-1.5 text-sm font-normal text-[#15264B] file:mr-3 file:rounded-md file:border-0 file:bg-[#EAF2FF] file:px-2.5 file:py-1 file:text-xs file:font-bold file:text-[#1769E8]" onChange={(e) => setDocForm({ ...docForm, file: e.target.files?.[0] || null })} required />
               </label>
               <div className="flex items-end">
-                <Button type="submit" disabled={busy || !selectedStaffId} className="h-10 w-full rounded-lg border-0 bg-[#057878] font-bold text-white shadow-xs hover:bg-[#B8860B]">
+                <Button type="submit" disabled={busy || !selectedStaffId} className="h-10 w-full rounded-lg border-0 bg-[#1769E8] font-bold text-white shadow-xs hover:bg-[#F08A16]">
                   <Upload size={14} aria-hidden="true" /> Upload document
                 </Button>
               </div>
@@ -319,15 +319,15 @@ export function HrLifecyclePage({ token }) {
             <WorkspaceTable caption="Employee documents" columns={[{ label: "Document" }, { label: "Type" }, { label: "Expiry" }, { label: "Status" }, { label: "Actions" }]} empty="No documents uploaded for this employee.">
               {docs.map((doc) => (
                 <tr key={doc.id}>
-                  <td><span className="font-bold text-[#057878]">{doc.title}</span><span className="block text-xs text-muted-foreground">{doc.fileName}</span></td>
+                  <td><span className="font-bold text-[#1769E8]">{doc.title}</span><span className="block text-xs text-muted-foreground">{doc.fileName}</span></td>
                   <td className="capitalize">{doc.docType.replaceAll("_", " ")}</td>
                   <td className="tabular-nums text-muted-foreground">{doc.expiryDate || "—"}</td>
                   <td><StatusPill tone={doc.verifiedAt ? "success" : "warning"}>{doc.verifiedAt ? "Verified" : "Pending"}</StatusPill></td>
                   <td className="whitespace-nowrap">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <Button size="sm" variant="outline" onClick={() => downloadEmployeeDocument(token, doc.id).then((blob) => triggerDownload(blob, doc.fileName))}>Download</Button>
-                      {!doc.verifiedAt && <Button size="sm" className="border-0 bg-[#1B6B4F] font-semibold text-white hover:bg-[#14533C]" disabled={busy} onClick={() => runAction(() => verifyEmployeeDocument(token, doc.id), "Document verified.")}>Verify</Button>}
-                      <Button size="sm" className="border-0 bg-[#B0435F] font-semibold text-white hover:bg-[#8F2D3E]" disabled={busy} onClick={() => runAction(() => deleteEmployeeDocument(token, doc.id), "Document deleted.")}>Delete</Button>
+                      {!doc.verifiedAt && <Button size="sm" className="border-0 bg-[#08A66C] font-semibold text-white hover:bg-[#14533C]" disabled={busy} onClick={() => runAction(() => verifyEmployeeDocument(token, doc.id), "Document verified.")}>Verify</Button>}
+                      <Button size="sm" className="border-0 bg-[#E5484D] font-semibold text-white hover:bg-[#E5484D]" disabled={busy} onClick={() => runAction(() => deleteEmployeeDocument(token, doc.id), "Document deleted.")}>Delete</Button>
                     </div>
                   </td>
                 </tr>
@@ -338,11 +338,11 @@ export function HrLifecyclePage({ token }) {
       ) : tab === "lifecycle" ? (
         <>
           <Panel title="Initialize checklists or add custom task">
-            <div className="flex flex-wrap items-center gap-2.5 border-b border-[#d5e0e0] bg-[#f8fbfb] p-4">
-              <Button type="button" className="rounded-lg border-0 bg-[#057878] font-bold text-white hover:bg-[#046060]" disabled={busy || !selectedStaffId || onboardingTasks.length > 0} onClick={() => runAction(() => initLifecycleChecklist(token, selectedStaffId, "onboarding"), "Onboarding checklist created.")}>
+            <div className="flex flex-wrap items-center gap-2.5 border-b border-[#E2E8F0] bg-[#F8FAFC] p-4">
+              <Button type="button" className="rounded-lg border-0 bg-[#1769E8] font-bold text-white hover:bg-[#0B1F49]" disabled={busy || !selectedStaffId || onboardingTasks.length > 0} onClick={() => runAction(() => initLifecycleChecklist(token, selectedStaffId, "onboarding"), "Onboarding checklist created.")}>
                 Init onboarding checklist
               </Button>
-              <Button type="button" className="rounded-lg border-0 bg-[#B8860B] font-bold text-white hover:bg-[#996f08]" disabled={busy || !selectedStaffId || exitTasks.length > 0} onClick={() => runAction(() => initLifecycleChecklist(token, selectedStaffId, "exit"), "Exit clearance checklist created.")}>
+              <Button type="button" className="rounded-lg border-0 bg-[#F08A16] font-bold text-white hover:bg-[#D96D00]" disabled={busy || !selectedStaffId || exitTasks.length > 0} onClick={() => runAction(() => initLifecycleChecklist(token, selectedStaffId, "exit"), "Exit clearance checklist created.")}>
                 Init exit clearance checklist
               </Button>
             </div>
@@ -352,7 +352,7 @@ export function HrLifecyclePage({ token }) {
                 <option value="exit">Exit clearance</option>
               </select>
               <input className={`${hrInput} sm:col-span-2`} placeholder="Custom task title" required value={taskForm.title} onChange={(e) => setTaskForm({ ...taskForm, title: e.target.value })} />
-              <Button type="submit" disabled={busy || !selectedStaffId} className="h-10 rounded-lg border-0 bg-[#057878] font-bold text-white hover:bg-[#B8860B]">Add task</Button>
+              <Button type="submit" disabled={busy || !selectedStaffId} className="h-10 rounded-lg border-0 bg-[#1769E8] font-bold text-white hover:bg-[#F08A16]">Add task</Button>
             </form>
           </Panel>
           <div className="grid gap-4 lg:grid-cols-2">
@@ -361,12 +361,12 @@ export function HrLifecyclePage({ token }) {
                 <WorkspaceTable caption={heading} columns={[{ label: "Task" }, { label: "Status" }, { label: "Action" }]} empty="No tasks yet." pageSize={5}>
                   {list.map((task) => (
                     <tr key={task.id}>
-                      <td><span className="font-semibold text-[#142020]">{task.title}</span><span className="block text-xs text-muted-foreground">{task.department}</span></td>
+                      <td><span className="font-semibold text-[#15264B]">{task.title}</span><span className="block text-xs text-muted-foreground">{task.department}</span></td>
                       <td><StatusPill tone={task.status === "completed" ? "success" : task.status === "waived" ? "info" : "warning"}>{task.status}</StatusPill></td>
                       <td className="whitespace-nowrap">
                         <div className="flex items-center gap-1.5">
-                          {task.status !== "completed" && <Button size="sm" className="border-0 bg-[#1B6B4F] font-semibold text-white hover:bg-[#14533C]" disabled={busy} onClick={() => runAction(() => updateLifecycleTask(token, task.id, { status: "completed" }), "Task marked complete.")}><CheckCircle2 size={14} aria-hidden="true" /> Done</Button>}
-                          {task.status === "pending" && <Button size="sm" variant="outline" className="border-[#b9cfcf] font-semibold text-[#4c5e5e] hover:bg-[#e4f2f2]" disabled={busy} onClick={() => runAction(() => updateLifecycleTask(token, task.id, { status: "waived" }), "Task waived.")}>Waive</Button>}
+                          {task.status !== "completed" && <Button size="sm" className="border-0 bg-[#08A66C] font-semibold text-white hover:bg-[#14533C]" disabled={busy} onClick={() => runAction(() => updateLifecycleTask(token, task.id, { status: "completed" }), "Task marked complete.")}><CheckCircle2 size={14} aria-hidden="true" /> Done</Button>}
+                          {task.status === "pending" && <Button size="sm" variant="outline" className="border-[#CBD5E1] font-semibold text-[#64748B] hover:bg-[#EAF2FF]" disabled={busy} onClick={() => runAction(() => updateLifecycleTask(token, task.id, { status: "waived" }), "Task waived.")}>Waive</Button>}
                         </div>
                       </td>
                     </tr>
@@ -379,7 +379,7 @@ export function HrLifecyclePage({ token }) {
       ) : tab === "appraisals" ? (
         <>
           <Panel title="New performance appraisal">
-            <form onSubmit={(e) => { e.preventDefault(); runAction(() => createAppraisal(token, appForm).then(() => setAppForm({ ...appForm, strengths: "", improvements: "", goals: "" })), "Appraisal recorded."); }} className="grid gap-3.5 border-t-2 border-[#B8860B] bg-[#f8fbfb] p-4 sm:grid-cols-2 lg:grid-cols-4">
+            <form onSubmit={(e) => { e.preventDefault(); runAction(() => createAppraisal(token, appForm).then(() => setAppForm({ ...appForm, strengths: "", improvements: "", goals: "" })), "Appraisal recorded."); }} className="grid gap-3.5 border-t-2 border-[#F08A16] bg-[#F8FAFC] p-4 sm:grid-cols-2 lg:grid-cols-4">
               <label className={hrLabel}>
                 Employee
                 <select className={hrInput} value={appForm.staffIdentityId} onChange={(e) => setAppForm({ ...appForm, staffIdentityId: e.target.value })} required>
@@ -407,7 +407,7 @@ export function HrLifecyclePage({ token }) {
               <input className={`${hrInput} sm:col-span-2`} placeholder="Key strengths" value={appForm.strengths} onChange={(e) => setAppForm({ ...appForm, strengths: e.target.value })} />
               <input className={`${hrInput} sm:col-span-2`} placeholder="Areas to improve / goals" value={appForm.improvements} onChange={(e) => setAppForm({ ...appForm, improvements: e.target.value })} />
               <div className="sm:col-span-2 lg:col-span-4 flex justify-end">
-                <Button type="submit" disabled={busy} className="h-10 rounded-lg border-0 bg-[#057878] px-6 font-bold text-white hover:bg-[#B8860B]">Submit appraisal</Button>
+                <Button type="submit" disabled={busy} className="h-10 rounded-lg border-0 bg-[#1769E8] px-6 font-bold text-white hover:bg-[#F08A16]">Submit appraisal</Button>
               </div>
             </form>
           </Panel>
@@ -415,12 +415,12 @@ export function HrLifecyclePage({ token }) {
             <WorkspaceTable caption="Appraisals" columns={[{ label: "Employee" }, { label: "Period" }, { label: "Rating", numeric: true }, { label: "Recommendation" }, { label: "Status" }, { label: "Action" }]} empty="No appraisals recorded yet.">
               {appraisals.map((a) => (
                 <tr key={a.id}>
-                  <td><span className="font-bold text-[#057878]">{a.employeeName}</span><span className="block text-xs text-muted-foreground">{a.employeeCode}</span></td>
+                  <td><span className="font-bold text-[#1769E8]">{a.employeeName}</span><span className="block text-xs text-muted-foreground">{a.employeeCode}</span></td>
                   <td>{a.reviewPeriod}</td>
-                  <td className="text-right font-bold tabular-nums text-[#8F6800]">{a.rating} / 5</td>
+                  <td className="text-right font-bold tabular-nums text-[#C97A00]">{a.rating} / 5</td>
                   <td className="capitalize">{a.recommendedAction}</td>
                   <td><StatusPill tone={a.status === "acknowledged" ? "success" : "info"}>{a.status}</StatusPill></td>
-                  <td>{a.status !== "acknowledged" && <Button size="sm" className="border-0 bg-[#1B6B4F] font-semibold text-white hover:bg-[#14533C]" disabled={busy} onClick={() => runAction(() => acknowledgeAppraisal(token, a.id), "Appraisal acknowledged.")}>Acknowledge</Button>}</td>
+                  <td>{a.status !== "acknowledged" && <Button size="sm" className="border-0 bg-[#08A66C] font-semibold text-white hover:bg-[#14533C]" disabled={busy} onClick={() => runAction(() => acknowledgeAppraisal(token, a.id), "Appraisal acknowledged.")}>Acknowledge</Button>}</td>
                 </tr>
               ))}
             </WorkspaceTable>
@@ -429,30 +429,30 @@ export function HrLifecyclePage({ token }) {
       ) : tab === "leaves" ? (
         <>
           <Panel title="Leave types & quota policy" description="Configure paid/unpaid quotas, monthly accrual, carry-forward, and automatic holiday/weekend exclusion.">
-            <form onSubmit={(e) => { e.preventDefault(); runAction(() => saveLeavePolicy(token, policyForm).then(() => setPolicyForm({ ...policyForm, code: "", name: "" })), "Leave policy saved."); }} className="grid gap-3.5 border-t-2 border-[#B8860B] bg-[#f8fbfb] p-4 sm:grid-cols-2 lg:grid-cols-4">
+            <form onSubmit={(e) => { e.preventDefault(); runAction(() => saveLeavePolicy(token, policyForm).then(() => setPolicyForm({ ...policyForm, code: "", name: "" })), "Leave policy saved."); }} className="grid gap-3.5 border-t-2 border-[#F08A16] bg-[#F8FAFC] p-4 sm:grid-cols-2 lg:grid-cols-4">
               <input className={hrInput} placeholder="Code (e.g. casual)" value={policyForm.code} onChange={(e) => setPolicyForm({ ...policyForm, code: e.target.value })} required />
               <input className={hrInput} placeholder="Name (e.g. Casual Leave)" value={policyForm.name} onChange={(e) => setPolicyForm({ ...policyForm, name: e.target.value })} required />
               <input type="number" min={0} className={hrInput} placeholder="Annual quota" value={policyForm.annualQuota} onChange={(e) => setPolicyForm({ ...policyForm, annualQuota: Number(e.target.value) })} />
               <input type="number" min={0} step="0.5" className={hrInput} placeholder="Monthly accrual" value={policyForm.monthlyAccrual} onChange={(e) => setPolicyForm({ ...policyForm, monthlyAccrual: Number(e.target.value) })} />
-              <label className={hrCheck}><input type="checkbox" className="size-4 accent-[#057878]" checked={policyForm.isPaid} onChange={(e) => setPolicyForm({ ...policyForm, isPaid: e.target.checked })} /> Paid leave</label>
-              <label className={hrCheck}><input type="checkbox" className="size-4 accent-[#057878]" checked={policyForm.excludeHolidays} onChange={(e) => setPolicyForm({ ...policyForm, excludeHolidays: e.target.checked })} /> Exclude holidays</label>
-              <label className={hrCheck}><input type="checkbox" className="size-4 accent-[#057878]" checked={policyForm.excludeWeekends} onChange={(e) => setPolicyForm({ ...policyForm, excludeWeekends: e.target.checked })} /> Exclude Sundays</label>
-              <Button type="submit" disabled={busy} className="h-10 rounded-lg border-0 bg-[#057878] font-bold text-white hover:bg-[#B8860B]">Save policy</Button>
+              <label className={hrCheck}><input type="checkbox" className="size-4 accent-[#1769E8]" checked={policyForm.isPaid} onChange={(e) => setPolicyForm({ ...policyForm, isPaid: e.target.checked })} /> Paid leave</label>
+              <label className={hrCheck}><input type="checkbox" className="size-4 accent-[#1769E8]" checked={policyForm.excludeHolidays} onChange={(e) => setPolicyForm({ ...policyForm, excludeHolidays: e.target.checked })} /> Exclude holidays</label>
+              <label className={hrCheck}><input type="checkbox" className="size-4 accent-[#1769E8]" checked={policyForm.excludeWeekends} onChange={(e) => setPolicyForm({ ...policyForm, excludeWeekends: e.target.checked })} /> Exclude Sundays</label>
+              <Button type="submit" disabled={busy} className="h-10 rounded-lg border-0 bg-[#1769E8] font-bold text-white hover:bg-[#F08A16]">Save policy</Button>
             </form>
           </Panel>
           <Panel
             title="Run monthly accrual"
             action={
               <div className="flex items-center gap-2">
-                <input type="month" className="h-9 rounded-lg border border-[#b9cfcf] bg-white px-2.5 text-sm font-semibold text-[#142020]" value={accrualMonth} onChange={(e) => setAccrualMonth(e.target.value)} />
-                <Button size="sm" className="rounded-lg border-0 bg-[#B8860B] font-bold text-white hover:bg-[#996f08]" disabled={busy || !policies.length} onClick={() => runAction(() => runMonthlyAccrual(token, accrualMonth), `Accrual executed for ${accrualMonth}.`)}>Run accrual</Button>
+                <input type="month" className="h-9 rounded-lg border border-[#CBD5E1] bg-white px-2.5 text-sm font-semibold text-[#15264B]" value={accrualMonth} onChange={(e) => setAccrualMonth(e.target.value)} />
+                <Button size="sm" className="rounded-lg border-0 bg-[#F08A16] font-bold text-white hover:bg-[#D96D00]" disabled={busy || !policies.length} onClick={() => runAction(() => runMonthlyAccrual(token, accrualMonth), `Accrual executed for ${accrualMonth}.`)}>Run accrual</Button>
               </div>
             }
           >
             <WorkspaceTable caption="Leave policies" columns={[{ label: "Type" }, { label: "Annual quota", numeric: true }, { label: "Monthly accrual", numeric: true }, { label: "Paid" }, { label: "Exclusions" }]} empty="No leave policies configured yet.">
               {policies.map((p) => (
                 <tr key={p.id}>
-                  <td><span className="font-bold text-[#057878]">{p.name}</span><span className="block text-xs text-muted-foreground">{p.code}</span></td>
+                  <td><span className="font-bold text-[#1769E8]">{p.name}</span><span className="block text-xs text-muted-foreground">{p.code}</span></td>
                   <td className="text-right tabular-nums">{p.annualQuota}</td>
                   <td className="text-right tabular-nums">{p.monthlyAccrual}</td>
                   <td><StatusPill tone={p.isPaid ? "success" : "muted"}>{p.isPaid ? "Paid" : "Unpaid"}</StatusPill></td>
@@ -465,11 +465,11 @@ export function HrLifecyclePage({ token }) {
             <WorkspaceTable caption="Leave balances" columns={[{ label: "Employee" }, { label: "Type" }, { label: "Accrued", numeric: true }, { label: "Used", numeric: true }, { label: "Available", numeric: true }]} empty="Run monthly accrual to initialize employee balances.">
               {balances.map((b) => (
                 <tr key={b.id}>
-                  <td className="font-semibold text-[#142020]">{b.employeeName} <span className="text-xs font-normal text-muted-foreground">({b.employeeCode})</span></td>
-                  <td><span className="rounded-full bg-[#e4f2f2] px-2 py-0.5 text-[11px] font-bold uppercase text-[#057878]">{b.leaveTypeCode}</span></td>
+                  <td className="font-semibold text-[#15264B]">{b.employeeName} <span className="text-xs font-normal text-muted-foreground">({b.employeeCode})</span></td>
+                  <td><span className="rounded-full bg-[#EAF2FF] px-2 py-0.5 text-[11px] font-bold uppercase text-[#1769E8]">{b.leaveTypeCode}</span></td>
                   <td className="text-right tabular-nums">{b.accrued}</td>
                   <td className="text-right tabular-nums">{b.used}</td>
-                  <td className="text-right font-bold tabular-nums text-[#1B6B4F]">{b.available}</td>
+                  <td className="text-right font-bold tabular-nums text-[#08A66C]">{b.available}</td>
                 </tr>
               ))}
             </WorkspaceTable>
@@ -478,10 +478,10 @@ export function HrLifecyclePage({ token }) {
       ) : (
         <>
           <Panel title="Quick check-in / check-out (GPS geofence ready)" description={punchState.shift ? `Active shift: ${punchState.shift.name} (${punchState.shift.startTime}–${punchState.shift.endTime}, grace ${punchState.shift.graceMinutes}m)` : "Configure a default shift below."}>
-            <div className="flex flex-wrap items-center justify-between gap-3 bg-[#f8fbfb] p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 bg-[#F8FAFC] p-4">
               <div className="text-sm">
-                <p className="font-bold text-[#057878]">
-                  Check-in: <span className="text-[#142020]">{punchState.punch?.checkInAt ? new Date(punchState.punch.checkInAt).toLocaleTimeString() : "—"}</span> · Check-out: <span className="text-[#142020]">{punchState.punch?.checkOutAt ? new Date(punchState.punch.checkOutAt).toLocaleTimeString() : "—"}</span>
+                <p className="font-bold text-[#1769E8]">
+                  Check-in: <span className="text-[#15264B]">{punchState.punch?.checkInAt ? new Date(punchState.punch.checkInAt).toLocaleTimeString() : "—"}</span> · Check-out: <span className="text-[#15264B]">{punchState.punch?.checkOutAt ? new Date(punchState.punch.checkOutAt).toLocaleTimeString() : "—"}</span>
                 </p>
                 <p className="text-xs text-muted-foreground">
                   Late: {punchState.punch?.lateMinutes ?? 0}m · Worked: {punchState.punch?.workedMinutes ?? 0}m
@@ -489,26 +489,26 @@ export function HrLifecyclePage({ token }) {
                 </p>
               </div>
               <div className="flex gap-2">
-                <Button disabled={busy || Boolean(punchState.punch?.checkInAt)} className="rounded-lg border-0 bg-[#1B6B4F] font-bold text-white hover:bg-[#14533C]" onClick={() => handlePunch("check-in")}><MapPin size={14} aria-hidden="true" /> Check in</Button>
-                <Button className="rounded-lg border-0 bg-[#B0435F] font-bold text-white hover:bg-[#8F2D3E]" disabled={busy || !punchState.punch?.checkInAt || Boolean(punchState.punch?.checkOutAt)} onClick={() => handlePunch("check-out")}>Check out</Button>
+                <Button disabled={busy || Boolean(punchState.punch?.checkInAt)} className="rounded-lg border-0 bg-[#08A66C] font-bold text-white hover:bg-[#14533C]" onClick={() => handlePunch("check-in")}><MapPin size={14} aria-hidden="true" /> Check in</Button>
+                <Button className="rounded-lg border-0 bg-[#E5484D] font-bold text-white hover:bg-[#E5484D]" disabled={busy || !punchState.punch?.checkInAt || Boolean(punchState.punch?.checkOutAt)} onClick={() => handlePunch("check-out")}>Check out</Button>
               </div>
             </div>
           </Panel>
           <Panel title="Configure shift & geofence">
-            <form onSubmit={(e) => { e.preventDefault(); runAction(() => saveShift(token, shiftForm), "Shift saved."); }} className="grid gap-3.5 border-t-2 border-[#B8860B] bg-[#f8fbfb] p-4 sm:grid-cols-2 lg:grid-cols-4">
+            <form onSubmit={(e) => { e.preventDefault(); runAction(() => saveShift(token, shiftForm), "Shift saved."); }} className="grid gap-3.5 border-t-2 border-[#F08A16] bg-[#F8FAFC] p-4 sm:grid-cols-2 lg:grid-cols-4">
               <input className={hrInput} placeholder="Shift name" value={shiftForm.name} onChange={(e) => setShiftForm({ ...shiftForm, name: e.target.value })} required />
               <input type="time" className={hrInput} value={shiftForm.startTime} onChange={(e) => setShiftForm({ ...shiftForm, startTime: e.target.value })} />
               <input type="time" className={hrInput} value={shiftForm.endTime} onChange={(e) => setShiftForm({ ...shiftForm, endTime: e.target.value })} />
               <input type="number" min={0} className={hrInput} placeholder="Grace minutes" value={shiftForm.graceMinutes} onChange={(e) => setShiftForm({ ...shiftForm, graceMinutes: Number(e.target.value) })} />
               <input className={hrInput} placeholder="Campus Latitude (opt)" value={shiftForm.geoLat} onChange={(e) => setShiftForm({ ...shiftForm, geoLat: e.target.value })} />
               <input className={hrInput} placeholder="Campus Longitude (opt)" value={shiftForm.geoLng} onChange={(e) => setShiftForm({ ...shiftForm, geoLng: e.target.value })} />
-              <label className={hrCheck}><input type="checkbox" className="size-4 accent-[#057878]" checked={shiftForm.requireGeo} onChange={(e) => setShiftForm({ ...shiftForm, requireGeo: e.target.checked })} /> Enforce GPS fence</label>
-              <Button type="submit" disabled={busy} className="h-10 rounded-lg border-0 bg-[#057878] font-bold text-white hover:bg-[#B8860B]">Save shift</Button>
+              <label className={hrCheck}><input type="checkbox" className="size-4 accent-[#1769E8]" checked={shiftForm.requireGeo} onChange={(e) => setShiftForm({ ...shiftForm, requireGeo: e.target.checked })} /> Enforce GPS fence</label>
+              <Button type="submit" disabled={busy} className="h-10 rounded-lg border-0 bg-[#1769E8] font-bold text-white hover:bg-[#F08A16]">Save shift</Button>
             </form>
             <WorkspaceTable caption="Shifts" columns={[{ label: "Shift" }, { label: "Hours" }, { label: "Grace" }, { label: "Geofence" }, { label: "Default" }]} empty="No shifts configured yet.">
               {shifts.map((s) => (
                 <tr key={s.id}>
-                  <td className="font-bold text-[#057878]">{s.name}</td>
+                  <td className="font-bold text-[#1769E8]">{s.name}</td>
                   <td className="tabular-nums">{s.startTime} – {s.endTime}</td>
                   <td className="tabular-nums">{s.graceMinutes}m</td>
                   <td>{s.geoLat != null && s.geoLng != null ? `${s.geoRadiusMeters}m (${s.requireGeo ? "Enforced" : "Optional"})` : "Disabled"}</td>
@@ -518,9 +518,9 @@ export function HrLifecyclePage({ token }) {
             </WorkspaceTable>
           </Panel>
           <Panel title="Biometric / RFID device hook" description="Ready for hardware attendance device integration.">
-            <div className="bg-[#f8fbfb] p-4 text-xs text-[#4c5e5e]">
-              Send authenticated POST requests to <code className="rounded bg-[#e4f2f2] px-1.5 py-0.5 font-semibold text-[#057878]">/api/v1/hr/attendance/biometric-ingest</code> with JSON body:{" "}
-              <code className="rounded bg-[#e4f2f2] px-1.5 py-0.5 font-semibold text-[#057878]">{"{ employeeCode, type: \"in\" | \"out\", timestamp, deviceId }"}</code>.
+            <div className="bg-[#F8FAFC] p-4 text-xs text-[#64748B]">
+              Send authenticated POST requests to <code className="rounded bg-[#EAF2FF] px-1.5 py-0.5 font-semibold text-[#1769E8]">/api/v1/hr/attendance/biometric-ingest</code> with JSON body:{" "}
+              <code className="rounded bg-[#EAF2FF] px-1.5 py-0.5 font-semibold text-[#1769E8]">{"{ employeeCode, type: \"in\" | \"out\", timestamp, deviceId }"}</code>.
             </div>
           </Panel>
         </>

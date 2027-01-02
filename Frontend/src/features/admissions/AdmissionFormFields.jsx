@@ -2,19 +2,19 @@ import { useState } from "react";
 import { apiRequest } from "@/api/client.js";
 
 const inputClassName =
-  "h-10 w-full rounded-lg border border-[#b9cfcf] bg-white px-3 text-sm font-normal text-[#142020] placeholder:text-[#7a8f8f] transition-colors focus:border-[#057878] focus:ring-2 focus:ring-[#057878]/15 focus:outline-none disabled:bg-[#f1f5f5] disabled:opacity-65";
+  "h-10 w-full rounded-lg border border-[#CBD5E1] bg-white px-3 text-sm font-normal text-[#15264B] placeholder:text-[#7a8f8f] transition-colors focus:border-[#1769E8] focus:ring-2 focus:ring-[#1769E8]/15 focus:outline-none disabled:bg-[#f1f5f5] disabled:opacity-65";
 const textareaClassName =
-  "min-h-20 w-full rounded-lg border border-[#b9cfcf] bg-white px-3 py-2 text-sm font-normal text-[#142020] placeholder:text-[#7a8f8f] transition-colors focus:border-[#057878] focus:ring-2 focus:ring-[#057878]/15 focus:outline-none disabled:bg-[#f1f5f5] disabled:opacity-65";
+  "min-h-20 w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm font-normal text-[#15264B] placeholder:text-[#7a8f8f] transition-colors focus:border-[#1769E8] focus:ring-2 focus:ring-[#1769E8]/15 focus:outline-none disabled:bg-[#f1f5f5] disabled:opacity-65";
 
 function FieldLabel({ children, optional = false, required = false }) {
   return (
-    <span className="flex items-center justify-between gap-2 text-xs font-bold tracking-wide text-[#057878] uppercase">
+    <span className="flex items-center justify-between gap-2 text-xs font-bold tracking-wide text-[#1769E8] uppercase">
       <span>
         {children}
-        {required && <span className="ml-0.5 text-[#B0435F]">*</span>}
+        {required && <span className="ml-0.5 text-[#E5484D]">*</span>}
       </span>
       {optional && (
-        <span className="rounded bg-[#e4f2f2] px-1.5 py-0.5 text-[10px] font-semibold tracking-normal text-[#4c5e5e] normal-case">
+        <span className="rounded bg-[#EAF2FF] px-1.5 py-0.5 text-[10px] font-semibold tracking-normal text-[#64748B] normal-case">
           Optional
         </span>
       )}
@@ -31,12 +31,12 @@ export function AdmissionFormFields({ disabled = false, walkIn = false, intakes 
   return (
     <div className="space-y-4 sm:col-span-2">
       {/* Section 1: Student Details */}
-      <section className="rounded-xl border border-[#d5e0e0] border-t-[3px] border-t-[#057878] bg-[#f8fbfb] p-4">
+      <section className="rounded-xl border border-[#E2E8F0] border-t-[3px] border-t-[#1769E8] bg-[#F8FAFC] p-4">
         <div className="mb-3 flex items-center justify-between gap-2 border-b border-[#e2ecec] pb-2">
-          <h3 className="text-xs font-extrabold tracking-wider text-[#057878] uppercase">
+          <h3 className="text-xs font-extrabold tracking-wider text-[#1769E8] uppercase">
             Student Information
           </h3>
-          <span className="text-[11px] font-medium text-[#4c5e5e]">Required fields marked *</span>
+          <span className="text-[11px] font-medium text-[#64748B]">Required fields marked *</span>
         </div>
 
         <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
@@ -194,20 +194,20 @@ export function AdmissionFormFields({ disabled = false, walkIn = false, intakes 
         </div>
 
         {error && (
-          <p role="alert" className="mt-3 rounded-lg border border-[#B0435F]/35 bg-[#fcebef] px-3 py-2 text-xs font-semibold text-[#8F2D3E]">
+          <p role="alert" className="mt-3 rounded-lg border border-[#E5484D]/35 bg-[#fcebef] px-3 py-2 text-xs font-semibold text-[#E5484D]">
             {error}
           </p>
         )}
 
         {selected && (
           <div className="mt-3 flex flex-wrap gap-2 text-xs">
-            <span className="rounded-full border border-[#d5e0e0] bg-white px-2.5 py-1 font-semibold text-[#057878]">
+            <span className="rounded-full border border-[#E2E8F0] bg-white px-2.5 py-1 font-semibold text-[#1769E8]">
               Documents: {selected.required_documents || "None"}
             </span>
-            <span className="rounded-full border border-[#e5d292] bg-[#fff6dc] px-2.5 py-1 font-semibold text-[#8F6800]">
+            <span className="rounded-full border border-[#e5d292] bg-[#fff6dc] px-2.5 py-1 font-semibold text-[#C97A00]">
               {selected.payment_required ? "Payment required" : "No payment required"}
             </span>
-            <span className="rounded-full border border-[#c2d5e3] bg-[#e8f0f6] px-2.5 py-1 font-semibold text-[#1E4D6B]">
+            <span className="rounded-full border border-[#c2d5e3] bg-[#e8f0f6] px-2.5 py-1 font-semibold text-[#0B1F49]">
               {selected.test_required ? "Entrance test required" : "No entrance test"}
             </span>
           </div>
@@ -215,47 +215,47 @@ export function AdmissionFormFields({ disabled = false, walkIn = false, intakes 
       </section>
 
       {/* Section 2: Parent Details */}
-      <section className="rounded-xl border border-[#d5e0e0] border-t-[3px] border-t-[#B8860B] bg-white p-4">
+      <section className="rounded-xl border border-[#E2E8F0] border-t-[3px] border-t-[#F08A16] bg-white p-4">
         <div className="mb-3 flex items-center justify-between gap-2 border-b border-[#edf1f1] pb-2">
-          <h3 className="text-xs font-extrabold tracking-wider text-[#8F6800] uppercase">
+          <h3 className="text-xs font-extrabold tracking-wider text-[#C97A00] uppercase">
             Parent Details
           </h3>
-          <span className="rounded bg-[#fff6dc] px-2 py-0.5 text-[10px] font-bold text-[#8F6800]">
+          <span className="rounded bg-[#fff6dc] px-2 py-0.5 text-[10px] font-bold text-[#C97A00]">
             Optional
           </span>
         </div>
         <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
           <label className="grid gap-1.5">
-            <span className="text-xs font-semibold text-[#4c5e5e]">Father name</span>
+            <span className="text-xs font-semibold text-[#64748B]">Father name</span>
             <input className={inputClassName} name="fatherName" placeholder="Full name" disabled={disabled} />
           </label>
           <label className="grid gap-1.5">
-            <span className="text-xs font-semibold text-[#4c5e5e]">Father phone</span>
+            <span className="text-xs font-semibold text-[#64748B]">Father phone</span>
             <input className={inputClassName} name="fatherPhone" type="tel" placeholder="10-digit number" disabled={disabled} />
           </label>
           <label className="grid gap-1.5">
-            <span className="text-xs font-semibold text-[#4c5e5e]">Father occupation</span>
+            <span className="text-xs font-semibold text-[#64748B]">Father occupation</span>
             <input className={inputClassName} name="fatherOccupation" placeholder="e.g. Business" disabled={disabled} />
           </label>
           <label className="grid gap-1.5">
-            <span className="text-xs font-semibold text-[#4c5e5e]">Mother name</span>
+            <span className="text-xs font-semibold text-[#64748B]">Mother name</span>
             <input className={inputClassName} name="motherName" placeholder="Full name" disabled={disabled} />
           </label>
           <label className="grid gap-1.5">
-            <span className="text-xs font-semibold text-[#4c5e5e]">Mother phone</span>
+            <span className="text-xs font-semibold text-[#64748B]">Mother phone</span>
             <input className={inputClassName} name="motherPhone" type="tel" placeholder="10-digit number" disabled={disabled} />
           </label>
           <label className="grid gap-1.5">
-            <span className="text-xs font-semibold text-[#4c5e5e]">Mother occupation</span>
+            <span className="text-xs font-semibold text-[#64748B]">Mother occupation</span>
             <input className={inputClassName} name="motherOccupation" placeholder="e.g. Homemaker" disabled={disabled} />
           </label>
         </div>
       </section>
 
       {/* Section 3: Guardian & Contact */}
-      <section className="rounded-xl border border-[#d5e0e0] border-t-[3px] border-t-[#1B6B4F] bg-[#f8fbfb] p-4">
+      <section className="rounded-xl border border-[#E2E8F0] border-t-[3px] border-t-[#08A66C] bg-[#F8FAFC] p-4">
         <div className="mb-3 flex items-center justify-between gap-2 border-b border-[#e2ecec] pb-2">
-          <h3 className="text-xs font-extrabold tracking-wider text-[#1B6B4F] uppercase">
+          <h3 className="text-xs font-extrabold tracking-wider text-[#08A66C] uppercase">
             Primary Guardian &amp; Contact
           </h3>
         </div>
@@ -317,9 +317,9 @@ export function AdmissionFormFields({ disabled = false, walkIn = false, intakes 
       </section>
 
       {/* Section 4: Address & Previous School */}
-      <section className="rounded-xl border border-[#d5e0e0] border-t-[3px] border-t-[#1E4D6B] bg-white p-4">
+      <section className="rounded-xl border border-[#E2E8F0] border-t-[3px] border-t-[#0B1F49] bg-white p-4">
         <div className="mb-3 flex items-center justify-between gap-2 border-b border-[#edf1f1] pb-2">
-          <h3 className="text-xs font-extrabold tracking-wider text-[#1E4D6B] uppercase">
+          <h3 className="text-xs font-extrabold tracking-wider text-[#0B1F49] uppercase">
             Address &amp; Additional Information
           </h3>
         </div>

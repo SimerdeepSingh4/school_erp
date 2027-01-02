@@ -93,14 +93,14 @@ function KpiCard({ title, value, status, footer, prominent, progress, icon: Icon
           <Icon
             size={15}
             aria-hidden="true"
-            className={prominent ? "text-white" : "text-[#069494]"}
+            className={prominent ? "text-white" : "text-[#1769E8]"}
           />
         )}
       </div>
       <div className="mt-2 flex items-baseline justify-between gap-2">
         <p className="text-3xl/9 font-bold tracking-tight tabular-nums">{value}</p>
         {status && (
-          <span className={cn("text-xs font-semibold", prominent ? "text-white" : "text-[#069494]")}>
+          <span className={cn("text-xs font-semibold", prominent ? "text-white" : "text-[#1769E8]")}>
             {status}
           </span>
         )}
@@ -251,29 +251,29 @@ function StaffPreview({ token, person, assignments, onNavigate, onUpdated }) {
 
   return (
     <div className="space-y-3.5">
-      <div className="rounded-2xl border-b-4 border-[#B8860B] bg-[#057878] p-4 text-white shadow-xs">
+      <div className="rounded-2xl border border-[#E2E8F0] border-t-[3px] border-t-[#873BE8] bg-white p-4 shadow-[0_2px_10px_rgba(11,31,73,0.04)]">
         <div className="flex items-start justify-between gap-2.5">
           <div className="flex min-w-0 items-center gap-3">
-            <span className="grid size-11 shrink-0 place-items-center rounded-full bg-[#FCE883] text-sm font-extrabold text-[#142020]">
+            <span className="grid size-11 shrink-0 place-items-center rounded-full bg-[#F3EBFE] text-sm font-extrabold text-[#873BE8]">
               {initialsFor(person.name)}
             </span>
             <div className="min-w-0">
-              <h2 className="truncate text-base font-extrabold leading-tight text-white" title={person.name}>{person.name}</h2>
-              <p className="mt-0.5 truncate text-xs text-white/85" title={person.email}>{person.email}</p>
+              <h2 className="truncate text-base leading-tight font-extrabold text-[#0B1F49]" title={person.name}>{person.name}</h2>
+              <p className="mt-0.5 truncate text-xs text-[#64748B]" title={person.email}>{person.email}</p>
             </div>
           </div>
           <span className={cn(
             "inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold",
-            active ? "bg-[#FCE883] text-[#142020]" : "bg-[#B0435F] text-white",
+            active ? "bg-[#E6F7F0] text-[#08A66C]" : "bg-[#FDECEC] text-[#E5484D]",
           )}>
-            <span className={cn("size-1.5 rounded-full", active ? "bg-[#057878]" : "bg-white")} />
+            <span className={cn("size-1.5 rounded-full", active ? "bg-[#08A66C]" : "bg-[#E5484D]")} />
             {active ? "Active" : "Inactive"}
           </span>
         </div>
       </div>
 
       {savedNotice && (
-        <p role="status" className="rounded-xl border border-[#069494] bg-[#069494]/12 px-3 py-2 text-xs font-bold text-[#069494]">
+        <p role="status" className="rounded-xl border border-[#1769E8] bg-[#1769E8]/12 px-3 py-2 text-xs font-bold text-[#1769E8]">
           {savedNotice}
         </p>
       )}
@@ -290,23 +290,23 @@ function StaffPreview({ token, person, assignments, onNavigate, onUpdated }) {
           }}
         />
       ) : (
-        <div className="overflow-hidden rounded-2xl border border-[#d5e0e0] bg-white p-3.5 shadow-xs">
+        <div className="overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white p-3.5 shadow-xs">
           <div className="mb-3 flex items-center justify-between gap-2">
-            <span className="text-xs font-extrabold tracking-wide uppercase text-[#057878]">
+            <span className="text-xs font-extrabold tracking-wide uppercase text-[#0B1F49]">
               Profile details
             </span>
             {token && (
               <Button
                 type="button"
                 size="xs"
-                className="rounded-full border-0 bg-[#B8860B] px-3 font-bold text-white shadow-2xs hover:bg-[#996f08]"
+                className="rounded-full border-0 bg-[#F08A16] px-3 font-bold text-white shadow-2xs hover:bg-[#D96D00]"
                 onClick={() => setEditing(true)}
               >
                 <Pencil size={12} aria-hidden="true" /> Edit profile
               </Button>
             )}
           </div>
-          <dl className="divide-y divide-[#EAF1F1] text-sm">
+          <dl className="divide-y divide-[#F3F5FF] text-sm">
             <div className="grid grid-cols-[110px_minmax(0,1fr)] items-center gap-2 py-2">
               <dt className="text-xs font-semibold text-[#4D666A]">Employee code</dt>
               <dd className="font-bold tabular-nums text-[#102A2E]">{person.employeeCode}</dd>
@@ -342,7 +342,7 @@ function StaffPreview({ token, person, assignments, onNavigate, onUpdated }) {
                   person.roles.map((role) => (
                     <span
                       key={role}
-                      className="rounded-full bg-[#e4f2f2] px-2.5 py-0.5 text-[11px] font-bold text-[#057878]"
+                      className="rounded-full bg-[#F3EBFE] px-2.5 py-0.5 text-[11px] font-bold text-[#873BE8]"
                     >
                       {formatRoleName(role)}
                     </span>
@@ -356,9 +356,9 @@ function StaffPreview({ token, person, assignments, onNavigate, onUpdated }) {
         </div>
       )}
 
-      <section aria-labelledby="staff-assignments-heading" className="space-y-2 rounded-2xl border border-[#d5e0e0] bg-white p-3.5 shadow-xs">
+      <section aria-labelledby="staff-assignments-heading" className="space-y-2 rounded-2xl border border-[#E2E8F0] bg-white p-3.5 shadow-xs">
         <div className="flex items-center justify-between gap-2">
-          <h3 id="staff-assignments-heading" className="text-xs font-extrabold tracking-wide uppercase text-[#057878]">
+          <h3 id="staff-assignments-heading" className="text-xs font-extrabold tracking-wide uppercase text-[#0B1F49]">
             Active section assignments ({staffAssignments.length})
           </h3>
         </div>
@@ -367,13 +367,13 @@ function StaffPreview({ token, person, assignments, onNavigate, onUpdated }) {
             {staffAssignments.slice(0, 6).map((item) => (
               <li
                 key={item.id}
-                className="flex items-center justify-between gap-2 rounded-xl border border-[#d5e0e0] bg-[#f4f7f7] px-3 py-2 text-xs"
+                className="flex items-center justify-between gap-2 rounded-xl border border-[#E2E8F0] bg-[#f4f7f7] px-3 py-2 text-xs"
               >
-                <span className="font-bold text-[#142020]">
+                <span className="font-bold text-[#15264B]">
                   {item.className} · {item.sectionName}
                   {item.subjectName ? ` (${item.subjectName})` : ""}
                 </span>
-                <span className="font-semibold text-[#B8860B]">{item.sessionName}</span>
+                <span className="font-semibold text-[#F08A16]">{item.sessionName}</span>
               </li>
             ))}
           </ul>
@@ -386,7 +386,7 @@ function StaffPreview({ token, person, assignments, onNavigate, onUpdated }) {
         <Button
           type="button"
           size="sm"
-          className="h-9 w-full justify-center rounded-full border-0 bg-[#057878] px-2.5 text-[11.5px] font-bold whitespace-nowrap text-white shadow-xs hover:bg-[#046060]"
+          className="h-9 w-full justify-center rounded-full border-0 bg-[#08A66C] px-2.5 text-[11.5px] font-bold whitespace-nowrap text-white shadow-xs hover:bg-[#068A59]"
           onClick={() => onNavigate({ page: "setup", tab: "assignments" })}
         >
           Manage assignments
@@ -394,7 +394,7 @@ function StaffPreview({ token, person, assignments, onNavigate, onUpdated }) {
         <Button
           type="button"
           size="sm"
-          className="h-9 w-full justify-center rounded-full border-0 bg-[#B8860B] px-2.5 text-[11.5px] font-bold whitespace-nowrap text-white shadow-xs hover:bg-[#996f08]"
+          className="h-9 w-full justify-center rounded-full border-0 bg-[#873BE8] px-2.5 text-[11.5px] font-bold whitespace-nowrap text-white shadow-xs hover:bg-[#6E27CA]"
           onClick={() => onNavigate({ page: "users" })}
         >
           Manage user access
@@ -579,7 +579,7 @@ export function StaffDirectory({
                 className="flex w-full items-center justify-between gap-2 rounded px-1.5 py-1 text-left font-medium hover:bg-card hover:text-primary focus-visible:outline-2 focus-visible:outline-ring"
               >
                 <span>Add new staff account</span>
-                <ArrowRight size={14} className="shrink-0 text-[#069494]" aria-hidden="true" />
+                <ArrowRight size={14} className="shrink-0 text-[#1769E8]" aria-hidden="true" />
               </button>
             </li>
             <li>
@@ -589,7 +589,7 @@ export function StaffDirectory({
                 className="flex w-full items-center justify-between gap-2 rounded px-1.5 py-1 text-left font-medium hover:bg-card hover:text-primary focus-visible:outline-2 focus-visible:outline-ring"
               >
                 <span>Assign teachers to sections</span>
-                <ArrowRight size={14} className="shrink-0 text-[#069494]" aria-hidden="true" />
+                <ArrowRight size={14} className="shrink-0 text-[#1769E8]" aria-hidden="true" />
               </button>
             </li>
             <li>
@@ -599,7 +599,7 @@ export function StaffDirectory({
                 className="flex w-full items-center justify-between gap-2 rounded px-1.5 py-1 text-left font-medium hover:bg-card hover:text-primary focus-visible:outline-2 focus-visible:outline-ring"
               >
                 <span>Manage user roles & access</span>
-                <ArrowRight size={14} className="shrink-0 text-[#069494]" aria-hidden="true" />
+                <ArrowRight size={14} className="shrink-0 text-[#1769E8]" aria-hidden="true" />
               </button>
             </li>
           </ul>
@@ -689,7 +689,7 @@ export function StaffDirectory({
                   const isSelected = selected?.id === person.id;
                   const count = assignmentCounts.get(person.id) ?? 0;
                   return (
-                    <tr key={person.id} className={isSelected ? "bg-[#e4f2f2]/85" : "hover:bg-[#f4f9f9]"}>
+                    <tr key={person.id} className={isSelected ? "bg-[#EAF2FF]/85" : "hover:bg-[#f4f9f9]"}>
                       <td className="max-w-[190px]">
                         <button
                           type="button"
@@ -702,15 +702,15 @@ export function StaffDirectory({
                             className={cn(
                               "grid size-8 shrink-0 place-items-center rounded-full text-[11px] font-bold",
                               isSelected
-                                ? "bg-[#057878] text-white"
-                                : "bg-[#e4f2f2] text-[#057878]",
+                                ? "bg-[#1769E8] text-white"
+                                : "bg-[#EAF2FF] text-[#1769E8]",
                             )}
                             aria-hidden="true"
                           >
                             {initialsFor(person.name)}
                           </span>
                           <span className="min-w-0 flex-1">
-                            <span className="block truncate font-bold text-[#057878]" title={person.name}>
+                            <span className="block truncate font-bold text-[#15264B]" title={person.name}>
                               {person.name}
                             </span>
                             <span className="block truncate text-[11px] text-muted-foreground tabular-nums" title={`${person.employeeCode} · ${person.email}`}>
@@ -722,7 +722,7 @@ export function StaffDirectory({
                       <td className="max-w-[120px] text-xs">
                         {person.department || person.jobTitle ? (
                           <>
-                            <span className="block truncate font-semibold text-[#142020]" title={person.jobTitle || ""}>{person.jobTitle || "—"}</span>
+                            <span className="block truncate font-semibold text-[#15264B]" title={person.jobTitle || ""}>{person.jobTitle || "—"}</span>
                             <span className="block truncate text-[11px] text-muted-foreground" title={person.department || ""}>{person.department || ""}</span>
                           </>
                         ) : (
@@ -735,7 +735,7 @@ export function StaffDirectory({
                             {person.roles.map((role) => (
                               <span
                                 key={role}
-                                className="rounded-full bg-[#e4f2f2] px-2 py-0.5 text-[10.5px] font-bold whitespace-nowrap text-[#057878]"
+                                className="rounded-full bg-[#F3EBFE] px-2 py-0.5 text-[10.5px] font-bold whitespace-nowrap text-[#873BE8]"
                               >
                                 {formatRoleName(role)}
                               </span>

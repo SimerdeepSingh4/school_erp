@@ -1,4 +1,4 @@
-export function PageHeader({ title, context, description, actions, variant = "plain" }) {
+﻿export function PageHeader({ title, context, description, actions, variant = "plain" }) {
   if (variant === "banner") {
     return (
       <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-xl border border-[#b9d9d7] border-b-2 border-b-[#B8860B] bg-[#087f7f] px-6 py-5 text-white sm:px-7">

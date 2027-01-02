@@ -28,9 +28,9 @@ export function TeacherClassesPage({ token, assignments, staffLinked, session, o
       {calendar.error && <p role="alert" className="rounded-lg bg-error-surface px-4 py-3 text-sm text-destructive">{calendar.error}</p>}
       <div className="grid gap-4 sm:grid-cols-3">
         {[
-          [UsersRound, "Assigned sections", records.length, "Your active teaching groups", "bg-[#057878]"],
-          [BookOpen, "Subjects", subjectCount, "Subjects across your sections", "bg-[#B8860B]"],
-          [ClipboardCheck, "Class teacher groups", classTeacherCount, "Sections with attendance access", "bg-[#1E4D6B]"],
+          [UsersRound, "Assigned sections", records.length, "Your active teaching groups", "bg-[#1769E8]"],
+          [BookOpen, "Subjects", subjectCount, "Subjects across your sections", "bg-[#F08A16]"],
+          [ClipboardCheck, "Class teacher groups", classTeacherCount, "Sections with attendance access", "bg-[#0B1F49]"],
         ].map(([Icon, label, value, detail, bg]) => (
           <div key={label} className={`flex items-center gap-3.5 rounded-2xl p-5 text-white shadow-xs ${bg}`}>
             <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-white/20 text-white"><Icon size={22} /></span>
@@ -43,15 +43,15 @@ export function TeacherClassesPage({ token, assignments, staffLinked, session, o
         ))}
       </div>
       {!!calendar.data?.events.length && (
-        <Panel title="School calendar" description="Upcoming events and notices for your teaching schedule." action={<CalendarDays size={18} className="text-[#057878]" />}>
+        <Panel title="School calendar" description="Upcoming events and notices for your teaching schedule." action={<CalendarDays size={18} className="text-[#1769E8]" />}>
           <div className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-3">
             {calendar.data.events.map((event) => (
-              <div className="rounded-xl border border-[#d5e0e0] border-l-4 border-l-[#B8860B] bg-[#f8fbfb] p-3.5" key={event.id}>
-                <p className="inline-flex rounded-full bg-[#057878] px-2.5 py-0.5 text-[11px] font-bold text-white tabular-nums">
+              <div className="rounded-xl border border-[#E2E8F0] border-l-4 border-l-[#F08A16] bg-[#F8FAFC] p-3.5" key={event.id}>
+                <p className="inline-flex rounded-full bg-[#1769E8] px-2.5 py-0.5 text-[11px] font-bold text-white tabular-nums">
                   {event.event_date}{event.starts_at ? ` · ${event.starts_at}` : ""}
                 </p>
-                <p className="mt-2 font-bold text-[#142020]">{event.title}</p>
-                <p className="mt-0.5 text-xs text-[#4c5e5e]">{[event.section, event.room].filter(Boolean).join(" · ") || "School-wide"}</p>
+                <p className="mt-2 font-bold text-[#15264B]">{event.title}</p>
+                <p className="mt-0.5 text-xs text-[#64748B]">{[event.section, event.room].filter(Boolean).join(" · ") || "School-wide"}</p>
               </div>
             ))}
           </div>
@@ -63,44 +63,44 @@ export function TeacherClassesPage({ token, assignments, staffLinked, session, o
             {records.map(({ id, name, subjects, capacity, isClassTeacher }) => (
               <article
                 key={id}
-                className={`flex min-h-44 flex-col justify-between rounded-2xl border border-[#d5e0e0] border-t-4 bg-white p-4 shadow-2xs transition-all hover:-translate-y-0.5 hover:shadow-sm ${
-                  isClassTeacher ? "border-t-[#057878]" : "border-t-[#B8860B]"
+                className={`flex min-h-44 flex-col justify-between rounded-2xl border border-[#E2E8F0] border-t-4 bg-white p-4 shadow-2xs transition-all hover:-translate-y-0.5 hover:shadow-sm ${
+                  isClassTeacher ? "border-t-[#1769E8]" : "border-t-[#F08A16]"
                 }`}
               >
                 <div>
                   <div className="flex items-start justify-between gap-2">
-                    <p className="text-base font-bold text-[#057878] wrap-break-word">{name}</p>
+                    <p className="text-base font-bold text-[#1769E8] wrap-break-word">{name}</p>
                     {isClassTeacher ? (
-                      <span className="shrink-0 rounded-full bg-[#1B6B4F] px-2.5 py-0.5 text-[0.65rem] font-bold uppercase tracking-wide text-white">
+                      <span className="shrink-0 rounded-full bg-[#08A66C] px-2.5 py-0.5 text-[0.65rem] font-bold uppercase tracking-wide text-white">
                         Class teacher
                       </span>
                     ) : (
-                      <span className="shrink-0 rounded-full bg-[#B8860B]/15 px-2.5 py-0.5 text-[0.65rem] font-bold uppercase tracking-wide text-[#8F6800]">
+                      <span className="shrink-0 rounded-full bg-[#F08A16]/15 px-2.5 py-0.5 text-[0.65rem] font-bold uppercase tracking-wide text-[#C97A00]">
                         Subject
                       </span>
                     )}
                   </div>
-                  <p className="mt-3 text-[11px] font-bold uppercase tracking-wider text-[#4c5e5e]">Subjects</p>
+                  <p className="mt-3 text-[11px] font-bold uppercase tracking-wider text-[#64748B]">Subjects</p>
                   <div className="mt-1.5 flex min-h-8 flex-wrap gap-1.5">
                     {subjects.split(", ").filter(Boolean).map((sub) => (
-                      <span key={sub} className="rounded-full bg-[#e4f2f2] px-2.5 py-0.5 text-xs font-semibold text-[#057878]">
+                      <span key={sub} className="rounded-full bg-[#EAF2FF] px-2.5 py-0.5 text-xs font-semibold text-[#1769E8]">
                         {sub}
                       </span>
                     ))}
                   </div>
                 </div>
-                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#eef3f3] pt-3">
-                  <span className="text-xs font-semibold text-[#4c5e5e] tabular-nums">
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#F3F5FF] pt-3">
+                  <span className="text-xs font-semibold text-[#64748B] tabular-nums">
                     {capacity != null ? `${capacity.toLocaleString()} seats` : "Capacity not set"}
                   </span>
                   <div className="flex flex-wrap gap-2">
                     {onOpenAttendance && isClassTeacher && (
-                      <Button type="button" size="sm" onClick={() => onOpenAttendance(id)} className="rounded-full border-0 bg-[#057878] px-3.5 font-bold text-white hover:bg-[#046060]">
+                      <Button type="button" size="sm" onClick={() => onOpenAttendance(id)} className="rounded-full border-0 bg-[#1769E8] px-3.5 font-bold text-white hover:bg-[#0B1F49]">
                         <ClipboardCheck size={14} /> Attendance
                       </Button>
                     )}
                     {onOpenTimetable && isClassTeacher && (
-                      <Button type="button" size="sm" onClick={() => onOpenTimetable(id)} className="rounded-full border-0 bg-[#B8860B] px-3.5 font-bold text-white hover:bg-[#9B7006]">
+                      <Button type="button" size="sm" onClick={() => onOpenTimetable(id)} className="rounded-full border-0 bg-[#F08A16] px-3.5 font-bold text-white hover:bg-[#9B7006]">
                         <CalendarDays size={14} /> Timetable
                       </Button>
                     )}

@@ -29,17 +29,17 @@ const STATUS_OPTIONS = [
 ];
 
 const inputCls =
-  "h-10 w-full rounded-lg border border-[#b9cfcf] bg-white px-3 text-sm font-normal text-[#142020] placeholder:text-[#7a8f8f] transition-colors focus:border-[#057878] focus:ring-2 focus:ring-[#057878]/15 focus:outline-none";
+  "h-10 w-full rounded-lg border border-[#CBD5E1] bg-white px-3 text-sm font-normal text-[#15264B] placeholder:text-[#7a8f8f] transition-colors focus:border-[#1769E8] focus:ring-2 focus:ring-[#1769E8]/15 focus:outline-none";
 
 function InquiryLabel({ children, required = false, optional = false }) {
   return (
-    <span className="flex items-center justify-between gap-1.5 text-xs font-bold tracking-wide text-[#057878] uppercase">
+    <span className="flex items-center justify-between gap-1.5 text-xs font-bold tracking-wide text-[#1769E8] uppercase">
       <span>
         {children}
-        {required && <span className="ml-0.5 text-[#B0435F]">*</span>}
+        {required && <span className="ml-0.5 text-[#E5484D]">*</span>}
       </span>
       {optional && (
-        <span className="rounded bg-[#e4f2f2] px-1.5 py-0.5 text-[10px] font-semibold tracking-normal text-[#4c5e5e] normal-case">
+        <span className="rounded bg-[#EAF2FF] px-1.5 py-0.5 text-[10px] font-semibold tracking-normal text-[#64748B] normal-case">
           Optional
         </span>
       )}
@@ -153,8 +153,8 @@ export function InquiriesPanel({ token, canManage, isPrincipal, options }) {
               size="sm"
               onClick={() => setShowForm((v) => !v)}
               className={showForm
-                ? "rounded-full border-0 bg-[#B0435F] px-4 font-bold text-white hover:bg-[#8F2D3E]"
-                : "rounded-full border-0 bg-[#057878] px-4 font-bold text-white shadow-xs hover:bg-[#B8860B]"}
+                ? "rounded-full border-0 bg-[#E5484D] px-4 font-bold text-white hover:bg-[#E5484D]"
+                : "rounded-full border-0 bg-[#1769E8] px-4 font-bold text-white shadow-xs hover:bg-[#F08A16]"}
             >
               <Plus size={14} className={showForm ? "rotate-45 transition-transform" : "transition-transform"} />{" "}
               {showForm ? "Close form" : "New inquiry"}
@@ -163,12 +163,12 @@ export function InquiriesPanel({ token, canManage, isPrincipal, options }) {
         }
       >
         {showForm && canManage && (
-          <form onSubmit={handleCreate} className="space-y-4 border-b-2 border-[#B8860B] bg-[#f4f9f9] p-4 sm:p-5">
-            <div className="flex items-center justify-between gap-2 border-b border-[#d5e0e0] pb-2">
-              <h3 className="text-xs font-extrabold tracking-wider text-[#057878] uppercase">
+          <form onSubmit={handleCreate} className="space-y-4 border-b-2 border-[#F08A16] bg-[#f4f9f9] p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-2 border-b border-[#E2E8F0] pb-2">
+              <h3 className="text-xs font-extrabold tracking-wider text-[#1769E8] uppercase">
                 New Admission Inquiry
               </h3>
-              <span className="rounded-full bg-[#fff6dc] px-2.5 py-0.5 text-[10.5px] font-bold text-[#8F6800]">
+              <span className="rounded-full bg-[#fff6dc] px-2.5 py-0.5 text-[10.5px] font-bold text-[#C97A00]">
                 Required fields marked *
               </span>
             </div>
@@ -260,12 +260,12 @@ export function InquiriesPanel({ token, canManage, isPrincipal, options }) {
               </label>
             </div>
 
-            <div className="flex flex-wrap justify-end gap-2 border-t border-[#d5e0e0] pt-3">
+            <div className="flex flex-wrap justify-end gap-2 border-t border-[#E2E8F0] pt-3">
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                className="h-9 rounded-full border-[#b9cfcf] bg-white px-4 font-semibold text-[#142020] hover:bg-[#e4f2f2]"
+                className="h-9 rounded-full border-[#CBD5E1] bg-white px-4 font-semibold text-[#15264B] hover:bg-[#EAF2FF]"
                 onClick={() => setShowForm(false)}
               >
                 Cancel
@@ -274,7 +274,7 @@ export function InquiriesPanel({ token, canManage, isPrincipal, options }) {
                 type="submit"
                 size="sm"
                 disabled={busyId === "create"}
-                className="h-9 rounded-full border-0 bg-[#057878] px-5 font-bold text-white shadow-xs hover:bg-[#B8860B]"
+                className="h-9 rounded-full border-0 bg-[#1769E8] px-5 font-bold text-white shadow-xs hover:bg-[#F08A16]"
               >
                 {busyId === "create" ? "Saving…" : "Save inquiry"}
               </Button>
@@ -282,9 +282,9 @@ export function InquiriesPanel({ token, canManage, isPrincipal, options }) {
           </form>
         )}
 
-        <div className="flex flex-wrap items-center gap-3 border-b border-[#d5e0e0] bg-[#f8fbfb] p-3">
-          <label className="flex min-w-48 flex-1 items-center gap-2 rounded-lg border border-[#b9cfcf] bg-white px-3 focus-within:border-[#057878] focus-within:ring-2 focus-within:ring-[#057878]/15">
-            <Search size={15} className="shrink-0 text-[#057878]" />
+        <div className="flex flex-wrap items-center gap-3 border-b border-[#E2E8F0] bg-[#F8FAFC] p-3">
+          <label className="flex min-w-48 flex-1 items-center gap-2 rounded-lg border border-[#CBD5E1] bg-white px-3 focus-within:border-[#1769E8] focus-within:ring-2 focus-within:ring-[#1769E8]/15">
+            <Search size={15} className="shrink-0 text-[#1769E8]" />
             <input
               type="search"
               placeholder="Search student, guardian, or phone..."
@@ -296,7 +296,7 @@ export function InquiriesPanel({ token, canManage, isPrincipal, options }) {
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="h-9 rounded-lg border border-[#b9cfcf] bg-white px-3 text-sm font-semibold text-[#142020] focus:border-[#057878] focus:outline-none"
+            className="h-9 rounded-lg border border-[#CBD5E1] bg-white px-3 text-sm font-semibold text-[#15264B] focus:border-[#1769E8] focus:outline-none"
           >
             <option value="all">All statuses</option>
             {STATUS_OPTIONS.map((opt) => (

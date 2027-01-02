@@ -101,7 +101,7 @@ export function Management({ token, user, data, session, refresh }) {
       ) : (
         <>
           <div className="grid gap-3.5 sm:grid-cols-3">
-            <div className="flex items-center gap-3.5 rounded-2xl bg-[#057878] p-4 text-white shadow-xs">
+            <div className="flex items-center gap-3.5 rounded-2xl bg-[#1769E8] p-4 text-white shadow-xs">
               <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-white/20 text-white"><ClipboardCheck size={20} /></span>
               <div className="min-w-0">
                 <p className="text-[11px] font-bold tracking-wider text-white/85 uppercase">Registers</p>
@@ -109,7 +109,7 @@ export function Management({ token, user, data, session, refresh }) {
                 <p className="text-xs text-white/80">pending of {registerRows.length} sections</p>
               </div>
             </div>
-            <div className="flex items-center gap-3.5 rounded-2xl bg-[#1E4D6B] p-4 text-white shadow-xs">
+            <div className="flex items-center gap-3.5 rounded-2xl bg-[#0B1F49] p-4 text-white shadow-xs">
               <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-white/20 text-white"><UsersRound size={20} /></span>
               <div className="min-w-0">
                 <p className="text-[11px] font-bold tracking-wider text-white/85 uppercase">Attendance</p>
@@ -117,7 +117,7 @@ export function Management({ token, user, data, session, refresh }) {
                 <p className="text-xs text-white/80">{registerTotals.absent} absent · {registerTotals.unmarked} unmarked</p>
               </div>
             </div>
-            <div className="flex items-center gap-3.5 rounded-2xl bg-[#1B6B4F] p-4 text-white shadow-xs">
+            <div className="flex items-center gap-3.5 rounded-2xl bg-[#08A66C] p-4 text-white shadow-xs">
               <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-white/20 text-white"><ShieldCheck size={20} /></span>
               <div className="min-w-0">
                 <p className="text-[11px] font-bold tracking-wider text-white/85 uppercase">Assignments</p>

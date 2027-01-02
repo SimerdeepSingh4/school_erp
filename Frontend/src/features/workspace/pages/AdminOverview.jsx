@@ -47,7 +47,7 @@ const quickDestinations = [
 function KpiCard({ title, value, status, footer, prominent, variant = "orange", progress, onAction, actionLabel }) {
   const palette = {
     orange: {
-      card: "border-transparent bg-gradient-to-br from-[#0B63F6] to-[#1E88E5] text-white shadow-[0_8px_20px_rgba(11,99,246,0.2)]",
+      card: "border-transparent bg-[#1769E8] text-white shadow-[0_6px_16px_rgba(23,105,232,0.18)]",
       title: "text-white/90",
       badge: "bg-white/20 text-white",
       track: "bg-white/25",
@@ -56,7 +56,7 @@ function KpiCard({ title, value, status, footer, prominent, variant = "orange", 
       link: "text-white",
     },
     green: {
-      card: "border-transparent bg-gradient-to-br from-[#0FA968] to-[#16B978] text-white shadow-[0_8px_20px_rgba(15,169,104,0.2)]",
+      card: "border-transparent bg-[#08A66C] text-white shadow-[0_6px_16px_rgba(8,166,108,0.18)]",
       title: "text-white/90",
       badge: "bg-white/20 text-white",
       track: "bg-white/25",
@@ -65,7 +65,7 @@ function KpiCard({ title, value, status, footer, prominent, variant = "orange", 
       link: "text-white",
     },
     yellow: {
-      card: "border-transparent bg-gradient-to-br from-[#6C3CE9] to-[#9333EA] text-white shadow-[0_8px_20px_rgba(108,60,233,0.2)]",
+      card: "border-transparent bg-[#873BE8] text-white shadow-[0_6px_16px_rgba(135,59,232,0.18)]",
       title: "text-white/90",
       badge: "bg-white/20 text-white",
       track: "bg-white/25",
@@ -74,7 +74,7 @@ function KpiCard({ title, value, status, footer, prominent, variant = "orange", 
       link: "text-white",
     },
     pink: {
-      card: "border-transparent bg-gradient-to-br from-[#F57C00] to-[#FFA726] text-white shadow-[0_8px_20px_rgba(245,124,0,0.2)]",
+      card: "border-transparent bg-[#F08A16] text-white shadow-[0_6px_16px_rgba(240,138,22,0.18)]",
       title: "text-white/90",
       badge: "bg-white/20 text-white",
       track: "bg-white/25",
@@ -88,7 +88,7 @@ function KpiCard({ title, value, status, footer, prominent, variant = "orange", 
     <section
       className={cn(
         "flex min-h-32 min-w-0 flex-col rounded-xl border p-4 shadow-xs transition-transform duration-150 hover:-translate-y-0.5",
-        prominent ? "border-[#173D35] bg-[#173D35] text-white" : s.card,
+        prominent ? "border-[#0B1F49] bg-[#0B1F49] text-white" : s.card,
       )}
     >
       <div className="flex items-start justify-between gap-2">
@@ -123,7 +123,7 @@ function KpiCard({ title, value, status, footer, prominent, variant = "orange", 
             onClick={onAction}
             className={cn(
               "inline-flex shrink-0 items-center gap-1 font-bold hover:underline focus-visible:outline-2 focus-visible:outline-ring",
-              prominent ? "text-[#DCE7AF]" : s.link,
+              prominent ? "text-[#EAF2FF]" : s.link,
             )}
           >
             {actionLabel} <ArrowRight size={13} aria-hidden="true" />
@@ -140,9 +140,9 @@ function QueueSummary({ actions, onNavigate, canNavigate }) {
     <section className="flex min-h-36 flex-col rounded-xl border border-border bg-warm p-5">
       <div className="mb-2 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <h2 className="text-xs font-bold tracking-wide uppercase text-[#192722]">Pending actions</h2>
+          <h2 className="text-xs font-bold tracking-wide uppercase text-[#15264B]">Pending actions</h2>
           {actions.length > 0 && (
-            <span className="rounded-full bg-[#F1EFE6] px-2 py-0.5 text-[0.6875rem] font-bold text-[#192722] tabular-nums">
+            <span className="rounded-full bg-[#F8FAFC] px-2 py-0.5 text-[0.6875rem] font-bold text-[#15264B] tabular-nums">
               {actions.length}
             </span>
           )}
