@@ -31,7 +31,6 @@ import { apiDownload, apiRequest } from "@/api/client.js";
 import { AIChatPanel } from "@/components/ai/AIChatPanel.jsx";
 import { Button } from "@/components/ui/button.jsx";
 import { Calendar } from "@/components/ui/calendar.jsx";
-import { ModalDialog } from "@/components/ui/ModalDialog.jsx";
 import { DataState, Panel, StatusPill, WorkspaceTable } from "@/components/ui/workspace.jsx";
 
   function formatInr(paise) {
@@ -251,8 +250,6 @@ import { DataState, Panel, StatusPill, WorkspaceTable } from "@/components/ui/wo
     const [unmarkedPage, setUnmarkedPage] = useState(1);
     const [unmarkedSearch, setUnmarkedSearch] = useState("");
     const [markedSectionIds, setMarkedSectionIds] = useState(() => new Set());
-    const [duesModalOpen, setDuesModalOpen] = useState(false);
-    const [remindedIds, setRemindedIds] = useState(() => new Set());
     const [aiDrawerOpen, setAiDrawerOpen] = useState(false);
     const [calendarOpen, setCalendarOpen] = useState(false);
     const [selectedDate, setSelectedDate] = useState(null);
@@ -453,21 +450,6 @@ import { DataState, Panel, StatusPill, WorkspaceTable } from "@/components/ui/wo
           });
         },
       );
-    }
-
-    function handleRemindOne(def) {
-      setRemindedIds((prev) => {
-        const next = new Set(prev);
-        next.add(def.studentId);
-        return next;
-      });
-      pushToast(`Reminder sent to ${def.studentName}'s guardian`, "#F59E0B");
-    }
-
-    function handleSendAllReminders() {
-      const allIds = (fees.topDefaulters ?? []).map((d) => d.studentId);
-      setRemindedIds(new Set(allIds));
-      pushToast(`Reminders sent to all ${allIds.length} defaulters`, "#0FA968");
     }
 
     const staffAtt = data.staffAttendance;
@@ -688,7 +670,7 @@ import { DataState, Panel, StatusPill, WorkspaceTable } from "@/components/ui/wo
             watermark={Landmark}
             gradient="bg-gradient-to-br from-[#F57C00] via-[#FB8C00] to-[#FFB300]"
             cta="View Details"
-            onClick={() => setDuesModalOpen(true)}
+            onClick={() => onNavigate({ page: "finance/dues" })}
           />
         </div>
 
@@ -970,7 +952,7 @@ import { DataState, Panel, StatusPill, WorkspaceTable } from "@/components/ui/wo
                   type="button"
                   size="sm"
                   className="rounded-full bg-[#6C3CE9] px-3.5 text-xs font-bold text-white hover:bg-[#5B2ED6]"
-                  onClick={() => setDuesModalOpen(true)}
+                  onClick={() => onNavigate({ page: "finance/dues" })}
                 >
                   All dues
                 </Button>
@@ -1029,7 +1011,7 @@ import { DataState, Panel, StatusPill, WorkspaceTable } from "@/components/ui/wo
                     <span>Showing top {Math.min(5, fees.topDefaulters.length)} of {fees.defaultersCount ?? fees.topDefaulters.length} defaulters</span>
                     <button
                       type="button"
-                      onClick={() => setDuesModalOpen(true)}
+                      onClick={() => onNavigate({ page: "finance/dues" })}
                       className="font-bold text-[#0B63F6] hover:underline"
                     >
                       View all ›
@@ -1320,90 +1302,6 @@ import { DataState, Panel, StatusPill, WorkspaceTable } from "@/components/ui/wo
             <DataState>No exams scheduled yet.</DataState>
           )}
         </Panel>
-
-        {/* All Fee Defaulters Modal */}
-        {duesModalOpen && (
-          <ModalDialog
-            title={`All Fee Defaulters (${fees.defaultersCount ?? fees.topDefaulters?.length ?? 0})`}
-            description={`Total overdue: ${formatInr(fees.overduePaise)}${data.session?.name ? ` · Session ${data.session.name}` : ""}`}
-            onClose={() => setDuesModalOpen(false)}
-          >
-            {fees.topDefaulters?.length ? (
-              <div className="space-y-4">
-                <div className="max-h-[52vh] overflow-auto rounded-xl border border-border">
-                  <WorkspaceTable
-                    caption="Fee defaulters list"
-                    columns={[
-                      { label: "Student" },
-                      { label: "Dues", numeric: true },
-                      { label: "Overdue", numeric: true },
-                      { label: "Action", numeric: true },
-                    ]}
-                    empty="No overdue fees."
-                    paginate={false}
-                  >
-                    {fees.topDefaulters.map((def) => {
-                      const sent = remindedIds.has(def.studentId);
-                      return (
-                        <tr key={def.studentId}>
-                          <td>
-                            <span className="font-semibold text-foreground">{def.studentName}</span>
-                            <span className="block text-xs text-muted-foreground tabular-nums">
-                              {def.admissionNumber || def.studentId} · Oldest: {def.oldestDueDate}
-                            </span>
-                          </td>
-                          <td className="text-right font-semibold tabular-nums text-[#0B63F6]">{def.dueCount}</td>
-                          <td className="text-right font-bold tabular-nums text-destructive">{formatInr(def.overduePaise)}</td>
-                          <td className="text-right">
-                            <button
-                              type="button"
-                              disabled={sent}
-                              onClick={() => handleRemindOne(def)}
-                              className={`rounded-full border px-3 py-1 text-[11px] font-bold transition-colors ${
-                                sent
-                                  ? "border-[#A7F3D0] bg-[#ECFDF5] text-[#047857]"
-                                  : "border-border bg-white text-foreground hover:border-[#FDBA74] hover:bg-[#FFF7ED] hover:text-[#C2410C]"
-                              }`}
-                            >
-                              {sent ? "Sent" : "Remind"}
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </WorkspaceTable>
-                </div>
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setDuesModalOpen(false);
-                      onNavigate({ page: "finance/dues" });
-                    }}
-                    className="text-xs font-bold text-[#0B63F6] hover:underline"
-                  >
-                    Open full dues page ›
-                  </button>
-                  <div className="flex items-center gap-2">
-                    <Button type="button" size="sm" variant="outline" className="rounded-full" onClick={() => setDuesModalOpen(false)}>
-                      Close
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      className="rounded-full bg-[#6C3CE9] px-4 text-xs font-bold text-white hover:bg-[#5B2ED6]"
-                      onClick={handleSendAllReminders}
-                    >
-                      Send all reminders
-                    </Button>
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <DataState>No overdue fee defaulters in the current session.</DataState>
-            )}
-          </ModalDialog>
-        )}
 
         {/* Purple-Accented AI Assistant Slide-Over Drawer */}
         <div
