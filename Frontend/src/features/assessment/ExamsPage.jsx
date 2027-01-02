@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button.jsx";
 import { Panel, DataState, StatusPill } from "@/components/ui/workspace.jsx";
 import { PageHeader } from "@/components/layout/PageHeader.jsx";
 import { ClassDateSheetArticle, DateSheet, ExamPrint, PaperList } from "./DateSheet.jsx";
+import { TeacherExamsView } from "./TeacherExamsView.jsx";
 import { SeatingPlan, SeatingPrint } from "./SeatingPlan.jsx";
 import { ExamForm, SchemeForm } from "./ExamForm.jsx";
 import { TwoTerms } from "./TwoTerms.jsx";
@@ -839,5 +840,15 @@ export default function ExamsPage(props) {
   if (props.role === "student") return <Published {...props} />;
   if (props.role === "staff") return <AllClassSheets {...props} />;
   if (!props.session) return <DataState>Select an academic session to see exams.</DataState>;
+  if (props.role === "teacher") {
+    return (
+      <TeacherExamsView
+        key={props.session.id}
+        token={props.token}
+        session={props.session}
+        renderAllClasses={() => <AllClassSheets token={props.token} session={props.session} embedded />}
+      />
+    );
+  }
   return props.role === "principal" ? <PrincipalExams key={props.session.id} {...props} /> : <Published {...props} />;
 }

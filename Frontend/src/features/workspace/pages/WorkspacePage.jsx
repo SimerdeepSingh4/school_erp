@@ -320,7 +320,7 @@ export function WorkspacePage({ user, token, initialSchool, onSignOut }) {
     }
     if (managerOnlyPages.has(id)) {
       if (id === "attendance-links" || id === "teaching-oversight") return isPrincipal;
-      if (id === "teacher-attendance") return isManager || hasPermission("attendance.staff.mark", "attendance.review");
+      if (id === "teacher-attendance") return isManager || hasPermission("attendance.staff.mark", "principal.overview");
       return isManager || (!isTeacher && hasPermission(...(pagePermissions[id] ?? [])));
     }
     if (id === "admin-timetable" || id === "substitutions") {
